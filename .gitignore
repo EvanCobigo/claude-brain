@@ -2,3 +2,4 @@ target/
 relay/node_modules/
 relay/.dev.vars
 relay/.wrangler/
+.claude/claude-brain/
