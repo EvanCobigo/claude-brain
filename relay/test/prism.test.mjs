@@ -149,17 +149,14 @@ test("tools and files are separate layers: tools clump by type near the centre, 
   for (let i = 0; i < 50; i++) { S.phys.t = Date.now() / 1000 - .5; api.stepNodes(S, 600); }
   for (const n of tools) same([n.pos.x, n.pos.z], before.get(n.key));            // a tool stays in its clump
 });
-test("caps: 300 tools and 300 files on a desktop, 120 on an iPhone, the rest fold into +N", () => {
-  assert.equal(api.CAP_KIND, 300); assert.equal(P.api.CAP_KIND, 120);
+test("no caps in practice: every tool and file keeps its node, and nothing folds into +N", () => {
   const mk = (n) => [...Array.from({ length: n }, (_, i) => pre(100 + i, "Read", { file_path: `/r/f${i}.rs` }, "r" + i)), ...Array.from({ length: n }, (_, i) => pre(100 + n + i, "Bash", { command: `tool${i}` }, "b" + i))];
-  const S = run(mk(310)), set = S.layers.sets[1]; assert.equal(set.nodes.filter((n) => api.isFileNode(n.key)).length, 300); assert.equal(set.nodes.filter((n) => !api.isFileNode(n.key)).length, 300); assert.equal(set.folded.size, 20);
-  init(P.api); const S2 = P.api.build(session(mk(130))); init(api); const set2 = S2.layers.sets[1];
-  assert.equal(set2.nodes.filter((n) => P.api.isFileNode(n.key)).length, 120); assert.equal(set2.folded.size, 20);
+  const S = run(mk(310)), set = S.layers.sets[1]; assert.equal(set.nodes.filter((n) => api.isFileNode(n.key)).length, 310); assert.equal(set.nodes.filter((n) => !api.isFileNode(n.key)).length, 310); assert.equal(set.folded.size, 0);
 });
 
-test("satellites: flags (up to 8 per command), functions of an edit, test cases of a test file", () => {
+test("satellites: flags (no cap), functions of an edit, test cases of a test file", () => {
   const S = run([pre(100, "Bash", { command: "tool -a -b -c -d -e -f -g -h -i -j" }, "a")]);
-  assert.equal(S.layers.sats.filter((x) => x.tool === "sh:tool").length, 8);
+  assert.equal(S.layers.sats.filter((x) => x.tool === "sh:tool").length, 10);
   const code = "#[test]\nfn refresh_rotates() {}\nfn rotate_token() {}\n";
   const S2 = run([pre(100, "Write", { file_path: "/r/tests/auth_test.rs", content: code }, "w"), pre(110, "Edit", { file_path: "/r/src/t.rs", old_string: "", new_string: "fn issue_pair() {}\n" }, "e")]);
   assert.equal(sat(S2, "f:tests/auth_test.rs|refresh_rotates").kind, "tc"); assert.equal(sat(S2, "f:tests/auth_test.rs|rotate_token").kind, "fn"); assert.equal(sat(S2, "f:src/t.rs|issue_pair").kind, "fn");

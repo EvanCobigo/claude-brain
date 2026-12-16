@@ -229,10 +229,11 @@ function summary(tool, input) {
 const IS_PHONE = (() => { const f = globalThis.__CB_PHONE; if (f !== undefined) return !!f; try { return /iPhone|iPod/.test(navigator.userAgent) || innerWidth < 600; } catch (e) { return false; } })();
 const HOP_DELAY = .1;        // seconds a light waits at every node on its way (the one tunable for the pause)
 const HOP_TRAVEL = .5;       // seconds a light takes to cross one hop
-const MAX_SATS = 8;          // satellites one parent shows; the rest are counted as "+N"
-const CAP_KIND = IS_PHONE ? 120 : 300;   // tools and files each hold this many nodes before folding into "+N"
+const MAX_SATS = 40;          // satellites one parent shows; the rest are counted as "+N"
+const CAP_KIND = IS_PHONE ? 1200 : 3000;   // no "+N" nodes and no cap in practice: this is only a ceiling so the physics stays smooth
+//   // tools and files each hold this many nodes before folding into "+N"
 const YOU_CAPS = { todo: 30, prompt: 20, appr: 20, ask: 10, pr: 10 };
-const youCap = (key) => Math.max(3, Math.round((YOU_CAPS[String(key).split(":")[0]] || 24) * (IS_PHONE ? .5 : 1)));
+const youCap = () => 1000;
 const isFileNode = (k) => String(k).startsWith("f:");
 const TOOL_RGB = [255, 176, 60], FILE_RGB = [110, 150, 255];   // tools: warm, files: cool (the legend uses the same)
 const READ_RGB = [60, 225, 255], WRITE_RGB = [255, 150, 40];   // a file flashes cyan when read and amber when written; its resting colour drifts toward whichever it gets more
@@ -474,7 +475,7 @@ function build(sess) {
     const pool = l === 1 ? set.nodes.filter((x) => isFileNode(x.key) === isFileNode(key)) : l === 3 ? set.nodes.filter((x) => x.kind === n.kind) : set.nodes, cap = l === 1 ? CAP_KIND : l === 3 ? youCap(key) : CAP_BOT;
     if (pool.length < cap) { set.nodes.push(n); placeNew(set, l, n); return set.nodes.length - 1; }
     let victim = pool[0]; for (const x of pool) { if (l === 3 ? x.lastTs < victim.lastTs : (x.count < victim.count || (x.count === victim.count && x.lastTs < victim.lastTs))) victim = x; }
-    const v = set.nodes.indexOf(victim), old = victim; set.nodes[v] = n; placeNew(set, l, n); set.more.count += old.count; set.more.lastTs = Math.max(set.more.lastTs, old.lastTs); set.folded.add(old.key);
+    const v = set.nodes.indexOf(victim), old = victim; set.nodes[v] = n; placeNew(set, l, n); 
     return v;
   };
   const markRW = (n, m, ts) => { if (!n || !m) return; if (m === "r") n.rd = (n.rd || 0) + 1; else { n.wr = (n.wr || 0) + 1; n.deleted = null; } n.mode = m; n.modeT = ts + 2 * HOP; };
@@ -627,11 +628,11 @@ function build(sess) {
   const noteRead = (key, ts) => { L.reads = L.reads.filter(([k]) => k !== key); L.reads.push([key, ts]); if (L.reads.length > 40) L.reads.shift(); };
   // a pattern was used: its satellite appears (hidden until used) or is refreshed
   const touchSat = (tool, pattern, ts, kind, label) => {
-    const key = tool + "|" + pattern, used = L.sats.filter((x) => x.tool === tool && x.slot != null).map((x) => x.slot); let free = null; for (let k = 0; k < SAT_MAX; k++) if (!used.includes(k)) { free = k; break; }
+    const key = tool + "|" + pattern, used = L.sats.filter((x) => x.tool === tool && x.slot != null).map((x) => x.slot); let free = null; for (let k = 0; k < 5000; k++) if (!used.includes(k)) { free = k; break; }
     const takeSlot = () => { if (free != null) return free; let old = null; for (const x of L.sats) if (x.tool === tool && x.slot != null && x.key !== key && (!old || x.last < old.last)) old = x; if (!old) return null; const k = old.slot; old.slot = null; return k; };   // satellites never vanish: the least recently used one folds into "+N" when all eight spots are taken
     const sat = L.sats.find((x) => x.key === key);
     if (sat) { sat.count++; sat.last = ts; sat.level = Math.min(1, satAct(sat, ts) + .8); sat.lt = ts; if (sat.slot == null) sat.slot = takeSlot(); }
-    else { L.sats.push({ key, tool, pattern, kind: kind || "pt", label: label || oneLine(pattern, 16), count: 1, last: ts, level: .8, lt: ts, slot: null, files: [], state: null }); L.sats[L.sats.length - 1].slot = takeSlot(); if (L.sats.length > 400) L.sats.shift(); }
+    else { L.sats.push({ key, tool, pattern, kind: kind || "pt", label: label || oneLine(pattern, 16), count: 1, last: ts, level: .8, lt: ts, slot: null, files: [], state: null }); L.sats[L.sats.length - 1].slot = takeSlot(); if (L.sats.length > 2000) L.sats.shift(); }
     return key; };
   const mkPulse = (path, start, tag, color) => ({ from: path[0], to: path[path.length - 1], via: path.slice(1, -1), start, tag, color, laser: false });
   // ---- the new you-layer nodes (set 3): todo items, your prompts, permissions you answered, questions, PRs ----
@@ -1264,7 +1265,7 @@ function neuronRGB(S, n, t) {
 }
 
 // ---------- uses nodes: scattered across the middle layer's band, drifting slowly ----------
-const CAP_BOT = 11;           // nodes before "+N" (the PC view holds 40 in the middle layer)
+const CAP_BOT = 1000;           // nodes before "+N" (the PC view holds 40 in the middle layer)
 const BAND_MIN = .34, BAND_MAX = .80, SEP = .11, SEP_HARD = .075, IDLE_HALF = 240, LINK_HALF = 150;
 const linkStrength = (l, t) => l.level * Math.pow(.5, Math.max(0, t - l.lt) / LINK_HALF);
 const kindOf = (key) => key.split(":")[0];
@@ -1347,7 +1348,7 @@ const satAct = (x, t) => x.level * Math.pow(.5, Math.max(0, t - x.lt) / 3);
 const satFade = () => 1;   // satellites never fade out: they keep the same minimum brightness as other nodes
 // a satellite sits on its own spot around its search tool's node (on the node itself while it has none)
 const satPos = (S, x) => { const i = S.layers.sets[1].nodes.findIndex((n) => n.key === x.tool); if (i < 0) return null; const p = nodePos(S, 1, i); if (x.slot == null) return p;
-  const a = 2 * Math.PI * (x.slot / SAT_MAX + satPhase(x.tool)) + curT * SAT_SPIN * (satPhase(x.tool) > .5 ? 1 : -1), r = x.kind === "pt" ? SAT_R : SAT_R * .7; return [p[0] + r * Math.cos(a), p[1] + hOff(x.pattern) * .3, p[2] + r * Math.sin(a)]; };
+  const a = x.slot * 2.399963 + 6.2832 * satPhase(x.tool) + curT * SAT_SPIN * (satPhase(x.tool) > .5 ? 1 : -1), r = (x.kind === "pt" ? SAT_R : SAT_R * .7) * (1 + .45 * Math.floor(x.slot / 10)); return [p[0] + r * Math.cos(a), p[1] + hOff(x.pattern) * .3, p[2] + r * Math.sin(a)]; };
 const satRGB = (x) => x.kind === "tc" ? (x.state === "pass" ? [90, 255, 140] : x.state === "fail" ? [255, 85, 70] : FILE_RGB) : x.kind === "fn" ? FILE_RGB : TOOL_RGB;   // functions and test cases belong to a file, flags, patterns and commits to a tool
 const scarLevel = (n, t) => n.scar ? Math.max(0, 1 - (t - n.scar[0]) / 600) : 0;   // a failed command or edit: red mark, gone in ten minutes
 const depthOf = (S, t) => { const l = S.think && S.think[S.think.length - 1]; return l ? Math.min(1, Math.log1p(l[1]) / Math.log1p(8000)) * Math.pow(.5, Math.max(0, t - l[0]) / 90) : 0; };
@@ -1357,7 +1358,7 @@ const stale = (n, t) => 1 - Math.pow(.5, Math.max(0, t - n.lastTs) / IDLE_HALF);
 const LAYER_RGB = [[90, 255, 215], [255, 196, 70], [130, 210, 255]], GREEN = [90, 255, 140], VIOLET = [190, 140, 255], GREY = [140, 150, 150], RED = [255, 85, 70], USER = LAYER_RGB[2], AMBER = LAYER_RGB[1], LASER = [150, 255, 235];
 const layerY = (l) => [.7, 0, -.7, -.7][l];
 // the user layer: handed-over nodes on an outer ring, the user nodes on a small ring around "you"
-const slotPos = (l, s) => { if (s < 0) s = 11; if (l === 3) return [0, -.7, -.88]; if (l === 1 && s === 11) return [.9, 0, 0]; const a = 2 * Math.PI * s / 12 + (l === 2 ? 15 * Math.PI / 180 : 0), r = l === 2 ? .76 : .72; return [r * Math.cos(a), layerY(l), r * Math.sin(a)]; };
+const slotPos = (l, s) => { if (s < 0) s = 11; if (l === 3) return [0, -.7, -.88]; if (l === 1 && s === 11) return [.9, 0, 0]; const a = 2 * Math.PI * s / 12 + (l === 2 ? 15 * Math.PI / 180 : 0), r = (l === 2 ? .76 : .72) + .05 * Math.floor(s / 12); return [r * Math.cos(a), layerY(l), r * Math.sin(a)]; };
 const userPos = (i) => { const a = 2 * Math.PI * (i % 6) / 6 + .3; return [.18 * Math.cos(a), -.7 + hOff("user" + i), .18 * Math.sin(a)]; };
 // the two looks: tools are small bright diamonds in a warm colour, files larger soft circles in a cool one
 function diamond(p, col, r, glow) { if (glow > 1) { ctx.shadowColor = col; ctx.shadowBlur = glow * .7; } ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(p[0], p[1] - r); ctx.lineTo(p[0] + r * .85, p[1]); ctx.lineTo(p[0], p[1] + r); ctx.lineTo(p[0] - r * .85, p[1]); ctx.closePath(); ctx.fill(); if (glow > 1) ctx.shadowBlur = 0; }
