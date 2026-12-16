@@ -124,6 +124,7 @@
       <select id="session" class="grow"></select>
       <button id="fleet" title="Every running session, or the one you picked">Fleet</button>
       <button id="diff" title="Show only what changed">Diff</button>
+      <button id="bloom" title="Faint bloom over nodes and Claude; stronger the harder the task (estimate)">Bloom</button>
       <button id="resetview" title="Reset the diagram rotation">Reset view</button>
     </div>
     <div class="goal" id="goal">Waiting for a session…</div>
@@ -1471,6 +1472,12 @@ const fnRGB = (x) => { let c = FILE_RGB; if (x.modeT != null) { const age = curT
 const boFade = (n, t) => Math.max(0, 1 - Math.max(0, t - n.lastTs) / 150);   // build outputs are faint and fade out slowly after their build
 const satRGB = (x) => x.kind === "tc" ? (x.state === "pass" ? [90, 255, 140] : x.state === "fail" ? [255, 85, 70] : FILE_RGB) : x.kind === "fn" ? fnRGB(x) : TOOL_RGB;   // functions and test cases belong to a file, flags, patterns and commits to a tool
 const scarLevel = (n, t) => n.scar ? Math.max(0, 1 - (t - n.scar[0]) / 600) : 0;   // a failed command or edit: red mark, gone in ten minutes
+// how hard the task looks for Claude right now (0..1, an estimate): the effort setting, how many thinking tokens the last step used, how long it has been thinking, and tool calls failing in a row
+const EFFORT_LV = { low: .1, medium: .3, high: .5, xhigh: .75, max: 1 };
+const difficultyOf = (S, t) => { const th = S.thinking && t - S.thinking < 600 ? Math.min(1, (t - S.thinking) / 300) : 0, fl = Math.min(1, (S.fails?.get("main") || 0) / 4);
+  return Math.min(1, .1 + .25 * (EFFORT_LV[String(S.effort || "").toLowerCase()] ?? .3) + .35 * depthOf(S, t) + .2 * th + .2 * fl); };
+let bloomOn = localStorage.getItem("cbBloom") === "1";
+function bloomAt(p, col, r, alpha) { if (alpha < .01) return; const g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], r); g.addColorStop(0, rgba(col, alpha)); g.addColorStop(1, rgba(col, 0)); ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fill(); ctx.globalCompositeOperation = "source-over"; }
 const depthOf = (S, t) => { const l = S.think && S.think[S.think.length - 1]; return l ? Math.min(1, Math.log1p(l[1]) / Math.log1p(8000)) * Math.pow(.5, Math.max(0, t - l[0]) / 90) : 0; };
 const stale = (n, t) => 1 - Math.pow(.5, Math.max(0, t - n.lastTs) / IDLE_HALF);
 
@@ -1725,11 +1732,12 @@ function drawPrism(S, R, o) {
     ctx.restore();
   }
   // nodes
-  const labels = [];
+  const labels = [], bloomDif = bloomOn && !compact ? difficultyOf(S, t) : 0;
   const dot = (p, col, r, glow) => { r *= W < 520 ? .8 : 1; glow *= .7; ctx.fillStyle = col; if (glow) { ctx.shadowColor = col; ctx.shadowBlur = glow; } ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fill(); ctx.shadowBlur = 0; };
   if (mc) {
     const think = S.thinking && t - S.thinking < 600, beat = .5 + .5 * Math.sin(Date.now() / 1000 * 2 * Math.PI / 2.4), raw = Math.min(1, S.act(mc, t)), a = think ? Math.max(raw, .3 + .45 * beat) : raw;
     mc.nodes.forEach((n, j) => { const p = P(n), flick = raw > .15 && (Math.floor(Date.now() / 166) + j) % 6 < 2; dot(p, rgba(hotMix(LAYER_RGB[0], flick ? .7 : a * .5), (.45 + .55 * a) * (.5 + .5 * lit)), (flick ? 2.4 : 1.7) * (.8 + .4 * p[2]), a * 8); });
+    if (bloomOn && !compact) { const dif = difficultyOf(S, t); bloomAt(cen, hotMix(LAYER_RGB[0], .3 * dif), Math.min(W, H) * (.07 + .09 * dif), (.06 + .2 * dif) * (.8 + .2 * lit)); }
     if (!compact) labels.push([9, cen, "Claude ×" + (S.usage.get("main")?.calls || 0), LAYER_RGB[0], true]);
     if (!compact && think) { const secs = Math.max(0, Math.floor(t - S.thinking)); labels.push([20, [cen[0], cen[1] - 13, cen[2]], `> ${thinkVerb(S.thinking, t)}… ${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`, LAYER_RGB[0], true, .55 + .4 * beat]); }
   } else dot(cen, rgba(LAYER_RGB[0], .4), 2, 0);
@@ -1775,6 +1783,7 @@ function drawPrism(S, R, o) {
       if (l === 1 && !isMore) { if (n.kind === "d") softCircle(p, c, k, rr, a * 12);
         else softCircle(p, c, k, rr * (1 + .25 * bgp), a * 12 + bgp * 8); }   // files: larger soft circles, tools: small bright diamonds
       else dot(p, rgba(c, k), rr, a * 12);
+      if (bloomOn && !compact) bloomAt(p, c, rr * (3 + 2 * bloomDif), k * (.07 + .1 * bloomDif + .12 * a));
       if (l === 3 && (n.state === "waiting" || n.state === "open")) { ctx.strokeStyle = rgba(c, .6); ctx.lineWidth = .8; ctx.beginPath(); ctx.arc(p[0], p[1], rr + 2.5, 0, 7); ctx.stroke(); }   // open questions and PRs stay ringed
       const picked = !compact && selNode && selNode.l === l && selNode.key === n.key;
       if (!compact) nodeHits.push([p[0], p[1], l, n]);
@@ -2002,6 +2011,7 @@ function start() {
     }
   });
   $("diff").onclick = () => setDiff(!diffOn);
+  const bb = $("bloom"); bb.classList.toggle("on", bloomOn); bb.onclick = () => { bloomOn = !bloomOn; localStorage.setItem("cbBloom", bloomOn ? "1" : "0"); bb.classList.toggle("on", bloomOn); };
   $("resetview").onclick = () => { dragA = 0; dragT = 0; };
   $("chatmin").onclick = () => { const c = $("chatsec").classList; c.remove("max"); c.toggle("min"); $("chatlist").dataset.html = ""; if (state) renderChat(state, Date.now() / 1000 - LAG); };
   $("chatmax").onclick = () => { const c = $("chatsec").classList; c.remove("min"); c.toggle("max"); $("chatlist").dataset.html = ""; if (state) renderChat(state, Date.now() / 1000 - LAG); };
