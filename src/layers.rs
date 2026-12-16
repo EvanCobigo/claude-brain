@@ -42,7 +42,11 @@ pub struct Node {
     pub color: usize,
     /// Who last used it: the line this node hangs on, and where its waves run.
     pub via: Option<Ref>,
+    /// Its last HIST actions, oldest first, as (time, what).
+    pub hist: Vec<(f64, String)>,
 }
+
+pub const HIST: usize = 5;
 
 impl Node {
     /// Activation right now: jumps on use, halves every 3 s.
@@ -54,6 +58,12 @@ impl Node {
         self.lt = ts;
         self.last_ts = ts;
         self.count += 1;
+    }
+    fn note(&mut self, ts: f64, what: &str) {
+        self.hist.push((ts, what.to_string()));
+        if self.hist.len() > HIST {
+            self.hist.remove(0);
+        }
     }
     /// Steady glow: heavier use burns brighter, idle time fades it (never fully out).
     pub fn glow(&self, now: f64) -> f64 {
@@ -81,6 +91,7 @@ impl LayerSet {
         if let Some(i) = self.nodes.iter().position(|n| n.key == key) {
             let n = &mut self.nodes[i];
             n.fire(ts, 0.8);
+            n.note(ts, &last);
             n.last = last;
             n.color = color;
             n.via = Some(via.clone());
@@ -91,9 +102,12 @@ impl LayerSet {
             self.more.fire(ts, 0.8);
             self.more.via = Some(via.clone());
             self.more.last = format!("{} {}", fresh.label, fresh.last);
+            let what = self.more.last.clone();
+            self.more.note(ts, &what);
             return None;
         }
         fresh.fire(ts, 0.8);
+        fresh.note(ts, &fresh.last.clone());
         if self.nodes.len() < CAP {
             self.nodes.push(fresh);
             return Some(self.nodes.len() - 1);

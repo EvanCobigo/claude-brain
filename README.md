@@ -14,7 +14,14 @@ A terminal dashboard that runs beside Claude Code and shows, live, what Claude i
   - **Subagent hexagon**: when Claude starts a subagent, a line leaves the Claude node and draws a hexagon on the top face. Each corner is one subagent, labelled with its type, in start order. Past 6, a larger hexagon grows around the first (12 corners; after that a new subagent reuses the oldest finished corner). A corner pulses while it runs, dims when done and turns red if it fails, and fires its own lines to the nodes it uses.
   - Claude's typed words are not in hook data, so at `Stop` they are read from the transcript (the cloud hook does this and sends the word count and a 60-character preview). Anything the hooks cannot see is left out: for example a screenshot taken by a tool whose name and command don't say "screenshot", files made by a script's side effects, and what a subagent typed.
 - **Knowledge**: trees of files read, files changed (+/- lines), searches, web pages, commands (✓/✗) and tools used. `/` searches, `Enter` on a file jumps to its neuron.
-- **Usage**: a cartoon cash register that rings up the session's cost, with dollar bills flying out each time credits are used, plus tokens and their USD value per agent (main and each helper), read from the session transcripts because hooks don't carry token counts. Counts update after every tool call: the app reads the transcript's latest usage as each tool finishes (the cloud hook does the same on every hook call), not only at Stop. Shows the burn rate, when the 5-hour window resets, and, with `--budget`, when you'll hit your limit at the current pace.
+- **Usage** (tokens & cost): tokens and USD per agent (main and each helper), read from the session transcripts because hooks don't carry token counts. Counts update after every tool call. The totals sit side by side as plain counters: the token count, and the dollar total (`$1.23 of $40` with `--budget`). A `+N` and a `+$0.03` fade out above them over a second whenever they go up.
+  - **Cost per prompt**: the last 5 prompts you sent, each with its first few words and what it cost in tokens and USD from that prompt until the next one (subagents included). `⟲` marks a prompt during which the context was compacted.
+  - **5-hour gauge**: tokens from every session claude-brain saw in the rolling last 5 hours, with a small bar (20 buckets of 15 minutes, oldest on the left). It is labelled "seen by claude-brain, 5h" because it undercounts: usage from claude.ai, the desktop app and anything else claude-brain can't see isn't in it, and sessions from before it started only count once their transcript is read. On the phone it sums every session the relay received.
+  - **Limit countdown**: when a transcript holds a usage-limit message ("limit reached, resets 4:20 PM"; also `resets 4pm`, `resets at 16:20`, `resets in 1h 42m`, or an epoch after a `|`), the goal bar shows `LIMIT · resets in 1h 42m`, counting down in your local time. If the reset time can't be read it shows `LIMIT REACHED`. It clears when the time passes or when Claude answers again.
+- **Model badge** (goal bar, top right): the model of the main agent, from the transcript, plus the effort level **when the transcript records one**. Claude Code doesn't write the effort it started with into the transcript, so claude-brain only learns it from a `/effort` command run in the session; otherwise only the model is shown.
+- **Git panel**: the session's branch, the number of uncommitted files and the open PR (`PR #12`). The PR line is left out when none is found or `gh` isn't installed or logged in. Local sessions: the HTTP hooks can't run commands, so claude-brain runs `git`/`gh` itself in the session's folder (at most every 8 s). Cloud sessions: the relay hook script runs them (at most every 20 s).
+- **Node details**: hover a prism node with the mouse (the prism holds still while the mouse is over it), or press `2` and pick one with `↑↓`, to see its last 5 actions with times. On the phone, tap a node; tap it again or empty space to close.
+- **Compaction flash**: on `PreCompact` the prism flashes, `CONTEXT COMPACTED` shows for a few seconds, and the prompt in the cost list gets a `⟲`.
 - **Context meter** (third line of the goal bar): how full Claude's context is, a history of it with a yellow `┃` at every compaction, and a nudge to start a fresh session past 85%.
 - **Heat map and tests** (left column, and on the phone): the top 8 files by reads and edits, hottest first and brightest (`◆` = edited), then `+N more`; below it, the last 10 test runs (cargo test, npm test, pytest and similar) with ✓/✗ and pass/fail counts when the output has them.
 - **Alerts**: a helper that keeps running the same command, re-reads a file without editing it, keeps failing, or hits its turn limit gets a `⚠` in the agent tree. A file that two agents edit within 3 minutes of each other turns into a red `!` neuron. `a` lists all alerts.
@@ -53,14 +60,14 @@ claude-brain             # start the GUI, then run `claude` in another terminal
 
 `claude-brain install --user` installs into `~/.claude/settings.json` so every project is watched. `--uninstall` removes the hooks. If the GUI is not running, the hooks fail quietly and Claude carries on.
 
-Usage and the limit forecast:
+Usage and budget:
 
 ```
 claude-brain --budget 40          # your 5-hour limit, in USD of API-priced tokens
 claude-brain --context-window 200000   # if the context size guessed from the model is wrong
 ```
 
-Costs use Anthropic's published API prices per model (input, output, cache writes at 1.25x/2x input, cache reads). On a Pro or Max plan you don't pay these, but they're a fair measure of which helper is using your allowance. Anthropic doesn't publish plan limits as a dollar or token figure, so `--budget` is yours to set: watch the usage pane for a session that hits the limit and use the number it shows.
+Costs use Anthropic's published API prices per model (input, output, cache writes at 1.25x/2x input, cache reads). On a Pro or Max plan you don't pay these, but they're a fair measure of which helper is using your allowance. Anthropic doesn't publish plan limits as a dollar or token figure, so `--budget` is yours to set (on the phone: `#budget=40` in the address, or the box under the totals).
 
 Export a GIF:
 
@@ -154,7 +161,8 @@ src/
   main.rs        CLI, repo scan, event loop
   relay.rs       polls a cloud relay for `watch`
   tailer.rs      follows transcripts for token usage while live
-  usage.rs       prices, per-agent cost, burn rate, 5-hour forecast, context size
+  usage.rs       prices, per-agent and per-prompt cost, 5-hour window, limit/effort parsing, context size
+  gitinfo.rs     branch, uncommitted files and PR for the git panel
   alerts.rs      stuck detector and file conflicts
   reel.rs        GIF export
   collector.rs   localhost HTTP endpoint for hooks, JSONL log
@@ -170,7 +178,7 @@ src/
   brain.rs       neurons, synapses, flashes, waves, 3D hexagon layout, letter colours
   layers.rs      the three layers: classifies tool calls into nodes, the subagent hexagon
   app.rs         event store, playback clock, keys
-  ui.rs          ratatui rendering, three-layer prism, fleet view, cash register
+  ui.rs          ratatui rendering, three-layer prism, fleet view, usage and git panes
 cloud/
   claude_brain_relay.py   hook script for cloud sessions
 relay/

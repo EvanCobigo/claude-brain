@@ -1,7 +1,7 @@
 //! App state: the event store, the playback clock, and UI selection state.
 //! Live events and replayed events go through the same store and model.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Instant;
@@ -11,7 +11,8 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use crate::event::{Event, MAIN, now};
 use crate::knowledge::Row;
 use crate::model::{Model, rel_path};
-use crate::usage::{self, Forecast};
+use crate::layers::{LAYERS, Layer, SLOTS};
+use crate::usage;
 use crate::{reel, transcript};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -77,13 +78,23 @@ pub struct App {
     tail_tx: Option<Sender<(String, PathBuf)>>,
     tailed: HashSet<String>,
     pub status: Option<(String, Instant)>,
-    started: Instant,
     /// Tokens added recently, as (when, count): the "+N" that fades above the total.
     pub token_gains: Vec<(Instant, u64)>,
     last_tokens: Option<u64>,
-    /// Money flow: how far the `$` on each agent's pipe have travelled, in cells.
-    pub flow_phase: HashMap<String, f64>,
+    /// Dollars added recently, as (when, amount): the "+$0.03" that fades above the total.
+    pub cost_gains: Vec<(Instant, f64)>,
+    last_cost: Option<f64>,
     last_frame: Option<Instant>,
+    git_tx: Option<Sender<(String, String)>>,
+    /// Rotation of the prism, advanced from wall time; it holds still while the mouse is over it.
+    spin_angle: f64,
+    /// Mouse position (column, row) over the prism, if it moved there.
+    pub hover: Option<(u16, u16)>,
+    /// The prism node picked with the arrow keys: (layer, slot).
+    pub node_sel: Option<(Layer, usize)>,
+    /// Where the prism's nodes are on screen this frame, and the prism's canvas.
+    pub node_cells: Vec<NodeCell>,
+    pub prism_area: ratatui::layout::Rect,
     status_rx: Option<Receiver<String>>,
 }
 
@@ -132,18 +143,71 @@ impl App {
             tail_tx: None,
             tailed: HashSet::new(),
             status: None,
-            started: Instant::now(),
             token_gains: Vec::new(),
             last_tokens: None,
-            flow_phase: HashMap::new(),
+            cost_gains: Vec::new(),
+            last_cost: None,
             last_frame: None,
+            git_tx: None,
+            spin_angle: 0.0,
+            hover: None,
+            node_sel: None,
+            node_cells: Vec::new(),
+            prism_area: Default::default(),
             status_rx: None,
         }
     }
 
-    /// Rotation of the network, from wall time so it spins at a steady pace.
     pub fn spin(&self) -> f64 {
-        self.started.elapsed().as_secs_f64() * 0.35
+        self.spin_angle
+    }
+
+    pub fn with_git(mut self, tx: Sender<(String, String)>) -> Self {
+        self.git_tx = Some(tx);
+        self
+    }
+
+    /// Ask for a fresh git probe of the session's folder (throttled by the receiver).
+    fn git_poke(&self, ev: &Event) {
+        if let (Some(tx), Some(sid), Some(cwd)) = (&self.git_tx, ev.str("session_id"), ev.str("cwd")) {
+            if matches!(ev.kind(), "SessionStart" | "UserPromptSubmit" | "PostToolUse" | "Stop") {
+                let _ = tx.send((sid.to_string(), cwd.to_string()));
+            }
+        }
+    }
+
+    /// The prism node under the mouse, or the one picked with the keys.
+    pub fn picked_node(&self) -> Option<(Layer, usize)> {
+        if self.node_sel.is_some() {
+            return self.node_sel;
+        }
+        let (hc, hr) = self.hover?;
+        self.node_cells
+            .iter()
+            .map(|c| (((c.col as i32 - hc as i32) as f64 / 2.0).powi(2) + (c.row as i32 - hr as i32).pow(2) as f64, c))
+            .filter(|(d, _)| *d <= 2.5)
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, c)| (c.layer, c.slot))
+    }
+
+    pub fn on_mouse_move(&mut self, col: u16, row: u16) {
+        let a = self.prism_area;
+        let inside = col >= a.x && col < a.x + a.width && row >= a.y && row < a.y + a.height;
+        self.hover = inside.then_some((col, row));
+    }
+
+    /// Every node of the session on screen, top layer first, in slot order.
+    fn prism_nodes(&self) -> Vec<(Layer, usize)> {
+        let ly = &self.m().layers;
+        let mut out = vec![];
+        for l in LAYERS {
+            let set = ly.set(l);
+            out.extend((0..set.nodes.len()).map(|i| (l, i)));
+            if set.folded() > 0 {
+                out.push((l, SLOTS - 1));
+            }
+        }
+        out
     }
 
     pub fn m(&self) -> &Model {
@@ -187,10 +251,10 @@ impl App {
         self.sessions[i].apply(ev);
     }
 
-    pub fn forecast(&self) -> Forecast {
-        let mut samples: Vec<(f64, f64, u64)> =
-            self.sessions.iter().flat_map(|m| m.usage.samples.iter().copied()).collect();
-        usage::forecast(&mut samples, self.clock, self.budget)
+    /// Tokens of every session seen in the last rolling 5 hours, and the same by 15-minute bucket.
+    pub fn window_tokens(&self) -> (u64, Vec<u64>) {
+        let samples: Vec<(f64, f64, u64)> = self.sessions.iter().flat_map(|m| m.usage.samples.iter().copied()).collect();
+        usage::window_tokens(&samples, self.clock)
     }
 
     pub fn context_window(&self) -> u64 {
@@ -257,6 +321,7 @@ impl App {
             if self.mode == Mode::Live {
                 self.backfill(&ev);
                 self.tail(&ev);
+                self.git_poke(&ev);
             }
             // At Stop, read what Claude typed this turn from the transcript.
             let typed = (self.mode == Mode::Live && ev.kind() == "Stop")
@@ -267,7 +332,7 @@ impl App {
                     t["session_id"] = ev.data["session_id"].clone();
                     Event::new(ev.ts, t)
                 });
-            if ev.kind() == "Usage" || self.mode == Mode::Relay {
+            if matches!(ev.kind(), "Usage" | "Effort" | "Limit") || self.mode == Mode::Relay {
                 // Usage arrives late from the transcript, and relayed hooks run in
                 // the background; keep their real time.
                 let pos = self.events.partition_point(|e| e.ts <= ev.ts);
@@ -315,7 +380,7 @@ impl App {
         let Some(path) = ev.str("transcript_path") else { return };
         let Ok(old) = transcript::load(Path::new(path)) else { return };
         // Usage comes from the transcript tailer instead.
-        let old: Vec<Event> = old.into_iter().filter(|e| e.ts < ev.ts - 0.5 && e.kind() != "Usage").collect();
+        let old: Vec<Event> = old.into_iter().filter(|e| e.ts < ev.ts - 0.5 && !matches!(e.kind(), "Usage" | "Effort" | "Limit")).collect();
         if old.is_empty() {
             return;
         }
@@ -380,13 +445,19 @@ impl App {
         }
         self.last_tokens = Some(toks);
         self.token_gains.retain(|(t, _)| t.elapsed().as_secs_f64() < 1.0);
-        let clock = self.clock;
-        let rates: Vec<(String, f64)> =
-            self.m().usage.per_agent.iter().map(|(id, a)| (id.clone(), a.rate_per_min(clock))).collect();
-        for (id, r) in rates {
-            // A busy agent's coins move a little faster: 1 up to ~4 cells/s.
-            let speed = if r > 0.0 { 1.0 + (r * 15.0).min(3.0) } else { 0.0 };
-            *self.flow_phase.entry(id).or_insert(0.0) += speed * wall;
+        let cost = self.m().usage.total_cost();
+        match self.last_cost {
+            Some(prev) if cost > prev + 1e-12 => match self.cost_gains.last_mut() {
+                Some((t, c)) if t.elapsed().as_secs_f64() < 0.3 => *c += cost - prev,
+                _ => self.cost_gains.push((Instant::now(), cost - prev)),
+            },
+            Some(prev) if cost < prev => self.cost_gains.clear(),
+            _ => {}
+        }
+        self.last_cost = Some(cost);
+        self.cost_gains.retain(|(t, _)| t.elapsed().as_secs_f64() < 1.0);
+        if self.hover.is_none() {
+            self.spin_angle += wall * 0.35;
         }
         if let Some(rx) = &self.status_rx {
             if let Some(msg) = rx.try_iter().last() {
@@ -531,6 +602,7 @@ impl App {
                 self.filter = None;
                 self.query.clear();
                 self.neuron_sel = None;
+                self.node_sel = None;
             }
             KeyCode::Char(' ') => {
                 if self.playing || self.follow {
@@ -584,6 +656,7 @@ impl App {
         self.know_sel = 0;
         self.filter = None;
         self.neuron_sel = None;
+        self.node_sel = None;
         self.diff_since = None;
     }
 
@@ -609,6 +682,19 @@ impl App {
         }
     }
 
+    fn move_node(&mut self, d: i64) {
+        let nodes = self.prism_nodes();
+        if nodes.is_empty() {
+            return;
+        }
+        let at = self.node_sel.and_then(|s| nodes.iter().position(|&n| n == s));
+        let next = match at {
+            None => 0,
+            Some(p) => (p as i64 + d).clamp(0, nodes.len() as i64 - 1) as usize,
+        };
+        self.node_sel = Some(nodes[next]);
+    }
+
     fn move_sel(&mut self, d: i64) {
         let step = |cur: usize, len: usize| -> usize {
             if len == 0 { 0 } else { (cur as i64 + d).clamp(0, len as i64 - 1) as usize }
@@ -617,6 +703,7 @@ impl App {
             Focus::Agents => self.agent_sel = step(self.agent_sel, self.agent_rows().len()),
             Focus::Knowledge => self.know_sel = step(self.know_sel, self.know_rows().len()),
             Focus::Usage => {}
+            Focus::Brain if self.diff_age().is_none() => self.move_node(d.signum()),
             Focus::Brain => {
                 // Cycle through visible neurons, most active first.
                 let mut vis = self.visible_neurons();
@@ -665,8 +752,20 @@ impl App {
                     }
                 }
             }
-            Focus::Brain => self.neuron_sel = None,
+            Focus::Brain => {
+                self.neuron_sel = None;
+                self.node_sel = None;
+            }
             Focus::Usage => {}
         }
     }
+}
+
+/// A prism node's place on screen, for hovering.
+#[derive(Clone, Copy)]
+pub struct NodeCell {
+    pub col: u16,
+    pub row: u16,
+    pub layer: Layer,
+    pub slot: usize,
 }

@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 use crate::event::{Event, now};
 
 pub const ROOT: &str = "/demo/oauth-api";
-/// Pretend 5-hour budget in USD so the demo shows a forecast.
-pub const BUDGET: f64 = 150.0;
+/// Pretend 5-hour budget in USD, shown as "of $40" next to the total.
+pub const BUDGET: f64 = 40.0;
 
 pub const FILES: &[&str] = &[
     "src/main.rs", "src/lib.rs", "src/config.rs",
@@ -85,6 +85,22 @@ impl Sim {
             agent,
             json!({"model": model, "message_id": id, "input": 40, "output": out, "cache_write_5m": 3000, "cache_write_1h": 0, "cache_read": ctx}),
         );
+    }
+
+    /// The git panel: a branch, a few uncommitted files, and (session 1 only) an open PR.
+    fn git(&mut self, dirty: usize) {
+        let mut e = json!({"branch": "claude/oauth-refresh", "dirty": dirty});
+        if self.many {
+            e["pr"] = json!(12);
+        }
+        self.send("Git", None, e);
+    }
+
+    /// A usage-limit message with a reset time 1 h 42 m ahead, in local time, as the transcript words it.
+    fn limit(&mut self) {
+        let at = chrono::Local::now() + chrono::Duration::minutes(102);
+        let text = format!("5-hour limit reached ∙ resets {}", at.format("%-I:%M %p"));
+        self.send("Limit", None, json!({"text": text}));
     }
 
     /// A tool call: PreToolUse, a pause, PostToolUse.
@@ -240,6 +256,7 @@ impl Sim {
         if !self.send("UserPromptSubmit", None, json!({"prompt": goal})) {
             return false;
         }
+        self.git(2 + round * 3 % 7);
         self.pause(0.5, 1.0);
         self.todos(&plan, 0);
         self.read(None, "README.md");
@@ -320,6 +337,11 @@ impl Sim {
         self.finish_spawn(&t4, "test-runner", "Write and run refresh tests", "All tests pass.");
         self.todos(&plan, 4);
         self.layers_round(round);
+        // The context fills up and Claude compacts it (session 1 every round).
+        if self.many {
+            self.send("PreCompact", None, json!({}));
+            self.ctx = 60_000;
+        }
         if self.many {
             self.swarm(round);
         }
@@ -329,6 +351,13 @@ impl Sim {
         self.tool(None, "Bash", json!({"command": "cargo clippy -- -D warnings"}), json!({"exit_code": 0}));
         self.tool(None, "Bash", json!({"command": "npm test"}), json!({"stdout": "Tests: 6 passed, 6 total", "exit_code": 0}));
         self.send("Stop", None, json!({}));
+        if !self.many {
+            // The second session compacts, then hits its usage limit and waits for the reset.
+            self.send("PreCompact", None, json!({}));
+            self.ctx = 60_000;
+            self.limit();
+            self.pause(40.0, 40.0);
+        }
         self.pause(3.0, 4.0);
         true
     }
@@ -341,6 +370,10 @@ pub fn spawn(tx: Sender<Event>, speed: f64, k: usize) {
         // Stagger the sessions so they don't move in lockstep.
         thread::sleep(Duration::from_secs_f64(k as f64 * 2.5 / speed));
         sim.send("SessionStart", None, json!({}));
+        // Session 1 runs at high effort; the other shows the model alone.
+        if sim.many {
+            sim.send("Effort", None, json!({"effort": "high"}));
+        }
         let mut round = 0;
         while sim.episode(round) {
             round += 1;

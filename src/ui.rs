@@ -167,9 +167,14 @@ pub fn draw(f: &mut Frame, app: &mut App) {
             draw_agents(f, app, a);
         }
         draw_brain(f, app, b);
-        let n_ag = app.m().usage.per_agent.len().min(6) as u16;
-        let usage_h = (n_ag * 2 + 12).clamp(14, 26).min(k.height * 2 / 3);
-        let [kn, us] = Layout::vertical([Constraint::Min(5), Constraint::Length(usage_h)]).areas(k);
+        let n_ag = app.m().usage.per_agent.len().min(4) as u16;
+        let usage_h = (n_ag + 17).clamp(19, 24).min(k.height * 2 / 3);
+        let git_h = git_height(app).min(k.height / 4);
+        let [gi, kn, us] =
+            Layout::vertical([Constraint::Length(git_h), Constraint::Min(5), Constraint::Length(usage_h)]).areas(k);
+        if git_h > 0 {
+            draw_git(f, app, gi);
+        }
         draw_knowledge(f, app, kn);
         draw_usage(f, app, us);
     }
@@ -186,6 +191,34 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     theme::apply(f.buffer_mut());
 }
 
+fn git_height(app: &App) -> u16 {
+    app.m().git.as_ref().map_or(0, |g| 4 + g.pr.is_some() as u16)
+}
+
+/// The session's branch, uncommitted files and open PR (the PR line is skipped when there is none).
+fn draw_git(f: &mut Frame, app: &App, area: Rect) {
+    let Some(g) = &app.m().git else { return };
+    let block = pane("GIT", false);
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    let w = inner.width as usize;
+    let mut lines = vec![
+        Line::from(vec![Span::styled(" ⎇ ", Style::new().fg(theme::DIM)), Span::styled(one_line(&g.branch, w.saturating_sub(4)), Style::new().fg(theme::HOT).add_modifier(Modifier::BOLD))]),
+        Line::from(vec![
+            Span::styled(" ✎ ", Style::new().fg(theme::DIM)),
+            if g.dirty == 0 {
+                Span::styled("clean", Style::new().fg(theme::MID))
+            } else {
+                Span::styled(format!("{} uncommitted file{}", g.dirty, if g.dirty == 1 { "" } else { "s" }), Style::new().fg(theme::AMBER))
+            },
+        ]),
+    ];
+    if let Some(n) = g.pr {
+        lines.push(Line::from(vec![Span::styled(" ⇄ ", Style::new().fg(theme::DIM)), Span::styled(format!("PR #{n}"), Style::new().fg(theme::ACCENT))]));
+    }
+    f.render_widget(Paragraph::new(lines), inner);
+}
+
 fn mode_badge(app: &App) -> Span<'static> {
     let (text, color) = match (app.mode, app.follow, app.playing) {
         (Mode::Live, true, _) => (" ● LIVE ".to_string(), Color::Green),
@@ -197,6 +230,25 @@ fn mode_badge(app: &App) -> Span<'static> {
     Span::styled(text, Style::new().fg(Color::Black).bg(color).add_modifier(Modifier::BOLD))
 }
 
+/// "1h 42m", or "42m 10s" under an hour.
+fn countdown(secs: f64) -> String {
+    let s = secs.max(0.0).ceil() as u64;
+    match (s / 3600, (s / 60) % 60) {
+        (0, 0) => format!("{s}s"),
+        (0, m) => format!("{m}m {:02}s", s % 60),
+        (h, m) => format!("{h}h {m}m"),
+    }
+}
+
+/// The limit badge: a countdown when the transcript gave a reset time, else just "LIMIT REACHED".
+fn limit_text(app: &App) -> Option<String> {
+    let l = app.m().usage.limit.as_ref().filter(|l| l.active(app.clock))?;
+    Some(match l.reset {
+        Some(r) => format!("LIMIT · resets in {}", countdown(r - app.clock)),
+        None => "LIMIT REACHED".to_string(),
+    })
+}
+
 fn draw_goal(f: &mut Frame, app: &App, area: Rect) {
     let g = &app.m().goal;
     let title = if app.sessions.len() > 1 {
@@ -204,7 +256,18 @@ fn draw_goal(f: &mut Frame, app: &App, area: Rect) {
     } else {
         "GOAL".to_string()
     };
-    let block = pane(&title, false).title_top(Line::from(mode_badge(app)).right_aligned());
+    let mut badges = vec![];
+    if !app.m().usage.main_model.is_empty() {
+        // The model, and the effort level when the transcript shows one.
+        let u = &app.m().usage;
+        let text = match &u.effort {
+            Some(e) => format!(" {} · {e} ", crate::usage::short_model(&u.main_model)),
+            None => format!(" {} ", crate::usage::short_model(&u.main_model)),
+        };
+        badges.push(Span::styled(text, Style::new().fg(theme::ACCENT).add_modifier(Modifier::BOLD)));
+    }
+    badges.push(mode_badge(app));
+    let block = pane(&title, false).title_top(Line::from(badges).right_aligned());
     let inner_w = area.width.saturating_sub(2) as usize;
     let (done, total) = g.progress();
     let elapsed = match g.current() {
@@ -243,6 +306,14 @@ fn draw_goal(f: &mut Frame, app: &App, area: Rect) {
     ];
     if comp > 0 {
         l2.push(Span::styled(format!("  ⟲ {comp} compactions"), Style::new().fg(Color::DarkGray)));
+    }
+    if let Some(text) = limit_text(app) {
+        let used: usize = l2.iter().map(|s| s.width()).sum();
+        let room = inner_w.saturating_sub(used + text.chars().count() + 3);
+        if room > 0 {
+            l2.push(Span::raw(" ".repeat(room)));
+            l2.push(Span::styled(format!(" {text} "), Style::new().fg(Color::White).bg(Color::Red).add_modifier(Modifier::BOLD)));
+        }
     }
     let l3 = context_line(app, inner_w);
     f.render_widget(Paragraph::new(vec![Line::from(l1), Line::from(l2), l3]).block(block), area);
@@ -751,8 +822,12 @@ fn signal_tint(app: &App) -> (Option<((u8, u8, u8), f64)>, bool, f64) {
     let waiting = sig.waiting_at.is_some();
     let breathe = 0.5 + 0.5 * (app.clock * 5.0).sin();
     let err = sig.error_level(app.clock);
+    let compact = sig.compact_level(app.clock);
     let tint = if err > 0.0 {
         Some((theme::RED_RGB, err * if (app.clock * 14.0) as i64 % 2 == 0 { 1.0 } else { 0.35 }))
+    } else if compact > 0.0 {
+        // Compaction: the wireframe flashes white-cyan and settles.
+        Some(((225, 255, 245), 0.25 + 0.75 * compact * if (app.clock * 10.0) as i64 % 2 == 0 { 1.0 } else { 0.5 }))
     } else if waiting {
         Some((theme::AMBER_RGB, 0.15 + 0.6 * breathe))
     } else {
@@ -770,6 +845,11 @@ fn now_line(app: &App, w: usize) -> Line<'static> {
         let t = format!(" LOOP? {l} ");
         used += t.chars().count() + 1;
         badges.push(Span::styled(t, Style::new().fg(Color::White).bg(Color::Red).add_modifier(Modifier::BOLD)));
+        badges.push(Span::raw(" "));
+    }
+    if sig.compact_at.is_some_and(|t| app.clock >= t && app.clock - t < 4.0) {
+        used += 20;
+        badges.push(Span::styled(" CONTEXT COMPACTED ", Style::new().fg(Color::Black).bg(Color::Cyan).add_modifier(Modifier::BOLD)));
         badges.push(Span::raw(" "));
     }
     if sig.waiting_at.is_some() {
@@ -819,6 +899,8 @@ struct LayersView<'a> {
     lit: f64,
     /// Wireframe tint: a colour and how far to blend toward it (error flash, waiting pulse).
     tint: Option<((u8, u8, u8), f64)>,
+    /// The node picked with the keys or the mouse: (layer, slot).
+    sel: Option<(crate::layers::Layer, usize)>,
 }
 
 fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widgets::canvas::Context) + 'a> {
@@ -1048,7 +1130,10 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
                 let glow = n.glow(now);
                 let hotter = hot(base, (act * 0.7).min(0.9));
                 let k = (0.3 + 0.7 * glow.max(act)) * (0.55 + 0.45 * p.2) * (0.45 + 0.55 * lit);
-                let glyph = if is_more {
+                let selected = v.sel == Some((l, slot));
+                let glyph = if selected {
+                    "◉"
+                } else if is_more {
                     "+"
                 } else if act > 0.45 {
                     "●"
@@ -1057,8 +1142,8 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
                 } else {
                     "·"
                 };
-                let mut st = Style::new().fg(rgb(hotter, k));
-                if act > 0.45 {
+                let mut st = Style::new().fg(if selected { rgb((235, 255, 240), 1.0) } else { rgb(hotter, k) });
+                if act > 0.45 || selected {
                     st = st.add_modifier(Modifier::BOLD);
                 }
                 ctx.print(p.0, p.1, Span::styled(glyph, st));
@@ -1067,10 +1152,10 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
                 }
                 let name = if is_more { format!("+{}", set.folded()) } else { one_line(&n.label, 14) };
                 let mut text = format!("{name}×{}", n.count);
-                if act > 0.12 && !n.last.is_empty() {
+                if (act > 0.12 || selected) && !n.last.is_empty() {
                     text = format!("{text} {}", one_line(&n.last, 22));
                 }
-                let pri = act * 4.0 + glow + (n.count as f64).ln_1p() * 0.1 + if p.2 > 0.5 { 0.3 } else { 0.0 };
+                let pri = if selected { 100.0 } else { 0.0 } + act * 4.0 + glow + (n.count as f64).ln_1p() * 0.1 + if p.2 > 0.5 { 0.3 } else { 0.0 };
                 labels.push((pri, p, vec![Span::styled(text, Style::new().fg(rgb(hotter, 0.45 + 0.5 * act.max(glow * 0.6))))]));
             }
         }
@@ -1091,6 +1176,57 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
 }
 
 /// Active mode: the picked session, full size, with the three layers.
+/// Where each prism node sits on screen this frame, so the mouse can find it.
+fn node_cells(app: &App, canvas: Rect) -> Vec<crate::app::NodeCell> {
+    use crate::layers::{LAYERS, SLOTS, slot_pos};
+    let ly = &app.m().layers;
+    let (wx, wy) = ((canvas.width as f64 - 1.0).max(1.0), (canvas.height as f64 - 1.0).max(1.0));
+    let mut out = vec![];
+    for l in LAYERS {
+        let set = ly.set(l);
+        let slots = (0..set.nodes.len()).chain((set.folded() > 0).then_some(SLOTS - 1));
+        for slot in slots {
+            let p = crate::brain::project(slot_pos(l, slot), app.spin(), app.brain_aspect);
+            let (col, row) = (canvas.x as f64 + p.0 * wx, canvas.y as f64 + (1.0 - p.1) * wy);
+            if p.0 >= 0.0 && p.0 <= 1.0 && p.1 >= 0.0 && p.1 <= 1.0 {
+                out.push(crate::app::NodeCell { col: col as u16, row: row as u16, layer: l, slot });
+            }
+        }
+    }
+    out
+}
+
+/// The last five actions of the node under the mouse or picked with the keys.
+fn draw_node_card(f: &mut Frame, app: &App, canvas: Rect, sel: Option<(crate::layers::Layer, usize)>) {
+    use crate::layers::SLOTS;
+    let Some((l, slot)) = sel else { return };
+    let set = app.m().layers.set(l);
+    let node = if slot == SLOTS - 1 && set.folded() > 0 { &set.more } else if let Some(n) = set.nodes.get(slot) { n } else { return };
+    if node.hist.is_empty() || canvas.width < 24 || canvas.height < 4 {
+        return;
+    }
+    let title = if slot == SLOTS - 1 && set.folded() > 0 { format!("+{} more ×{}", set.folded(), node.count) } else { format!("{} ×{}", one_line(&node.label, 18), node.count) };
+    let w = 40.min(canvas.width - 2);
+    let h = (node.hist.len() as u16 + 2).min(canvas.height);
+    // Keep the card off the node: on the side of the canvas it isn't on.
+    let col = app.node_cells.iter().find(|c| c.layer == l && c.slot == slot).map(|c| c.col).unwrap_or(canvas.x);
+    let x = if col > canvas.x + canvas.width / 2 { canvas.x + 1 } else { canvas.x + canvas.width - w - 1 };
+    let area = Rect::new(x, canvas.y + 1, w, h);
+    let lines: Vec<Line> = node
+        .hist
+        .iter()
+        .rev()
+        .map(|(ts, what)| {
+            Line::from(vec![
+                Span::styled(format!("{} ", clock_str(*ts)), Style::new().fg(theme::DIM)),
+                Span::styled(one_line(what, w.saturating_sub(12) as usize), Style::new().fg(theme::TEXT)),
+            ])
+        })
+        .collect();
+    f.render_widget(Clear, area);
+    f.render_widget(Paragraph::new(lines).block(pane(&title, true)), area);
+}
+
 fn draw_layers(f: &mut Frame, app: &mut App, area: Rect, focused: bool) {
     let (tint, waiting, breathe) = signal_tint(app);
     let m = app.m();
@@ -1104,6 +1240,9 @@ fn draw_layers(f: &mut Frame, app: &mut App, area: Rect, focused: bool) {
     let [canvas_area, now_area, info_area] =
         Layout::vertical([Constraint::Min(3), Constraint::Length(1), Constraint::Length(2)]).areas(inner);
     app.brain_aspect = canvas_area.width as f64 / (canvas_area.height.max(1) as f64 * 2.0);
+    app.prism_area = canvas_area;
+    app.node_cells = node_cells(app, canvas_area);
+    let sel = app.picked_node();
     let m = app.m();
     let view = LayersView {
         m,
@@ -1115,9 +1254,11 @@ fn draw_layers(f: &mut Frame, app: &mut App, area: Rect, focused: bool) {
         compact: false,
         lit: 1.0,
         tint,
+        sel,
     };
     f.render_widget(layers_canvas(view), canvas_area);
     f.render_widget(Paragraph::new(now_line(app, now_area.width as usize)), now_area);
+    draw_node_card(f, app, canvas_area, sel);
     use crate::layers::Layer;
     let count = |l: Layer| {
         let s = m.layers.set(l);
@@ -1140,7 +1281,7 @@ fn draw_layers(f: &mut Frame, app: &mut App, area: Rect, focused: bool) {
         Span::styled(format!("{fail} failed"), Style::new().fg(if fail > 0 { Color::Red } else { Color::DarkGray })),
     ]);
     let line2 = Line::from(Span::styled(
-        format!("{} sessions running   [m] fleet  [s] next session  [d] diff map", app.live_sessions().len()),
+        format!("{} running  [m] fleet [s] session [d] diff  hover a node, or [2] then ↑↓, for its last actions", app.live_sessions().len()),
         Style::new().fg(Color::DarkGray),
     ));
     f.render_widget(Paragraph::new(vec![line1, line2]), info_area);
@@ -1195,6 +1336,7 @@ fn draw_fleet(f: &mut Frame, app: &mut App, area: Rect) {
                 rows: ia.height,
                 compact: true,
                 lit: 0.25 + 0.75 * act,
+                sel: None,
                 tint: None,
             };
             f.render_widget(layers_canvas(view), ia);
@@ -1472,12 +1614,13 @@ fn draw_goal_history(f: &mut Frame, app: &App) {
 }
 
 fn draw_help(f: &mut Frame) {
-    let area = centered(f.area(), 66, 28);
+    let area = centered(f.area(), 70, 29);
     f.render_widget(Clear, area);
     let rows = [
         ("Tab / 1-4", "focus agents, brain, knowledge, usage"),
         ("z", "zoom the focused pane"),
-        ("↑↓ j k", "move selection (brain: cycle neurons)"),
+        ("↑↓ j k", "move selection (prism: pick a node, shows its last 5 actions)"),
+        ("mouse", "hover a prism node for its last 5 actions"),
         ("Enter", "agents: filter by agent · knowledge: open, or jump to neuron"),
         ("Esc", "clear filter, search and selection"),
         ("/", "search the knowledge trees"),
@@ -1606,12 +1749,12 @@ fn draw_usage(f: &mut Frame, app: &App, area: Rect) {
     let focused = app.focus == Focus::Usage;
     let m = app.m();
     let u = &m.usage;
-    let fc = app.forecast();
-    let block = pane("TOKENS & BURN", focused);
+    let block = pane("TOKENS & COST", focused);
     let inner = block.inner(area);
     f.render_widget(block, area);
     let w = inner.width as usize;
     let dim = Style::new().fg(theme::DIM);
+    let bold = Style::new().fg(theme::HOT).add_modifier(Modifier::BOLD);
     let mut lines: Vec<Line> = vec![];
 
     // ---- tokens table ----
@@ -1631,7 +1774,7 @@ fn draw_usage(f: &mut Frame, app: &App, area: Rect) {
             dim,
         )));
     }
-    let table_room = (inner.height as usize).saturating_sub(13).max(2);
+    let table_room = (inner.height as usize).saturating_sub(14).max(2);
     for (id, a) in rows.iter().take(table_room) {
         let label = one_line(&m.agent_label(id), name_w);
         let color = agent_color(m.agents.color(id));
@@ -1643,107 +1786,73 @@ fn draw_usage(f: &mut Frame, app: &App, area: Rect) {
     }
     let (ti, to, tc) = u.per_agent.values().fold((0, 0, 0), |(i, o, c), a| (i + a.input + a.cache_write, o + a.output, c + a.cache_read));
     let total_t = row("TOTAL".into(), tokens(ti), tokens(to), tokens(tc), String::new());
-    let bold = Style::new().fg(theme::HOT).add_modifier(Modifier::BOLD);
     lines.push(Line::from(vec![
         Span::styled(total_t[..total_t.len() - 7].to_string(), bold),
         Span::styled(format!("{:>7}", format!("${:.2}", u.total_cost())), bold),
     ]));
-    // "+N" just above the token count, fading out over a second.
+
+    // ---- the counters: "+N" and "+$0.03" fade out above the totals over a second ----
+    let fade = |age: Option<f64>| (1.0 - age.unwrap_or(1.0)).clamp(0.0, 1.0);
+    let (half, rest) = (w / 2, w - w / 2);
     let gain: u64 = app.token_gains.iter().map(|g| g.1).sum();
-    let age = app.token_gains.last().map(|g| g.0.elapsed().as_secs_f64()).unwrap_or(1.0);
-    let fade = (1.0 - age).clamp(0.0, 1.0);
-    let plus = if gain > 0 && fade > 0.0 { format!("+{}", grouped(gain)) } else { String::new() };
-    lines.push(Line::from(Span::styled(
-        format!("{plus:>w$}", w = w),
-        Style::new().fg(rgb((225, 255, 230), 0.15 + 0.85 * fade)),
-    )));
+    let tok_fade = fade(app.token_gains.last().map(|g| g.0.elapsed().as_secs_f64()));
+    let usd: f64 = app.cost_gains.iter().map(|g| g.1).sum();
+    let usd_fade = fade(app.cost_gains.last().map(|g| g.0.elapsed().as_secs_f64()));
+    let plus_t = if gain > 0 && tok_fade > 0.0 { format!("+{}", grouped(gain)) } else { String::new() };
+    let plus_u = if usd > 0.0 && usd_fade > 0.0 { format!("+${:.2}", usd) } else { String::new() };
+    let glow = |k: f64| Style::new().fg(rgb((225, 255, 230), 0.15 + 0.85 * k));
     lines.push(Line::from(vec![
-        Span::styled(format!("{:<w2$}", "tokens", w2 = w.saturating_sub(12)), dim),
-        Span::styled(format!("{:>12}", grouped(u.total_tokens())), Style::new().fg(theme::MID)),
+        Span::styled(format!("{plus_t:>half$}"), glow(tok_fade)),
+        Span::styled(format!("{plus_u:>rest$}"), glow(usd_fade)),
+    ]));
+    let tok_cell = grouped(u.total_tokens());
+    let usd_cell = format!("${:.2}", u.total_cost());
+    let of = app.budget.map(|b| format!(" of ${b:.0}")).unwrap_or_default();
+    let usd_pad = rest.saturating_sub(usd_cell.chars().count() + of.chars().count());
+    lines.push(Line::from(vec![
+        Span::styled("tokens", dim),
+        Span::styled(format!("{tok_cell:>w2$}", w2 = half.saturating_sub(6)), Style::new().fg(theme::MID)),
+        Span::raw(" ".repeat(usd_pad)),
+        Span::styled(usd_cell, bold),
+        Span::styled(of, dim),
     ]));
 
-    // ---- money flow: $ travel down each agent's pipe into the burn meter ----
+    // ---- the last five hours across every session claude-brain saw ----
+    let (win_total, buckets) = app.window_tokens();
     lines.push(Line::from(Span::styled("-".repeat(w), Style::new().fg(theme::FAINT))));
-    let pulse = fc.accelerating() && (app.clock * 4.0) as i64 % 2 == 0;
-    let meter_w = 4usize;
-    let lab_w = 8usize.min(w / 4);
-    let side_w = 12usize;
-    let pipe_w = w.saturating_sub(lab_w + 2 + meter_w + 2 + side_w + 1).max(4);
-    let flow_rows: Vec<_> = rows.iter().take(6).collect();
-    let meter_h = flow_rows.len().max(4);
-    let fill_ratio = fc.budget.map(|b| (fc.window_used / b.max(1e-9)).clamp(0.0, 1.0));
-    let filled_rows = fill_ratio.map(|r| (r * meter_h as f64).ceil() as usize).unwrap_or(0);
-    let meter_color = match fill_ratio {
-        Some(r) if r > 0.85 => theme::RED,
-        Some(r) if r > 0.6 => theme::AMBER,
-        _ => theme::MID,
-    };
-    let mut side: Vec<Line> = vec![];
-    side.push(Line::from(Span::styled(format!("${:.2}/h", fc.rate_per_hour), Style::new().fg(if pulse { theme::HOT } else { theme::TEXT }).add_modifier(Modifier::BOLD))));
-    side.push(Line::from(Span::styled(format!("{}/min", tokens(fc.tokens_per_min as u64)), dim)));
-    match fc.budget {
-        Some(b) => {
-            side.push(Line::from(Span::styled(format!("${:.0}/${b:.0}", fc.window_used), Style::new().fg(meter_color))));
-            side.push(Line::from(match fc.hit_at {
-                Some(t) if t <= app.clock => Span::styled("LIMIT HIT", Style::new().fg(theme::RED).bold()),
-                Some(t) => Span::styled(format!("lim {}", &clock_str(t)[..5]), Style::new().fg(theme::AMBER).bold()),
-                None => Span::styled("ok to reset", Style::new().fg(theme::MID)),
-            }));
-        }
-        None => side.push(Line::from(Span::styled("no --budget", dim))),
-    }
-    if let Some(r) = fc.resets_at {
-        side.push(Line::from(Span::styled(format!("reset {}", &clock_str(r)[..5]), dim)));
-    }
-    if fc.accelerating() {
-        side.push(Line::from(Span::styled("speeding up", Style::new().fg(theme::AMBER))));
-    }
-    for r in 0..meter_h.max(side.len()) {
-        let mut spans: Vec<Span> = vec![];
-        if let Some((id, a)) = flow_rows.get(r) {
-            let color = agent_color(m.agents.color(id));
-            let label = one_line(&m.agent_label(id), lab_w);
-            spans.push(Span::styled(format!("{label:<lab_w$} "), Style::new().fg(color)));
-            spans.push(Span::styled("o", Style::new().fg(color).add_modifier(Modifier::BOLD)));
-            // A few sparse coins per pipe: busier agents get a few more, never more than 3.
-            let rate = a.rate_per_min(app.clock);
-            let phase = app.flow_phase.get(*id).copied().unwrap_or(0.0);
-            let gap = if rate > 0.0 { (pipe_w as f64 / (1.0 + (rate * 25.0).sqrt()).min(3.0)).max(10.0).max(pipe_w as f64 / 3.0 + 0.5) } else { f64::INFINITY };
-            for x in 0..pipe_w {
-                let coin = gap.is_finite() && ((x as f64 - phase).rem_euclid(gap)) < 1.0;
-                if coin {
-                    spans.push(Span::styled("$", Style::new().fg(theme::HOT).add_modifier(Modifier::BOLD)));
-                } else {
-                    spans.push(Span::styled(if rate > 0.0 { "=" } else { "-" }, Style::new().fg(if rate > 0.0 { theme::MID } else { theme::FAINT })));
-                }
-            }
-            spans.push(Span::styled(">", Style::new().fg(if rate > 0.0 { theme::TEXT } else { theme::FAINT })));
+    lines.push(Line::from(Span::styled("seen by claude-brain, 5h", dim)));
+    let top = buckets.iter().copied().max().unwrap_or(0).max(1);
+    const BARS: [&str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
+    let mut gauge = vec![Span::styled(format!("{:>7} tok ", tokens(win_total)), Style::new().fg(theme::TEXT))];
+    for b in &buckets {
+        gauge.push(if *b == 0 {
+            Span::styled("·", Style::new().fg(theme::FAINT))
         } else {
-            spans.push(Span::raw(" ".repeat(lab_w + 2 + pipe_w + 1)));
-        }
-        // The meter: fills with ▓ from the bottom toward the budget.
-        if fc.budget.is_some() {
-            let from_bottom = meter_h.saturating_sub(r + 1);
-            if r < meter_h {
-                let full = from_bottom < filled_rows;
-                let st = Style::new().fg(if full && pulse { theme::HOT } else if full { meter_color } else { theme::FAINT });
-                spans.push(Span::styled("|", Style::new().fg(theme::DIM)));
-                spans.push(Span::styled(if full { "▓▓" } else { "░░" }, st));
-                spans.push(Span::styled("| ", Style::new().fg(theme::DIM)));
-            } else {
-                spans.push(Span::raw(" ".repeat(meter_w + 1)));
-            }
-        } else if r == 0 {
-            // No budget: the pipes pour into the running total.
-            let st = Style::new().fg(if pulse { theme::HOT } else { theme::TEXT }).add_modifier(Modifier::BOLD);
-            spans.push(Span::styled(format!("${:<4}", money(u.total_cost())).chars().take(meter_w + 1).collect::<String>(), st));
-        } else {
-            spans.push(Span::raw(" ".repeat(meter_w + 1)));
-        }
-        if let Some(l) = side.get(r) {
-            spans.extend(l.spans.iter().cloned());
-        }
-        lines.push(Line::from(spans));
+            Span::styled(BARS[(((*b as f64 / top as f64) * 7.0).round() as usize).min(7)], Style::new().fg(theme::MID))
+        });
+    }
+    lines.push(Line::from(gauge));
+
+    // ---- cost per prompt: the last five, newest first ----
+    lines.push(Line::from(Span::styled("-".repeat(w), Style::new().fg(theme::FAINT))));
+    let tw = w.saturating_sub(2 + 1 + 6 + 1 + 7).max(6);
+    lines.push(Line::from(Span::styled(
+        format!("{:<w1$} {:>6} {:>7}", "PROMPT", "TOK", "USD", w1 = tw + 2),
+        dim.add_modifier(Modifier::UNDERLINED),
+    )));
+    if u.prompts.is_empty() {
+        lines.push(Line::from(Span::styled("no prompts yet", dim)));
+    }
+    for p in u.prompts.iter().rev().take(5) {
+        let mut words = p.text.split_whitespace();
+        let head: Vec<&str> = words.by_ref().take(5).collect();
+        let text = format!("{}{}", head.join(" "), if words.next().is_some() { "…" } else { "" });
+        let mark = if p.compactions > 0 { Span::styled("⟲ ", Style::new().fg(theme::AMBER).add_modifier(Modifier::BOLD)) } else { Span::raw("  ") };
+        lines.push(Line::from(vec![
+            mark,
+            Span::styled(format!("{:<tw$}", one_line(&text, tw)), Style::new().fg(theme::TEXT)),
+            Span::styled(format!(" {:>6} {:>7}", tokens(p.tokens), format!("${}", money(p.cost))), Style::new().fg(theme::MID)),
+        ]));
     }
     f.render_widget(Paragraph::new(lines), inner);
 }

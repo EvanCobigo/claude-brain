@@ -30,6 +30,15 @@ pub struct Model {
     /// Since when Claude (the main agent) has been thinking: set by a prompt or a
     /// finished tool, cleared by the next tool call or Stop.
     pub thinking: Option<f64>,
+    /// Branch, uncommitted files and open PR, from the latest `Git` event.
+    pub git: Option<GitInfo>,
+}
+
+#[derive(Clone, Debug)]
+pub struct GitInfo {
+    pub branch: String,
+    pub dirty: u64,
+    pub pr: Option<u64>,
 }
 
 impl Model {
@@ -53,6 +62,7 @@ impl Model {
             layers: Layers::default(),
             last_ts: 0.0,
             thinking: None,
+            git: None,
         }
     }
 
@@ -91,6 +101,18 @@ impl Model {
             }
         }
         self.usage.apply(ev);
+        match ev.kind() {
+            "Git" => {
+                self.git = Some(GitInfo {
+                    branch: ev.str("branch").unwrap_or("").to_string(),
+                    dirty: ev.data["dirty"].as_u64().unwrap_or(0),
+                    pr: ev.data["pr"].as_u64(),
+                });
+                return;
+            }
+            "Effort" | "Limit" => return,
+            _ => {}
+        }
         if ev.kind() == "Usage" {
             // Each model call is a thinking step.
             let agent = ev.agent();
