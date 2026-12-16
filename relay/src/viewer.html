@@ -250,7 +250,7 @@ const REPLY_RGB = [255, 140, 220];   // Claude's reply packets (your prompts' pa
 const FILE_CORE = 1.75;              // a file circle's core radius: a third smaller than before, still larger than a tool diamond with its soft halo
 const TOOL_H = .13;                  // tools spread up and down within this much of their plane's height
 const TOOL_Y = .2, FILE_Y = -.2;      // the tools plane above the files plane, inside PR #9's middle layer
-const TOOL_R = .42, TOOL_SEP = IS_PHONE ? .042 : .048, YOU_SEP = .085;
+const TOOL_R = .42, TOOL_SEP = IS_PHONE ? .052 : .06, YOU_SEP = .085;
 const TOOL_GROUPS = { bg: 2.5, sh: 0, find: 1, web: 2, mcp: 3, skill: 4, gh: 5, br: 5 };   // Bash / Grep+Glob / web / MCP / skills / git: each type has its own area of the tools plane
 const YOU_AREA = { prompt: 0, todo: 1, appr: 2, ask: 3, pr: 4 };
 const toolGroup = (key) => TOOL_GROUPS[String(key).split(":")[0]] ?? 0;
@@ -258,7 +258,7 @@ const gauss = (h, salt) => Math.sqrt(-2 * Math.log(Math.max(1e-6, unit(h, salt))
 // tools: packed tightly into a small cluster near the centre of their layer, one clump per type; the spot is chosen from the name
 function placeTool(key, others) {
   const h = fnv(key), ca = toolGroup(key) * Math.PI / 3 + .4; let best = null, roomBest = -1;
-  for (let k = 0; k < 48; k++) {
+  for (let k = 0; k < 160; k++) {
     let x = .24 * Math.cos(ca) + gauss(h, 3 + 2 * k) * (.05 + .006 * k), z = .24 * Math.sin(ca) + gauss(h, 4 + 2 * k) * (.05 + .006 * k); const r = Math.hypot(x, z); if (r > TOOL_R) { x *= TOOL_R / r; z *= TOOL_R / r; }
     let room = 9; for (const o of others) { const d = Math.hypot(o.x - x, o.z - z) - TOOL_SEP; if (d < room) { room = d; if (room < 0) break; } }
     if (room >= 0) return { x, z }; if (room > roomBest) { roomBest = room; best = { x, z }; }
@@ -1451,11 +1451,13 @@ function stepNodes(S, tNow) {
 // each node sits a little above or below its layer's plane (at most 15% of the layer gap), seeded from its name so it never jumps
 const HSPREAD = .15 * .7, hOffMemo = new Map(), hOff = (key) => { let v = hOffMemo.get(key); if (v === undefined) { v = (unit(fnv(key), 77) * 2 - 1) * HSPREAD; hOffMemo.set(key, v); } return v; };   // same value as before, hashed once per name instead of every frame
 const planeY = (n, d = 0) => n.hubNode && d < 4 ? planeY(n.hubNode, d + 1) - .05 : FILE_Y + hOff(n.key);   // files sit slightly below their folder hub
+const idleTw = (key, t) => { const v = Math.sin(t * .8 + unit(fnv(String(key)), 93) * 6.28) * Math.sin(t * .31 + unit(fnv(String(key)), 95) * 6.28); return v > .75 ? (v - .75) * .8 : 0; };   // idle animation: nodes twinkle softly now and then
+const idleBob = (key) => .011 * Math.sin(curT * .55 + unit(fnv(String(key)), 91) * 6.28);   // idle animation: every node bobs gently, each on its own phase
 const nodePos = (S, l, slot) => {
   const set = S.layers.sets[l], n = slot >= 0 ? set?.nodes[slot] : null, off = n ? hOff(n.key) : 0;
-  if (l === 1 && n && n.pos) return [n.pos.x, isFileNode(n.key) ? planeY(n) : TOOL_Y + (n.pos.h ?? off), n.pos.z];   // the tools plane above the files plane
-  if (l === 3 && n && n.pos) return [n.pos.x, -.7 + off * .6, n.pos.z];
-  const p = slotPos(l, slot); return [p[0], p[1] + off, p[2]];
+  if (l === 1 && n && n.pos) return [n.pos.x, (isFileNode(n.key) ? planeY(n) : TOOL_Y + (n.pos.h ?? off)) + idleBob(n.key), n.pos.z];   // the tools plane above the files plane
+  if (l === 3 && n && n.pos) return [n.pos.x, -.7 + off * .6 + idleBob(n.key), n.pos.z];
+  const p = slotPos(l, slot); return [p[0], p[1] + off + (n ? idleBob(n.key) : 0), p[2]];
 };
 const READ_WIN = 120, TRACE_SECS = 24, TRACE_TRAVEL = 4, FIX_OPEN = 300, FIX_GREEN = 1.5, FIX_FADE = 4, SAT_MAX = 8, SAT_SECS = 60, SAT_R = .14, SAT_SPIN = .015;
 const traceStrength = (tr, t) => { const age = Math.max(0, t - tr.start); return tr.kind === "fix" ? (tr.resolved != null ? Math.max(0, 1 - Math.max(0, t - tr.resolved) / FIX_FADE) : Math.max(0, 1 - age / FIX_OPEN)) : Math.max(0, 1 - age / TRACE_SECS); };
@@ -1466,8 +1468,9 @@ const satFade = () => 1;   // satellites never fade out: they keep the same mini
 // a satellite sits on its own spot around its search tool's node (on the node itself while it has none)
 const SAT_GROUP = 5;   // a node holds at most 5 satellites; more hang on an overflow node chained to it (5 more each, and so on)
 const satHubPos = (S, tool, i, g) => { let c = nodePos(S, 1, i); for (let k = 1; k <= g; k++) { const a = unit(fnv(tool), 11 + k) * 6.2832; c = [c[0] + SAT_R * 2.4 * Math.cos(a), c[1], c[2] + SAT_R * 2.4 * Math.sin(a)]; } return c; };
-const satPos = (S, x) => { const i = S.layers.sets[1].nodes.findIndex((n) => n.key === x.tool); if (i < 0) return null; const g = Math.floor(x.slot / SAT_GROUP), c = satHubPos(S, x.tool, i, g); if (x.slot == null) return c;
-  const a = (x.slot % SAT_GROUP) * 2 * Math.PI / SAT_GROUP + 6.2832 * satPhase(x.tool) + g * .7 + curT * SAT_SPIN * (satPhase(x.tool) > .5 ? 1 : -1), r = x.kind === "pt" ? SAT_R : SAT_R * .7; return [c[0] + r * Math.cos(a), nodePos(S, 1, i)[1] + hOff(x.pattern) * .3, c[2] + r * Math.sin(a)]; };
+const satGroup = (tool) => isFileNode(tool) ? 10 : SAT_GROUP;   // files and folders hold up to 10 satellites per node, tools 5; more hang on chained overflow nodes
+const satPos = (S, x) => { const i = S.layers.sets[1].nodes.findIndex((n) => n.key === x.tool); if (i < 0) return null; const SG = satGroup(x.tool), g = Math.floor(x.slot / SG), c = satHubPos(S, x.tool, i, g); if (x.slot == null) return c;
+  const a = (x.slot % SG) * 2 * Math.PI / SG + 6.2832 * satPhase(x.tool) + g * .7 + curT * SAT_SPIN * (satPhase(x.tool) > .5 ? 1 : -1), r = x.kind === "pt" ? SAT_R : SAT_R * .7; return [c[0] + r * Math.cos(a), nodePos(S, 1, i)[1] + hOff(x.pattern) * .3, c[2] + r * Math.sin(a)]; };
 const fnRGB = (x) => { let c = FILE_RGB; if (x.modeT != null) { const age = curT - x.modeT; if (age >= 0 && age < 2.5) { const f = Math.exp(-age / .9) * .9, fc = x.mode === "r" ? READ_RGB : WRITE_RGB; c = c.map((v, i) => v + (fc[i] - v) * f); } } return c; };   // a function flashes cyan when read and amber when edited, like its file
 const boFade = (n, t) => Math.max(0, 1 - Math.max(0, t - n.lastTs) / 150);   // build outputs are faint and fade out slowly after their build
 const satRGB = (x) => x.kind === "tc" ? (x.state === "pass" ? [90, 255, 140] : x.state === "fail" ? [255, 85, 70] : FILE_RGB) : x.kind === "fn" ? fnRGB(x) : TOOL_RGB;   // functions and test cases belong to a file, flags, patterns and commits to a tool
@@ -1678,7 +1681,7 @@ function drawPrism(S, R, o) {
   }
   // search pattern satellites: small nodes around their tool's node, on a thread to it
   for (const x of L.sats) { const f = satFade(x, t), sp = x.slot != null && f > 0 ? satPos(S, x) : null, ti = loc.get(x.tool); if (!sp || !ti) continue;
-    const act = satAct(x, t), pn = L.sets[1].nodes[ti[1]], pa = pn ? Math.max(nodeAct(pn, t), pass.get("1:" + ti[1]) || 0) : 0; ctx.strokeStyle = rgba(satRGB(x), (.22 + .2 * act + .5 * pa) * f * k0); line(P(satHubPos(S, x.tool, ti[1], Math.floor(x.slot / SAT_GROUP))), P(sp));   // every connector lights up with its main node
+    const act = satAct(x, t), pn = L.sets[1].nodes[ti[1]], pa = pn ? Math.max(nodeAct(pn, t), pass.get("1:" + ti[1]) || 0) : 0; ctx.strokeStyle = rgba(satRGB(x), (.22 + .2 * act + .5 * pa) * f * k0); line(P(satHubPos(S, x.tool, ti[1], Math.floor(x.slot / satGroup(x.tool)))), P(sp));   // every connector lights up with its main node
     for (const fk of x.files) { const fl = loc.get(fk); if (fl && (act > .05 || x.kind === "cm")) { ctx.strokeStyle = rgba(TOOL_RGB, (x.kind === "cm" ? .1 : .1 * Math.min(1, act)) * f * k0); line(P(sp), P(nodePos(S, fl[0], fl[1]))); } } }
   // folder hubs: a thin line to everything inside (files and sub-folder hubs); packages: to each file that imports them; build outputs: to the command that made them
   for (const n of L.sets[1].nodes) { if (!n.kind || !["d", "pk", "bo"].includes(n.kind)) continue; const hi = loc.get(n.key); if (!hi) continue; const na = nodeAct(n, t), bf = n.kind === "bo" ? boFade(n, t) : 1; if (bf < .02) continue;
@@ -1774,7 +1777,7 @@ function drawPrism(S, R, o) {
       const dead = l === 1 && n.deleted != null && t >= n.deleted ? t - n.deleted : -1; if (dead > 3) continue;
       const bof = l === 1 && n.kind === "bo" ? boFade(n, t) : 1; if (bof < .02) continue;   // a deleted file: cracks apart, then fades out
       const bgp = l === 1 && n.bg ? Math.max(0, (.5 + .5 * Math.sin(t * 1.8)) * (n.bg.end != null && t > n.bg.end ? Math.exp(-(t - n.bg.end) / 3) : 1)) : 0;   // a background process pulses slowly while it runs and settles when it stops
-      const p = P(nodePos(S, l, slot)), a = Math.max(nodeAct(n, t), pass.get(l + ":" + slot) || 0, bgp * .5), g = nodeGlow(n, t), sc = scarLevel(n, t), c0 = hotMix(baseRGB(l, n), Math.min(.9, a * .7)), c = c0.map((x, q) => Math.round(x + (RED[q] - x) * .65 * sc)), k = nodeAlpha(g, a, p[2], lit, stale(n, t)) * (l === 3 && n.state === "pending" ? .7 : 1) * (bof < 1 ? .5 * bof : 1);
+      const p = P(nodePos(S, l, slot)), a = Math.max(nodeAct(n, t), pass.get(l + ":" + slot) || 0, bgp * .5, idleTw(n.key, t)), g = nodeGlow(n, t), sc = scarLevel(n, t), c0 = hotMix(baseRGB(l, n), Math.min(.9, a * .7)), c = c0.map((x, q) => Math.round(x + (RED[q] - x) * .65 * sc)), k = nodeAlpha(g, a, p[2], lit, stale(n, t)) * (l === 3 && n.state === "pending" ? .7 : 1) * (bof < 1 ? .5 * bof : 1);
       const rr = (2.2 + .4 * a) * .92 * (.8 + .4 * p[2]) * (W < 520 && l === 1 ? .85 : 1);   // every node is the same size
       if (dead >= 0) { const u = Math.min(1, dead / .9), ax = unit(fnv(n.key), 5) * Math.PI, fadeK = dead < .9 ? 1 : Math.max(0, 1 - (dead - .9) / 2.1);
         for (const sg of [-1, 1]) { ctx.fillStyle = rgba(c, k * fadeK * .9); ctx.beginPath(); ctx.arc(p[0] + sg * Math.cos(ax + 1.57) * u * 5, p[1] + sg * Math.sin(ax + 1.57) * u * 5, rr, ax + (sg > 0 ? 0 : Math.PI), ax + (sg > 0 ? Math.PI : 2 * Math.PI)); ctx.fill(); }
@@ -1792,7 +1795,7 @@ function drawPrism(S, R, o) {
     }
   }
   // satellite dots, their patterns (shortened to 16 characters) when just used, and "+N" for a tool's extra ones
-  { const top = new Map(); for (const x of L.sats) if (x.slot != null) top.set(x.tool, Math.max(top.get(x.tool) || 0, Math.floor(x.slot / SAT_GROUP)));
+  { const top = new Map(); for (const x of L.sats) if (x.slot != null) top.set(x.tool, Math.max(top.get(x.tool) || 0, Math.floor(x.slot / satGroup(x.tool))));
     for (const [tool, gmax] of top) { const ti = loc.get(tool); if (!ti || !gmax) continue; const pn = L.sets[1].nodes[ti[1]], pa = pn ? Math.max(nodeAct(pn, t), pass.get("1:" + ti[1]) || 0) : 0, col = baseRGB(1, pn || { key: tool });
       for (let g = 1; g <= gmax; g++) { const p0 = P(satHubPos(S, tool, ti[1], g - 1)), p1 = P(satHubPos(S, tool, ti[1], g));
         ctx.strokeStyle = rgba(col, (.22 + .5 * pa) * k0); line(p0, p1); softCircle(p1, col, .8 * (.5 + .5 * lit), 2.2 * .92 * (.8 + .4 * p1[2]), pa * 8); } } }
