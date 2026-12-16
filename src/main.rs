@@ -14,6 +14,7 @@ mod layers;
 mod model;
 mod reel;
 mod relay;
+mod signals;
 mod tailer;
 mod transcript;
 mod ui;

@@ -27,6 +27,13 @@
   .ctx { margin-top:6px; font-size:11px; color:var(--dim); }
   .ctx .bar { flex:1; }
   .mark { position:absolute; top:-2px; width:2px; height:12px; background:var(--amber); }
+  #stage { position:relative; }
+  #stage.wait::after { content:""; position:absolute; inset:0; pointer-events:none; box-shadow:inset 0 0 28px rgba(255,196,70,.35); animation:breathe 1.6s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity:.25; } }
+  #thought { position:absolute; left:10px; right:10px; bottom:6px; font-size:11px; color:var(--hot); opacity:.8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none; }
+  #thought::before { content:"> "; color:var(--mid); }
+  #tag { position:absolute; top:6px; left:10px; right:10px; display:flex; justify-content:space-between; font-size:10px; font-weight:700; letter-spacing:.08em; pointer-events:none; }
+  #tag span { padding:0 5px; border-radius:2px; } #loopTag { background:#3a0d08; color:var(--red); } #waitTag { background:#3a2c05; color:var(--amber); margin-left:auto; }
   #net { display:block; width:100%; height:min(92vw, 62vh); }
   main { padding:0 12px 40px; display:grid; grid-template-columns: minmax(0,1fr); gap:12px; }
   main > * { min-width:0; }
@@ -81,7 +88,7 @@
     <div class="row"><div class="now grow" id="now"></div><span class="muted" id="todos"></span></div>
     <div class="row ctx"><span>context</span><div class="bar" id="ctxbar"><i id="ctxfill" style="width:0"></i></div><span id="ctxtext"></span></div>
   </header>
-  <canvas id="net"></canvas>
+  <div id="stage"><canvas id="net"></canvas><div id="tag"><span id="loopTag" hidden>LOOP?</span><span id="waitTag" hidden>AWAITING INPUT</span></div><div id="thought"></div></div>
   <main>
     <section class="card">
       <h2>Tokens &amp; burn</h2>
@@ -170,6 +177,7 @@ function build(sess) {
     clusters: [], clusterIdx: new Map(),
     usage: new Map(), samples: [], context: [], compactions: [], mainModel: "", seen: new Set(), ticker: [],
     recentSig: new Map(), rereads: new Map(), fails: new Map(), endedAt: null,
+    sig: { doing: "", errorAt: null, waitAt: null, loop: null, edit: ["", 0], fail: ["", 0] },
   };
   const agent = (id, kind, parent, task, ts, status) => {
     if (!S.agents.has(id)) S.agents.set(id, { id, kind, parent, children: [], status, task: task || "", started: ts, tools: new Map(), inflight: [], last: "", color: S.nextColor++, spawn: null, msg: "" });
@@ -461,6 +469,28 @@ function build(sess) {
     if (kind === "PostToolUse") S.fails.set(ag, 0);
     if (kind === "PostToolUseFailure") { const c = (S.fails.get(ag) || 0) + 1; S.fails.set(ag, c); if (c >= 3) raise(ts, ag, "stuck", "fails", `${c} tool calls failed in a row`); }
     layerEvent(kind, e, ag, ts, R, S.agents.get(ag)?.color ?? 0);
+    // signals: current thought, error flash, waiting, loop
+    { const g = S.sig;
+      if (kind === "Notification" || kind === "PermissionRequest") g.waitAt = ts;
+      else {
+        if (kind === "SessionEnd") { g.doing = ""; g.loop = null; g.edit = ["", 0]; g.fail = ["", 0]; }
+        if (kind === "UserPromptSubmit") { g.doing = "thinking"; g.loop = null; g.edit = ["", 0]; g.fail = ["", 0]; }
+        if (kind === "Stop") g.doing = "idle";
+        if (kind === "PreToolUse") {
+          const f = fileOf(tool, input) ? R(fileOf(tool, input)) : "", cmd = String(input.command || "").trim(), q = (x) => oneLine(x, 100);
+          g.doing = ({ Edit: "editing " + f, MultiEdit: "editing " + f, NotebookEdit: "editing " + f, Write: "writing " + f, Read: "reading " + f, NotebookRead: "reading " + f, Bash: "running " + q(cmd),
+            Grep: "searching " + (input.pattern || ""), Glob: "searching " + (input.pattern || ""), WebSearch: "searching web: " + (input.query || ""), WebFetch: "fetching " + (input.url || ""),
+            Agent: "delegating: " + q(input.description || ""), Task: "delegating: " + q(input.description || ""), TodoWrite: "updating todos" })[tool] || "using " + tool;
+          if (["Edit", "Write", "MultiEdit", "NotebookEdit"].includes(tool)) { g.edit = g.edit[0] === f ? [f, g.edit[1] + 1] : [f, 1]; g.loop = g.edit[1] >= 5 ? `${base(f)} edited ${g.edit[1]}×` : null; }
+          else if (tool === "Bash" && cmd !== g.fail[0]) { g.fail = ["", 0]; g.loop = null; }
+        }
+        if (kind === "PostToolUse" && tool === "Bash" && g.fail[1]) { g.fail = ["", 0]; g.loop = null; }
+        if (kind === "PostToolUseFailure") {
+          g.errorAt = ts;
+          if (tool === "Bash") { const c = String(input.command || "").trim(); g.fail = g.fail[0] === c ? [c, g.fail[1] + 1] : [c, 1]; if (g.fail[1] >= 3) g.loop = `\`${oneLine(c, 30)}\` failed ${g.fail[1]}×`; }
+        }
+        if (["UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "SessionEnd"].includes(kind)) g.waitAt = null;
+      } }
     // ticker
     const label = ag === "main" ? "main" : (S.agents.get(ag)?.kind || "agent");
     const what = kind === "PreToolUse" ? summary(tool, input) : kind === "PostToolUseFailure" ? "✗ " + tool : kind === "UserPromptSubmit" ? `prompt “${oneLine(e.prompt, 40)}”` : kind === "SubagentStart" ? "started" : kind === "SubagentStop" ? "finished" : kind === "Stop" ? "turn done" : kind === "PreCompact" ? "compacting" : null;
@@ -856,9 +886,13 @@ function frame() {
 function drawDiff(S, t, angle, aspect, W, H) {
   const P = (p) => { const s = project(p, angle, aspect); return [s[0] * W, (1 - s[1]) * H, s[2]]; };
   const line = (p, q) => { ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); };
-  const [fr, fg, fb] = hsv(phosphor(S.penHue), .75, .95);
-  ctx.save(); ctx.shadowColor = `rgb(${fr | 0},${fg | 0},${fb | 0})`; ctx.shadowBlur = 8; ctx.lineWidth = 1.1;
-  for (const [a, b] of HEX) { const p = P(a), q = P(b), d = (p[2] + q[2]) / 2; ctx.strokeStyle = `rgba(${fr | 0},${fg | 0},${fb | 0},${.3 + .55 * d})`; line(p, q); }
+  // the glowing wireframe
+  let [fr, fg, fb] = hsv(phosphor(S ? S.penHue : 200), .75, .95);
+  if (S) { const g = S.sig, age = t - (g.errorAt ?? -9);
+    if (age >= 0 && age < 1) { const w = (1 - age) * (Math.floor(wall / 70) % 2 ? .35 : .8); fr += (255 - fr) * w; fg += (85 - fg) * w; fb += (70 - fb) * w; }
+    signalDOM(g, t); }
+  ctx.save(); ctx.shadowColor = `rgb(${fr|0},${fg|0},${fb|0})`; ctx.shadowBlur = 8; ctx.lineWidth = 1.1;
+  for (const [a, b] of HEX) { const p = P(a), q = P(b), d = (p[2] + q[2]) / 2; ctx.strokeStyle = `rgba(${fr|0},${fg|0},${fb|0},${.3 + .55 * d})`; line(p, q); }
   ctx.restore();
   const diffAge = (performance.now() - diffSince) / 1000, touched = (n) => n.reads + n.edits > 0;
   const vis = S.neurons.map((n, i) => i).filter((i) => diffAge > 2.5 ? S.neurons[i].edited : touched(S.neurons[i]));
@@ -877,6 +911,15 @@ function drawDiff(S, t, angle, aspect, W, H) {
   }
   ctx.fillStyle = "#3a8a52"; ctx.font = "600 12px ui-monospace, Menlo, monospace"; const ed = S.neurons.filter((n) => n.edited);
   ctx.fillText(`session diff: ${ed.length} files  +${ed.reduce((a, n) => a + n.plus, 0)} -${ed.reduce((a, n) => a + n.minus, 0)}`, 12, H - 14);
+}
+
+let notifiedWait = null;
+function signalDOM(g, t) {
+  const set = (id, v) => { const el = $(id); if (el.textContent !== v) el.textContent = v; };
+  set("thought", g.doing || "idle");
+  $("loopTag").hidden = !g.loop; set("loopTag", g.loop ? "LOOP? " + g.loop : "LOOP?");
+  $("waitTag").hidden = !g.waitAt; $("stage").classList.toggle("wait", !!g.waitAt);
+  if (g.waitAt && g.waitAt !== notifiedWait) { notifiedWait = g.waitAt; if (Date.now() / 1000 - g.waitAt < 30 && navigator.vibrate) try { navigator.vibrate([200, 100, 200]); } catch (e) {} }
 }
 
 // ---------- start ----------
