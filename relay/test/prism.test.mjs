@@ -246,16 +246,6 @@ test("file layer: functions from an edit's old_string, a read's line range and a
   assert.ok(bar && bar.kind === "fn" && bar.mode === "r", "read range");
   assert.ok(baz && baz.kind === "fn" && baz.mode === "r", "grep hit");
 });
-test("file layer: packages link to every file that imports them", () => {
-  const code = "import React from 'react';\nimport { x } from './local';\nconst fs = require('node:fs');\nimport '@scope/pkg/deep';";
-  same(api.importsOf(code), ["react", "@scope/pkg", "fs"]);
-  same(api.importsOf("from os.path import join\nimport numpy as np\nimport a, b.c\nfrom . import z"), ["os", "a", "b"]);
-  same(api.importsOf("use serde::Serialize;\nuse crate::x;\nuse std::io;\nextern crate rand;"), ["serde", "std", "rand"]);
-  const S = run([pre(100, "Write", { file_path: "/r/a.ts", content: code }, "a"), pre(110, "Write", { file_path: "/r/b.ts", content: "import React from 'react'" }, "b")]);
-  const react = node(S, "pk:react"); assert.ok(react && react.users.has("f:a.ts") && react.users.has("f:b.ts"));
-  assert.ok(routes(S).some((r) => r.join() === "C,f:a.ts,pk:react"), "Claude -> file -> package");
-  assert.ok(Math.hypot(react.pos.x, react.pos.z) < .3, "packages sit in their own inner area");
-});
 test("file layer: web pages sit on the outer edge, grouped by domain, with a real path back to Claude", () => {
   const S = run([pre(100, "WebFetch", { url: "https://docs.rs/serde/latest/serde/" }, "a"), pre(110, "Bash", { command: "curl -s https://docs.rs/tokio" }, "b"), pre(120, "Bash", { command: "curl https://example.com/x?y=1" }, "c")]);
   const a = node(S, "u:docs.rs/serde/latest/serde"), b = node(S, "u:docs.rs/tokio"), c = node(S, "u:example.com/x");
@@ -276,16 +266,14 @@ test("file layer: a build's output files hang on its command and fade", () => {
   assert.ok(routes(S).some((r) => r.join() === "C,sh:npm,bo:dist/index.html"));
   assert.ok(!node(S, "bo:dist/index.html") || !node(S, "f:dist/index.html"), "not a file node");
 });
-test("file layer: packages are never folded away", () => {
-  const pairs = []; for (let i = 0; i < 130; i++) pairs.push(pre(100 + i, "Write", { file_path: `/r/a.ts`, content: `import x from 'pkg${i}'` }, "w" + i));
-  const S = run(pairs), pk = S.layers.sets[1].nodes.filter((n) => n.kind === "pk");
-  assert.equal(pk.length, 130); assert.equal(S.layers.sets[1].folded.size, 0);
-  const P2 = api.build(session(pairs)); assert.ok(P2);
-});
-
 test("folder hubs are parents: their files surround them and sit slightly below", () => {
   const S = run([pre(100, "Read", { file_path: "/r/src/a.rs" }, "a"), pre(101, "Read", { file_path: "/r/src/b.rs" }, "b")]);
   const hub = node(S, "d:src"), f = node(S, "f:src/a.rs"); assert.ok(hub && f.hubNode === hub && node(S, "f:src/b.rs").hubNode === hub);
   for (let i = 0; i < 80; i++) api.stepNodes(S, 100 + i);
   assert.ok(api.nodePos(S, 1, S.layers.sets[1].nodes.indexOf(f))[1] < api.nodePos(S, 1, S.layers.sets[1].nodes.indexOf(hub))[1], "below the hub");
+});
+
+test("no package nodes: imports make no node", () => {
+  const S = run([pre(100, "Write", { file_path: "/r/a.ts", content: "import x from 'pkg'" }, "w")]);
+  assert.equal(S.layers.sets[1].nodes.filter((n) => n.kind === "pk").length, 0);
 });
