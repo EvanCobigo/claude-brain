@@ -238,6 +238,7 @@ const isFileNode = (k) => /^(f|d|pk|u|bo):/.test(String(k));   // everything on 
 const CAP_AUX = 3000;   // folder hubs, packages, web pages and build outputs each hold this many before folding into "+N"
 const PKG_RGB = [190, 150, 255], PAGE_RGB = [130, 175, 215], BUILD_RGB = [190, 165, 130];   // packages violet squares, web pages blue-grey rings (flash cyan), build outputs faint tan
 const TOOL_RGB = [255, 176, 60], FILE_RGB = [110, 150, 255];   // tools: warm, files: cool (the legend uses the same)
+const HUB_RGB = [175, 200, 255];   // a folder hub: the same size as every node, a paler blue; its files surround it, slightly below
 const READ_RGB = [60, 225, 255], WRITE_RGB = [255, 150, 40];   // a file flashes cyan when read and amber when written; its resting colour drifts toward whichever it gets more
 let curT = 0;   // the time of the frame being drawn (line ends and nodes read the same file colour)
 // the verbs Claude Code itself rotates while it thinks (taken from its own package)
@@ -733,10 +734,10 @@ function build(sess) {
   const actMode = (a, tool) => a.mode !== undefined ? a.mode : (tool === "Read" || tool === "NotebookRead") ? "r" : ["Edit", "MultiEdit", "NotebookEdit", "Write"].includes(tool) ? "w" : null;
   // a folder hub per folder with touched files (and up to two parents above it); it lights whenever a file inside is read or written
   const hubFor = (fileKey, mode, ts, color) => {
-    const parts = fileKey.slice(2).split("/"); parts.pop(); let child = fileKey;
+    const parts = fileKey.slice(2).split("/"); parts.pop(); let child = fileKey, childNode = L.sets[1].nodes.find((n) => n.key === fileKey);
     for (let k = 0; k < 3 && parts.length; k++, parts.pop()) {
       const d = parts.join("/"), key = "d:" + d, i = touch(1, key, base(d) + "/", "files in " + d, ts, color, ["c"]); if (i < 0) return;
-      const h = L.sets[1].nodes[i]; (h.members || (h.members = new Set())).add(child); markRW(h, mode, ts); child = key;
+      const h = L.sets[1].nodes[i]; (h.members || (h.members = new Set())).add(child); if (childNode && childNode !== h && !childNode.hubNode) childNode.hubNode = h; markRW(h, mode, ts); child = key; childNode = h;
     }
   };
   // functions on matched lines of a grep: small nodes off the file they are in, flashing cyan
@@ -1438,16 +1439,18 @@ function stepNodes(S, tNow) {
       if (d < SEP_HARD) { const nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0, m = Math.min(.01, (SEP_HARD - d) / 2); a.x += nx * m; a.z += nz * m; b.x -= nx * m; b.z -= nz * m; } }
     for (const x of nodes) { const p = x.pos, r = Math.hypot(p.x, p.z); if (r < BAND_MIN || r > BAND_MAX) { const k = Math.min(BAND_MAX, Math.max(BAND_MIN, r)) / Math.max(1e-6, r); p.x *= k; p.z *= k; } }
   }
-  // folder hubs sit in the middle of what is inside them (deepest folder first, so a parent follows its sub-folders)
-  { const all = new Map(S.layers.sets[1].nodes.filter((x) => x.pos).map((x) => [x.key, x])), hubs = [...all.values()].filter((x) => x.kind === "d" && x.members).sort((a, b) => b.key.length - a.key.length);
-    for (const h of hubs) { let sx = 0, sz = 0, c = 0; for (const mk of h.members) { const m = all.get(mk); if (m) { sx += m.pos.x; sz += m.pos.z; c++; } } if (c) { h.pos.x = sx / c; h.pos.z = sz / c; } } }
+  // a folder hub is a parent: its files (and sub-folder hubs) settle in rings around it (parents first, so nested hubs carry their own rings along)
+  { const hubs = S.layers.sets[1].nodes.filter((x) => x.kind === "d" && x.members && x.pos).sort((a, b) => a.key.length - b.key.length), byKey = new Map(S.layers.sets[1].nodes.filter((x) => x.pos).map((x) => [x.key, x])), rate = Math.min(1, dt * 1.5);
+    for (const h of hubs) { let k = 0; for (const mk of h.members) { const m = byKey.get(mk); if (!m || m.hubNode !== h) continue; const ring = Math.floor(k / 6), a = (k % 6) * Math.PI / 3 + ring * Math.PI / 6 + unit(fnv(h.key), 41) * 6.28, r = .11 + .08 * ring; k++;
+      m.pos.x += (h.pos.x + r * Math.cos(a) - m.pos.x) * rate; m.pos.z += (h.pos.z + r * Math.sin(a) - m.pos.z) * rate; m.pos.vx = m.pos.vz = 0; } } }
 }
 // where a node is drawn: middle-layer nodes wherever they have drifted to, the rest on their ring slot
 // each node sits a little above or below its layer's plane (at most 15% of the layer gap), seeded from its name so it never jumps
 const HSPREAD = .15 * .7, hOffMemo = new Map(), hOff = (key) => { let v = hOffMemo.get(key); if (v === undefined) { v = (unit(fnv(key), 77) * 2 - 1) * HSPREAD; hOffMemo.set(key, v); } return v; };   // same value as before, hashed once per name instead of every frame
+const planeY = (n, d = 0) => n.hubNode && d < 4 ? planeY(n.hubNode, d + 1) - .05 : FILE_Y + hOff(n.key);   // files sit slightly below their folder hub
 const nodePos = (S, l, slot) => {
   const set = S.layers.sets[l], n = slot >= 0 ? set?.nodes[slot] : null, off = n ? hOff(n.key) : 0;
-  if (l === 1 && n && n.pos) return [n.pos.x, isFileNode(n.key) ? FILE_Y + off : TOOL_Y + (n.pos.h ?? off), n.pos.z];   // the tools plane above the files plane
+  if (l === 1 && n && n.pos) return [n.pos.x, isFileNode(n.key) ? planeY(n) : TOOL_Y + (n.pos.h ?? off), n.pos.z];   // the tools plane above the files plane
   if (l === 3 && n && n.pos) return [n.pos.x, -.7 + off * .6, n.pos.z];
   const p = slotPos(l, slot); return [p[0], p[1] + off, p[2]];
 };
@@ -1484,7 +1487,7 @@ function fileRGB(n, rest = FILE_RGB) {
   return c;
 }
 function baseRGB(l, n) {
-  if (l === 1) return !isFileNode(n.key) ? TOOL_RGB : n.kind === "pk" ? PKG_RGB : n.kind === "u" ? fileRGB(n, PAGE_RGB) : n.kind === "bo" ? BUILD_RGB : fileRGB(n);
+  if (l === 1) return !isFileNode(n.key) ? TOOL_RGB : n.kind === "pk" ? PKG_RGB : n.kind === "u" ? fileRGB(n, PAGE_RGB) : n.kind === "bo" ? BUILD_RGB : fileRGB(n, n.kind === "d" ? HUB_RGB : FILE_RGB);
   if (l === 3) { if (n.kind === "appr") return n.state === "denied" ? RED : GREEN; if (n.kind === "pr") return n.state === "merged" ? VIOLET : n.state === "closed" ? GREY : LAYER_RGB[2]; if (n.kind === "todo" && n.state === "done") return GREEN; return LAYER_RGB[2]; }
   return LAYER_RGB[l];
 }
@@ -1505,7 +1508,8 @@ function routeOf(pl) {
   const h = fnv(String(pl.start) + "|" + pl.to.join(":") + "|" + pl.from.join(":")), raw = [pl.from, ...(pl.via || []), pl.to], ns = [raw[0]]; let q = 0n;
   // a signal arriving at Claude or at you goes in through one of that node's spires (random); what they send leaves straight from the node
   for (let k = 1; k < raw.length; k++) { const r = raw[k], prev = ns[ns.length - 1], pick = (m) => pl.seq != null ? (pl.seq + Number(q++)) % m : Number((h >> (8n * q++)) % BigInt(m));
-    if (r[0] === "c" && !isSpire(prev)) ns.push(["p", pick(SPIRES)]); else if (r[0] === "y" && prev[0] !== "u") ns.push(["u", pick(6)]); ns.push(r); }
+    if (r[0] === "c" && !isSpire(prev)) ns.push(["p", pick(SPIRES)]); else if (r[0] === "y" && prev[0] !== "u" && prev[0] !== "n") ns.push(["u", pick(6)]); ns.push(r);
+    if (r[0] === "y" && raw[k + 1] && (raw[k + 1][0] === "c" || isSpire(raw[k + 1]))) ns.push(["u", pick(6)]); }   // prompts reach you directly; you sends them out through one of your spires
   return pl._rt = ns;
 }
 const pulseNodes = routeOf;
@@ -1763,7 +1767,7 @@ function drawPrism(S, R, o) {
         for (const sg of [-1, 1]) { ctx.fillStyle = rgba(c, k * fadeK * .9); ctx.beginPath(); ctx.arc(p[0] + sg * Math.cos(ax + 1.57) * u * 5, p[1] + sg * Math.sin(ax + 1.57) * u * 5, rr, ax + (sg > 0 ? 0 : Math.PI), ax + (sg > 0 ? Math.PI : 2 * Math.PI)); ctx.fill(); }
         if (dead < 1.2) { ctx.strokeStyle = rgba([255, 235, 200], (1 - dead / 1.2) * .9); ctx.lineWidth = .8; ctx.beginPath(); for (let j = -3; j <= 3; j++) { const q = j / 3 * rr * 1.5, w = j % 2 ? 1.3 : -1.3; ctx.lineTo(p[0] + Math.cos(ax) * q - Math.sin(ax) * w, p[1] + Math.sin(ax) * q + Math.cos(ax) * w); } ctx.stroke(); }
         continue; }
-      if (l === 1 && !isMore) { if (n.kind === "d") { softCircle(p, c, k, rr, a * 12); ctx.strokeStyle = rgba(c, k * .8); ctx.lineWidth = .8; ctx.beginPath(); ctx.arc(p[0], p[1], rr * 1.7, 0, 7); ctx.stroke(); }
+      if (l === 1 && !isMore) { if (n.kind === "d") softCircle(p, c, k, rr, a * 12);
         else if (n.kind === "pk") { ctx.fillStyle = rgba(c, Math.min(1, k * 1.1)); if (a > .08) { ctx.shadowColor = rgba(c, 1); ctx.shadowBlur = a * 8; } ctx.fillRect(p[0] - rr, p[1] - rr, rr * 2, rr * 2); ctx.shadowBlur = 0; }
         else if (n.kind === "u") { ctx.fillStyle = rgba(c, k * .25); ctx.beginPath(); ctx.arc(p[0], p[1], rr * 1.8, 0, 7); ctx.fill(); ctx.strokeStyle = rgba(c, k); ctx.lineWidth = 1.1; ctx.beginPath(); ctx.arc(p[0], p[1], rr, 0, 7); ctx.stroke(); }
         else if (isFileNode(n.key)) softCircle(p, c, k, rr, a * 12); else diamond(p, rgba(c, Math.min(1, k * 1.15)), rr * (1 + .25 * bgp), a * 12 + bgp * 8); }   // files: larger soft circles, tools: small bright diamonds
@@ -1799,7 +1803,7 @@ function drawPrism(S, R, o) {
     dot([lx - 1.5, ly + 28], rgba(TOOL_RGB, .7), 1, 0); dot([lx + 1.5, ly + 29.5], rgba(FILE_RGB, .7), 1, 0); ctx.fillStyle = lc; ctx.fillText("flags · functions · commits", lx + 10, ly + 28);
     softCircle([lx, ly + 42], READ_RGB, .8, FILE_CORE, 0); ctx.fillStyle = lc; ctx.fillText("file read", lx + 10, ly + 42);
     softCircle([lx, ly + 56], WRITE_RGB, .8, FILE_CORE, 0); ctx.fillStyle = lc; ctx.fillText("file written", lx + 10, ly + 56);
-    softCircle([lx, ly + 70], FILE_RGB, .8, FILE_CORE * 1.5, 0); ctx.strokeStyle = rgba(FILE_RGB, .6); ctx.lineWidth = .8; ctx.beginPath(); ctx.arc(lx, ly + 70, FILE_CORE * 2.6, 0, 7); ctx.stroke(); ctx.fillStyle = lc; ctx.fillText("folder", lx + 12, ly + 70);
+    softCircle([lx, ly + 70], HUB_RGB, .9, FILE_CORE, 0); ctx.fillStyle = lc; ctx.fillText("folder", lx + 10, ly + 70);
     dot([lx - 1.5, ly + 84], rgba(FILE_RGB, .7), 1, 0); dot([lx + 1.5, ly + 85.5], rgba(READ_RGB, .8), 1, 0); dot([lx + 4, ly + 83], rgba(WRITE_RGB, .8), 1, 0); ctx.fillStyle = lc; ctx.fillText("function", lx + 10, ly + 84);
     ctx.fillStyle = rgba(PKG_RGB, .9); ctx.fillRect(lx - 2, ly + 96, 4, 4); ctx.fillStyle = lc; ctx.fillText("package", lx + 10, ly + 98);
     ctx.strokeStyle = rgba(PAGE_RGB, .9); ctx.lineWidth = 1.1; ctx.beginPath(); ctx.arc(lx, ly + 112, 2.6, 0, 7); ctx.stroke(); ctx.fillStyle = lc; ctx.fillText("web page", lx + 10, ly + 112);
