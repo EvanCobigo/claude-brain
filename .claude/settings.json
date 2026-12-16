@@ -9,6 +9,16 @@
             "url": "http://127.0.0.1:7878/event"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "async": true,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/claude_brain_relay.py\" https://claude-brain-relay.evancobigo.workers.dev 2>/dev/null || true",
+            "timeout": 15,
+            "type": "command"
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -18,6 +28,16 @@
             "timeout": 2,
             "type": "http",
             "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "async": true,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/claude_brain_relay.py\" https://claude-brain-relay.evancobigo.workers.dev 2>/dev/null || true",
+            "timeout": 15,
+            "type": "command"
           }
         ]
       }
@@ -31,6 +51,16 @@
             "url": "http://127.0.0.1:7878/event"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "async": true,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/claude_brain_relay.py\" https://claude-brain-relay.evancobigo.workers.dev 2>/dev/null || true",
+            "timeout": 15,
+            "type": "command"
+          }
+        ]
       }
     ],
     "PreCompact": [
@@ -40,6 +70,16 @@
             "timeout": 2,
             "type": "http",
             "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "async": true,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/claude_brain_relay.py\" https://claude-brain-relay.evancobigo.workers.dev 2>/dev/null || true",
+            "timeout": 15,
+            "type": "command"
           }
         ]
       }
@@ -53,6 +93,16 @@
             "url": "http://127.0.0.1:7878/event"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "async": true,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/claude_brain_relay.py\" https://claude-brain-relay.evancobigo.workers.dev 2>/dev/null || true",
+            "timeout": 15,
+            "type": "command"
+          }
+        ]
       }
     ],
     "SessionEnd": [
@@ -62,6 +112,16 @@
             "timeout": 2,
             "type": "http",
             "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "async": true,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/claude_brain_relay.py\" https://claude-brain-relay.evancobigo.workers.dev 2>/dev/null || true",
+            "timeout": 15,
+            "type": "command"
           }
         ]
       }
@@ -75,6 +135,16 @@
             "url": "http://127.0.0.1:7878/event"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "async": true,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/claude_brain_relay.py\" https://claude-brain-relay.evancobigo.workers.dev 2>/dev/null || true",
+            "timeout": 15,
+            "type": "command"
+          }
+        ]
       }
     ],
     "Stop": [
@@ -84,6 +154,16 @@
             "timeout": 2,
             "type": "http",
             "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "async": true,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/claude_brain_relay.py\" https://claude-brain-relay.evancobigo.workers.dev 2>/dev/null || true",
+            "timeout": 15,
+            "type": "command"
           }
         ]
       }
@@ -97,6 +177,16 @@
             "url": "http://127.0.0.1:7878/event"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "async": true,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/claude_brain_relay.py\" https://claude-brain-relay.evancobigo.workers.dev 2>/dev/null || true",
+            "timeout": 15,
+            "type": "command"
+          }
+        ]
       }
     ],
     "SubagentStop": [
@@ -106,6 +196,16 @@
             "timeout": 2,
             "type": "http",
             "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "async": true,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/claude_brain_relay.py\" https://claude-brain-relay.evancobigo.workers.dev 2>/dev/null || true",
+            "timeout": 15,
+            "type": "command"
           }
         ]
       }
@@ -119,6 +219,16 @@
             "url": "http://127.0.0.1:7878/event"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "async": true,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/claude_brain_relay.py\" https://claude-brain-relay.evancobigo.workers.dev 2>/dev/null || true",
+            "timeout": 15,
+            "type": "command"
+          }
+        ]
       }
     ],
     "TaskCreated": [
@@ -130,6 +240,16 @@
             "url": "http://127.0.0.1:7878/event"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "async": true,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/claude_brain_relay.py\" https://claude-brain-relay.evancobigo.workers.dev 2>/dev/null || true",
+            "timeout": 15,
+            "type": "command"
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -139,6 +259,16 @@
             "timeout": 2,
             "type": "http",
             "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "async": true,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/claude_brain_relay.py\" https://claude-brain-relay.evancobigo.workers.dev 2>/dev/null || true",
+            "timeout": 15,
+            "type": "command"
           }
         ]
       }
