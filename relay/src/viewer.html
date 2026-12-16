@@ -237,8 +237,8 @@ const youCap = () => 1000;
 const isFileNode = (k) => /^(f|d|pk|u|bo):/.test(String(k));   // everything on the files plane: files, folder hubs, packages, web pages, build outputs
 const CAP_AUX = 3000;   // folder hubs, packages, web pages and build outputs each hold this many before folding into "+N"
 const PKG_RGB = [190, 150, 255], PAGE_RGB = [130, 175, 215], BUILD_RGB = [190, 165, 130];   // packages violet squares, web pages blue-grey rings (flash cyan), build outputs faint tan
-const TOOL_RGB = [255, 176, 60], FILE_RGB = [110, 150, 255];   // tools: warm, files: cool (the legend uses the same)
-const HUB_RGB = [175, 200, 255];   // a folder hub: the same size as every node, a paler blue; its files surround it, slightly below
+const TOOL_RGB = [255, 176, 60], FILE_RGB = [178, 128, 255];   // tools: warm, files: cool (the legend uses the same)
+const HUB_RGB = [212, 180, 255];   // a folder hub: the same size as every node, a paler blue; its files surround it, slightly below
 const READ_RGB = [60, 225, 255], WRITE_RGB = [255, 150, 40];   // a file flashes cyan when read and amber when written; its resting colour drifts toward whichever it gets more
 let curT = 0;   // the time of the frame being drawn (line ends and nodes read the same file colour)
 // the verbs Claude Code itself rotates while it thinks (taken from its own package)
@@ -246,9 +246,9 @@ const THINK_VERBS = ["Accomplishing","Actioning","Actualizing","Architecting","B
 const thinkVerb = (since, t) => THINK_VERBS[(Number(fnv("th" + Math.floor(since)) % BigInt(THINK_VERBS.length)) + Math.floor(Math.max(0, t - since) / 4) * 7) % THINK_VERBS.length];   // a new word every 4 seconds
 const REPLY_RGB = [255, 140, 220];   // Claude's reply packets (your prompts' packets are the you-layer blue)
 const FILE_CORE = 1.75;              // a file circle's core radius: a third smaller than before, still larger than a tool diamond with its soft halo
-const TOOL_H = .17;                  // tools spread up and down within this much of their plane's height
+const TOOL_H = .1;                   // tools spread up and down within this much of their plane's height
 const TOOL_Y = .2, FILE_Y = -.2;      // the tools plane above the files plane, inside PR #9's middle layer
-const TOOL_R = .42, TOOL_SEP = IS_PHONE ? .026 : .03, YOU_SEP = .085;
+const TOOL_R = .42, TOOL_SEP = IS_PHONE ? .042 : .048, YOU_SEP = .085;
 const TOOL_GROUPS = { bg: 2.5, sh: 0, find: 1, web: 2, mcp: 3, skill: 4, gh: 5, br: 5 };   // Bash / Grep+Glob / web / MCP / skills / git: each type has its own area of the tools plane
 const YOU_AREA = { prompt: 0, todo: 1, appr: 2, ask: 3, pr: 4 };
 const toolGroup = (key) => TOOL_GROUPS[String(key).split(":")[0]] ?? 0;
@@ -1333,6 +1333,7 @@ function animateMoney(dt, wall) {
 }
 
 // ---------- the rotating hexagon network ----------
+let dragA = 0, drag = null, dragEnd = 0;   // the diagram turns with the cursor / finger, on top of its slow spin
 const cv = $("net"), ctx = cv.getContext("2d");
 function project(p, angle, aspect) {
   const [s, c] = [Math.sin(angle), Math.cos(angle)];
@@ -1387,7 +1388,7 @@ function seedNode(S, set, n) {
   if (isFileNode(n.key) && !n.key.startsWith("f:")) return seedAux(S, set, n);
   if (!isFileNode(n.key)) {   // tools: a tight clump per type near the centre of the layer; they stay put
     let p = S.phys.get(n.key);
-    if (!p) { const others = []; for (const q of S.phys.values()) if (q.tool) others.push(q); const xz = placeTool(n.key, others); const idx = S.phys.toolN = (S.phys.toolN || 0) + 1, f = (idx * .6180339887 + (unit(fnv(n.key), 31) - .5) * .4 + 8) % 1; p = { x: xz.x, z: xz.z, vx: 0, vz: 0, tool: true, h: (f * 2 - 1) * TOOL_H }; S.phys.set(n.key, p); }   // heights spread evenly (golden-ratio steps) with a random wobble
+    if (!p) { const others = []; for (const q of S.phys.values()) if (q.tool) others.push(q); const xz = placeTool(n.key, others); const idx = S.phys.toolN = (S.phys.toolN || 0) + 1, f = (idx * .6180339887 + (unit(fnv(n.key), 31) - .5) * .4 + 8) % 1; p = { x: xz.x, z: xz.z, vx: 0, vz: 0, tool: true, h: (((toolGroup(n.key) % 6) + .5) / 6 * 2 - 1 + (f - .5) * .25) * TOOL_H }; S.phys.set(n.key, p); }   // heights spread evenly (golden-ratio steps) with a random wobble
     n.pos = p; return;
   }
   let p = S.phys.get(n.key);
@@ -1474,7 +1475,7 @@ const depthOf = (S, t) => { const l = S.think && S.think[S.think.length - 1]; re
 const stale = (n, t) => 1 - Math.pow(.5, Math.max(0, t - n.lastTs) / IDLE_HALF);
 
 // ---------- the three-layer prism ----------
-const LAYER_RGB = [[90, 255, 215], [255, 196, 70], [130, 210, 255]], GREEN = [90, 255, 140], VIOLET = [190, 140, 255], GREY = [140, 150, 150], RED = [255, 85, 70], USER = LAYER_RGB[2], AMBER = LAYER_RGB[1], LASER = [150, 255, 235];
+const LAYER_RGB = [[90, 255, 215], [255, 196, 70], [80, 150, 255]], GREEN = [90, 255, 140], VIOLET = [190, 140, 255], GREY = [140, 150, 150], RED = [255, 85, 70], USER = LAYER_RGB[2], AMBER = LAYER_RGB[1], LASER = [150, 255, 235];
 const layerY = (l) => [.7, 0, -.7, -.7][l];
 // the user layer: handed-over nodes on an outer ring, the user nodes on a small ring around "you"
 const slotPos = (l, s) => { if (s < 0) s = 11; if (l === 3) return [0, -.7, -.88]; if (l === 1 && s === 11) return [.9, 0, 0]; const a = 2 * Math.PI * s / 12 + (l === 2 ? 15 * Math.PI / 180 : 0), r = (l === 2 ? .76 : .72) + .05 * Math.floor(s / 12); return [r * Math.cos(a), layerY(l), r * Math.sin(a)]; };
@@ -1914,7 +1915,7 @@ function frame() {
   $("thought").hidden = fleetOn;
   if (fleetOn) { signalDOM(BLANK_SIG, 0); nodeCard(); return drawFleet(W, H, wall); }
   $("rp").hidden = fleetOn || diffOn;
-  const S = state, t = Date.now() / 1000 - LAG, angle = wall / 1000 * .175, aspect = W / H;
+  const S = state, t = Date.now() / 1000 - LAG, angle = wall / 1000 * .175 + dragA, aspect = W / H;
   { const sess = rp && !diffOn ? sessions.get(current) : null;
     if (sess) {   // replaying the past: the prism is built from the events up to that moment
       if (rp.sid !== current) { rp.sid = current; rp.phys = new Map(); rp.built = -1; }
@@ -1985,7 +1986,12 @@ function start() {
   $("session").onchange = (e) => pick(e.target.value, true);
   $("fleet").onclick = () => setFleet(!fleetOn);
   // Tap a fleet card to open that session; tap the prism in active mode to go back to the fleet.
+  cv.style.touchAction = "pan-y";
+  cv.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, a: dragA, moved: false }; });
+  addEventListener("pointermove", (e) => { if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 4) drag.moved = true; if (drag.moved) dragA = drag.a + dx * .008; });
+  addEventListener("pointerup", () => { if (drag && drag.moved) dragEnd = Date.now(); drag = null; });
   cv.addEventListener("click", (e) => {
+    if (Date.now() - dragEnd < 50) return;
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     if (fleetOn) { const h = fleetHits.find((h) => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h); if (h) pick(h.id, true); }
     else if (!diffOn) {
