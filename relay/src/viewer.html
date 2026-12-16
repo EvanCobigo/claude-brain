@@ -18,6 +18,7 @@
   .grow { flex:1; min-width:0; }
   select, button, input { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:4px; padding:5px 8px; }
   button.on { background:var(--mid); color:#000; border-color:var(--mid); }
+  .chip { font-size:12px; }
   .goal { font-weight:700; font-size:14px; margin-top:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--hot); }
   .goal::before { content:"> "; color:var(--mid); }
   .now { color:var(--amber); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -73,6 +74,7 @@
   <header>
     <div class="row">
       <select id="session" class="grow"></select>
+      <button id="fleet" title="Every running session, or the one you picked">Fleet</button>
       <button id="diff" title="Show only what changed">Diff</button>
     </div>
     <div class="goal" id="goal">Waiting for a session…</div>
@@ -258,10 +260,131 @@ function build(sess) {
     if (S.flashes.length > 200) S.flashes.splice(0, S.flashes.length - 200);
   };
 
+  // ---- the three layers: classified from hook data only (same rules as src/layers.rs) ----
+  const newNode = (key, label, ts) => ({ key, label, count: 0, what: "", lastTs: ts, level: 0, lt: 0, color: 0 });
+  const L = S.layers = { sets: [0, 1, 2].map(() => ({ nodes: [], folded: new Set(), more: newNode("+", "+", 0) })), subs: [], pulses: [], known: new Set() };
+  const nAct = (n, t) => n.level * Math.pow(.5, Math.max(0, t - n.lt) / 3);
+  const fire = (n, ts, amt) => { n.level = Math.min(1, nAct(n, ts) + amt); n.lt = ts; n.lastTs = ts; n.count++; };
+  const touch = (l, key, label, what, ts, color, via) => {
+    const set = L.sets[l]; let n = set.nodes.find((x) => x.key === key);
+    if (n) { fire(n, ts, .8); n.what = what; n.color = color; n.via = via; return set.nodes.indexOf(n); }
+    n = newNode(key, label, ts); n.what = what; n.color = color; n.via = via;
+    if (set.folded.has(key)) { fire(set.more, ts, .8); set.more.via = via; set.more.what = label + " " + what; return -1; }
+    fire(n, ts, .8);
+    if (set.nodes.length < 11) { set.nodes.push(n); return set.nodes.length - 1; }
+    let v = 0; set.nodes.forEach((x, i) => { const y = set.nodes[v]; if (x.count < y.count || (x.count === y.count && x.lastTs < y.lastTs)) v = i; });
+    const old = set.nodes[v]; set.nodes[v] = n; set.more.count += old.count; set.more.lastTs = Math.max(set.more.lastTs, old.lastTs); set.folded.add(old.key);
+    return v;
+  };
+  const finished = (id) => ["done", "failed"].includes(S.agents.get(id)?.status);
+  const subIndex = (id, kind, ts) => {
+    let i = L.subs.findIndex((s) => s.id === id); if (i >= 0) return i;
+    const fresh = { id, kind: kind || "subagent", started: ts };
+    if (L.subs.length >= 12) {
+      let best = -1; for (let k = 0; k < 12; k++) if (finished(L.subs[k].id) && (best < 0 || L.subs[k].started < L.subs[best].started)) best = k;
+      if (best >= 0) { L.subs[best] = fresh; return best; }
+    }
+    L.subs.push(fresh); return L.subs.length - 1;
+  };
+  const lpush = (p) => { L.pulses.push(p); if (L.pulses.length > 160) L.pulses.splice(0, L.pulses.length - 160); };
+  const act_ = (l, key, label, what, tag, inbound) => ({ l, key, label, what, tag, inbound: !!inbound });
+  const hostOf = (u) => String(u || "").replace(/^[a-z]+:\/\//i, "").split(/[\/?#]/)[0].replace(/^www\./, "");
+  const repoOf = (toks, cwd) => {
+    for (let i = 0; i < toks.length; i++) {
+      if ((toks[i] === "--repo" || toks[i] === "-R") && toks[i + 1]) return toks[i + 1];
+      const m = toks[i].match(/github\.com[:\/]+([^\/\s]+)\/([^\/\s]+)/); if (m) return m[1] + "/" + m[2].replace(/\.git$/, "");
+    }
+    return base(String(cwd || "").replace(/[\/\\]+$/, "")) || "repo";
+  };
+  const MULTI = new Set(["cargo","git","npm","pnpm","yarn","go","pip","docker","kubectl","make","uv","poetry","dotnet","bun"]);
+  const bashActs = (cmd, cwd) => {
+    const out = [], seen = new Set();
+    const segs = String(cmd || "").replace(/&&|\|\||;|\|/g, "\n").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 6);
+    for (const seg of segs) {
+      const toks = seg.split(/\s+/);
+      while (toks.length && ((/=/.test(toks[0]) && !toks[0].startsWith("-")) || ["sudo", "time"].includes(toks[0]))) toks.shift();
+      const prog = toks[0]; if (!prog || ["cd", "echo", "export"].includes(prog)) continue;
+      let rest = toks.slice(1); if (prog === "git" && rest[0] === "-C" && rest.length > 2) rest = rest.slice(2);
+      const args = rest.filter((x) => !x.startsWith("-")), sub = args[0] || "";
+      const proj = ["cargo new","cargo init","npm init","npm create","pnpm create","yarn create","git init","rails new","poetry new","uv init","django-admin startproject"].includes(prog + " " + sub) || (prog === "npx" && sub.startsWith("create-"));
+      if (proj) { let name = args.length > 1 ? args[args.length - 1] : "."; if (name === ".") name = base(String(cwd || "").replace(/[\/\\]+$/, "")); out.push(act_(0, "proj:" + name, name, "new project", oneLine(name, 14), false)); }
+      if (prog === "git" && ["push","pull","fetch","clone","ls-remote"].includes(sub)) {
+        const repo = repoOf(toks, cwd), what = sub === "push" && args[2] ? "push " + args[2] : sub;
+        out.push(act_(1, "gh:" + repo, repo.split("/").pop(), what, sub === "push" ? (args[2] || "push") : sub, sub !== "push")); continue;
+      }
+      if (prog === "gh") {
+        const repo = repoOf(toks, cwd), what = "gh " + args.slice(0, 2).join(" ");
+        out.push(act_(1, "gh:" + repo, repo.split("/").pop(), what, what.slice(3), ["list","view","status","diff","checks"].includes(args[1]))); continue;
+      }
+      const key = MULTI.has(prog) && sub ? prog + " " + sub : prog;
+      if (!seen.has(key)) { seen.add(key); out.push(act_(2, "sh:" + key, "$ " + key, oneLine(seg, 40), oneLine(key, 14), false)); }
+    }
+    if (/screenshot/i.test(cmd || "")) out.push(act_(0, "screenshot", "screenshots", "screenshot", "png", false));
+    return out;
+  };
+  const classify = (tool, input, cwd, R, post) => {
+    input = input || {}; const out = [];
+    const s = (k) => (typeof input[k] === "string" ? input[k] : "");
+    if (["Read", "NotebookRead", "Edit", "MultiEdit", "NotebookEdit", "Write"].includes(tool)) {
+      const f = fileOf(tool, input); if (!f) return out;
+      const path = R(f), name = base(path);
+      if (tool === "Read" || tool === "NotebookRead") { if (!post) L.known.add(path); out.push(act_(2, "f:" + path, name, "read", name, true)); }
+      else {
+        let p = 0, m = 0;
+        if (tool === "Write") p = lines(input.content); else if (tool === "MultiEdit") for (const x of input.edits || []) { p += lines(x.new_string); m += lines(x.old_string); }
+        else if (tool === "NotebookEdit") p = lines(input.new_source); else { p = lines(input.new_string); m = lines(input.old_string); }
+        const fresh = tool === "Write" && !L.known.has(path); if (!post) L.known.add(path);
+        out.push(act_(2, "f:" + path, name, tool === "Write" ? "write +" + p : `edit +${p} −${m}`, `+${p} −${m}`, false));
+        if (fresh && !post) out.push(act_(0, "new:" + path, name, "created", name, false));
+      }
+    } else if (tool === "Grep" || tool === "Glob") out.push(act_(2, "find:" + tool, tool.toLowerCase(), tool.toLowerCase() + " " + oneLine(s("pattern"), 20), oneLine(s("pattern"), 14), true));
+    else if (tool === "Bash") return bashActs(s("command"), cwd);
+    else if (tool === "WebFetch") { const h = hostOf(s("url")); out.push(act_(1, "web:" + h, h, "fetch " + h, h, true)); }
+    else if (tool === "WebSearch") out.push(act_(1, "web:search", "search", `search “${oneLine(s("query"), 24)}”`, oneLine(s("query"), 14), true));
+    else if (tool === "Skill") { const n = s("skill") || s("name"); out.push(act_(1, "skill:" + n, n, "load", n, true)); }
+    else if (tool === "SendUserFile") { const fs = Array.isArray(input.files) ? input.files.filter((x) => typeof x === "string") : []; for (const f of fs.slice(0, 3)) out.push(act_(2, "send:" + base(f), base(f), "file sent to you", base(f), false)); if (!fs.length) out.push(act_(2, "send:file", "file", "file sent to you", "file", false)); }
+    else if (tool === "PushNotification" || tool === "AskUserQuestion") out.push(act_(2, "send:msg", "to you", tool === "AskUserQuestion" ? "asked you" : "notified you", "msg", false));
+    else if (tool.startsWith("Artifact")) out.push(act_(0, "artifact", "artifacts", "artifact", "artifact", false));
+    else if (tool.startsWith("mcp__")) {
+      const parts = tool.split("__"), server = parts[1] || "mcp", name = parts.slice(2).join("__");
+      out.push(act_(1, "mcp:" + server, oneLine(server, 14), name, oneLine(name, 14), false));
+      if (/screenshot/i.test(tool)) out.push(act_(0, "screenshot", "screenshots", "screenshot", "png", false));
+      if (/artifact/.test(server) && ["publish_version", "publish_files", "edit_version", "create_from_type"].includes(name)) { const ti = s("title") || "artifact"; out.push(act_(0, "artifact:" + ti, oneLine(ti, 14), "published", oneLine(ti, 14), false)); }
+    }
+    if (/screenshot/i.test(tool) && !tool.startsWith("mcp__")) out.push(act_(0, "screenshot", "screenshots", "screenshot", "png", false));
+    return out;
+  };
+  const respText = (v) => typeof v === "string" ? v : Array.isArray(v) ? v.map(respText).join("\n") : v && typeof v === "object" ? respText(v.text ?? v.content ?? v.result ?? v.message ?? v.output ?? v.stdout ?? "") : "";
+  const layerEvent = (kind, e, ag, ts, R, color) => {
+    if (kind === "SubagentStart") {
+      const i = subIndex(ag, e.agent_type, ts); if (e.agent_type) L.subs[i].kind = e.agent_type;
+      lpush({ from: ["c"], to: ["s", ag], start: ts, tag: oneLine(L.subs[i].kind, 12), color });
+    } else if (kind === "Typed") {
+      const w = e.words || 0, i = touch(0, "text", "text", `wrote ${w} words`, ts, color, ["c"]);
+      lpush({ from: ["c"], to: i >= 0 ? ["n", 0, i] : ["m", 0], start: ts, tag: w + "w", color });
+    } else if (kind === "PreToolUse" || kind === "PostToolUse") {
+      const post = kind === "PostToolUse", acts = classify(e.tool_name || "", e.tool_input, e.cwd || "", R, post);
+      if (!acts.length) return;
+      if (ag !== "main") subIndex(ag, e.agent_type, ts);
+      const origin = ag === "main" ? ["c"] : ["s", ag], toks = Math.floor(respText(e.tool_response).length / 4);
+      for (const a of acts) {
+        if (post) {
+          if (toks < 25 || (!a.inbound && a.l === 0)) continue;
+          const i = L.sets[a.l].nodes.findIndex((n) => n.key === a.key); if (i < 0) continue;
+          lpush({ from: ["n", a.l, i], to: origin, start: ts, tag: toks >= 1000 ? `~${(toks / 1000).toFixed(1)}k tok` : `~${toks} tok`, color }); continue;
+        }
+        const i = touch(a.l, a.key, a.label, a.what, ts, color, origin), node = i >= 0 ? ["n", a.l, i] : ["m", a.l];
+        lpush(a.inbound ? { from: node, to: origin, start: ts, tag: a.tag, color } : { from: origin, to: node, start: ts, tag: a.tag, color });
+      }
+    }
+  };
+
   const evs = sess.events.slice().sort((a, b) => a.ts - b.ts);
   for (const { ts, event: e } of evs) {
     const kind = e.hook_event_name, ag = e.agent_id || "main", tool = e.tool_name || "", input = e.tool_input || {};
     if (!sess.root && e.cwd) sess.root = e.cwd;
+    // Thinking: from a prompt or a finished tool until the next tool call or Stop.
+    if (ag === "main") { if (["UserPromptSubmit", "PostToolUse", "PostToolUseFailure"].includes(kind)) S.thinking = ts; else if (["PreToolUse", "Stop", "StopFailure", "SessionEnd", "Interrupt"].includes(kind)) S.thinking = null; }
     const R = (p) => rel(sess.root, p);
     if (kind === "Usage") {
       if (e.message_id && S.seen.has(e.message_id)) continue;
@@ -271,7 +394,7 @@ function build(sess) {
       const cost = ((e.input || 0) * pi + (e.output || 0) * po + w5 * pi * 1.25 + w1 * pi * 2 + (e.cache_read || 0) * pr) / 1e6;
       const tk = (e.input || 0) + (e.output || 0) + w5 + w1 + (e.cache_read || 0);
       const u = S.usage.get(ag) || { cost: 0, tokens: 0, input: 0, output: 0, cached: 0, recent: [] };
-      u.cost += cost; u.tokens += tk; u.input += (e.input || 0) + w5 + w1; u.output += e.output || 0; u.cached += e.cache_read || 0; u.recent.push([ts, cost]);
+      u.cost += cost; u.tokens += tk; u.input += (e.input || 0) + w5 + w1; u.output += e.output || 0; u.cached += e.cache_read || 0; u.recent.push([ts, cost]); u.calls = (u.calls || 0) + 1;
       S.usage.set(ag, u);
       S.samples.push([ts, cost, tk]);
       if (ag === "main") { S.context.push([ts, (e.input || 0) + w5 + w1 + (e.cache_read || 0)]); if (e.model) S.mainModel = e.model; }
@@ -337,12 +460,15 @@ function build(sess) {
     if (kind === "PostToolUse" && (tool === "Grep" || tool === "Glob") && Array.isArray(e.tool_response?.filenames)) for (const f of e.tool_response.filenames.slice(0, 20)) spike(R(f), false, ag, ts);
     if (kind === "PostToolUse") S.fails.set(ag, 0);
     if (kind === "PostToolUseFailure") { const c = (S.fails.get(ag) || 0) + 1; S.fails.set(ag, c); if (c >= 3) raise(ts, ag, "stuck", "fails", `${c} tool calls failed in a row`); }
+    layerEvent(kind, e, ag, ts, R, S.agents.get(ag)?.color ?? 0);
     // ticker
     const label = ag === "main" ? "main" : (S.agents.get(ag)?.kind || "agent");
     const what = kind === "PreToolUse" ? summary(tool, input) : kind === "PostToolUseFailure" ? "✗ " + tool : kind === "UserPromptSubmit" ? `prompt “${oneLine(e.prompt, 40)}”` : kind === "SubagentStart" ? "started" : kind === "SubagentStop" ? "finished" : kind === "Stop" ? "turn done" : kind === "PreCompact" ? "compacting" : null;
     if (what) S.ticker.push({ ts, ag, label, what });
   }
   S.act = act; S.synW = synW;
+  S.total = [...S.usage.values()].reduce((x, u) => x + u.cost, 0);
+  S.last = evs.length ? evs[evs.length - 1].ts : 0;
   return S;
 }
 
@@ -361,6 +487,7 @@ async function poll() {
         const sid = ev.event?.session_id || "default";
         if (!sessions.has(sid)) sessions.set(sid, newSession(sid));
         const s = sessions.get(sid); s.events.push(ev); s.dirty = true; s.last = Math.max(s.last || 0, ev.ts);
+        const k = ev.event?.hook_event_name; if (k === "SessionEnd") s.ended = ev.ts; else if (k === "SessionStart" || k === "UserPromptSubmit") s.ended = null;
       }
       since = data.next;
       if (!data.more) break;
@@ -370,21 +497,37 @@ async function poll() {
   setTimeout(poll, POLL_MS);
 }
 
+let pickLive = false;
+function stateOf(s) {
+  if (s.dirty || !s.state) {
+    s.dirty = false; s.state = build(s); s.samples = s.state.samples;
+    s.goalText = s.state.goals.length ? s.state.goals[s.state.goals.length - 1].prompt : "";
+    s.changed = true;
+  }
+  return s.state;
+}
+function pick(id, fromUser) { current = id; const s = sessions.get(id); pickLive = !!s && isLive(s); if (s) s.dirty = true; if (fromUser) setFleet(false); money_.shown = 0; money_.shownTok = 0; setDiff(false); refreshSessions(); }
+function setFleet(on) { fleetOn = on; $("fleet").classList.toggle("on", on); $("fleet").textContent = on ? "Active" : "Fleet"; }
 function refreshSessions() {
   const list = [...sessions.values()].sort((a, b) => (b.last || 0) - (a.last || 0));
+  if (!current && list.length) { current = list[0].id; pickLive = isLive(list[0]); }
+  // Active mode follows the picked session; if it stops running, move to the most recently active one.
+  const cs = sessions.get(current);
+  if (cs && isLive(cs)) pickLive = true;
+  else if (pickLive) { const next = list.find(isLive); if (next) { current = next.id; pickLive = true; next.dirty = true; money_.shown = 0; money_.shownTok = 0; } else pickLive = false; }
   const sel = $("session");
-  if (!current && list.length) current = list[0].id;
-  const html = list.map((s) => {
-    const goal = s.goalText || "";
-    return `<option value="${esc(s.id)}" ${s.id === current ? "selected" : ""}>${esc(hhmm(s.last || 0))} · ${esc(oneLine(goal || s.id, 48))}</option>`;
-  }).join("");
+  const html = list.map((s) => `<option value="${esc(s.id)}" ${s.id === current ? "selected" : ""}>${isLive(s) ? "● " : "○ "}${esc(hhmm(s.last || 0))} · ${esc(oneLine(s.goalText || s.id, 48))}</option>`).join("");
   if (sel.dataset.html !== html) { sel.innerHTML = html; sel.dataset.html = html; }
+  // Fleet cards need every running session's model, not just the picked one.
+  for (const s of list) if (isLive(s) || s.id === current) stateOf(s);
   const s = sessions.get(current);
-  if (s && s.dirty) {
-    s.dirty = false; state = build(s);
-    s.goalText = state.goals.length ? state.goals[state.goals.length - 1].prompt : "";
-    if (state.endedAt && !s.autoDiff) { s.autoDiff = true; setDiff(true); }
-    renderPanels();
+  if (s && s.state) {
+    state = s.state;
+    if (s.changed) {
+      s.changed = false;
+      if (state.endedAt && !s.autoDiff) { s.autoDiff = true; setDiff(true); }
+      renderPanels();
+    }
   }
 }
 
@@ -550,101 +693,207 @@ function neuronRGB(S, n, t) {
   return [r, g, b].map((c) => Math.round(c + (top - c) * white));
 }
 
+// ---------- the three-layer prism ----------
+const LAYER_RGB = [[90, 255, 215], [255, 196, 70], [120, 255, 140]], RED = [255, 85, 70];
+const layerY = (l) => [.7, 0, -.7][l];
+const slotPos = (l, s) => { const a = 2 * Math.PI * s / 12 + (l === 0 ? 15 * Math.PI / 180 : 0), r = l === 0 ? .84 : .72; return [r * Math.cos(a), layerY(l), r * Math.sin(a)]; };
+const subPos = (k) => { k = Math.min(k, 11); const ring = Math.floor(k / 6), i = k % 6, a = (i * 60 + (ring ? 30 : 0) - 90) * Math.PI / 180, r = ring ? .62 : .36; return [r * Math.cos(a), .7, r * Math.sin(a)]; };
+const nodeAct = (n, t) => n.level * Math.pow(.5, Math.max(0, t - n.lt) / 3);
+const nodeGlow = (n, t) => { const heavy = Math.min(1, Math.log1p(n.count) / Math.log(21)), idle = Math.pow(.5, Math.max(0, t - n.lastTs) / 90); return Math.min(1, .12 + .55 * heavy * idle + .2 * idle); };
+const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${Math.max(0, Math.min(1, a))})`;
+function ptOf(S, r, t) {
+  const L = S.layers;
+  if (r[0] === "c") return [0, .7, 0];
+  if (r[0] === "s") return subPos(Math.max(0, L.subs.findIndex((s) => s.id === r[1])));
+  return slotPos(r[1], r[0] === "m" ? 11 : r[2]);
+}
+function sessionActivity(S, t) {
+  let s = S.thinking && t - S.thinking < 600 ? .5 : 0; for (const set of S.layers.sets) for (const n of [...set.nodes, set.more]) s += nodeAct(n, t);
+  const main = S.clusters.find((c) => c.agent === "main");
+  return Math.min(1, s / 3 * 1.6 + (main ? S.act(main, t) * .6 : 0));
+}
+const EMPTY = { layers: { sets: [0, 1, 2].map(() => ({ nodes: [], folded: new Set(), more: { count: 0, lastTs: 0, level: 0, lt: 0 } })), subs: [], pulses: [] }, agents: new Map(), clusters: [], flashes: [], penHue: 200, act: () => 0 };
+
+// One session's prism inside rectangle R. Subtler than the PC view: thin lines, few labels.
+function drawPrism(S, R, o) {
+  const t = Date.now() / 1000 - LAG, L = S.layers, W = R.w, H = R.h, aspect = W / H, lit = o.lit ?? 1, compact = !!o.compact;
+  const P = (p) => { const s = project(p, o.angle, aspect); return [R.x + s[0] * W, R.y + (1 - s[1]) * H, s[2]]; };
+  const line = (p, q) => { ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); };
+  const k0 = .4 + .6 * lit, [fr, fg, fb] = hsv(phosphor(S.penHue), .75, .95);
+  ctx.save(); ctx.lineWidth = .9;
+  ctx.shadowColor = `rgb(${fr | 0},${fg | 0},${fb | 0})`; ctx.shadowBlur = compact ? 0 : 6;
+  for (const [a, b] of HEX) { const p = P(a), q = P(b); ctx.strokeStyle = rgba([fr, fg, fb], (.2 + .45 * (p[2] + q[2]) / 2) * k0); line(p, q); }
+  ctx.shadowBlur = 0; ctx.strokeStyle = rgba(LAYER_RGB[1], .13 * k0);
+  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, b = (i + 1) * Math.PI / 3; line(P([Math.cos(a), 0, Math.sin(a)]), P([Math.cos(b), 0, Math.sin(b)])); }
+  ctx.restore();
+  const status = (id) => S.agents.get(id)?.status, runningS = (id) => !["done", "failed"].includes(status(id));
+  const cen = P([0, .7, 0]), nSub = Math.min(12, L.subs.length);
+  // subagent hexagons, growing corner by corner
+  ctx.lineWidth = .9;
+  const lerp = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+  for (let k = 0; k < nSub; k++) {
+    const s = L.subs[k], age = t - s.started, failed = status(s.id) === "failed", base = failed ? RED : PALETTE[(S.agents.get(s.id)?.color ?? 0) % 8], dim = runningS(s.id) ? 1 : .4, p = P(subPos(k));
+    const seg = (a, b, u, al) => { const q = lerp(a, b, Math.max(0, Math.min(1, u))); ctx.strokeStyle = rgba(base, al * dim * k0); line(a, q); };
+    seg(cen, p, age / .5, .2);
+    if (k % 6 > 0) seg(P(subPos(k - 1)), p, (age - .4) / .6, .5);
+    if (k % 6 === 5) seg(p, P(subPos(k - 5)), (age - 1) / .6, .5);
+  }
+  // Claude: the neuron cluster, thinking connections blinking inside it
+  const mi = S.clusters.findIndex((c) => c.agent === "main"), mc = S.clusters[mi];
+  if (mc) {
+    const think = S.thinking && t - S.thinking < 600 && o.live !== false, beat = .5 + .5 * Math.sin(Date.now() / 1000 * 2 * Math.PI / 2.4), a = think ? Math.max(Math.min(1, S.act(mc, t)), .3 + .45 * beat) : Math.min(1, S.act(mc, t)), c0 = P(mc.center);
+    ctx.strokeStyle = rgba(hotMix(LAYER_RGB[0], a * .6), (.3 + .5 * a) * k0);
+    for (const n of mc.nodes) line(c0, P(n));
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    for (const f of S.flashes) { if (f.a[0] !== "c" || f.b[0] !== "c" || f.a[1] !== mi || f.b[1] !== mi) continue; const lv = flashLevel(t - f.start); if (lv < .03) continue;
+      const [r, g, b] = hsv(phosphor(f.hue), .7 - .55 * lv, 1); ctx.strokeStyle = `rgba(${r | 0},${g | 0},${b | 0},${.7 * lv})`; ctx.lineWidth = .8 + 1.4 * lv; line(P(endPoint(S, f.a)), P(endPoint(S, f.b))); }
+    ctx.restore();
+  }
+  // Each node hangs on a line to whoever last used it; transfers are waves that travel
+  // along these lines, drawn with the same stroke width as the line.
+  const LINE = .9, tags = [];
+  ctx.lineWidth = LINE;
+  for (let l = 0; l < 3; l++) {
+    const set = L.sets[l], items = set.nodes.map((n, i) => [i, n]); if (set.folded.size) items.push([11, set.more]);
+    for (const [slot, n] of items) { if (!n.via) continue; ctx.strokeStyle = rgba(PALETTE[(n.color || 0) % 8], (.07 + .25 * Math.max(nodeGlow(n, t), nodeAct(n, t))) * k0); line(P(ptOf(S, n.via, t)), P(slotPos(l, slot))); }
+  }
+  ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineWidth = LINE; ctx.lineCap = "butt";
+  for (const pl of L.pulses) {
+    const age = t - pl.start; if (age < 0 || age > 1.1) continue;
+    const u = age / 1.1, a = ptOf(S, pl.from, t), z = ptOf(S, pl.to, t), c = PALETTE[pl.color % 8], at = (w) => P([a[0] + (z[0] - a[0]) * w, a[1] + (z[1] - a[1]) * w, a[2] + (z[2] - a[2]) * w]);
+    for (let k = 0; k < 14; k++) { const f = (k + 1) / 14, w0 = u - .35 * (1 - k / 14), w1 = u - .35 * (1 - f); if (w1 < 0 || w0 > 1) continue;
+      ctx.strokeStyle = rgba(hotMix(c, .6 * f * f), (.15 + .8 * f) * (.5 + .5 * lit)); line(at(Math.max(0, w0)), at(Math.min(1, w1))); }
+    if (pl.tag && u < .95) tags.push([at(u), pl.tag, c, 1 - u]);
+  }
+  ctx.restore();
+  // nodes
+  const labels = [];
+  const dot = (p, col, r, glow) => { r *= W < 520 ? .8 : 1; glow *= .7; ctx.fillStyle = col; if (glow) { ctx.shadowColor = col; ctx.shadowBlur = glow; } ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fill(); ctx.shadowBlur = 0; };
+  if (mc) {
+    const think = S.thinking && t - S.thinking < 600, beat = .5 + .5 * Math.sin(Date.now() / 1000 * 2 * Math.PI / 2.4), raw = Math.min(1, S.act(mc, t)), a = think ? Math.max(raw, .3 + .45 * beat) : raw;
+    mc.nodes.forEach((n, j) => { const p = P(n), flick = raw > .15 && (Math.floor(Date.now() / 166) + j) % 6 < 2; dot(p, rgba(hotMix(LAYER_RGB[0], flick ? .7 : a * .5), (.45 + .55 * a) * (.5 + .5 * lit)), (flick ? 2.4 : 1.7) * (.8 + .4 * p[2]), a * 8); });
+    if (!compact) labels.push([9, cen, "Claude ×" + (S.usage.get("main")?.calls || 0), LAYER_RGB[0], true]);
+    if (!compact && think) { const secs = Math.max(0, Math.floor(t - S.thinking)); labels.push([20, [cen[0], cen[1] - 13, cen[2]], `> thinking ${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`, LAYER_RGB[0], true, .55 + .4 * beat]); }
+  } else dot(cen, rgba(LAYER_RGB[0], .4), 2, 0);
+  for (let k = 0; k < nSub; k++) {
+    const s = L.subs[k], p = P(subPos(k)), failed = status(s.id) === "failed", run = runningS(s.id), base = failed ? RED : PALETTE[(S.agents.get(s.id)?.color ?? 0) % 8];
+    const pulse = run ? .65 + .35 * Math.sin(Date.now() / 1000 * 6 + k) : 0;
+    dot(p, rgba(base, (failed ? .95 : run ? pulse : .3) * (.5 + .5 * lit)), (run ? 3.2 : 2) * (.8 + .4 * p[2]), run ? 10 * pulse : 0);
+    if (failed) { ctx.strokeStyle = rgba(RED, .9); ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(p[0], p[1], 6, 0, 7); ctx.stroke(); }
+    if (!compact) { const a = S.agents.get(s.id), tools = a ? [...a.tools.values()].reduce((x, y) => x + y, 0) : 0;
+      labels.push([run ? 6 : 2, p, `${oneLine(s.kind, 14)} ×${tools}` + (run && a?.last ? " " + oneLine(a.last, 18) : ""), base, run]); }
+  }
+  if (L.subs.length > 12 && !compact) labels.push([5, P(subPos(11)), `+${L.subs.length - 12} more`, RED, false]);
+  for (let l = 0; l < 3; l++) {
+    const set = L.sets[l], items = set.nodes.map((n, i) => [i, n, false]); if (set.folded.size) items.push([11, set.more, true]);
+    for (const [slot, n, isMore] of items) {
+      const p = P(slotPos(l, slot)), a = nodeAct(n, t), g = nodeGlow(n, t), c = hotMix(LAYER_RGB[l], Math.min(.9, a * .7)), k = (.3 + .7 * Math.max(g, a)) * (.55 + .45 * p[2]) * (.45 + .55 * lit);
+      dot(p, rgba(c, k), (isMore ? 2.2 : 1.6 + 1.4 * g + 2 * a) * (.8 + .4 * p[2]), a * 12);
+      if (!compact) labels.push([a * 4 + g + Math.log1p(n.count) * .1 + (p[2] > .5 ? .3 : 0), p, `${isMore ? "+" + set.folded.size : oneLine(n.label, 14)} ×${n.count}` + (a > .25 && n.what ? " " + oneLine(n.what, 22) : ""), c, a > .25, Math.max(g * .6, a)]);
+    }
+  }
+  if (compact) return;
+  // text, most important first, never on top of other text
+  const boxes = [], max = W < 520 ? 7 : 16;
+  const put = (s, x, y, col, al, bold, right) => {
+    ctx.font = `${bold ? 600 : 400} 10px ui-monospace, Menlo, monospace`; const w = ctx.measureText(s).width; let xx = x + 7;
+    if (xx + w > R.x + W - 2) xx = x - 7 - w;
+    if (xx < R.x + 2 || y < R.y + 8 || y > R.y + H - 4) return false;
+    for (const b of boxes) if (xx < b[0] + b[2] && xx + w > b[0] && y - 6 < b[1] + b[3] && y + 6 > b[1]) return false;
+    boxes.push([xx, y - 6, w, 12]); ctx.fillStyle = rgba(col, al); ctx.textBaseline = "middle"; ctx.fillText(s, xx, y); return true;
+  };
+  [[0, "▲ CLAUDE"], [1, "◆ SERVICES"], [2, "▼ LOCAL"]].forEach(([l, name]) => { const p = P([1, layerY(l), 0]); put(name, p[0] - 4, p[1], LAYER_RGB[l], .45, true); });
+  labels.sort((a, b) => b[0] - a[0]);
+  let shown = 0;
+  const calm = W < 520 ? .7 : 1; // the phone view is the quieter one
+  for (const [, p, text, col, bold, al] of labels) { if (shown >= max) break; if (put(text, p[0], p[1], col, calm * (bold ? .9 : .3 + .4 * (al ?? .5)), bold)) shown++; }
+  for (const [p, tag, c, fade] of tags.slice(-(W < 520 ? 3 : 8))) put(tag, p[0], p[1] - 8, hotMix(c, .4), (.3 + .45 * fade) * calm, false);
+}
+
+const FLEET_LIVE = 600;
+const isLive = (s) => !!s.last && !s.ended && s.last > Date.now() / 1000 - FLEET_LIVE;
+let fleetOn = false, fleetHits = [];
+function drawFleet(W, H, wall) {
+  const t = Date.now() / 1000 - LAG, list = [...sessions.values()].filter(isLive).sort((a, b) => (b.last || 0) - (a.last || 0)).slice(0, 12);
+  fleetHits = [];
+  if (!list.length) { ctx.fillStyle = "#3a8a52"; ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textBaseline = "top"; ctx.fillText("No session has sent an event in the last 10 minutes.", 14, 14); return; }
+  const cols = W < 520 ? 2 : W < 900 ? 3 : 4, rows = Math.ceil(list.length / cols), cw = W / cols, ch = H / rows;
+  const maxCost = Math.max(.0001, ...list.map((s) => s.state?.total || 0));
+  list.forEach((s, i) => {
+    const S = s.state, x = (i % cols) * cw, y = Math.floor(i / cols) * ch, act = S ? sessionActivity(S, t) : 0, sel = s.id === current;
+    // Sized by spend: the prism grows with the square root of what the session cost.
+    const sc = .5 + .5 * Math.sqrt((S?.total || 0) / maxCost), pw = (cw - 10) * sc, ph = (ch - 30) * sc;
+    ctx.strokeStyle = sel ? "#46cd69" : rgba([70, 205, 105], .15 + .4 * act); ctx.lineWidth = sel ? 1.5 : 1; ctx.strokeRect(x + 4.5, y + 4.5, cw - 9, ch - 9);
+    ctx.font = "600 10px ui-monospace, Menlo, monospace"; ctx.textBaseline = "top"; ctx.fillStyle = rgba([158, 255, 176], .5 + .5 * act);
+    const head = `${s.id.slice(-6)} · ${money(S?.total || 0)} · ${S?.layers.subs.length || 0} sub`;
+    ctx.fillText(head, x + 10, y + 9);
+    ctx.fillStyle = "#3a8a52"; ctx.font = "10px ui-monospace, Menlo, monospace";
+    ctx.save(); ctx.beginPath(); ctx.rect(x + 8, y + 20, cw - 16, 12); ctx.clip(); ctx.fillText(S?.goals.length ? oneLine(S.goals[S.goals.length - 1].prompt, 60) : "no prompt yet", x + 10, y + 21); ctx.restore();
+    if (S) drawPrism(S, { x: x + (cw - pw) / 2, y: y + 30 + (ch - 36 - ph) / 2, w: pw, h: ph }, { compact: true, lit: .25 + .75 * act, angle: wall / 1000 * .35 + i * .7 });
+    fleetHits.push({ x, y, w: cw, h: ch, id: s.id });
+  });
+}
+
 let lastFrame = performance.now();
 function frame() {
   requestAnimationFrame(frame);
   const wall = performance.now(), dt = Math.min(.5, (wall - lastFrame) / 1000); lastFrame = wall;
   animateMoney(dt, wall);
+  const live = fleetOn ? [...sessions.values()].filter(isLive).length : 0;
+  const want = fleetOn ? Math.max(1, Math.ceil(Math.min(12, live) / (cv.clientWidth < 520 ? 2 : cv.clientWidth < 900 ? 3 : 4))) * (cv.clientWidth < 520 ? 200 : 240) + "px" : "";
+  if (cv.style.height !== want) cv.style.height = want;
   const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  if (fleetOn) return drawFleet(W, H, wall);
   const S = state, t = Date.now() / 1000 - LAG, angle = wall / 1000 * .35, aspect = W / H;
+  if (S && diffOn) return drawDiff(S, t, angle, aspect, W, H);
+  drawPrism(S || EMPTY, { x: 0, y: 0, w: W, h: H }, { angle, compact: false, lit: 1 });
+}
+
+// The session diff map: only the files that changed, with +/-.
+function drawDiff(S, t, angle, aspect, W, H) {
   const P = (p) => { const s = project(p, angle, aspect); return [s[0] * W, (1 - s[1]) * H, s[2]]; };
   const line = (p, q) => { ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); };
-  // the glowing wireframe
-  const [fr, fg, fb] = hsv(phosphor(S ? S.penHue : 200), .75, .95);
-  ctx.save(); ctx.shadowColor = `rgb(${fr|0},${fg|0},${fb|0})`; ctx.shadowBlur = 8; ctx.lineWidth = 1.1;
-  for (const [a, b] of HEX) { const p = P(a), q = P(b), d = (p[2] + q[2]) / 2; ctx.strokeStyle = `rgba(${fr|0},${fg|0},${fb|0},${.3 + .55 * d})`; line(p, q); }
+  const [fr, fg, fb] = hsv(phosphor(S.penHue), .75, .95);
+  ctx.save(); ctx.shadowColor = `rgb(${fr | 0},${fg | 0},${fb | 0})`; ctx.shadowBlur = 8; ctx.lineWidth = 1.1;
+  for (const [a, b] of HEX) { const p = P(a), q = P(b), d = (p[2] + q[2]) / 2; ctx.strokeStyle = `rgba(${fr | 0},${fg | 0},${fb | 0},${.3 + .55 * d})`; line(p, q); }
   ctx.restore();
-  if (!S) return;
-  const diffAge = diffOn ? (performance.now() - diffSince) / 1000 : null;
-  const touched = (n) => n.reads + n.edits > 0;
-  const vis = S.neurons.map((n, i) => i).filter((i) => diffAge !== null && diffAge > 2.5 ? S.neurons[i].edited : touched(S.neurons[i]));
-  const proj = S.neurons.map((n) => P(n.p));
-  const live = (c) => { const a = S.agents.get(c.agent); return !a || !["done", "failed"].includes(a.status); };
-  const cbase = (c) => S.agents.get(c.agent)?.status === "failed" ? [255, 85, 70] : PALETTE[(S.agents.get(c.agent)?.color ?? 0) % 8];
-  if (diffAge === null) {
-    for (const [k, s] of S.syn) { const w = S.synW(s, t); if (w < .2) continue; const [i, j] = k.split(":").map(Number), p = proj[i], q = proj[j];
-      ctx.strokeStyle = `rgba(90,200,120,${(.08 + .3 * w) * (.5 + .5 * (p[2] + q[2]) / 2)})`; ctx.lineWidth = 1; line(p, q); }
-    // agent clusters: spokes, and a tether to the file each is on
-    const shownC = (c) => live(c) || t - c.lt < 30;
-    for (const c of S.clusters) {
-      if (!shownC(c)) continue;
-      const a = Math.min(1, S.act(c, t)), on = live(c), base = cbase(c), ctr = P(c.center), k = on ? .3 + .6 * a : .15;
-      ctx.strokeStyle = `rgba(${hotMix(base, a * .6)},${k})`; ctx.lineWidth = 1;
-      for (const n of c.nodes) line(ctr, P(n));
-      const f = S.lastBy.get(c.agent); if (on && f !== undefined && vis.includes(f)) { ctx.strokeStyle = `rgba(${base},${.12 + .25 * a})`; ctx.setLineDash([3, 4]); line(ctr, proj[f]); ctx.setLineDash([]); }
-    }
-    // thinking: connections blink on, white-hot, then fade
-    ctx.save(); ctx.globalCompositeOperation = "lighter";
-    for (const f of S.flashes) { const lv = flashLevel(t - f.start); if (lv < .03) continue;
-      const p = P(endPoint(S, f.a)), q = P(endPoint(S, f.b)), [r, g, b] = hsv(phosphor(f.hue), .7 - .55 * lv, 1);
-      ctx.strokeStyle = `rgba(${r|0},${g|0},${b|0},${.85 * lv})`; ctx.lineWidth = .8 + 2.2 * lv; ctx.shadowColor = `rgb(${r|0},${g|0},${b|0})`; ctx.shadowBlur = 12 * lv; line(p, q); }
-    // file transfers: a wave sweeps along the connection
-    ctx.shadowBlur = 0;
-    for (const pl of S.pulses) { const age = t - pl.start; if (age < 0 || age > 1.1) continue; const tt = age / 1.1, a = endPoint(S, pl.from), z = endPoint(S, pl.to), c = PALETTE[pl.color % 8];
-      for (let k = 0; k < 20; k++) { const f = k / 19, u = tt - .35 * (1 - f); if (u < 0 || u > 1) continue;
-        const m = P([a[0] + (z[0] - a[0]) * u, a[1] + (z[1] - a[1]) * u, a[2] + (z[2] - a[2]) * u]);
-        ctx.fillStyle = `rgba(${hotMix(c, .6 * f * f)},${.25 + .75 * f})`; ctx.beginPath(); ctx.arc(m[0], m[1], .8 + 2.2 * f, 0, 7); ctx.fill(); } }
-    ctx.restore();
-    // cluster nodes
-    for (const c of S.clusters) {
-      if (!shownC(c)) continue;
-      const a = Math.min(1, S.act(c, t)), on = live(c), base = cbase(c);
-      c.nodes.forEach((n, j) => {
-        const [x, y, d] = P(n), flick = on && a > .15 && (Math.floor(wall / 166) + j) % 6 < 2;
-        const col = hotMix(base, flick ? .7 : a * .5), k = (on ? .45 + .55 * a : .3) * (.6 + .4 * d);
-        ctx.fillStyle = `rgb(${col.map((v) => v * k | 0)})`; ctx.shadowColor = `rgb(${col})`; ctx.shadowBlur = on ? 10 * a : 0;
-        ctx.beginPath(); ctx.arc(x, y, (flick ? 2.6 : 1.8) * (.8 + .4 * d), 0, 7); ctx.fill(); ctx.shadowBlur = 0;
-      });
-      if (on) { const [x, y] = P(c.center); ctx.font = "600 10px ui-monospace, Menlo, monospace"; ctx.fillStyle = `rgb(${base})`; ctx.textBaseline = "bottom";
-        const a2 = S.agents.get(c.agent); ctx.fillText(`<${c.agent === "main" ? "main" : (a2?.kind || "agent")}>`, x + 8, y - 6); }
-    }
-  }
-  // neurons, far first
-  const order = vis.slice().sort((x, y) => proj[x][2] - proj[y][2]);
-  const blink = Math.floor(Date.now() / 300) % 2 === 0;
-  for (const i of order) {
-    const n = S.neurons[i], [x, y, d] = proj[i], a = Math.min(1, S.act(n, t)), size = .7 + .6 * d;
-    const [r, g, b] = neuronRGB(S, n, t), k = diffAge !== null && !n.edited ? .35 : .5 + .5 * d;
+  const diffAge = (performance.now() - diffSince) / 1000, touched = (n) => n.reads + n.edits > 0;
+  const vis = S.neurons.map((n, i) => i).filter((i) => diffAge > 2.5 ? S.neurons[i].edited : touched(S.neurons[i]));
+  const proj = S.neurons.map((n) => P(n.p)), blink = Math.floor(Date.now() / 300) % 2 === 0;
+  for (const i of vis.slice().sort((x, y) => proj[x][2] - proj[y][2])) {
+    const n = S.neurons[i], [x, y, d] = proj[i], a = Math.min(1, S.act(n, t)), size = .7 + .6 * d, [r, g, b] = neuronRGB(S, n, t), k = !n.edited ? .35 : .5 + .5 * d;
     ctx.fillStyle = `rgb(${r * k | 0},${g * k | 0},${b * k | 0})`; ctx.shadowColor = `rgb(${r},${g},${b})`; ctx.shadowBlur = 16 * a;
     ctx.beginPath(); ctx.arc(x, y, (2.2 + 3 * a) * size, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
     if (n.edited) { ctx.strokeStyle = `rgba(${r},${g},${b},.8)`; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, 5.5 * size, 0, 7); ctx.stroke(); }
     if (n.conflict && t - n.conflict < 600 && blink) { ctx.strokeStyle = "#ff5546"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 9 * size, 0, 7); ctx.stroke(); }
   }
-  // labels
   ctx.font = "600 11px ui-monospace, Menlo, monospace"; ctx.textBaseline = "middle";
-  const hot = vis.slice().sort((x, y) => S.act(S.neurons[y], t) - S.act(S.neurons[x], t));
-  for (const i of hot.slice(0, diffAge !== null ? 40 : 6)) {
-    const n = S.neurons[i]; if (diffAge !== null ? !n.edited : S.act(n, t) < .4) continue;
-    let [x, y] = proj[i]; const name = base(n.path), extra = diffAge !== null ? ` +${n.plus} -${n.minus}` : "";
-    const wtext = ctx.measureText(name + extra).width; x = x + 9 + wtext > W - 4 ? x - 9 - wtext : x + 9;
-    ctx.fillStyle = "#e2ffe6"; ctx.fillText(name, x, y);
-    if (extra) { let xx = x + ctx.measureText(name).width; ctx.fillStyle = "#46cd69"; ctx.fillText(` +${n.plus}`, xx, y); xx += ctx.measureText(` +${n.plus}`).width; ctx.fillStyle = "#ff5546"; ctx.fillText(` -${n.minus}`, xx, y); }
+  for (const i of vis.filter((i) => S.neurons[i].edited).slice(0, 40)) {
+    const n = S.neurons[i]; let [x, y] = proj[i]; const name = base(n.path), wtext = ctx.measureText(name + ` +${n.plus} -${n.minus}`).width; x = x + 9 + wtext > W - 4 ? x - 9 - wtext : x + 9;
+    ctx.fillStyle = "#e2ffe6"; ctx.fillText(name, x, y); let xx = x + ctx.measureText(name).width; ctx.fillStyle = "#46cd69"; ctx.fillText(` +${n.plus}`, xx, y); xx += ctx.measureText(` +${n.plus}`).width; ctx.fillStyle = "#ff5546"; ctx.fillText(` -${n.minus}`, xx, y);
   }
-  if (diffAge !== null) { ctx.fillStyle = "#3a8a52"; ctx.font = "600 12px ui-monospace, Menlo, monospace"; const ed = S.neurons.filter((n) => n.edited);
-    ctx.fillText(`session diff: ${ed.length} files  +${ed.reduce((a, n) => a + n.plus, 0)} -${ed.reduce((a, n) => a + n.minus, 0)}`, 12, H - 14); }
+  ctx.fillStyle = "#3a8a52"; ctx.font = "600 12px ui-monospace, Menlo, monospace"; const ed = S.neurons.filter((n) => n.edited);
+  ctx.fillText(`session diff: ${ed.length} files  +${ed.reduce((a, n) => a + n.plus, 0)} -${ed.reduce((a, n) => a + n.minus, 0)}`, 12, H - 14);
 }
 
 // ---------- start ----------
 function start() {
   $("gate").hidden = true; $("app").hidden = false;
-  $("session").onchange = (e) => { current = e.target.value; money_.shown = 0; money_.shownTok = 0; const s = sessions.get(current); if (s) s.dirty = true; setDiff(false); refreshSessions(); };
+  $("session").onchange = (e) => pick(e.target.value, true);
+  $("fleet").onclick = () => setFleet(!fleetOn);
+  // Tap a fleet card to open that session; tap the prism in active mode to go back to the fleet.
+  cv.addEventListener("click", (e) => {
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (fleetOn) { const h = fleetHits.find((h) => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h); if (h) pick(h.id, true); }
+    else if (!diffOn) setFleet(true);
+  });
   $("diff").onclick = () => setDiff(!diffOn);
   $("budget").value = localStorage.getItem("cbBudget") || "";
   $("budget").oninput = (e) => { localStorage.setItem("cbBudget", e.target.value); renderPanels(); };
-  setInterval(renderPanels, 2000);
+  setInterval(() => { refreshSessions(); renderPanels(); }, 2000);
   requestAnimationFrame(frame);
   poll();
 }

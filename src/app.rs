@@ -64,7 +64,10 @@ pub struct App {
     pub quit: bool,
     pub brain_aspect: f64,
 
-    pub multi: bool,
+    /// Fleet view (every live session as a small prism) instead of active mode.
+    pub fleet: bool,
+    /// The picked session was running when picked, so if it stops, follow the newest one.
+    pick_live: bool,
     pub show_alerts: bool,
     /// Wall-clock moment the session diff map was switched on.
     pub diff_since: Option<Instant>,
@@ -121,7 +124,8 @@ impl App {
             neuron_sel: None,
             quit: false,
             brain_aspect: 2.0,
-            multi: false,
+            fleet: false,
+            pick_live: false,
             show_alerts: false,
             diff_since: None,
             diff_auto_done: HashSet::new(),
@@ -257,6 +261,15 @@ impl App {
                 self.backfill(&ev);
                 self.tail(&ev);
             }
+            // At Stop, read what Claude typed this turn from the transcript.
+            let typed = (self.mode == Mode::Live && ev.kind() == "Stop")
+                .then(|| ev.str("transcript_path").and_then(|p| transcript::typed_this_turn(Path::new(p))))
+                .flatten()
+                .map(|mut t| {
+                    t["hook_event_name"] = "Typed".into();
+                    t["session_id"] = ev.data["session_id"].clone();
+                    Event::new(ev.ts, t)
+                });
             if ev.kind() == "Usage" || self.mode == Mode::Relay {
                 // Usage arrives late from the transcript, and relayed hooks run in
                 // the background; keep their real time.
@@ -274,6 +287,9 @@ impl App {
                 }
             }
             self.events.push(ev);
+            if let Some(t) = typed {
+                self.events.push(t);
+            }
         }
     }
 
@@ -282,7 +298,10 @@ impl App {
         let (Some(tx), Some(sid), Some(path)) = (&self.tail_tx, ev.str("session_id"), ev.str("transcript_path")) else {
             return;
         };
-        if self.tailed.insert(sid.to_string()) {
+        // The first event starts the tailer; every finished tool call pokes it, so token
+        // counts follow each call instead of waiting for the next poll or Stop.
+        let poke = matches!(ev.kind(), "PostToolUse" | "PostToolUseFailure" | "Stop" | "SubagentStop");
+        if self.tailed.insert(sid.to_string()) || poke {
             let _ = tx.send((sid.to_string(), PathBuf::from(path)));
         }
     }
@@ -341,6 +360,7 @@ impl App {
             self.clock = (self.clock + dt * self.speed).min(self.end_ts());
         }
         self.advance_to(self.clock);
+        self.follow_pick();
         let aspect = self.brain_aspect;
         for i in 0..self.sessions.len() {
             let visible = self.visible_in(i);
@@ -489,16 +509,22 @@ impl App {
             KeyCode::Char('?') => self.show_help = true,
             KeyCode::Char('h') => self.show_all = !self.show_all,
             KeyCode::Char('a') => self.show_alerts = true,
-            KeyCode::Char('m') => self.multi = !self.multi,
+            KeyCode::Char('m') | KeyCode::Char('f') => self.fleet = !self.fleet,
             KeyCode::Char('s') | KeyCode::Char('S') => {
-                let n = self.sessions.len();
-                self.sel = if k.code == KeyCode::Char('s') { (self.sel + 1) % n } else { (self.sel + n - 1) % n };
-                self.agent_sel = 0;
-                self.know_sel = 0;
-                self.filter = None;
-                self.neuron_sel = None;
-                self.diff_since = None;
+                // Pick among the running sessions (all of them if none runs).
+                let mut list = self.live_sessions();
+                if list.is_empty() {
+                    list = (0..self.sessions.len()).collect();
+                }
+                let at = list.iter().position(|&i| i == self.sel);
+                let next = match (at, k.code == KeyCode::Char('s')) {
+                    (Some(p), true) => list[(p + 1) % list.len()],
+                    (Some(p), false) => list[(p + list.len() - 1) % list.len()],
+                    (None, _) => list[0],
+                };
+                self.select(next);
             }
+            KeyCode::Enter if self.fleet => self.fleet = false,
             KeyCode::Char('d') => {
                 self.diff_since = if self.diff_since.is_some() { None } else { Some(Instant::now()) };
             }
@@ -554,6 +580,39 @@ impl App {
             KeyCode::PageDown => self.move_sel(10),
             KeyCode::Enter => self.activate(),
             _ => {}
+        }
+    }
+
+    /// Show another session, and remember whether it was running when picked.
+    fn select(&mut self, i: usize) {
+        self.sel = i;
+        self.pick_live = self.sessions[i].is_live(self.clock);
+        self.agent_sel = 0;
+        self.know_sel = 0;
+        self.filter = None;
+        self.neuron_sel = None;
+        self.diff_since = None;
+    }
+
+    /// Sessions with an event in the last 10 minutes and no SessionEnd.
+    pub fn live_sessions(&self) -> Vec<usize> {
+        (0..self.sessions.len()).filter(|&i| self.sessions[i].is_live(self.clock)).collect()
+    }
+
+    /// Active mode follows the picked session; when it stops, jump to the
+    /// most recently active running one.
+    fn follow_pick(&mut self) {
+        if self.sessions[self.sel].is_live(self.clock) {
+            self.pick_live = true;
+            return;
+        }
+        if !self.pick_live {
+            return;
+        }
+        let best = self.live_sessions().into_iter().max_by(|&a, &b| self.sessions[a].last_ts.total_cmp(&self.sessions[b].last_ts));
+        match best {
+            Some(i) => self.select(i),
+            None => self.pick_live = false,
         }
     }
 

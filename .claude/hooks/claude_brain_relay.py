@@ -137,6 +137,39 @@ def new_usage(transcript, session):
     return out
 
 
+def typed_this_turn(transcript):
+    """What Claude typed in the turn that just ended, from the transcript's tail.
+
+    Hooks don't carry Claude's own words, so at Stop we read them here and send
+    only the size and a short preview."""
+    try:
+        size = os.path.getsize(transcript)
+        with open(transcript, "rb") as f:
+            f.seek(max(0, size - 600000))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except Exception:
+        return None
+    texts = []
+    for raw in reversed(lines):
+        try:
+            line = json.loads(raw)
+        except Exception:
+            continue
+        if line.get("isSidechain"):
+            continue
+        content = (line.get("message") or {}).get("content")
+        if line.get("type") == "assistant" and isinstance(content, list):
+            texts += [b.get("text", "") for b in reversed(content) if b.get("type") == "text"]
+        elif line.get("type") == "user" and not line.get("isMeta"):
+            tool_result = isinstance(content, list) and any(b.get("type") == "tool_result" for b in content)
+            if not tool_result:
+                break
+    text = "\n".join(reversed(texts)).strip()
+    if not text:
+        return None
+    return {"words": len(text.split()), "chars": len(text), "preview": " ".join(text.split())[:60]}
+
+
 def main():
     if os.environ.get("CLAUDE_CODE_REMOTE") != "true" and os.environ.get("CLAUDE_BRAIN_LOCAL") != "1":
         return
@@ -148,6 +181,11 @@ def main():
         return
     items = [{"ts": time.time(), "event": shrink(event)}]
     transcript = event.get("transcript_path")
+    if transcript and event.get("hook_event_name") == "Stop":
+        typed = typed_this_turn(transcript)
+        if typed:
+            typed.update({"hook_event_name": "Typed", "session_id": event.get("session_id", "")})
+            items.append({"ts": time.time(), "event": typed})
     if transcript:
         items += new_usage(transcript, event.get("session_id", ""))
     headers = {"Content-Type": "application/json", "User-Agent": "claude-brain-hook"}

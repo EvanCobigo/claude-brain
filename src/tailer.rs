@@ -20,50 +20,75 @@ pub fn spawn(paths: Receiver<(String, PathBuf)>, tx: Sender<Event>) {
         let mut sessions: HashMap<PathBuf, String> = HashMap::new();
         let mut offsets: HashMap<PathBuf, u64> = HashMap::new();
         loop {
+            // Sleep until the app pokes us after a tool call (or a second passes), then
+            // read at once; read again shortly after in case the transcript lags the hook.
+            let mut rounds = 1;
+            match paths.recv_timeout(Duration::from_millis(1000)) {
+                Ok((sid, p)) => {
+                    sessions.insert(p, sid);
+                    rounds = 2;
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+                Err(_) => {}
+            }
             for (sid, p) in paths.try_iter() {
                 sessions.insert(p, sid);
             }
-            for (main, sid) in &sessions {
-                let mut files = vec![(main.clone(), None)];
-                if let Ok(rd) = std::fs::read_dir(main.with_extension("").join("subagents")) {
-                    for e in rd.flatten() {
-                        let p = e.path();
-                        if p.extension().and_then(|x| x.to_str()) == Some("jsonl") {
-                            let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
-                            let id = stem.strip_prefix("agent-").unwrap_or(&stem).to_string();
-                            files.push((p, Some(id)));
+            for round in 0..rounds {
+                if round > 0 {
+                    thread::sleep(Duration::from_millis(250));
+                }
+                for (main, sid) in &sessions {
+                    let mut files = vec![(main.clone(), None)];
+                    if let Ok(rd) = std::fs::read_dir(main.with_extension("").join("subagents")) {
+                        for e in rd.flatten() {
+                            let p = e.path();
+                            if p.extension().and_then(|x| x.to_str()) == Some("jsonl") {
+                                let stem = p
+                                    .file_stem()
+                                    .and_then(|s| s.to_str())
+                                    .unwrap_or("")
+                                    .to_string();
+                                let id = stem.strip_prefix("agent-").unwrap_or(&stem).to_string();
+                                files.push((p, Some(id)));
+                            }
                         }
                     }
-                }
-                for (f, forced) in files {
-                    let off = offsets.entry(f.clone()).or_insert(0);
-                    for line in read_new_lines(&f, off) {
-                        let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
-                        let Some(mut u) = usage_from_line(&v) else { continue };
-                        let agent = forced.clone().or_else(|| {
-                            (v["isSidechain"].as_bool() == Some(true))
-                                .then(|| v["agentId"].as_str().map(str::to_string))
-                                .flatten()
-                        });
-                        u["session_id"] = json!(sid);
-                        if let Some(a) = agent {
-                            u["agent_id"] = json!(a);
-                        }
-                        let ts = parse_ts(&v).unwrap_or_else(now);
-                        if tx.send(Event::new(ts, u)).is_err() {
-                            return;
+                    for (f, forced) in files {
+                        let off = offsets.entry(f.clone()).or_insert(0);
+                        for line in read_new_lines(&f, off) {
+                            let Ok(v) = serde_json::from_str::<Value>(&line) else {
+                                continue;
+                            };
+                            let Some(mut u) = usage_from_line(&v) else {
+                                continue;
+                            };
+                            let agent = forced.clone().or_else(|| {
+                                (v["isSidechain"].as_bool() == Some(true))
+                                    .then(|| v["agentId"].as_str().map(str::to_string))
+                                    .flatten()
+                            });
+                            u["session_id"] = json!(sid);
+                            if let Some(a) = agent {
+                                u["agent_id"] = json!(a);
+                            }
+                            let ts = parse_ts(&v).unwrap_or_else(now);
+                            if tx.send(Event::new(ts, u)).is_err() {
+                                return;
+                            }
                         }
                     }
                 }
             }
-            thread::sleep(Duration::from_millis(1000));
         }
     });
 }
 
 /// Complete lines appended since `offset`; advances `offset` past them.
 fn read_new_lines(path: &PathBuf, offset: &mut u64) -> Vec<String> {
-    let Ok(mut f) = File::open(path) else { return vec![] };
+    let Ok(mut f) = File::open(path) else {
+        return vec![];
+    };
     let len = f.metadata().map(|m| m.len()).unwrap_or(0);
     if len < *offset {
         *offset = 0; // truncated or replaced
@@ -75,7 +100,44 @@ fn read_new_lines(path: &PathBuf, offset: &mut u64) -> Vec<String> {
     if f.take(len - *offset).read_to_end(&mut buf).is_err() {
         return vec![];
     }
-    let Some(end) = buf.iter().rposition(|&b| b == b'\n') else { return vec![] };
+    let Some(end) = buf.iter().rposition(|&b| b == b'\n') else {
+        return vec![];
+    };
     *offset += end as u64 + 1;
-    String::from_utf8_lossy(&buf[..end]).lines().map(str::to_string).collect()
+    String::from_utf8_lossy(&buf[..end])
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use std::sync::mpsc;
+
+    fn line(id: &str) -> String {
+        format!(
+            "{{\"type\":\"assistant\",\"timestamp\":\"2026-01-01T00:00:00Z\",\"message\":{{\"id\":\"{id}\",\"model\":\"claude-opus-5-5\",\"usage\":{{\"input_tokens\":5,\"output_tokens\":7,\"cache_read_input_tokens\":100}}}}}}\n"
+        )
+    }
+
+    /// A poke after a tool call reads the transcript at once, well inside the 1 s poll.
+    #[test]
+    fn poke_reads_usage_without_waiting_for_the_poll() {
+        let path = std::env::temp_dir().join(format!("cb-tail-{}.jsonl", std::process::id()));
+        std::fs::write(&path, line("m1")).unwrap();
+        let (ptx, prx) = mpsc::channel();
+        let (etx, erx) = mpsc::channel();
+        spawn(prx, etx);
+        ptx.send(("s1".into(), path.clone())).unwrap();
+        let first = erx.recv_timeout(Duration::from_millis(600)).expect("first usage");
+        assert_eq!(first.data["message_id"], "m1");
+        // A new model call lands in the transcript, then the tool-call hook pokes.
+        std::fs::OpenOptions::new().append(true).open(&path).unwrap().write_all(line("m2").as_bytes()).unwrap();
+        ptx.send(("s1".into(), path.clone())).unwrap();
+        let second = erx.recv_timeout(Duration::from_millis(600)).expect("second usage, long before the next poll");
+        assert_eq!(second.data["message_id"], "m2");
+        let _ = std::fs::remove_file(path);
+    }
 }
