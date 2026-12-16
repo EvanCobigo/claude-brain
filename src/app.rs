@@ -1,0 +1,603 @@
+//! App state: the event store, the playback clock, and UI selection state.
+//! Live events and replayed events go through the same store and model.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::Instant;
+
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+use crate::event::{Event, MAIN, now};
+use crate::knowledge::Row;
+use crate::model::{Model, rel_path};
+use crate::usage::{self, Forecast};
+use crate::{reel, transcript};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    Live,
+    Replay,
+    Demo,
+    /// Cloud sessions through a relay.
+    Relay,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Focus {
+    Agents,
+    Brain,
+    Knowledge,
+    Usage,
+}
+
+pub struct App {
+    pub mode: Mode,
+    pub events: Vec<Event>,
+    pub applied: usize,
+    pub clock: f64,
+    pub playing: bool,
+    pub speed: f64,
+    /// Follow the newest events (live and demo) instead of a fixed clock.
+    pub follow: bool,
+    /// One model per Claude Code session; `sel` is the one on screen.
+    pub sessions: Vec<Model>,
+    pub sel: usize,
+    seed: Vec<String>,
+    root: Option<String>,
+    rx: Option<Receiver<Event>>,
+    backfilled: HashSet<String>,
+    pub source: String,
+
+    pub focus: Focus,
+    pub zoom: bool,
+    pub agent_sel: usize,
+    pub filter: Option<String>,
+    pub know_sel: usize,
+    pub know_toggled: HashSet<String>,
+    pub query: String,
+    pub typing_query: bool,
+    pub show_goals: bool,
+    pub show_help: bool,
+    pub show_all: bool,
+    pub neuron_sel: Option<usize>,
+    pub quit: bool,
+    pub brain_aspect: f64,
+
+    pub multi: bool,
+    pub show_alerts: bool,
+    /// Wall-clock moment the session diff map was switched on.
+    pub diff_since: Option<Instant>,
+    diff_auto_done: HashSet<String>,
+    pub budget: Option<f64>,
+    pub ctx_override: Option<u64>,
+    tail_tx: Option<Sender<(String, PathBuf)>>,
+    tailed: HashSet<String>,
+    pub status: Option<(String, Instant)>,
+    started: Instant,
+    /// Dollar bills flying out of the cash register: (spawned at, seed).
+    pub bills: Vec<(Instant, u64)>,
+    pub last_kaching: Option<Instant>,
+    cost_seen: f64,
+    bill_count: u64,
+    status_rx: Option<Receiver<String>>,
+}
+
+impl App {
+    pub fn new(mode: Mode, root: Option<String>, seed: Vec<String>, events: Vec<Event>, rx: Option<Receiver<Event>>, source: String) -> Self {
+        let clock = match mode {
+            Mode::Replay => events.first().map(|e| e.ts).unwrap_or(0.0),
+            _ => now(),
+        };
+        Self {
+            mode,
+            events,
+            applied: 0,
+            clock,
+            playing: true,
+            speed: if mode == Mode::Replay { 10.0 } else { 1.0 },
+            follow: mode != Mode::Replay,
+            sessions: vec![Model::new(root.clone(), &seed)],
+            sel: 0,
+            seed,
+            root,
+            rx,
+            backfilled: HashSet::new(),
+            source,
+            focus: Focus::Agents,
+            zoom: false,
+            agent_sel: 0,
+            filter: None,
+            know_sel: 0,
+            know_toggled: HashSet::new(),
+            query: String::new(),
+            typing_query: false,
+            show_goals: false,
+            show_help: false,
+            show_all: false,
+            neuron_sel: None,
+            quit: false,
+            brain_aspect: 2.0,
+            multi: false,
+            show_alerts: false,
+            diff_since: None,
+            diff_auto_done: HashSet::new(),
+            budget: None,
+            ctx_override: None,
+            tail_tx: None,
+            tailed: HashSet::new(),
+            status: None,
+            started: Instant::now(),
+            bills: vec![],
+            last_kaching: None,
+            cost_seen: 0.0,
+            bill_count: 0,
+            status_rx: None,
+        }
+    }
+
+    /// Rotation of the network, from wall time so it spins at a steady pace.
+    pub fn spin(&self) -> f64 {
+        self.started.elapsed().as_secs_f64() * 0.35
+    }
+
+    pub fn m(&self) -> &Model {
+        &self.sessions[self.sel]
+    }
+
+    pub fn with_status(mut self, rx: Receiver<String>) -> Self {
+        self.status_rx = Some(rx);
+        self
+    }
+
+    pub fn with_tailer(mut self, tx: Sender<(String, PathBuf)>) -> Self {
+        self.tail_tx = Some(tx);
+        self
+    }
+
+    fn session_index(&mut self, ev: &Event) -> usize {
+        let sid = ev.str("session_id").unwrap_or("default");
+        if let Some(i) = self.sessions.iter().position(|m| m.session == sid) {
+            return i;
+        }
+        if let Some(i) = self.sessions.iter().position(|m| m.session.is_empty()) {
+            self.sessions[i].session = sid.to_string();
+            return i;
+        }
+        // A new session: seed it with the repo scan only if it runs in our folder.
+        let cwd = ev.str("cwd").map(str::to_string);
+        let same_root = match (&cwd, &self.root) {
+            (Some(c), Some(r)) => rel_path(None, c).eq_ignore_ascii_case(&rel_path(None, r)),
+            _ => true,
+        };
+        let seed = if same_root { self.seed.clone() } else { vec![] };
+        let mut m = Model::new(cwd.or(self.root.clone()), &seed);
+        m.session = sid.to_string();
+        self.sessions.push(m);
+        self.sessions.len() - 1
+    }
+
+    fn route(&mut self, ev: &Event) {
+        let i = self.session_index(ev);
+        self.sessions[i].apply(ev);
+    }
+
+    pub fn forecast(&self) -> Forecast {
+        let mut samples: Vec<(f64, f64, u64)> =
+            self.sessions.iter().flat_map(|m| m.usage.samples.iter().copied()).collect();
+        usage::forecast(&mut samples, self.clock, self.budget)
+    }
+
+    pub fn context_window(&self) -> u64 {
+        let u = &self.m().usage;
+        let w = self.ctx_override.unwrap_or_else(|| usage::context_window(&u.main_model));
+        w.max(u.context.iter().map(|c| c.1).max().unwrap_or(0))
+    }
+
+    /// Events of the session on screen.
+    pub fn session_events(&self) -> impl Iterator<Item = &Event> {
+        let sid = self.m().session.clone();
+        self.events[..self.applied]
+            .iter()
+            .filter(move |e| sid.is_empty() || e.str("session_id").unwrap_or("default") == sid)
+    }
+
+    pub fn set_status(&mut self, s: impl Into<String>) {
+        self.status = Some((s.into(), Instant::now()));
+    }
+
+    fn export_reel(&mut self) {
+        let sid = self.m().session.clone();
+        let events: Vec<Event> = self
+            .events
+            .iter()
+            .filter(|e| sid.is_empty() || e.str("session_id").unwrap_or("default") == sid)
+            .cloned()
+            .collect();
+        if events.is_empty() {
+            self.set_status("nothing to export yet");
+            return;
+        }
+        let name = format!("claude-brain-reel-{}.gif", chrono::Local::now().format("%Y%m%d-%H%M%S"));
+        let root = self.m().root.clone();
+        let (tx, rx) = mpsc::channel();
+        self.status_rx = Some(rx);
+        self.set_status(format!("rendering {name}…"));
+        std::thread::spawn(move || {
+            let opts = reel::Options::default();
+            let msg = match reel::render(&events, root, Path::new(&name), &opts) {
+                Ok(()) => format!("saved {name}"),
+                Err(e) => format!("reel failed: {e}"),
+            };
+            let _ = tx.send(msg);
+        });
+    }
+
+    pub fn start_ts(&self) -> f64 {
+        self.events.first().map(|e| e.ts).unwrap_or(self.clock)
+    }
+
+    pub fn end_ts(&self) -> f64 {
+        match self.mode {
+            Mode::Replay => self.events.last().map(|e| e.ts + 2.0).unwrap_or(self.clock),
+            Mode::Relay => now() - 4.0,
+            _ => now(),
+        }
+    }
+
+    fn ingest(&mut self) {
+        let Some(rx) = &self.rx else { return };
+        let incoming: Vec<Event> = rx.try_iter().collect();
+        for mut ev in incoming {
+            if self.mode == Mode::Live {
+                self.backfill(&ev);
+                self.tail(&ev);
+            }
+            if ev.kind() == "Usage" || self.mode == Mode::Relay {
+                // Usage arrives late from the transcript, and relayed hooks run in
+                // the background; keep their real time.
+                let pos = self.events.partition_point(|e| e.ts <= ev.ts);
+                if pos < self.applied {
+                    self.route(&ev);
+                    self.applied += 1;
+                }
+                self.events.insert(pos, ev);
+                continue;
+            }
+            if let Some(last) = self.events.last() {
+                if ev.ts < last.ts {
+                    ev.ts = last.ts;
+                }
+            }
+            self.events.push(ev);
+        }
+    }
+
+    /// Follow the session's transcript for token usage.
+    fn tail(&mut self, ev: &Event) {
+        let (Some(tx), Some(sid), Some(path)) = (&self.tail_tx, ev.str("session_id"), ev.str("transcript_path")) else {
+            return;
+        };
+        if self.tailed.insert(sid.to_string()) {
+            let _ = tx.send((sid.to_string(), PathBuf::from(path)));
+        }
+    }
+
+    /// Started mid-session? Load what happened before from the transcript.
+    fn backfill(&mut self, ev: &Event) {
+        let Some(sid) = ev.str("session_id").map(str::to_string) else { return };
+        if !self.backfilled.insert(sid.clone()) {
+            return;
+        }
+        if self.events.iter().any(|e| e.str("session_id") == Some(sid.as_str())) {
+            return;
+        }
+        let Some(path) = ev.str("transcript_path") else { return };
+        let Ok(old) = transcript::load(Path::new(path)) else { return };
+        // Usage comes from the transcript tailer instead.
+        let old: Vec<Event> = old.into_iter().filter(|e| e.ts < ev.ts - 0.5 && e.kind() != "Usage").collect();
+        if old.is_empty() {
+            return;
+        }
+        self.events.extend(old);
+        self.events.sort_by(|a, b| a.ts.total_cmp(&b.ts));
+        self.rebuild();
+    }
+
+    fn rebuild(&mut self) {
+        let order: Vec<String> = self.sessions.iter().map(|m| m.session.clone()).collect();
+        self.sessions = order
+            .iter()
+            .map(|sid| {
+                let mut m = Model::new(self.root.clone(), &self.seed);
+                m.session = sid.clone();
+                m
+            })
+            .collect();
+        self.applied = 0;
+    }
+
+    fn advance_to(&mut self, t: f64) {
+        while self.applied < self.events.len() && self.events[self.applied].ts <= t {
+            let ev = self.events[self.applied].clone();
+            self.route(&ev);
+            self.applied += 1;
+        }
+        for m in &mut self.sessions {
+            m.tick(t);
+        }
+    }
+
+    pub fn update(&mut self, dt: f64) {
+        self.ingest();
+        if self.follow {
+            // Relayed events can arrive a few seconds late: stay a little behind.
+            self.clock = if self.mode == Mode::Relay { now() - 4.0 } else { now() };
+        } else if self.playing {
+            self.clock = (self.clock + dt * self.speed).min(self.end_ts());
+        }
+        self.advance_to(self.clock);
+        let aspect = self.brain_aspect;
+        for i in 0..self.sessions.len() {
+            let visible = self.visible_in(i);
+            self.sessions[i].brain.relax(&visible, aspect);
+        }
+        // Ka-ching: bills fly out of the register when the session spends.
+        let cost = self.m().usage.total_cost();
+        if cost > self.cost_seen + 0.004 {
+            let n = (((cost - self.cost_seen) / 0.05).ceil() as usize).clamp(1, 4);
+            for _ in 0..n {
+                self.bill_count += 1;
+                self.bills.push((Instant::now(), self.bill_count.wrapping_mul(0x9e3779b97f4a7c15)));
+            }
+            self.last_kaching = Some(Instant::now());
+        }
+        self.cost_seen = cost;
+        self.bills.retain(|(t, _)| t.elapsed().as_secs_f64() < 1.8);
+        if self.bills.len() > 24 {
+            let drop = self.bills.len() - 24;
+            self.bills.drain(..drop);
+        }
+        if let Some(rx) = &self.status_rx {
+            if let Some(msg) = rx.try_iter().last() {
+                self.set_status(msg);
+            }
+        }
+        // Session diff map: switch on once when the session on screen ends.
+        let ended = self.m().ended_at.is_some()
+            || (self.mode == Mode::Replay && !self.events.is_empty() && self.clock >= self.end_ts() - 0.01);
+        let sid = self.m().session.clone();
+        if ended && self.diff_since.is_none() && self.diff_auto_done.insert(sid) {
+            self.diff_since = Some(Instant::now());
+        }
+    }
+
+    pub fn scrub(&mut self, delta: f64) {
+        self.follow = false;
+        let target = (self.clock + delta).clamp(self.start_ts(), self.end_ts());
+        if target < self.clock {
+            self.rebuild();
+        }
+        self.clock = target;
+        self.advance_to(target);
+    }
+
+    pub fn visible_neurons(&self) -> Vec<usize> {
+        self.visible_in(self.sel)
+    }
+
+    /// Seconds since the diff map was switched on, if it is on.
+    pub fn diff_age(&self) -> Option<f64> {
+        self.diff_since.map(|t| t.elapsed().as_secs_f64())
+    }
+
+    pub fn visible_in(&self, s: usize) -> Vec<usize> {
+        let b = &self.sessions[s].brain;
+        let on_screen = s == self.sel;
+        // The diff map fades everything but edited files out over 2.5 s.
+        let diff_only = on_screen && self.diff_age().is_some_and(|a| a > 2.5);
+        (0..b.neurons.len())
+            .filter(|&i| {
+                let n = &b.neurons[i];
+                if diff_only {
+                    return n.edited;
+                }
+                match (&self.filter, on_screen) {
+                    (Some(a), true) => n.touched_by(a),
+                    _ => n.touched || (self.show_all && on_screen),
+                }
+            })
+            .collect()
+    }
+
+    pub fn agent_rows(&self) -> Vec<(usize, String, String)> {
+        self.sessions[self.sel].agents.rows()
+    }
+
+    pub fn know_rows(&self) -> Vec<Row> {
+        self.sessions[self.sel].knowledge.rows(self.filter.as_deref(), &self.query, &self.know_toggled)
+    }
+
+    pub fn on_key(&mut self, k: KeyEvent) {
+        if self.typing_query {
+            match k.code {
+                KeyCode::Esc => {
+                    self.typing_query = false;
+                    self.query.clear();
+                }
+                KeyCode::Enter => self.typing_query = false,
+                KeyCode::Backspace => {
+                    self.query.pop();
+                }
+                KeyCode::Char(c) => self.query.push(c),
+                _ => {}
+            }
+            self.know_sel = 0;
+            return;
+        }
+        if self.show_goals || self.show_help || self.show_alerts {
+            self.show_goals = false;
+            self.show_help = false;
+            self.show_alerts = false;
+            if k.code != KeyCode::Char('q') {
+                return;
+            }
+        }
+        let shift = k.modifiers.contains(KeyModifiers::SHIFT);
+        match k.code {
+            KeyCode::Char('q') => self.quit = true,
+            KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => self.quit = true,
+            KeyCode::Tab => {
+                self.focus = match self.focus {
+                    Focus::Agents => Focus::Brain,
+                    Focus::Brain => Focus::Knowledge,
+                    Focus::Knowledge => Focus::Usage,
+                    Focus::Usage => Focus::Agents,
+                }
+            }
+            KeyCode::BackTab => {
+                self.focus = match self.focus {
+                    Focus::Agents => Focus::Usage,
+                    Focus::Usage => Focus::Knowledge,
+                    Focus::Brain => Focus::Agents,
+                    Focus::Knowledge => Focus::Brain,
+                }
+            }
+            KeyCode::Char('1') => self.focus = Focus::Agents,
+            KeyCode::Char('2') => self.focus = Focus::Brain,
+            KeyCode::Char('3') => self.focus = Focus::Knowledge,
+            KeyCode::Char('4') => self.focus = Focus::Usage,
+            KeyCode::Char('z') => self.zoom = !self.zoom,
+            KeyCode::Char('g') => self.show_goals = true,
+            KeyCode::Char('?') => self.show_help = true,
+            KeyCode::Char('h') => self.show_all = !self.show_all,
+            KeyCode::Char('a') => self.show_alerts = true,
+            KeyCode::Char('m') => self.multi = !self.multi,
+            KeyCode::Char('s') | KeyCode::Char('S') => {
+                let n = self.sessions.len();
+                self.sel = if k.code == KeyCode::Char('s') { (self.sel + 1) % n } else { (self.sel + n - 1) % n };
+                self.agent_sel = 0;
+                self.know_sel = 0;
+                self.filter = None;
+                self.neuron_sel = None;
+                self.diff_since = None;
+            }
+            KeyCode::Char('d') => {
+                self.diff_since = if self.diff_since.is_some() { None } else { Some(Instant::now()) };
+            }
+            KeyCode::Char('R') => self.export_reel(),
+            KeyCode::Char('/') => {
+                self.focus = Focus::Knowledge;
+                self.typing_query = true;
+                self.query.clear();
+            }
+            KeyCode::Esc => {
+                self.filter = None;
+                self.query.clear();
+                self.neuron_sel = None;
+            }
+            KeyCode::Char(' ') => {
+                if self.playing || self.follow {
+                    self.playing = false;
+                    self.follow = false;
+                } else {
+                    self.playing = true;
+                    if self.mode != Mode::Replay && self.speed == 1.0 {
+                        self.follow = true;
+                    }
+                }
+            }
+            KeyCode::Left => self.scrub(if shift { -60.0 } else { -5.0 }),
+            KeyCode::Right => self.scrub(if shift { 60.0 } else { 5.0 }),
+            KeyCode::Home => {
+                let d = self.start_ts() - self.clock;
+                self.scrub(d);
+            }
+            KeyCode::End | KeyCode::Char('L') => {
+                if self.mode == Mode::Replay {
+                    let d = self.end_ts() - self.clock;
+                    self.scrub(d);
+                } else {
+                    self.follow = true;
+                    self.playing = true;
+                    self.speed = 1.0;
+                }
+            }
+            KeyCode::Char('+') | KeyCode::Char('=') => {
+                self.speed = (self.speed * 2.0).min(64.0);
+                self.follow = false;
+            }
+            KeyCode::Char('-') => {
+                self.speed = (self.speed / 2.0).max(0.25);
+                self.follow = false;
+            }
+            KeyCode::Up | KeyCode::Char('k') => self.move_sel(-1),
+            KeyCode::Down | KeyCode::Char('j') => self.move_sel(1),
+            KeyCode::PageUp => self.move_sel(-10),
+            KeyCode::PageDown => self.move_sel(10),
+            KeyCode::Enter => self.activate(),
+            _ => {}
+        }
+    }
+
+    fn move_sel(&mut self, d: i64) {
+        let step = |cur: usize, len: usize| -> usize {
+            if len == 0 { 0 } else { (cur as i64 + d).clamp(0, len as i64 - 1) as usize }
+        };
+        match self.focus {
+            Focus::Agents => self.agent_sel = step(self.agent_sel, self.agent_rows().len()),
+            Focus::Knowledge => self.know_sel = step(self.know_sel, self.know_rows().len()),
+            Focus::Usage => {}
+            Focus::Brain => {
+                // Cycle through visible neurons, most active first.
+                let mut vis = self.visible_neurons();
+                let b = &self.sessions[self.sel].brain;
+                vis.sort_by(|&a, &c| {
+                    b.neurons[c].activation.total_cmp(&b.neurons[a].activation).then(b.neurons[a].path.cmp(&b.neurons[c].path))
+                });
+                if vis.is_empty() {
+                    return;
+                }
+                let cur = self.neuron_sel.and_then(|n| vis.iter().position(|&v| v == n));
+                let next = match cur {
+                    None => 0,
+                    Some(c) => step(c, vis.len()),
+                };
+                self.neuron_sel = Some(vis[next]);
+            }
+        }
+    }
+
+    fn activate(&mut self) {
+        match self.focus {
+            Focus::Agents => {
+                let rows = self.agent_rows();
+                if let Some((_, id, _)) = rows.get(self.agent_sel) {
+                    if id == MAIN || self.filter.as_deref() == Some(id.as_str()) {
+                        self.filter = None;
+                    } else {
+                        self.filter = Some(id.clone());
+                    }
+                    self.know_sel = 0;
+                }
+            }
+            Focus::Knowledge => {
+                let rows = self.know_rows();
+                let Some(r) = rows.get(self.know_sel) else { return };
+                if r.has_children || r.leaf.is_none() {
+                    if !self.know_toggled.remove(&r.key) {
+                        self.know_toggled.insert(r.key.clone());
+                    }
+                } else if let Some(file) = r.leaf.and_then(|i| self.sessions[self.sel].knowledge.entries[i].file.clone()) {
+                    // Jump to the file's neuron.
+                    if let Some(&n) = self.sessions[self.sel].brain.index.get(&file) {
+                        self.neuron_sel = Some(n);
+                        self.focus = Focus::Brain;
+                    }
+                }
+            }
+            Focus::Brain => self.neuron_sel = None,
+            Focus::Usage => {}
+        }
+    }
+}

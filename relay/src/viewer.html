@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0e14">
+<title>claude-brain</title>
+<style>
+  :root { --bg:#0b0e14; --card:#121722; --line:#232a38; --text:#d8dee9; --dim:#7b8496; --green:#5fd98a; --yellow:#f0cd3c; --red:#ff6b6b; --cyan:#22cbe0; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; background:var(--bg); color:var(--text); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; }
+  body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  header { position:sticky; top:0; z-index:5; background:rgba(11,14,20,.92); backdrop-filter: blur(8px); padding:10px 14px 8px; border-bottom:1px solid var(--line); }
+  .row { display:flex; align-items:center; gap:8px; }
+  .grow { flex:1; min-width:0; }
+  select, button, input { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:10px; padding:6px 10px; }
+  button.on { background:var(--yellow); color:#111; border-color:var(--yellow); }
+  .goal { font-weight:650; font-size:16px; margin-top:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .now { color:var(--yellow); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bar { height:8px; background:#1d2330; border-radius:6px; overflow:hidden; position:relative; }
+  .bar > i { display:block; height:100%; background:var(--green); border-radius:6px; transition: width .4s; }
+  .ctx { margin-top:6px; font-size:12px; color:var(--dim); }
+  .ctx .bar { flex:1; }
+  .mark { position:absolute; top:-2px; width:2px; height:12px; background:var(--yellow); }
+  #net { display:block; width:100%; height:min(92vw, 62vh); }
+  main { padding:0 12px 40px; display:grid; grid-template-columns: minmax(0,1fr); gap:12px; }
+  main > * { min-width:0; }
+  @media (min-width: 900px) { main { grid-template-columns: minmax(0,1fr) minmax(0,1fr); } .wide { grid-column: 1 / -1; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:12px 14px; }
+  .card h2 { margin:0 0 8px; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); font-weight:600; }
+  .agent { display:flex; gap:8px; align-items:baseline; padding:3px 0; }
+  .agent .st { width:16px; text-align:center; }
+  .agent .tools { color:var(--dim); font-size:12px; }
+  .alert { padding:4px 0; border-bottom:1px solid var(--line); font-size:13px; }
+  .alert:last-child { border:0; }
+  .tag { font-size:11px; font-weight:700; padding:1px 6px; border-radius:6px; margin-right:6px; }
+  .tag.stuck { background:#4a3d0f; color:var(--yellow); } .tag.conflict { background:#4a1414; color:var(--red); } .tag.limit { background:#4a1414; color:var(--red); }
+  .file { display:flex; justify-content:space-between; font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; padding:2px 0; }
+  .plus { color:var(--green); } .minus { color:var(--red); }
+  .tick { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tick b { font-weight:600; }
+  .muted { color:var(--dim); }
+  /* Cartoon cash register */
+  .register { position:relative; width:220px; margin: 18px auto 6px; user-select:none; }
+  .reg-display { background:#2b3a2b; border:4px solid #8a7a5a; border-bottom:0; border-radius:12px 12px 0 0; width:150px; margin:0 auto; padding:6px 0; text-align:center; font: 700 22px ui-monospace, Menlo, monospace; color:#7dff9b; text-shadow:0 0 8px #3cff7a; }
+  .reg-body { background: linear-gradient(#d9b56a, #b8913f); border:4px solid #6b5426; border-radius:18px 18px 8px 8px; padding:10px 12px 6px; box-shadow: inset 0 -6px 0 rgba(0,0,0,.15); }
+  .keys { display:grid; grid-template-columns: repeat(4, 1fr); gap:6px; }
+  .keys span { background:#f5ecd6; color:#5a4520; border-radius:6px; text-align:center; font-weight:800; font-size:12px; padding:3px 0; box-shadow: 0 2px 0 #8a6d33; }
+  .keys span.big { background:#e45b5b; color:#fff; box-shadow: 0 2px 0 #902d2d; }
+  .drawer { height:16px; margin:8px -6px 0; background:#8a6a2c; border:3px solid #5c4519; border-radius:4px; transition: transform .15s; }
+  .register.open .drawer { transform: translateY(10px); background:#3f7d3f; }
+  .kaching { position:absolute; right:-24px; top:-14px; font: 900 18px "Comic Sans MS", "Chalkboard SE", system-ui; color:#111; background:var(--yellow); padding:2px 8px; border-radius:12px; transform: rotate(12deg) scale(0); transition: transform .2s; }
+  .register.open .kaching { transform: rotate(12deg) scale(1); }
+  .bill { position:absolute; left:50%; top:150px; font-size:26px; pointer-events:none; animation: fly 1.7s ease-out forwards; }
+  @keyframes fly {
+    0% { transform: translate(-50%, 0) rotate(0) scale(.6); opacity:1; }
+    70% { opacity:1; }
+    100% { transform: translate(calc(-50% + var(--dx)), var(--dy)) rotate(var(--rot)) scale(1.1); opacity:0; }
+  }
+  .spend { display:grid; grid-template-columns: auto 1fr auto; gap:4px 8px; align-items:center; font-size:13px; margin-top:10px; }
+  .spend .money { font-variant-numeric: tabular-nums; font-weight:650; }
+  .gate { max-width:420px; margin:18vh auto; padding:20px; }
+  .gate input { width:100%; margin:10px 0; }
+</style>
+</head>
+<body>
+<div id="gate" class="gate card" hidden>
+  <h2>claude-brain</h2>
+  <p class="muted">Paste the relay's read key. It stays on this device.</p>
+  <input id="key" type="password" autocomplete="off" placeholder="read key">
+  <button id="go">Watch</button>
+  <p id="gateErr" style="color:var(--red)"></p>
+</div>
+<div id="app" hidden>
+  <header>
+    <div class="row">
+      <select id="session" class="grow"></select>
+      <button id="diff" title="Show only what changed">Diff</button>
+    </div>
+    <div class="goal" id="goal">Waiting for a session…</div>
+    <div class="row"><div class="now grow" id="now"></div><span class="muted" id="todos"></span></div>
+    <div class="row ctx"><span>context</span><div class="bar" id="ctxbar"><i id="ctxfill" style="width:0"></i></div><span id="ctxtext"></span></div>
+  </header>
+  <canvas id="net"></canvas>
+  <main>
+    <section class="card">
+      <h2>Spend</h2>
+      <div class="register" id="register">
+        <div class="kaching">KA-CHING!</div>
+        <div class="reg-display" id="total">$0.00</div>
+        <div class="reg-body">
+          <div class="keys"><span>7</span><span>8</span><span>9</span><span class="big">$</span><span>4</span><span>5</span><span>6</span><span class="big">¢</span><span>1</span><span>2</span><span>3</span><span class="big">=</span></div>
+          <div class="drawer"></div>
+        </div>
+      </div>
+      <div class="muted" style="text-align:center" id="burn"></div>
+      <div class="row" style="margin-top:6px"><span class="muted">5h budget $</span><input id="budget" type="number" min="0" step="1" style="width:80px"><span class="grow muted" id="forecast"></span></div>
+      <div class="spend" id="spend"></div>
+    </section>
+    <section class="card"><h2>Agents</h2><div id="agents"></div></section>
+    <section class="card"><h2>Alerts</h2><div id="alerts" class="muted">No loops or conflicts.</div></section>
+    <section class="card"><h2>Files changed</h2><div id="files" class="muted">None yet.</div></section>
+    <section class="card wide"><h2>Activity</h2><div id="ticker"></div></section>
+  </main>
+</div>
+<script>
+"use strict";
+// ---------- settings ----------
+const LAG = 4;            // seconds behind live, so late events slot in
+const POLL_MS = 2000;
+const PALETTE = [[0,205,225],[225,85,225],[80,215,95],[240,205,60],[105,155,255],[255,115,115],[150,245,150],[245,145,245]];
+const PRICES = [
+  ["fable-5-2",8,40,.2],["mythos-5-2",8,40,.2],["fable-5",10,50,1],["mythos-5",10,50,1],["opus-5-5",4,20,.2],["opus-5",5,25,.5],
+  ["opus-4-8",5,25,.5],["opus-4-7",5,25,.5],["opus-4-6",5,25,.5],["opus-4-5",5,25,.5],["opus-4",15,75,1.5],["sonnet-5-5",2,10,.1],
+  ["sonnet-5",2,10,.2],["sonnet",3,15,.3],["haiku-5-5",.1,.5,.01],["haiku-4-5",1,5,.1],["haiku",.8,4,.08]];
+const ENGLISH = [8.2,1.5,2.8,4.3,12.7,2.2,2.0,6.1,7.0,.15,.77,4.0,2.4,6.7,7.5,1.9,.095,6.0,6.3,9.1,2.8,.98,2.4,.15,2.0,.074];
+
+// ---------- helpers ----------
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const base = (p) => String(p).split(/[\\/]/).pop();
+const oneLine = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+const money = (x) => "$" + (x >= 100 ? x.toFixed(0) : x.toFixed(2));
+const toks = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
+const hhmm = (t) => new Date(t * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+function fnv(s) {
+  let h = 0xcbf29ce484222325n;
+  for (const b of new TextEncoder().encode(s)) { h ^= BigInt(b); h = (h * 0x100000001b3n) & 0xffffffffffffffffn; }
+  return h;
+}
+function unitPair(s) { const h = fnv(s); return [Number(h & 0xffffn) / 65535, Number((h >> 16n) & 0xffffn) / 65535, Number((h >> 32n) & 0xffffn) / 65535]; }
+function lettersHue(text) {
+  const c = new Array(26).fill(0); let n = 0;
+  for (const ch of String(text).slice(0, 4000).toLowerCase()) { const k = ch.charCodeAt(0) - 97; if (k >= 0 && k < 26) { c[k]++; n++; } }
+  if (!n) return null;
+  let x = 0, y = 0;
+  for (let i = 0; i < 26; i++) { const a = i / 26 * 2 * Math.PI, r = c[i] / n - ENGLISH[i] / 100; x += r * Math.cos(a); y += r * Math.sin(a); }
+  return ((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360;
+}
+function hsv(h, s, v) {
+  const c = v * s, hp = ((h % 360) + 360) % 360 / 60, x = c * (1 - Math.abs(hp % 2 - 1));
+  const [r, g, b] = hp < 1 ? [c, x, 0] : hp < 2 ? [x, c, 0] : hp < 3 ? [0, c, x] : hp < 4 ? [0, x, c] : hp < 5 ? [x, 0, c] : [c, 0, x];
+  const m = v - c; return [(r + m) * 255, (g + m) * 255, (b + m) * 255];
+}
+function price(model) { const m = String(model).toLowerCase(); const p = PRICES.find((p) => m.includes(p[0])); return p ? p.slice(1) : [4, 20, .2]; }
+function fileOf(tool, input) {
+  if (!input) return null;
+  if (["Read","Edit","Write","MultiEdit"].includes(tool)) return input.file_path || null;
+  if (["NotebookEdit","NotebookRead"].includes(tool)) return input.notebook_path || input.file_path || null;
+  return null;
+}
+const lines = (s) => typeof s === "string" && s.length ? s.split("\n").length - (s.endsWith("\n") ? 1 : 0) || 1 : 0;
+function summary(tool, input) {
+  const f = fileOf(tool, input); if (f) return tool + " " + base(f);
+  input = input || {};
+  const d = tool === "Bash" ? input.command : (tool === "Grep" || tool === "Glob") ? input.pattern : tool === "WebSearch" ? input.query : tool === "WebFetch" ? input.url : (tool === "Agent" || tool === "Task") ? (input.description || input.subagent_type) : "";
+  return oneLine(tool + (d ? " " + d : ""), 60);
+}
+
+// ---------- the model of one session ----------
+function newSession(id) {
+  return { id, root: null, events: [], dirty: true };
+}
+function rel(root, p) {
+  p = String(p).replace(/\\/g, "/");
+  if (root) { const r = String(root).replace(/\\/g, "/").replace(/\/$/, ""); if (p.toLowerCase().startsWith(r.toLowerCase() + "/")) return p.slice(r.length + 1); }
+  return p.replace(/^\.\//, "");
+}
+function regionOf(p) { const parts = p.split("/").filter(Boolean); return parts.length <= 1 ? "." : parts.length === 2 ? parts[0] : parts[0] + "/" + parts[1]; }
+
+function build(sess) {
+  const S = {
+    goals: [], todos: [], stoppedAt: null, agents: new Map(), nextColor: 0, alerts: [], alertIdx: new Map(),
+    neurons: [], index: new Map(), regions: [], syn: new Map(), recent: [], pulses: [], flashes: [], lastBy: new Map(), penHue: 200, thinkN: 0,
+    usage: new Map(), samples: [], context: [], compactions: [], mainModel: "", seen: new Set(), ticker: [],
+    recentSig: new Map(), rereads: new Map(), fails: new Map(), endedAt: null,
+  };
+  const agent = (id, kind, parent, task, ts, status) => {
+    if (!S.agents.has(id)) S.agents.set(id, { id, kind, parent, children: [], status, task: task || "", started: ts, tools: new Map(), inflight: [], last: "", color: S.nextColor++, spawn: null, msg: "" });
+    if (parent && S.agents.has(parent) && !S.agents.get(parent).children.includes(id)) S.agents.get(parent).children.push(id);
+    return S.agents.get(id);
+  };
+  agent("main", "main", null, "", 0, "idle");
+  const raise = (ts, ag, kind, key, msg) => {
+    const k = ag + "|" + key;
+    if (S.alertIdx.has(k)) { const a = S.alerts[S.alertIdx.get(k)]; a.ts = ts; a.msg = msg; }
+    else { S.alertIdx.set(k, S.alerts.length); S.alerts.push({ ts, agent: ag, kind, msg }); }
+  };
+  const place = (n) => {
+    const tau = 2 * Math.PI, others = S.regions.filter((r) => r !== ".");
+    const k = Math.max(0, others.indexOf(n.region)), cnt = Math.max(1, others.length);
+    const dir = n.path.includes("/") ? n.path.slice(0, n.path.lastIndexOf("/")) : "";
+    const [a, b] = unitPair(dir), [u, v, w] = unitPair(n.path);
+    const [ang, rad] = n.region === "." ? [tau * u, .25 * Math.sqrt(v)] : [tau * (k + .1 + .8 * u) / cnt, .3 + .48 * Math.sqrt(v)];
+    const hgt = Math.max(-.62, Math.min(.62, (a - .5) * .8 + (w - .5) * .4 + (b - .5) * .1));
+    n.p = [rad * Math.cos(ang), hgt, rad * Math.sin(ang)];
+  };
+  const neuron = (path) => {
+    if (S.index.has(path)) return S.index.get(path);
+    const region = regionOf(path), fresh = !S.regions.includes(region);
+    if (fresh) { S.regions.push(region); S.regions.sort(); }
+    const n = { path, region, level: 0, lt: 0, edited: false, reads: 0, edits: 0, plus: 0, minus: 0, hue: lettersHue(base(path)) ?? 200, touches: [], conflict: null, p: [0, 0, 0] };
+    S.neurons.push(n); S.index.set(path, S.neurons.length - 1);
+    if (fresh) S.neurons.forEach(place); else place(n);
+    return S.neurons.length - 1;
+  };
+  const act = (n, t) => n.level * Math.pow(.5, Math.max(0, t - n.lt) / 3);
+  const synW = (s, t) => s.w * Math.pow(.5, Math.max(0, t - s.t) / 240);
+  const spike = (path, edit, ag, ts) => {
+    const i = neuron(path), n = S.neurons[i], amount = edit ? 1 : .4, color = S.agents.get(ag)?.color ?? 0;
+    let clash = null;
+    if (edit) for (const t of n.touches) if (t.edit && t.agent !== ag && ts - t.ts <= 180) clash = t.agent;
+    if (clash) n.conflict = ts;
+    n.level = Math.min(1, act(n, ts) + amount); n.lt = ts;
+    if (edit) { n.edited = true; n.edits++; } else n.reads++;
+    n.touches.push({ ts, agent: ag, edit }); if (n.touches.length > 50) n.touches.shift();
+    S.recent = S.recent.filter((r) => ts - r[0] <= 4);
+    for (const [, j] of S.recent) if (j !== i) { const k = Math.min(i, j) + ":" + Math.max(i, j), s = S.syn.get(k) || { w: 0, t: ts }; S.syn.set(k, { w: Math.min(1, synW(s, ts) + .18), t: ts }); }
+    S.recent.push([ts, i]); if (S.recent.length > 4) S.recent.shift();
+    for (const [k, s] of S.syn) {
+      const w = synW(s, ts); if (w < .15) continue;
+      const [a, b] = k.split(":").map(Number), j = a === i ? b : b === i ? a : -1; if (j < 0) continue;
+      const m = S.neurons[j]; m.level = Math.min(1, act(m, ts) + amount * w * .35); m.lt = ts;
+      S.pulses.push({ from: i, to: j, start: ts, color });
+    }
+    const prev = S.lastBy.get(ag); if (prev !== undefined && prev !== i) S.pulses.push({ from: prev, to: i, start: ts, color });
+    S.lastBy.set(ag, i);
+    if (S.pulses.length > 300) S.pulses.splice(0, S.pulses.length - 300);
+    return clash;
+  };
+  const think = (ag, ts) => {
+    S.thinkN++;
+    const touched = S.neurons.map((n, i) => i).filter((i) => S.neurons[i].reads + S.neurons[i].edits > 0);
+    const seed = fnv(ag + S.thinkN), focus = S.lastBy.has(ag) ? S.lastBy.get(ag) : touched[touched.length - 1];
+    const cnt = 3 + Number(seed % 4n);
+    for (let k = 0; k < cnt; k++) {
+      const h = fnv(seed + "-" + k);
+      const a = focus !== undefined && k % 2 === 0 ? focus : touched.length ? touched[Number(h % BigInt(touched.length))] : 10000 + Number(h % 12n);
+      const b = touched.length > 2 && h % 5n !== 0n ? touched[Number((h >> 8n) % BigInt(touched.length))] : 10000 + Number((h >> 16n) % 12n);
+      if (a !== b) S.flashes.push({ a, b, start: ts + k * .05, hue: S.penHue + Number((h >> 24n) % 60n) - 30 });
+    }
+    if (S.flashes.length > 200) S.flashes.splice(0, S.flashes.length - 200);
+  };
+
+  const evs = sess.events.slice().sort((a, b) => a.ts - b.ts);
+  for (const { ts, event: e } of evs) {
+    const kind = e.hook_event_name, ag = e.agent_id || "main", tool = e.tool_name || "", input = e.tool_input || {};
+    if (!sess.root && e.cwd) sess.root = e.cwd;
+    const R = (p) => rel(sess.root, p);
+    if (kind === "Usage") {
+      if (e.message_id && S.seen.has(e.message_id)) continue;
+      if (e.message_id) S.seen.add(e.message_id);
+      if (e.model === "<synthetic>") continue;
+      const [pi, po, pr] = price(e.model), w5 = e.cache_write_5m || 0, w1 = e.cache_write_1h || 0;
+      const cost = ((e.input || 0) * pi + (e.output || 0) * po + w5 * pi * 1.25 + w1 * pi * 2 + (e.cache_read || 0) * pr) / 1e6;
+      const tk = (e.input || 0) + (e.output || 0) + w5 + w1 + (e.cache_read || 0);
+      const u = S.usage.get(ag) || { cost: 0, tokens: 0 }; u.cost += cost; u.tokens += tk; S.usage.set(ag, u);
+      S.samples.push([ts, cost, tk]);
+      if (ag === "main") { S.context.push([ts, (e.input || 0) + w5 + w1 + (e.cache_read || 0)]); if (e.model) S.mainModel = e.model; }
+      think(ag, ts);
+      continue;
+    }
+    if (kind === "SessionEnd") S.endedAt = ts;
+    if (kind === "PreCompact") S.compactions.push(ts);
+    const A = S.agents.get(ag) || agent(ag, e.agent_type || "subagent", "main", "", ts, "working");
+    // goal
+    if (kind === "UserPromptSubmit" && e.prompt) { S.goals.push({ prompt: e.prompt, start: ts }); S.stoppedAt = null; A.status = "working"; A.task = oneLine(e.prompt, 80); think(ag, ts); }
+    if (kind === "Stop") { S.stoppedAt = ts; A.status = "idle"; A.inflight = []; }
+    if (kind === "PreToolUse" && ag === "main") {
+      if (tool === "TodoWrite" && Array.isArray(input.todos)) S.todos = input.todos.map((t, i) => ({ id: String(t.id ?? i + 1), content: t.content || "", active: t.activeForm || "", status: t.status || "pending" }));
+      if (tool === "TaskCreate") S.todos.push({ id: String(S.todos.length + 1), content: input.subject || "", active: input.activeForm || "", status: "pending" });
+      if (tool === "TaskUpdate") { const t = S.todos.find((t) => t.id === String(input.taskId)); if (t) { if (input.status) t.status = input.status; if (input.subject) t.content = input.subject; } }
+    }
+    // agents
+    if (kind === "PreToolUse") {
+      A.status = "tool"; A.inflight.push(e.tool_use_id); A.last = summary(tool, input); A.tools.set(tool, (A.tools.get(tool) || 0) + 1);
+      if (tool === "Agent" || tool === "Task") { const q = agent("q:" + e.tool_use_id, input.subagent_type || "general-purpose", ag, input.description, ts, "queued"); q.spawn = e.tool_use_id; }
+    }
+    if (kind === "PostToolUse" || kind === "PostToolUseFailure") {
+      A.inflight = A.inflight.filter((x) => x !== e.tool_use_id); if (!A.inflight.length && A.status === "tool") A.status = "working";
+      if (tool === "Agent" || tool === "Task") for (const c of S.agents.values()) if (c.spawn === e.tool_use_id && c.status !== "done") c.status = kind === "PostToolUseFailure" ? "failed" : "done";
+    }
+    if (kind === "SubagentStart") {
+      const qs = [...S.agents.values()].filter((a) => a.status === "queued").sort((a, b) => a.started - b.started);
+      const q = qs.find((a) => a.kind === e.agent_type) || qs[0];
+      if (q && q.id !== ag) {
+        S.agents.delete(q.id); const p = S.agents.get(q.parent); if (p) p.children = p.children.map((c) => c === q.id ? ag : c);
+        const cur = S.agents.get(ag); if (cur && cur.parent && cur !== q) { const pp = S.agents.get(cur.parent); if (pp) pp.children = pp.children.filter((c) => c !== ag); }
+        q.id = ag; q.tools = cur ? cur.tools : q.tools; S.agents.set(ag, q);
+      }
+      const a2 = S.agents.get(ag); a2.status = "working"; a2.kind = e.agent_type || a2.kind; a2.started = ts; think(ag, ts);
+    }
+    if (kind === "SubagentStop") { A.status = "done"; A.msg = e.last_assistant_message || ""; if (/max(imum)? (number of )?turns|turn limit/i.test(A.msg)) raise(ts, ag, "limit", "turn", "hit its turn limit"); }
+    // alerts and network
+    if (kind === "PreToolUse") {
+      const f = fileOf(tool, input);
+      const sig = tool === "Bash" ? "Bash " + String(input.command || "").trim() : f ? tool + " " + R(f) : tool + " " + JSON.stringify(input);
+      const rs = S.recentSig.get(ag) || []; rs.push(sig); if (rs.length > 20) rs.shift(); S.recentSig.set(ag, rs);
+      const same = rs.filter((s) => s === sig).length;
+      if (tool === "Bash" && same >= 3) raise(ts, ag, "stuck", sig, `ran \`${oneLine(input.command, 40)}\` ${same}× recently`);
+      if (f) {
+        const p = R(f), key = ag + "|" + p;
+        if (tool === "Read") { const c = (S.rereads.get(key) || 0) + 1; S.rereads.set(key, c); if (c >= 3) raise(ts, ag, "stuck", "reread:" + p, `re-read ${base(p)} ${c}× without editing it`); }
+        else S.rereads.delete(key);
+        const edit = ["Edit","Write","MultiEdit","NotebookEdit"].includes(tool);
+        const clash = spike(p, edit, ag, ts);
+        if (edit) {
+          const n = S.neurons[S.index.get(p)];
+          const written = tool === "Write" ? input.content : tool === "NotebookEdit" ? input.new_source : tool === "MultiEdit" ? (input.edits || []).map((x) => x.new_string).join("\n") : input.new_string;
+          const h = lettersHue(written || ""); if (h !== null) { n.hue = h; S.penHue = h; }
+          if (tool === "Write") n.plus += lines(input.content);
+          else if (tool === "MultiEdit") for (const x of input.edits || []) { n.plus += lines(x.new_string); n.minus += lines(x.old_string); }
+          else if (tool === "NotebookEdit") n.plus += lines(input.new_source);
+          else { n.plus += lines(input.new_string); n.minus += lines(input.old_string); }
+          if (clash) raise(ts, ag, "conflict", "conflict:" + p, `${base(p)} edited by two agents`);
+        }
+      } else think(ag, ts);
+    }
+    if (kind === "PostToolUse" && (tool === "Grep" || tool === "Glob") && Array.isArray(e.tool_response?.filenames)) for (const f of e.tool_response.filenames.slice(0, 20)) spike(R(f), false, ag, ts);
+    if (kind === "PostToolUse") S.fails.set(ag, 0);
+    if (kind === "PostToolUseFailure") { const c = (S.fails.get(ag) || 0) + 1; S.fails.set(ag, c); if (c >= 3) raise(ts, ag, "stuck", "fails", `${c} tool calls failed in a row`); }
+    // ticker
+    const label = ag === "main" ? "main" : (S.agents.get(ag)?.kind || "agent");
+    const what = kind === "PreToolUse" ? summary(tool, input) : kind === "PostToolUseFailure" ? "✗ " + tool : kind === "UserPromptSubmit" ? `prompt “${oneLine(e.prompt, 40)}”` : kind === "SubagentStart" ? "started" : kind === "SubagentStop" ? "finished" : kind === "Stop" ? "turn done" : kind === "PreCompact" ? "compacting" : null;
+    if (what) S.ticker.push({ ts, ag, label, what });
+  }
+  S.act = act; S.synW = synW;
+  return S;
+}
+
+// ---------- data ----------
+const sessions = new Map();
+let state = null, current = null, since = 0, key = "", diffOn = false, diffSince = 0, lastCost = null;
+
+async function poll() {
+  try {
+    for (;;) {
+      const r = await fetch(`/events?since=${since}&limit=2000`, { headers: { Authorization: "Bearer " + key }, cache: "no-store" });
+      if (r.status === 401) { localStorage.removeItem("cbKey"); location.reload(); return; }
+      if (!r.ok) throw new Error(r.status);
+      const data = await r.json();
+      for (const ev of data.events) {
+        const sid = ev.event?.session_id || "default";
+        if (!sessions.has(sid)) sessions.set(sid, newSession(sid));
+        const s = sessions.get(sid); s.events.push(ev); s.dirty = true; s.last = Math.max(s.last || 0, ev.ts);
+      }
+      since = data.next;
+      if (!data.more) break;
+    }
+    refreshSessions();
+  } catch (e) { console.warn("poll", e); }
+  setTimeout(poll, POLL_MS);
+}
+
+function refreshSessions() {
+  const list = [...sessions.values()].sort((a, b) => (b.last || 0) - (a.last || 0));
+  const sel = $("session");
+  if (!current && list.length) current = list[0].id;
+  const html = list.map((s) => {
+    const goal = s.goalText || "";
+    return `<option value="${esc(s.id)}" ${s.id === current ? "selected" : ""}>${esc(hhmm(s.last || 0))} · ${esc(oneLine(goal || s.id, 48))}</option>`;
+  }).join("");
+  if (sel.dataset.html !== html) { sel.innerHTML = html; sel.dataset.html = html; }
+  const s = sessions.get(current);
+  if (s && s.dirty) {
+    s.dirty = false; state = build(s);
+    s.goalText = state.goals.length ? state.goals[state.goals.length - 1].prompt : "";
+    if (state.endedAt && !s.autoDiff) { s.autoDiff = true; setDiff(true); }
+    renderPanels();
+  }
+}
+
+// ---------- panels ----------
+function setDiff(on) { diffOn = on; diffSince = performance.now(); $("diff").classList.toggle("on", on); }
+
+function renderPanels() {
+  const S = state; if (!S) return;
+  const now = Date.now() / 1000 - LAG;
+  const g = S.goals[S.goals.length - 1];
+  $("goal").textContent = g ? "▶ " + oneLine(g.prompt, 140) : "Waiting for a prompt…";
+  const step = S.todos.find((t) => t.status === "in_progress");
+  const active = [...S.agents.values()].filter((a) => a.id !== "main" && (a.status === "working" || a.status === "tool")).sort((a, b) => b.started - a.started)[0];
+  $("now").textContent = "now: " + (step ? (step.active || step.content) : active ? `${active.kind}: ${active.task}` : S.stoppedAt ? "turn finished" : (S.agents.get("main").last || "—"));
+  const todos = S.todos.filter((t) => t.status !== "deleted"), done = todos.filter((t) => t.status === "completed").length;
+  $("todos").textContent = todos.length ? `${done}/${todos.length} todos` : "";
+  // context meter with compaction marks
+  const win = Math.max(/\[1m\]/.test(S.mainModel) || !/haiku-4-5|opus-4-[015]|sonnet-4-[05]|claude-3/.test(S.mainModel) ? 1e6 : 2e5, ...S.context.map((c) => c[1]));
+  const used = S.context.length ? S.context[S.context.length - 1][1] : 0, ratio = Math.min(1, used / win);
+  $("ctxfill").style.width = (ratio * 100).toFixed(1) + "%";
+  $("ctxfill").style.background = ratio > .85 ? "var(--red)" : ratio > .6 ? "var(--yellow)" : "var(--green)";
+  $("ctxtext").textContent = `${Math.round(ratio * 100)}% ${toks(used)}/${toks(win)}` + (S.compactions.length ? ` ⟲${S.compactions.length}` : "");
+  const bar = $("ctxbar"); bar.querySelectorAll(".mark").forEach((m) => m.remove());
+  if (S.context.length > 1) { const t0 = S.context[0][0], t1 = S.context[S.context.length - 1][0]; for (const c of S.compactions) if (c >= t0 && c <= t1) { const m = document.createElement("span"); m.className = "mark"; m.style.left = ((c - t0) / Math.max(1, t1 - t0) * 100) + "%"; bar.appendChild(m); } }
+  // spend
+  const total = [...S.usage.values()].reduce((x, u) => x + u.cost, 0);
+  $("total").textContent = money(total);
+  if (lastCost !== null && total > lastCost + .004) kaching(Math.min(5, Math.ceil((total - lastCost) / .05)));
+  lastCost = total;
+  const all = [...sessions.values()].flatMap((s) => s === sessions.get(current) ? S.samples : (s.samples || []));
+  sessions.get(current).samples = S.samples;
+  const recent = all.filter((x) => x[0] > now - 900 && x[0] <= now);
+  const span = recent.length ? Math.max(60, now - recent[0][0]) : 1, rate = recent.reduce((a, x) => a + x[1], 0) / span * 3600;
+  let wstart = null; for (const x of all.slice().sort((a, b) => a[0] - b[0])) if (wstart === null || x[0] >= wstart + 18000) wstart = x[0];
+  if (wstart !== null && now >= wstart + 18000) wstart = null;
+  const wused = wstart === null ? 0 : all.filter((x) => x[0] >= wstart).reduce((a, x) => a + x[1], 0);
+  $("burn").textContent = `burning ${money(rate)}/h` + (wstart !== null ? ` · 5h window ${money(wused)}, resets ${hhmm(wstart + 18000)}` : "");
+  const budget = parseFloat($("budget").value);
+  let fc = "";
+  if (budget > 0 && wstart !== null) {
+    if (wused >= budget) fc = "limit reached";
+    else if (rate > 0) { const t = now + (budget - wused) / rate * 3600; fc = t < wstart + 18000 ? `limit at ${hhmm(t)} (in ${Math.round((t - now) / 60)}m)` : "safe till reset"; }
+  }
+  $("forecast").textContent = fc;
+  const rows = [...S.usage.entries()].sort((a, b) => b[1].cost - a[1].cost), max = Math.max(1e-9, ...rows.map((r) => r[1].cost));
+  $("spend").innerHTML = rows.map(([id, u]) => {
+    const a = S.agents.get(id), c = PALETTE[(a?.color ?? 0) % 8];
+    const label = id === "main" ? "main" : `${a?.kind || "agent"} ${id.slice(-6)}`;
+    return `<span style="color:rgb(${c})">${esc(label)}</span><div class="bar"><i style="width:${(u.cost / max * 100).toFixed(1)}%;background:rgb(${c})"></i></div><span class="money">${money(u.cost)}</span>`;
+  }).join("") || '<span class="muted">No token counts yet.</span>';
+  // agents
+  const glyph = { working: "●", tool: "◐", done: "✓", failed: "✗", queued: "○", idle: "·" };
+  const alertFor = (id) => S.alerts.some((x) => x.agent === id && now - x.ts < 300);
+  const walk = (id, depth) => {
+    const a = S.agents.get(id); if (!a) return "";
+    const c = PALETTE[a.color % 8], tools = [...a.tools.entries()].sort((x, y) => y[1] - x[1]).slice(0, 4).map(([t, n]) => `${t} ×${n}`).join(", ");
+    let h = `<div class="agent" style="padding-left:${depth * 16}px"><span class="st">${glyph[a.status] || "·"}</span><div class="grow"><b style="color:rgb(${c})">${esc(depth ? a.kind : "main")}</b> ${alertFor(id) ? "⚠️" : ""} <span class="muted">${esc(a.status)}</span><div class="tools">${esc(a.status === "tool" ? a.last : tools || a.task)}</div></div></div>`;
+    for (const k of a.children.slice().sort((x, y) => (S.agents.get(x)?.started || 0) - (S.agents.get(y)?.started || 0))) h += walk(k, depth + 1);
+    return h;
+  };
+  $("agents").innerHTML = walk("main", 0);
+  // alerts
+  $("alerts").innerHTML = S.alerts.slice().reverse().map((x) => {
+    const a = S.agents.get(x.agent); const who = x.agent === "main" ? "main" : `${a?.kind || "agent"}`;
+    return `<div class="alert"><span class="tag ${x.kind}">${x.kind === "stuck" ? "STUCK?" : x.kind.toUpperCase()}</span>${esc(hhmm(x.ts))} <b>${esc(who)}</b>: ${esc(x.msg)}</div>`;
+  }).join("") || "No loops or conflicts.";
+  // files
+  const changed = S.neurons.filter((n) => n.edited).sort((a, b) => (b.plus + b.minus) - (a.plus + a.minus));
+  $("files").innerHTML = changed.map((n) => `<div class="file"><span>${n.conflict ? "⚠️ " : ""}${esc(n.path)}</span><span><span class="plus">+${n.plus}</span> <span class="minus">-${n.minus}</span></span></div>`).join("") || "None yet.";
+  // ticker
+  $("ticker").innerHTML = S.ticker.slice(-30).reverse().map((t) => {
+    const c = PALETTE[(S.agents.get(t.ag)?.color ?? 0) % 8];
+    return `<div class="tick">${esc(new Date(t.ts * 1000).toLocaleTimeString())} <b style="color:rgb(${c})">${esc(t.label)}</b> → ${esc(t.what)}</div>`;
+  }).join("");
+}
+
+function kaching(n) {
+  const reg = $("register");
+  reg.classList.add("open"); clearTimeout(reg._t); reg._t = setTimeout(() => reg.classList.remove("open"), 900);
+  for (let i = 0; i < n; i++) {
+    const b = document.createElement("span"); b.className = "bill"; b.textContent = "💵";
+    b.style.setProperty("--dx", (Math.random() * 260 - 130) + "px");
+    b.style.setProperty("--dy", (-120 - Math.random() * 120) + "px");
+    b.style.setProperty("--rot", (Math.random() * 720 - 360) + "deg");
+    b.style.animationDelay = (i * 0.12) + "s";
+    reg.appendChild(b); setTimeout(() => b.remove(), 2200 + i * 120);
+  }
+}
+
+// ---------- the rotating hexagon network ----------
+const cv = $("net"), ctx = cv.getContext("2d");
+function project(p, angle, aspect) {
+  const [s, c] = [Math.sin(angle), Math.cos(angle)];
+  const x = p[0] * c + p[2] * s, z = -p[0] * s + p[2] * c, tilt = .42, ts = Math.sin(tilt), tc = Math.cos(tilt);
+  const y = p[1] * tc + z * ts, z2 = -p[1] * ts + z * tc, k = 6 / (6 + z2);
+  const [sx, sy] = aspect >= 1 ? [.36 / aspect, .36] : [.36, .36 * aspect];
+  return [.5 + x * k * sx, .5 + y * k * sy, Math.max(0, Math.min(1, (1.2 - z2) / 2.4))];
+}
+const HEX = (() => { const e = [], pts = [...Array(6)].map((_, i) => [Math.cos(i * Math.PI / 3), Math.sin(i * Math.PI / 3)]);
+  for (let i = 0; i < 6; i++) { const a = pts[i], b = pts[(i + 1) % 6]; e.push([[a[0], .7, a[1]], [b[0], .7, b[1]]], [[a[0], -.7, a[1]], [b[0], -.7, b[1]]], [[a[0], .7, a[1]], [a[0], -.7, a[1]]]); } return e; })();
+function endPoint(S, i) { if (i < S.neurons.length) return S.neurons[i].p; const k = i - 10000, a = (k % 6) * Math.PI / 3; return [Math.cos(a), k < 6 ? .7 : -.7, Math.sin(a)]; }
+function flashLevel(age) { return age < 0 || age >= 1.4 ? 0 : age < .07 ? age / .07 : Math.exp(-(age - .07) / .35); }
+function neuronRGB(S, n, t) {
+  const a = S.act(n, t), uses = n.reads + n.edits * 2, useF = Math.min(1, Math.log1p(uses) / Math.log1p(20));
+  const white = Math.min(.92, .55 * a + .3 * useF * (.4 + .6 * a)), bright = .4 + .6 * Math.max(a, useF * .6);
+  const [r, g, b] = hsv(n.hue, .85, bright), top = 255 * Math.max(.6, bright);
+  return [r, g, b].map((c) => Math.round(c + (top - c) * white));
+}
+
+function frame() {
+  requestAnimationFrame(frame);
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = "#0b0e14"; ctx.fillRect(0, 0, W, H);
+  const S = state, t = Date.now() / 1000 - LAG, angle = performance.now() / 1000 * .35, aspect = W / H;
+  const P = (p) => { const s = project(p, angle, aspect); return [s[0] * W, (1 - s[1]) * H, s[2]]; };
+  const pen = S ? S.penHue : 200;
+  // frame
+  for (const [a, b] of HEX) { const p = P(a), q = P(b), d = (p[2] + q[2]) / 2, [r, g, bl] = hsv(pen, .55, .85);
+    ctx.strokeStyle = `rgba(${r|0},${g|0},${bl|0},${.2 + .5 * d})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); }
+  if (!S) return;
+  const diffAge = diffOn ? (performance.now() - diffSince) / 1000 : null;
+  const touched = (n) => n.reads + n.edits > 0;
+  const vis = S.neurons.map((n, i) => i).filter((i) => diffAge !== null && diffAge > 2.5 ? S.neurons[i].edited : touched(S.neurons[i]));
+  const proj = S.neurons.map((n) => P(n.p));
+  if (diffAge === null) {
+    for (const [k, s] of S.syn) { const w = S.synW(s, t); if (w < .2) continue; const [i, j] = k.split(":").map(Number), p = proj[i], q = proj[j];
+      ctx.strokeStyle = `rgba(200,205,220,${(.08 + .35 * w) * (.5 + .5 * (p[2] + q[2]) / 2)})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); }
+    // thinking: connections blink on, then fade
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    for (const f of S.flashes) { const lv = flashLevel(t - f.start); if (lv < .03) continue;
+      const p = P(endPoint(S, f.a)), q = P(endPoint(S, f.b)), [r, g, b] = hsv(f.hue, .55 - .35 * lv, 1);
+      ctx.strokeStyle = `rgba(${r|0},${g|0},${b|0},${.85 * lv})`; ctx.lineWidth = .8 + 2.2 * lv; ctx.shadowColor = `rgb(${r|0},${g|0},${b|0})`; ctx.shadowBlur = 12 * lv;
+      ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); }
+    // file transfers: a wave sweeps along the connection
+    ctx.shadowBlur = 0;
+    for (const pl of S.pulses) { const age = t - pl.start; if (age < 0 || age > 1.1) continue; const tt = age / 1.1, a = S.neurons[pl.from].p, z = S.neurons[pl.to].p, c = PALETTE[pl.color % 8];
+      for (let k = 0; k < 20; k++) { const f = k / 19, u = tt - .35 * (1 - f); if (u < 0 || u > 1) continue;
+        const m = P([a[0] + (z[0] - a[0]) * u, a[1] + (z[1] - a[1]) * u, a[2] + (z[2] - a[2]) * u]);
+        const col = c.map((x) => Math.min(255, x * (.3 + .7 * f * f) + (255 - x) * f * f * .6) | 0);
+        ctx.fillStyle = `rgba(${col},${.25 + .75 * f})`; ctx.beginPath(); ctx.arc(m[0], m[1], .8 + 2.2 * f, 0, 7); ctx.fill(); } }
+    ctx.restore();
+  }
+  // neurons, far first
+  const order = vis.slice().sort((x, y) => proj[x][2] - proj[y][2]);
+  const blink = Math.floor(Date.now() / 300) % 2 === 0;
+  for (const i of order) {
+    const n = S.neurons[i], [x, y, d] = proj[i], a = S.act(n, t), size = .7 + .6 * d;
+    const [r, g, b] = neuronRGB(S, n, t), k = diffAge !== null && !n.edited ? .35 : .5 + .5 * d;
+    ctx.fillStyle = `rgb(${r * k | 0},${g * k | 0},${b * k | 0})`; ctx.shadowColor = `rgb(${r},${g},${b})`; ctx.shadowBlur = 16 * a;
+    ctx.beginPath(); ctx.arc(x, y, (2.2 + 3 * a) * size, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+    if (n.edited) { ctx.strokeStyle = `rgba(${r},${g},${b},.8)`; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, 5.5 * size, 0, 7); ctx.stroke(); }
+    if (n.conflict && t - n.conflict < 600 && blink) { ctx.strokeStyle = "#ff4d4d"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 9 * size, 0, 7); ctx.stroke(); }
+  }
+  // labels
+  ctx.font = "600 11px ui-monospace, Menlo, monospace"; ctx.textBaseline = "middle";
+  const hot = vis.slice().sort((x, y) => S.act(S.neurons[y], t) - S.act(S.neurons[x], t));
+  for (const i of hot.slice(0, diffAge !== null ? 40 : 6)) {
+    const n = S.neurons[i]; if (diffAge !== null ? !n.edited : S.act(n, t) < .4) continue;
+    let [x, y] = proj[i]; const name = base(n.path), extra = diffAge !== null ? ` +${n.plus} -${n.minus}` : "";
+    const wtext = ctx.measureText(name + extra).width; x = x + 9 + wtext > W - 4 ? x - 9 - wtext : x + 9;
+    ctx.fillStyle = "#e6ebf3"; ctx.fillText(name, x, y);
+    if (extra) { let xx = x + ctx.measureText(name).width; ctx.fillStyle = "#5fd98a"; ctx.fillText(` +${n.plus}`, xx, y); xx += ctx.measureText(` +${n.plus}`).width; ctx.fillStyle = "#ff6b6b"; ctx.fillText(` -${n.minus}`, xx, y); }
+  }
+  if (diffAge !== null) { ctx.fillStyle = "#9aa3b5"; ctx.font = "600 12px system-ui"; const ed = S.neurons.filter((n) => n.edited);
+    ctx.fillText(`session diff: ${ed.length} files  +${ed.reduce((a, n) => a + n.plus, 0)} -${ed.reduce((a, n) => a + n.minus, 0)}`, 12, H - 14); }
+}
+
+// ---------- start ----------
+function start() {
+  $("gate").hidden = true; $("app").hidden = false;
+  $("session").onchange = (e) => { current = e.target.value; lastCost = null; const s = sessions.get(current); if (s) s.dirty = true; setDiff(false); refreshSessions(); };
+  $("diff").onclick = () => setDiff(!diffOn);
+  $("budget").value = localStorage.getItem("cbBudget") || "";
+  $("budget").oninput = (e) => { localStorage.setItem("cbBudget", e.target.value); renderPanels(); };
+  setInterval(renderPanels, 5000);
+  requestAnimationFrame(frame);
+  poll();
+}
+(function init() {
+  const m = location.hash.match(/key=([^&]+)/);
+  if (m) { localStorage.setItem("cbKey", decodeURIComponent(m[1])); history.replaceState(null, "", location.pathname); }
+  key = localStorage.getItem("cbKey") || "";
+  if (key) return start();
+  $("gate").hidden = false;
+  $("go").onclick = async () => {
+    key = $("key").value.trim();
+    const r = await fetch("/events?since=0&limit=1", { headers: { Authorization: "Bearer " + key } });
+    if (r.ok) { localStorage.setItem("cbKey", key); start(); } else $("gateErr").textContent = "That key didn't work.";
+  };
+})();
+</script>
+</body>
+</html>

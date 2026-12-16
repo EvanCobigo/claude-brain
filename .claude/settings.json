@@ -1,0 +1,147 @@
+{
+  "hooks": {
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "timeout": 2,
+            "type": "http",
+            "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "timeout": 2,
+            "type": "http",
+            "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "timeout": 2,
+            "type": "http",
+            "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "timeout": 2,
+            "type": "http",
+            "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "timeout": 2,
+            "type": "http",
+            "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "timeout": 2,
+            "type": "http",
+            "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "timeout": 2,
+            "type": "http",
+            "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "timeout": 2,
+            "type": "http",
+            "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "timeout": 2,
+            "type": "http",
+            "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "timeout": 2,
+            "type": "http",
+            "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      }
+    ],
+    "TaskCompleted": [
+      {
+        "hooks": [
+          {
+            "timeout": 2,
+            "type": "http",
+            "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      }
+    ],
+    "TaskCreated": [
+      {
+        "hooks": [
+          {
+            "timeout": 2,
+            "type": "http",
+            "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "timeout": 2,
+            "type": "http",
+            "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      }
+    ]
+  }
+}

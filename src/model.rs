@@ -1,0 +1,172 @@
+//! The state model: four reducers that consume the event stream.
+
+use crate::agents::Agents;
+use crate::alerts::Alerts;
+use crate::usage::Usage;
+use crate::brain::Brain;
+use crate::event::{self, Event, MAIN};
+use crate::goal::GoalState;
+use crate::knowledge::{self, Knowledge};
+
+#[derive(Clone)]
+pub struct Model {
+    pub root: Option<String>,
+    pub agents: Agents,
+    pub goal: GoalState,
+    pub knowledge: Knowledge,
+    pub brain: Brain,
+    pub usage: Usage,
+    pub alerts: Alerts,
+    pub session: String,
+    pub ended_at: Option<f64>,
+}
+
+impl Model {
+    pub fn new(root: Option<String>, seed: &[String]) -> Self {
+        let mut brain = Brain::default();
+        for f in seed {
+            brain.seed(f);
+        }
+        Self {
+            root,
+            agents: Agents::new(),
+            goal: GoalState::default(),
+            knowledge: Knowledge::default(),
+            brain,
+            usage: Usage::default(),
+            alerts: Alerts::default(),
+            session: String::new(),
+            ended_at: None,
+        }
+    }
+
+    pub fn agent_label(&self, id: &str) -> String {
+        if id == MAIN {
+            return "main".into();
+        }
+        match self.agents.map.get(id) {
+            Some(a) => format!("{} {}", a.kind, short_id(id)),
+            None => short_id(id).to_string(),
+        }
+    }
+
+    pub fn apply(&mut self, ev: &Event) {
+        if self.root.is_none() {
+            if let Some(cwd) = ev.str("cwd") {
+                self.root = Some(cwd.to_string());
+            }
+        }
+        if self.session.is_empty() {
+            if let Some(s) = ev.str("session_id") {
+                self.session = s.to_string();
+            }
+        }
+        match ev.kind() {
+            "SessionEnd" => self.ended_at = Some(ev.ts),
+            "SessionStart" | "UserPromptSubmit" => self.ended_at = None,
+            _ => {}
+        }
+        self.usage.apply(ev);
+        if ev.kind() == "Usage" {
+            // Each model call is a thinking step.
+            self.brain.think(&ev.agent(), ev.ts);
+            return;
+        }
+        self.brain.tick(ev.ts);
+        self.agents.apply(ev);
+        self.goal.apply(ev);
+        let label = self.agent_label(&ev.agent());
+        let root = self.root.clone();
+        let rel = move |p: &str| rel_path(root.as_deref(), p);
+        self.knowledge.apply(ev, &label, &rel);
+        self.alerts.apply(ev, &rel);
+
+        // Brain stimulus.
+        let agent = ev.agent();
+        let color = self.agents.color(&agent);
+        match ev.kind() {
+            "UserPromptSubmit" | "SubagentStart" => self.brain.think(&agent, ev.ts),
+            "PreToolUse" => {
+                let tool = ev.tool();
+                if event::file_of(tool, ev.input()).is_none() {
+                    self.brain.think(&agent, ev.ts);
+                }
+                if let Some(f) = event::file_of(tool, ev.input()) {
+                    let edit = matches!(tool, "Edit" | "Write" | "MultiEdit" | "NotebookEdit");
+                    let r = rel(&f);
+                    if let Some(other) = self.brain.spike(&r, edit, &agent, color, ev.ts) {
+                        let other_label = self.agent_label(&other);
+                        self.alerts.conflict(ev.ts, &agent, &other, &r, &other_label);
+                    }
+                    if edit {
+                        let input = ev.input();
+                        let written = match tool {
+                            "Write" => input["content"].as_str().unwrap_or("").to_string(),
+                            "NotebookEdit" => input["new_source"].as_str().unwrap_or("").to_string(),
+                            "MultiEdit" => input["edits"]
+                                .as_array()
+                                .map(|es| es.iter().filter_map(|e| e["new_string"].as_str()).collect::<Vec<_>>().join("\n"))
+                                .unwrap_or_default(),
+                            _ => input["new_string"].as_str().unwrap_or("").to_string(),
+                        };
+                        self.brain.write_letters(&r, &written);
+                        let (p, m) = knowledge::diff_counts(tool, ev.input());
+                        if let Some(&i) = self.brain.index.get(&r) {
+                            self.brain.neurons[i].plus += p;
+                            self.brain.neurons[i].minus += m;
+                        }
+                    }
+                }
+            }
+            "PostToolUse" if matches!(ev.tool(), "Grep" | "Glob") => {
+                for f in knowledge::result_files(&ev.data["tool_response"]).iter().take(20) {
+                    let _ = self.brain.spike(&rel(f), false, &agent, color, ev.ts);
+                }
+            }
+            "FileChanged" => {
+                if let Some(f) = ev.str("file_path").or(ev.str("path")) {
+                    let _ = self.brain.spike(&rel(f), true, &agent, color, ev.ts);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub fn tick(&mut self, now: f64) {
+        self.brain.tick(now);
+    }
+}
+
+pub fn short_id(id: &str) -> &str {
+    let id = id.strip_prefix("q:").unwrap_or(id);
+    let id = id.strip_prefix("agent-").unwrap_or(id);
+    // The tail is what tells similar ids apart.
+    let n = id.chars().count();
+    let start = id.char_indices().nth(n.saturating_sub(6)).map(|(i, _)| i).unwrap_or(0);
+    &id[start..]
+}
+
+pub fn rel_path(root: Option<&str>, path: &str) -> String {
+    let p = path.replace('\\', "/");
+    if let Some(root) = root {
+        let r = root.replace('\\', "/");
+        let r = r.trim_end_matches('/');
+        if !r.is_empty() && p.len() > r.len() && p[..r.len()].eq_ignore_ascii_case(r) && p.as_bytes()[r.len()] == b'/' {
+            return p[r.len() + 1..].to_string();
+        }
+    }
+    p.trim_start_matches("./").to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rel_paths() {
+        assert_eq!(rel_path(Some("/home/u/proj"), "/home/u/proj/src/a.rs"), "src/a.rs");
+        assert_eq!(rel_path(Some("D:\\Code\\proj"), "d:\\code\\proj\\src\\a.rs"), "src/a.rs");
+        assert_eq!(rel_path(Some("/home/u/proj"), "/etc/hosts"), "/etc/hosts");
+        assert_eq!(rel_path(None, "./x.rs"), "x.rs");
+    }
+}
