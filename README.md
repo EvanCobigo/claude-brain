@@ -1,43 +1,5 @@
 # claude-brain
 
-**The web viewer is now the only view.** `relay/src/viewer.html`, fed through the relay, works full-screen in a desktop browser (the prism fills the window beside a column of panels) and on an iPhone (one column). The PC terminal view and `claude-brain.exe` are frozen: they are not changed or rebuilt, and the sections below that describe them (three layers, 40 nodes, `m`/`d` keys) are the old design. The Rust code is only changed where it collects data for the web viewer (hooks, transcript reading, relay, the demo).
-
-Try it without Claude or Cloudflare:
-
-```
-cd relay && node dev-relay.mjs 8787                       # a local relay; open http://127.0.0.1:8787/#key=x
-claude-brain demo-feed http://127.0.0.1:8787 --key x --speed 6   # the scripted demo, every node type below
-cd relay && npm test                                      # tests of the viewer's logic (Node 20+, no dependencies)
-```
-
-## The prism in the web viewer
-
-Four layers, top to bottom. A node is **hidden until a signal passes through it**; it then lights up and stays for **one minute after the last signal**, then fades over 4 s. Every new signal resets the minute.
-
-1. **Claude**: neuron cluster, thinking pulse and timer, a glow that deepens with thinking tokens, the subagent hexagon, and a small diamond marker per **compaction** and per **model switch** (hover or tap for the time and the new model).
-2. **Tools**: a node per shell command name, web domain, connector tool, skill, repo, **package** (`npm install x`, `pip install`, `cargo add`…), **local server** (`localhost:3000`, `--port 5173`, `http.server 8000`) and **git branch**. Satellites: each command's **flags** (as written: `-abc` is one satellite, `--name=value` gives `--name`, never the value), each search tool's patterns, and each **commit** made in the session around its branch (short hash and the first words of the message, with faint lines to the files it included that have a node).
-3. **Files**: a node per file read, edited, created or named in a command. Tiny satellites: the **functions** an edit changed (found from `fn`, `def`, `function`, `func` and arrow functions in the edit) and, in a test file, its **test cases** (`#[test]`, `def test_`, `it("…")`, `func TestX`), green after a pass and red after a fail in a later test run (read from cargo, pytest, jest and go output).
-4. **You**: a central `you` node with a node each for: screenshots (faint line to `you`), todo items (dim when added, lit when started, flash when ticked), your prompts (their phrase packets of 2 to 5 words rise from the prompt's node; words are never shown), permissions you answered (green allowed, red denied), questions Claude asked (lit until answered), PRs the session opened (`#12 title`, arrives as a laser, then `merged` or `closed`), and artifacts, files, `CLAUDE.md`, `DESIGN.md`, `PLAN.md` and the plan file. Open items (an unticked todo, an unanswered question, an open PR) stay lit until resolved.
-
-Layout: each node's spot on its layer's flat plane is chosen once from its name, packed without overlap and with no shape (kinds cluster loosely), and never moves. **Gravity moves nodes up and down only**: each starts at a random height in its layer's band (seeded from the name), busy recent nodes rise slowly toward Claude (never past the top of their band, half-life 4 min) and idle ones sink back. Caps: about 300 nodes per layer on a desktop browser and 120 on an iPhone (past that the least used fold into `+N`); each parent shows up to 8 satellites and counts the rest as `+N`. On the you layer: 12 screenshots, 30 todo items, 20 prompts, 20 approvals, 10 questions, 10 PRs (half that on a phone), newest kept. On an iPhone tools and files share one band, files are smaller dots and satellites tiny unlabelled dots. Rotation is slow and stops under the mouse. Labels show on the busiest few nodes; hover (mouse) or tap shows a node's last 5 actions.
-
-Paths (a light only goes through nodes the action really went through):
-- `python -abc x.py`: Claude → `python` → `-abc` → `x.py`, and the result returns `x.py` → `-abc` → `python` → Claude. A command with flags but no file goes Claude → command → flag and back. One light per flag.
-- `git commit`: Claude → `git` → branch → the new commit (from the `[branch abc1234] message` line git prints).
-- Search: Claude → search tool → pattern → each matched file that has a node.
-- Direct Read, Edit or Write: Claude → file, crossing the tools layer without stopping. A subagent's call goes Claude → hexagon → command → file.
-- Hop by hop: one hop at a time, waiting `HOP_DELAY` (0.4 s, one constant in the viewer) at each node, which lights as the light arrives; the line behind stays faintly lit until the path ends.
-- Approvals: a wave from the approval node up to Claude. Questions: a laser down when asked, a wave up when answered. PR: a laser from Claude.
-- Unchanged from before: read → edit lines, error → fix lines (red, green when the re-run passes), screenshot lines, error scars (10 minutes), the web search trail.
-
-How things are detected (all from hook events and the transcript; none of it is guessed from the words): an **approval** is a `PermissionRequest`; it is *allowed* when that tool's `PostToolUse` arrives and *denied* on a `PermissionDenied` event, a failure saying the user declined, or an interrupt / new prompt while it was open. (`claude-brain install` now also hooks `PermissionDenied`; rerun it to pick that up.) A **question** is an `AskUserQuestion` call, answered when its result arrives. A **PR** comes from `gh pr create` output (or a GitHub connector's `create_pull_request`), merged or closed by `gh pr merge|close` or the connector. A **model switch** is a change of model between two main-agent usage records. Commit files are those staged with `git add` (or edited since the last commit for `-a` / when nothing is staged), so they are a best guess.
-
-Counts, the cache meter and the context bar follow the session being viewed. Only the fleet view, the 5-hour gauge and the limit warning sum across sessions; the gauge, learned limit and limit warning are **estimates**, as described below. The only constant motion is ambient mode, which replays the day dimmed when nothing is running.
-
----
-
-# claude-brain (the PC terminal view, frozen)
-
 A terminal dashboard that runs beside Claude Code and shows, live, what Claude is doing:
 
 - **Goal bar**: the latest prompt, the todo item in progress, todo progress and elapsed time. `g` shows goal history.
