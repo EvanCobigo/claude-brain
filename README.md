@@ -5,13 +5,19 @@ A terminal dashboard that runs beside Claude Code and shows, live, what Claude i
 - **Goal bar**: the latest prompt, the todo item in progress, todo progress and elapsed time. `g` shows goal history.
 - **Agents**: the subagent tree (`●` working, `◐` waiting on a tool, `✓` done, `✗` failed, `○` queued) with tool counts. `Enter` filters the other panes to one agent.
 - **Prism**: a rotating hexagonal prism with three layers, built only from what the hooks send (tool names, file paths, commands):
-  - **Top, Claude**: the neuron cluster, plus a node for each thing it makes: the text it writes, screenshots, artifacts, and new files and projects.
-  - **Middle, outside services**: a node per GitHub repo it touches (`git push/pull`, `gh`), per connector (MCP tools, named by server), per skill it loads, per web host fetched, and one for searches.
-  - **Bottom, local**: a node per file read or edited, per shell command, and per message or file sent to you.
-  - Each node shows a short label, its use count and the last thing done there (`edit +12 −3`, `push main`, `fetch docs.rs`). Repeat uses merge into one node. It pulses when used, glows brighter with heavier use and fades when idle. A layer holds 11 nodes; the rest fold into `+N`.
+  - **Top, Claude's own mind**: the neuron cluster, the thinking pulse and the subagent hexagon. It holds no nodes.
+  - **Middle, everything Claude uses**, in one ring: a node per GitHub repo it touches (`git push/pull`, `gh`), per connector (MCP tools, named by server), per skill it loads, per web host fetched, one for searches, per local file read or edited (files Claude creates are just another file node) and per shell command. The ring holds 11 nodes; the rest fold into `+N`.
+  - **Bottom, you**: a ring of 6 user nodes around a central `you` node. Things handed to you sit here as small nodes on an outer ring: artifacts, screenshots, files and messages sent to you.
+  - Each node shows a short label, its use count and the last thing done there (`edit +12 −3`, `push main`, `fetch docs.rs`). Repeat uses merge into one node. It pulses when used, glows brighter with heavier use and fades when idle.
   - Each node hangs on a thin line to whoever used it last (Claude or a subagent). Transfers are waves that travel along these lines, drawn no thicker than the line, tagged with what moved (a file name, `~1.2k tok`).
   - **Thinking**: from a prompt or a finished tool until the next tool call or Stop, the main Claude node pulses slowly and steadily, with a `> thinking 00:07` line and timer beside it, so the view never looks dead.
   - **Subagent hexagon**: when Claude starts a subagent, a line leaves the Claude node and draws a hexagon on the top face. Each corner is one subagent, labelled with its type, in start order. Past 6, a larger hexagon grows around the first (12 corners; after that a new subagent reuses the oldest finished corner). A corner pulses while it runs, dims when done and turns red if it fails, and fires its own lines to the nodes it uses.
+  - **Your prompts and Claude's replies** travel between the two ends of a thin line joining `you` and Claude. The words are never shown, only their size:
+    - A prompt is cut into phrase packets of 2 to 5 words. Each packet leaves a randomly chosen user node as its own wave and runs up to Claude, a fraction of a second after the last, so a prompt arrives as a short burst (a longer prompt means more waves, up to 12).
+    - A reply (read from the transcript at `Stop`) comes back as a laser: a sharp, bright, straight beam that appears at once from Claude and fades as it lands on a random user node. Longer replies burn brighter.
+    - **Approval gate**: when Claude asks you to approve something (a `PermissionRequest`, or a permission `Notification`), rings spread from `you` with an `approve? 0:42` timer until you answer. A plain "Claude is waiting for your input" notification does not count.
+    - **Interrupt**: when you stop Claude mid-turn, the line between Claude and you snaps in red for a moment, with `✗ interrupted`. The prompt's time in the cost list turns red.
+    - **Your turn**: once Claude finishes and you haven't sent anything, a dim `waiting on you 4m` counts up under `you`, and clears with your next prompt.
   - Claude's typed words are not in hook data, so at `Stop` they are read from the transcript (the cloud hook does this and sends the word count and a 60-character preview). Anything the hooks cannot see is left out: for example a screenshot taken by a tool whose name and command don't say "screenshot", files made by a script's side effects, and what a subagent typed.
 - **Knowledge**: trees of files read, files changed (+/- lines), searches, web pages, commands (✓/✗) and tools used. `/` searches, `Enter` on a file jumps to its neuron.
 - **Usage** (tokens & cost): tokens and USD per agent (main and each helper), read from the session transcripts because hooks don't carry token counts. Counts update after every tool call. The totals sit side by side as plain counters: the token count, and the dollar total (`$1.23 of $40` with `--budget`). A `+N` and a `+$0.03` fade out above them over a second whenever they go up.
@@ -177,6 +183,7 @@ src/
   insights.rs    file heat and test results
   brain.rs       neurons, synapses, flashes, waves, 3D hexagon layout, letter colours
   layers.rs      the three layers: classifies tool calls into nodes, the subagent hexagon
+  talk.rs        prompt packets, reply lasers, the approval gate, interrupts and the wait for you
   app.rs         event store, playback clock, keys
   ui.rs          ratatui rendering, three-layer prism, fleet view, usage and git panes
 cloud/
@@ -189,5 +196,6 @@ relay/
 ## Not done yet
 
 - Goal summaries by a model (the goal is the prompt, truncated).
+- Interrupts are not always seen live. Claude Code has no hook for Esc, so a break is detected two ways: from a failed tool call flagged `is_interrupt` (immediate), and from the `[Request interrupted by user]` line Claude Code writes to the transcript. The terminal app polls the transcript every second, so it catches both within about a second. A cloud session only reads its transcript when some hook runs, so an interrupt while Claude is writing text (no tool running) reaches the phone page only with the next hook, too late for the red flash; it still marks the prompt as interrupted in the cost list. If your Claude Code version words that line differently, only the transcript path stops working.
 - Seeding synapses from imports, and a file watcher for edits made outside tool calls.
 - Zooming into one brain region, and mouse selection.

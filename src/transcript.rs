@@ -51,6 +51,9 @@ struct Ctx {
     session: String,
     cwd: Option<String>,
     started: bool,
+    /// Time of the newest main-agent line, and whether a prompt is still waiting for its Stop.
+    last_main: f64,
+    open: bool,
 }
 
 fn load_transcript(path: &Path, text: &str) -> Vec<Event> {
@@ -172,6 +175,10 @@ fn parse_lines(cx: &mut Ctx, text: &str, forced: Option<(String, String)>) {
             e
         };
         let content = &v["message"]["content"];
+        let prev_main = cx.last_main;
+        if agent.is_none() {
+            cx.last_main = ts;
+        }
         match v["type"].as_str() {
             Some("user") => {
                 if let Some(Value::Object(e)) = crate::usage::effort_from_line(&v) {
@@ -190,11 +197,18 @@ fn parse_lines(cx: &mut Ctx, text: &str, forced: Option<(String, String)>) {
                     ),
                     _ => None,
                 };
-                if let Some(p) = prompt {
+                if agent.is_none() && is_interrupt_line(&v) {
+                    cx.out.push(Event::new(ts, mk("Interrupt", json!({}))));
+                } else if let Some(p) = prompt {
                     let p = p.trim().to_string();
                     let looks_internal = p.starts_with('<') || p.is_empty();
                     match &agent {
                         None if !is_meta && !looks_internal => {
+                            // The turn before this prompt ended where the last main line was.
+                            if cx.open {
+                                cx.out.push(Event::new(prev_main + 0.002, json!({"hook_event_name": "Stop", "session_id": cx.session})));
+                            }
+                            cx.open = true;
                             cx.out.push(Event::new(ts, mk("UserPromptSubmit", json!({"prompt": p}))));
                         }
                         Some((id, _)) => {
@@ -291,6 +305,21 @@ pub fn latest_for(project: &Path) -> Option<std::path::PathBuf> {
         .max_by_key(|p| fs::metadata(p).and_then(|m| m.modified()).ok())
 }
 
+/// Claude Code writes a user line "[Request interrupted by user]" (or "... for tool use")
+/// when you press Esc mid-turn. Hooks have no event for an interrupt that lands while
+/// Claude is writing, so the transcript is where it shows.
+pub fn is_interrupt_line(v: &Value) -> bool {
+    if v["type"] != "user" || v["isSidechain"].as_bool() == Some(true) {
+        return false;
+    }
+    let starts = |t: &str| t.trim_start().starts_with("[Request interrupted by user");
+    match &v["message"]["content"] {
+        Value::String(s) => starts(s),
+        Value::Array(bs) => bs.iter().any(|b| b["type"] == "text" && starts(b["text"].as_str().unwrap_or(""))),
+        _ => false,
+    }
+}
+
 /// The payload of a `Typed` event: how much Claude wrote in one text block.
 pub fn typed(text: &str) -> Value {
     json!({"words": text.split_whitespace().count(), "chars": text.chars().count(), "preview": event::one_line(text, 60)})
@@ -335,4 +364,35 @@ pub fn typed_this_turn(path: &Path) -> Option<Value> {
     }
     let all = texts.into_iter().rev().collect::<Vec<_>>().join("\n");
     (!all.trim().is_empty()).then(|| typed(&all))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn esc_in_the_transcript_is_an_interrupt_not_a_prompt() {
+        let esc = |c: Value| json!({"type": "user", "message": {"content": c}});
+        assert!(is_interrupt_line(&esc(json!([{"type": "text", "text": "[Request interrupted by user]"}]))));
+        assert!(is_interrupt_line(&esc(json!("[Request interrupted by user for tool use]"))));
+        assert!(!is_interrupt_line(&esc(json!("please stop"))));
+        assert!(!is_interrupt_line(&json!({"type": "user", "isSidechain": true, "message": {"content": "[Request interrupted by user]"}})));
+        // A replay turns it into an Interrupt event, and each turn gets its own Stop.
+        let line = |ts: &str, v: Value| {
+            let mut v = v;
+            v["timestamp"] = json!(ts);
+            v.to_string()
+        };
+        let text = [
+            line("2026-01-01T00:00:00Z", esc(json!("first prompt here"))),
+            line("2026-01-01T00:00:05Z", json!({"type": "assistant", "message": {"content": [{"type": "text", "text": "done"}]}})),
+            line("2026-01-01T00:01:00Z", esc(json!("second prompt here"))),
+            line("2026-01-01T00:01:03Z", esc(json!([{"type": "text", "text": "[Request interrupted by user]"}]))),
+        ]
+        .join("\n");
+        let mut cx = Ctx::default();
+        parse_lines(&mut cx, &text, None);
+        let kinds: Vec<&str> = cx.out.iter().map(|e| e.kind()).filter(|k| *k != "SessionStart").collect();
+        assert_eq!(kinds, ["UserPromptSubmit", "Typed", "Stop", "UserPromptSubmit", "Interrupt"]);
+    }
 }

@@ -175,18 +175,20 @@ impl Sim {
     /// Claude's typed words, as the Stop-time transcript read would report them.
     fn typed(&mut self) {
         let words = 40 + (self.rand() * 220.0) as u64;
+        self.typed_words(words);
+    }
+
+    fn typed_words(&mut self, words: u64) {
         self.send("Typed", None, json!({"words": words, "chars": words * 6, "preview": "Done: refresh tokens now rotate on every use."}));
     }
 
-    /// One of everything: things Claude makes, outside services, local work.
+    /// One of everything: what Claude uses (services, files, shell) and what it hands to you.
     fn layers_round(&mut self, round: usize) {
         let big = "line of output\n".repeat(300);
-        // Top: what Claude makes.
+        // A file Claude creates is a local file like any other, in the middle ring.
         self.tool(None, "Write", json!({"file_path": format!("{ROOT}/src/auth/rotate{round}.rs"), "content": "pub fn rotate() {}\n".repeat(9)}), json!({}));
-        self.tool(None, "mcp__playwright__browser_take_screenshot", json!({"filename": "login.png"}), json!({}));
-        self.tool(None, "mcp__claude-artifacts__publish_version", json!({"title": "Auth flow"}), json!({"stdout": "published"}));
         self.tool(None, "Bash", json!({"command": format!("cargo new demo-cli{round}")}), json!({"stdout": "Created binary package"}));
-        // Middle: GitHub, connectors, skills, the web.
+        // GitHub, connectors, skills, the web.
         self.tool(None, "Bash", json!({"command": "git push origin main"}), json!({"stdout": "main -> main"}));
         self.tool(None, "Bash", json!({"command": "gh pr create --title 'Rotate refresh tokens'"}), json!({"stdout": "https://github.com/acme/oauth-api/pull/12"}));
         self.tool(None, "Bash", json!({"command": "gh pr view 12 --repo acme/oauth-api"}), json!({"stdout": big}));
@@ -195,8 +197,10 @@ impl Sim {
         self.tool(None, "Skill", json!({"skill": "simplify"}), json!({}));
         self.tool(None, "WebSearch", json!({"query": "rust jwt refresh rotation"}), json!({}));
         self.tool(None, "WebFetch", json!({"url": "https://docs.rs/jsonwebtoken/latest"}), json!({"stdout": big}));
-        // Bottom: shell, and what goes to you.
         self.tool(None, "Bash", json!({"command": "cargo test --all"}), json!({"stdout": big, "exit_code": 0}));
+        // Handed to you: a screenshot, an artifact, a file, a message.
+        self.tool(None, "mcp__playwright__browser_take_screenshot", json!({"filename": "login.png"}), json!({}));
+        self.tool(None, "mcp__claude-artifacts__publish_version", json!({"title": "Auth flow"}), json!({"stdout": "published"}));
         self.tool(None, "SendUserFile", json!({"files": [format!("{ROOT}/docs/auth.md")]}), json!({}));
         self.tool(None, "PushNotification", json!({"message": "tests pass"}), json!({}));
         self.typed();
@@ -312,9 +316,10 @@ impl Sim {
             self.edit(None, "src/auth/token.rs");
         }
         self.send("PermissionRequest", None, json!({"tool_name": "Bash", "tool_input": {"command": "cargo test"}}));
-        self.pause(3.0, 3.5);
+        self.pause(0.1, 0.2);
         self.send("Notification", None, json!({"message": "Claude needs your permission to use Bash", "notification_type": "permission_prompt"}));
-        self.pause(3.0, 3.5);
+        // You take a while to answer: the approve? timer runs on the user layer.
+        self.pause(9.0, 10.0);
         self.todos(&plan, 3);
 
         // A test runner.
@@ -348,8 +353,20 @@ impl Sim {
         self.read(None, "docs/auth.md");
         self.edit(None, "docs/auth.md");
         self.todos(&plan, 5);
+        self.typed_words(6);
+        self.send("Stop", None, json!({}));
+        // You think of something else, send it, and press Esc while Claude works on it.
+        self.pause(2.0, 2.5);
+        self.send("UserPromptSubmit", None, json!({"prompt": "Also add rate limiting to the login route, five tries a minute per IP address"}));
+        self.read(None, "src/routes/login.rs");
+        self.edit(None, "src/routes/login.rs");
+        self.pause(0.4, 0.6);
+        self.send("Interrupt", None, json!({}));
+        self.pause(3.0, 3.5);
+        self.send("UserPromptSubmit", None, json!({"prompt": "Never mind, just run the checks"}));
         self.tool(None, "Bash", json!({"command": "cargo clippy -- -D warnings"}), json!({"exit_code": 0}));
         self.tool(None, "Bash", json!({"command": "npm test"}), json!({"stdout": "Tests: 6 passed, 6 total", "exit_code": 0}));
+        self.typed_words(180);
         self.send("Stop", None, json!({}));
         if !self.many {
             // The second session compacts, then hits its usage limit and waits for the reset.
@@ -358,7 +375,8 @@ impl Sim {
             self.limit();
             self.pause(40.0, 40.0);
         }
-        self.pause(3.0, 4.0);
+        // Claude is done: "waiting on you" counts up on the user layer.
+        self.pause(12.0, 14.0);
         true
     }
 }

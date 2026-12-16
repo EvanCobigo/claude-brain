@@ -10,6 +10,7 @@ use crate::goal::GoalState;
 use crate::insights::Insights;
 use crate::knowledge::{self, Knowledge};
 use crate::layers::Layers;
+use crate::talk::Talk;
 
 #[derive(Clone)]
 pub struct Model {
@@ -25,6 +26,8 @@ pub struct Model {
     pub session: String,
     pub ended_at: Option<f64>,
     pub layers: Layers,
+    /// Prompts, replies, the permission gate, interrupts and the wait for you.
+    pub talk: Talk,
     /// Time of the newest event, for the fleet view's 10-minute drop-off.
     pub last_ts: f64,
     /// Since when Claude (the main agent) has been thinking: set by a prompt or a
@@ -60,6 +63,7 @@ impl Model {
             session: String::new(),
             ended_at: None,
             layers: Layers::default(),
+            talk: Talk::default(),
             last_ts: 0.0,
             thinking: None,
             git: None,
@@ -136,6 +140,7 @@ impl Model {
             self.brain.set_cluster_pos(&sub.id, crate::layers::sub_pos(k));
         }
         self.signals.apply(ev, &rel);
+        self.talk.apply(ev);
         self.insights.apply(ev, &rel);
 
         // Brain stimulus.
@@ -192,6 +197,7 @@ impl Model {
     pub fn tick(&mut self, now: f64) {
         self.brain.tick(now);
         self.layers.tick(now);
+        self.talk.tick(now);
     }
 
     /// Still running: no SessionEnd and an event within the last 10 minutes.

@@ -137,6 +137,16 @@ pub struct PromptCost {
     pub cost: f64,
     /// Context compactions that happened while this prompt was running.
     pub compactions: u32,
+    /// When Claude's final reply came (Stop), or when you interrupted it.
+    pub done: Option<f64>,
+    pub interrupted: bool,
+}
+
+impl PromptCost {
+    /// Seconds from the prompt to the final reply (or the interrupt); still counting while it runs.
+    pub fn round_trip(&self, now: f64) -> f64 {
+        (self.done.unwrap_or(now) - self.ts).max(0.0)
+    }
 }
 
 impl Limit {
@@ -215,10 +225,22 @@ impl Usage {
             "UserPromptSubmit" if ev.agent() == crate::event::MAIN => {
                 let text = ev.str("prompt").unwrap_or("").trim();
                 if !text.is_empty() {
-                    self.prompts.push(PromptCost { ts: ev.ts, text: text.to_string(), tokens: 0, cost: 0.0, compactions: 0 });
+                    self.prompts.push(PromptCost { ts: ev.ts, text: text.to_string(), tokens: 0, cost: 0.0, compactions: 0, done: None, interrupted: false });
                     if self.prompts.len() > 50 {
                         self.prompts.remove(0);
                     }
+                }
+            }
+            "Stop" | "Interrupt" if ev.agent() == crate::event::MAIN => {
+                if let Some(p) = self.prompts.iter_mut().rev().find(|p| p.ts <= ev.ts && p.done.is_none()) {
+                    p.done = Some(ev.ts);
+                    p.interrupted = ev.kind() == "Interrupt";
+                }
+            }
+            "PostToolUseFailure" if ev.data["is_interrupt"].as_bool() == Some(true) => {
+                if let Some(p) = self.prompts.iter_mut().rev().find(|p| p.ts <= ev.ts && p.done.is_none()) {
+                    p.done = Some(ev.ts);
+                    p.interrupted = true;
                 }
             }
             "Effort" => self.effort = ev.str("effort").map(str::to_string),
@@ -427,6 +449,20 @@ mod tests {
         assert_eq!(parse_reset("Claude AI usage limit reached|1760000000", ts), Some(1_760_000_000.0));
         assert_eq!(parse_reset("limit reached", ts), None);
         assert_eq!(parse_reset("resets soon", ts), None);
+    }
+
+    #[test]
+    fn prompt_round_trip_ends_at_stop_or_interrupt() {
+        let mut u = Usage::default();
+        let ev = |ts: f64, kind: &str| Event::new(ts, json!({"hook_event_name": kind, "prompt": "do the thing"}));
+        u.apply(&ev(10.0, "UserPromptSubmit"));
+        assert_eq!(u.prompts[0].round_trip(25.0), 15.0); // still running: counts up
+        u.apply(&ev(70.0, "Stop"));
+        u.apply(&ev(90.0, "Stop")); // a later Stop doesn't move it
+        assert_eq!((u.prompts[0].round_trip(500.0), u.prompts[0].interrupted), (60.0, false));
+        u.apply(&ev(100.0, "UserPromptSubmit"));
+        u.apply(&Event::new(104.0, json!({"hook_event_name": "PostToolUseFailure", "is_interrupt": true})));
+        assert_eq!((u.prompts[1].round_trip(500.0), u.prompts[1].interrupted), (4.0, true));
     }
 
     #[test]

@@ -63,6 +63,13 @@ pub fn spawn(paths: Receiver<(String, PathBuf)>, tx: Sender<Event>) {
                             // Beside token usage: limit messages and /effort changes in the main transcript.
                             let ts = parse_ts(&v).unwrap_or_else(now);
                             if forced.is_none() {
+                                // You pressed Esc while Claude was writing: only news if it just happened.
+                                if crate::transcript::is_interrupt_line(&v) && now() - ts < 30.0 {
+                                    let e = json!({"hook_event_name": "Interrupt", "session_id": sid});
+                                    if tx.send(Event::new(ts, e)).is_err() {
+                                        return;
+                                    }
+                                }
                                 for mut extra in [limit_from_line(&v), effort_from_line(&v)].into_iter().flatten() {
                                     // Old limit messages (a transcript opened long after) are not news.
                                     if extra["hook_event_name"] == "Limit" && now() - ts > 6.0 * 3600.0 {

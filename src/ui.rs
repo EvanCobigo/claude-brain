@@ -873,14 +873,16 @@ fn now_line(app: &App, w: usize) -> Line<'static> {
 
 const TOP_RGB: (u8, u8, u8) = (90, 255, 215);
 const MID_RGB: (u8, u8, u8) = (255, 196, 70);
-const BOT_RGB: (u8, u8, u8) = (120, 255, 140);
+const USER_RGB: (u8, u8, u8) = (130, 210, 255);
+/// The reply laser at its peak.
+const LASER_RGB: (u8, u8, u8) = (150, 255, 235);
 const RED_RGB: (u8, u8, u8) = (255, 85, 70);
 
 fn layer_rgb(l: crate::layers::Layer) -> (u8, u8, u8) {
     match l {
         crate::layers::Layer::Top => TOP_RGB,
         crate::layers::Layer::Mid => MID_RGB,
-        crate::layers::Layer::Bot => BOT_RGB,
+        crate::layers::Layer::Bot => USER_RGB,
     }
 }
 
@@ -905,7 +907,8 @@ struct LayersView<'a> {
 
 fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widgets::canvas::Context) + 'a> {
     use crate::brain::{End, flash_level, hex_edges, hsv, phosphor, project};
-    use crate::layers::{LAYERS, Layer, SLOTS, layer_y, slot_pos, sub_pos};
+    use crate::layers::{LAYERS, Layer, Ref, SLOTS, USER_NODES, layer_y, slot_pos, sub_pos, user_pos};
+    use crate::talk::{LASER_SECONDS, PACKET_SECONDS};
     let (m, now) = (v.m, v.now);
     let ly = &m.layers;
     let pr = move |p: (f64, f64, f64)| project(p, v.angle, v.aspect);
@@ -961,6 +964,34 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
             ctx.draw(&CLine { x1: p.0, y1: p.1, x2: q.0, y2: q.1, color: rgb(MID_RGB, 0.2 * (0.4 + 0.6 * lit)) });
         }
         let center = pr((0.0, layer_y(Layer::Top), 0.0));
+        // The user layer: a ring of user nodes around "you", and the line between you and Claude.
+        let tk = &m.talk;
+        let you = pr(ly.point(&Ref::You));
+        let user_pts: Vec<_> = (0..USER_NODES).map(|i| pr(user_pos(i))).collect();
+        let ring_k = 0.2 * (0.4 + 0.6 * lit);
+        for i in 0..USER_NODES {
+            let (p, q) = (user_pts[i], user_pts[(i + 1) % USER_NODES]);
+            ctx.draw(&CLine { x1: p.0, y1: p.1, x2: q.0, y2: q.1, color: rgb(USER_RGB, ring_k) });
+            ctx.draw(&CLine { x1: you.0, y1: you.1, x2: p.0, y2: p.1, color: rgb(USER_RGB, ring_k * 0.7) });
+        }
+        let snap = tk.snap_level(now);
+        if snap <= 0.0 {
+            ctx.draw(&CLine { x1: center.0, y1: center.1, x2: you.0, y2: you.1, color: rgb(USER_RGB, 0.16 * (0.4 + 0.6 * lit)) });
+        } else {
+            // Snapped: the line breaks in the middle and the halves recoil, flickering red.
+            let at = |u: f64| (center.0 + (you.0 - center.0) * u, center.1 + (you.1 - center.1) * u);
+            let gap = 0.05 + 0.1 * (1.0 - snap);
+            let flick = if (now * 16.0) as i64 % 2 == 0 { 1.0 } else { 0.55 };
+            let col = rgb(hot(RED_RGB, 0.25 * snap), snap * flick);
+            let (a, b) = (at(0.5 - gap), at(0.5 + gap));
+            ctx.draw(&CLine { x1: center.0, y1: center.1, x2: a.0, y2: a.1, color: col });
+            ctx.draw(&CLine { x1: b.0, y1: b.1, x2: you.0, y2: you.1, color: col });
+            // Sparks at the break.
+            for (e, s) in [(a, -1.0), (b, 1.0)] {
+                ctx.draw(&CLine { x1: e.0, y1: e.1, x2: e.0 + 0.02 * s, y2: e.1 + 0.03, color: col });
+                ctx.draw(&CLine { x1: e.0, y1: e.1, x2: e.0 + 0.025 * s, y2: e.1 - 0.025, color: col });
+            }
+        }
         // Subagent hexagons on the top face, growing corner by corner.
         let n_sub = ly.subs.len().min(12);
         let sub_state = |id: &str| m.agents.map.get(id).map(|a| a.status);
@@ -1026,12 +1057,22 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
                 ctx.draw(&CLine { x1: a.0, y1: a.1, x2: z.0, y2: z.1, color: rgb(agent_rgb(n.color), k * (0.4 + 0.6 * lit)) });
             }
         }
-        // Transfer waves.
+        // Transfer waves, and your prompt's phrase packets running from the user nodes up to Claude
+        // (just waves: the words are never shown).
         let mut tags = vec![];
-        for p in &ly.pulses {
-            let t = ((now - p.start) / crate::layers::PULSE_SECONDS).clamp(0.0, 1.0);
-            let (a, c) = (ly.point(&p.from), ly.point(&p.to));
-            let base = agent_rgb(p.color);
+        let claude_pt = ly.point(&Ref::Claude);
+        let mut waves: Vec<_> = ly
+            .pulses
+            .iter()
+            .map(|p| (ly.point(&p.from), ly.point(&p.to), ((now - p.start) / crate::layers::PULSE_SECONDS).clamp(0.0, 1.0), agent_rgb(p.color), Some(&p.tag)))
+            .collect();
+        for k in &tk.packets {
+            let t = (now - k.start) / PACKET_SECONDS;
+            if (0.0..1.3).contains(&t) {
+                waves.push((ly.point(&Ref::User(k.node)), claude_pt, t, USER_RGB, None));
+            }
+        }
+        for (a, c, t, base, tag) in waves {
             for k in 0..14 {
                 let f = k as f64 / 13.0;
                 let tt = t - 0.35 * (1.0 - f);
@@ -1041,15 +1082,53 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
                 let s = pr((a.0 + (c.0 - a.0) * tt, a.1 + (c.1 - a.1) * tt, a.2 + (c.2 - a.2) * tt));
                 ctx.draw(&Points { coords: &[(s.0, s.1)], color: rgb(hot(base, 0.6 * f * f), (0.3 + 0.7 * f) * (0.5 + 0.5 * lit)) });
             }
-            if !v.compact && !p.tag.is_empty() && t < 0.95 {
+            if let Some(tag) = tag.filter(|g| !v.compact && !g.is_empty() && t < 0.95) {
                 let head = pr((a.0 + (c.0 - a.0) * t, a.1 + (c.1 - a.1) * t, a.2 + (c.2 - a.2) * t));
-                tags.push((head, p.tag.clone(), base, 1.0 - t));
+                tags.push((head, tag.clone(), base, 1.0 - t));
+            }
+        }
+        ctx.layer();
+        // Replies: a sharp, bright, straight laser from Claude to a user node. It appears at once and fades.
+        let mut landed = vec![0.0f64; USER_NODES];
+        for l in &tk.lasers {
+            let age = now - l.start;
+            if !(0.0..LASER_SECONDS).contains(&age) {
+                continue;
+            }
+            let head = (age / 0.07).min(1.0);
+            let fade = if age < 0.07 { 1.0 } else { (-(age - 0.07) / 0.3).exp() };
+            let z = user_pts[l.node];
+            let tip = (center.0 + (z.0 - center.0) * head, center.1 + (z.1 - center.1) * head);
+            let col = rgb(hot(LASER_RGB, 0.15 + 0.65 * fade), (0.3 + 0.7 * l.power) * fade * (0.6 + 0.4 * lit));
+            // A sharp one-dot beam; a very long reply burns a second, parallel one.
+            let twin = if l.power > 0.85 { vec![0.0, 0.003] } else { vec![0.0] };
+            for dx in twin {
+                ctx.draw(&CLine { x1: center.0 + dx, y1: center.1, x2: tip.0 + dx, y2: tip.1, color: col });
+            }
+            if head >= 1.0 {
+                landed[l.node] = landed[l.node].max(l.power * fade);
+            }
+        }
+        // The permission gate: rings spread from "you" while Claude waits for an approval.
+        if let Some(g) = tk.gate_secs(now) {
+            for ph in [0.0, 0.5] {
+                let u = (g * 0.9 + ph) % 1.0;
+                let r = 0.1 + 0.34 * u;
+                let pts: Vec<_> = (0..=24)
+                    .map(|i| {
+                        let a = std::f64::consts::TAU * i as f64 / 24.0;
+                        pr((r * a.cos(), layer_y(Layer::Bot), r * a.sin()))
+                    })
+                    .collect();
+                for w in pts.windows(2) {
+                    ctx.draw(&CLine { x1: w[0].0, y1: w[0].1, x2: w[1].0, y2: w[1].1, color: rgb(theme::AMBER_RGB, (1.0 - u) * 0.9 * (0.5 + 0.5 * lit)) });
+                }
             }
         }
         ctx.layer();
         // Layer captions at one corner of each plane.
         if !v.compact {
-            for (l, name) in [(Layer::Top, "▲ CLAUDE"), (Layer::Mid, "◆ SERVICES"), (Layer::Bot, "▼ LOCAL")] {
+            for (l, name) in [(Layer::Top, "▲ CLAUDE"), (Layer::Mid, "◆ USES"), (Layer::Bot, "▼ YOU")] {
                 let p = pr((1.0, layer_y(l), 0.0));
                 if let Some(x) = place(p.0 + 0.01, p.1, name.chars().count()) {
                     ctx.print(x, p.1, Span::styled(name, Style::new().fg(rgb(layer_rgb(l), 0.5)).add_modifier(Modifier::BOLD)));
@@ -1078,6 +1157,30 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
             }
         } else {
             ctx.print(center.0, center.1, Span::styled("•", Style::new().fg(rgb(TOP_RGB, 0.4))));
+        }
+        // The user: a ring of nodes that light when a prompt leaves or a reply lands, and "you" in the middle.
+        let sent = |i: usize| tk.packets.iter().filter(|k| k.node == i && (0.0..0.5).contains(&(now - k.start))).map(|k| 1.0 - (now - k.start) / 0.5).fold(0.0, f64::max);
+        for (i, p) in user_pts.iter().enumerate() {
+            let a: f64 = (sent(i) as f64).max(landed[i]);
+            let col = rgb(hot(USER_RGB, a * 0.7), (0.4 + 0.6 * a) * (0.55 + 0.45 * p.2) * (0.5 + 0.5 * lit));
+            ctx.print(p.0, p.1, Span::styled(if a > 0.45 { "●" } else { "•" }, Style::new().fg(col)));
+        }
+        let waiting = tk.waiting_secs(now);
+        let you_k = (0.65 + 0.35 * if tk.gate_at.is_some() { beat } else { 0.0 }) * (0.5 + 0.5 * lit);
+        ctx.print(you.0, you.1, Span::styled("◎", Style::new().fg(rgb(hot(USER_RGB, 0.3), you_k)).add_modifier(Modifier::BOLD)));
+        if !v.compact {
+            labels.push((9.0, you, vec![Span::styled("<you>", Style::new().fg(rgb(USER_RGB, 0.95)).add_modifier(Modifier::BOLD))]));
+            let below = (you.0, you.1 - 0.06, you.2);
+            if let Some(g) = tk.gate_secs(now) {
+                // A pulse with a timer, until you answer.
+                labels.push((30.0, below, vec![Span::styled(format!("approve? {}", crate::talk::mmss(g)), Style::new().fg(rgb(theme::AMBER_RGB, 0.6 + 0.4 * beat)).add_modifier(Modifier::BOLD))]));
+            } else if let Some(w) = waiting {
+                labels.push((12.0, below, vec![Span::styled(format!("waiting on you {}", crate::talk::since(w)), Style::new().fg(rgb(USER_RGB, 0.4)))]));
+            }
+            if snap > 0.0 {
+                let mid = ((center.0 + you.0) / 2.0, (center.1 + you.1) / 2.0, 1.0);
+                labels.push((40.0, mid, vec![Span::styled("✗ interrupted", Style::new().fg(rgb(RED_RGB, 0.4 + 0.6 * snap)).add_modifier(Modifier::BOLD))]));
+            }
         }
         // Subagent corners: pulse while running, dim when done, red on failure.
         for k in 0..n_sub {
@@ -1230,7 +1333,7 @@ fn draw_node_card(f: &mut Frame, app: &App, canvas: Rect, sel: Option<(crate::la
 fn draw_layers(f: &mut Frame, app: &mut App, area: Rect, focused: bool) {
     let (tint, waiting, breathe) = signal_tint(app);
     let m = app.m();
-    let title = format!("PRISM · ▲ Claude  ◆ services  ▼ local · {}", crate::model::short_id(if m.session.is_empty() { "-" } else { &m.session }));
+    let title = format!("PRISM · ▲ Claude  ◆ uses  ▼ you · {}", crate::model::short_id(if m.session.is_empty() { "-" } else { &m.session }));
     let mut block = pane(&title, focused);
     if waiting {
         block = block.border_style(Style::new().fg(rgb(theme::AMBER_RGB, 0.35 + 0.65 * breathe)));
@@ -1274,9 +1377,9 @@ fn draw_layers(f: &mut Frame, app: &mut App, area: Rect, focused: bool) {
         }
     }
     let line1 = Line::from(vec![
-        Span::styled(format!("▲ {} ", count(Layer::Top)), Style::new().fg(rgb(TOP_RGB, 0.9))),
-        Span::styled(format!("◆ {} ", count(Layer::Mid)), Style::new().fg(rgb(MID_RGB, 0.9))),
-        Span::styled(format!("▼ {}   ", count(Layer::Bot)), Style::new().fg(rgb(BOT_RGB, 0.9))),
+        Span::styled("▲ mind ", Style::new().fg(rgb(TOP_RGB, 0.9))),
+        Span::styled(format!("◆ {} used ", count(Layer::Mid)), Style::new().fg(rgb(MID_RGB, 0.9))),
+        Span::styled(format!("▼ {} handed to you   ", count(Layer::Bot)), Style::new().fg(rgb(USER_RGB, 0.9))),
         Span::styled(format!("subagents {run} running · {done} done · "), Style::new().fg(Color::Gray)),
         Span::styled(format!("{fail} failed"), Style::new().fg(if fail > 0 { Color::Red } else { Color::DarkGray })),
     ]);
@@ -1527,6 +1630,7 @@ fn draw_ticker(f: &mut Frame, app: &App, area: Rect) {
             "SubagentStart" => "started".into(),
             "SubagentStop" => "finished".into(),
             "Stop" => "turn done".into(),
+            "Interrupt" => "interrupted by you".into(),
             "PreCompact" => "compacting".into(),
             _ => continue,
         };
@@ -1835,9 +1939,9 @@ fn draw_usage(f: &mut Frame, app: &App, area: Rect) {
 
     // ---- cost per prompt: the last five, newest first ----
     lines.push(Line::from(Span::styled("-".repeat(w), Style::new().fg(theme::FAINT))));
-    let tw = w.saturating_sub(2 + 1 + 6 + 1 + 7).max(6);
+    let tw = w.saturating_sub(2 + 1 + 6 + 1 + 7 + 1 + 5).max(6);
     lines.push(Line::from(Span::styled(
-        format!("{:<w1$} {:>6} {:>7}", "PROMPT", "TOK", "USD", w1 = tw + 2),
+        format!("{:<w1$} {:>6} {:>7} {:>5}", "PROMPT", "TOK", "USD", "TIME", w1 = tw + 2),
         dim.add_modifier(Modifier::UNDERLINED),
     )));
     if u.prompts.is_empty() {
@@ -1852,6 +1956,11 @@ fn draw_usage(f: &mut Frame, app: &App, area: Rect) {
             mark,
             Span::styled(format!("{:<tw$}", one_line(&text, tw)), Style::new().fg(theme::TEXT)),
             Span::styled(format!(" {:>6} {:>7}", tokens(p.tokens), format!("${}", money(p.cost))), Style::new().fg(theme::MID)),
+            // Prompt to final reply; dim while it is still running, red if you stopped it.
+            Span::styled(
+                format!(" {:>5}", crate::talk::mmss(p.round_trip(app.clock))),
+                Style::new().fg(if p.interrupted { theme::RED } else if p.done.is_none() { theme::DIM } else { theme::ACCENT }),
+            ),
         ]));
     }
     f.render_widget(Paragraph::new(lines), inner);

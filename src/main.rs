@@ -18,6 +18,7 @@ mod reel;
 mod relay;
 mod signals;
 mod tailer;
+mod talk;
 mod transcript;
 mod ui;
 mod usage;

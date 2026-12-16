@@ -1,10 +1,12 @@
 //! The three layers of the prism, built only from what the hooks send.
 //!
-//!   top    Claude: the things it makes (text, screenshots, artifacts, new files and projects)
-//!   middle outside services: GitHub repos, MCP connectors, skills, web fetches and searches
-//!   bottom local: files read or edited, shell commands, messages and files sent to the user
+//!   top    Claude's own mind: the neuron cluster, the thinking pulse, the subagent hexagon (no nodes)
+//!   middle everything Claude uses: GitHub repos, connectors, skills, web lookups, local files
+//!          (including files it creates) and shell commands
+//!   bottom the user: a ring of user nodes around "you", plus small nodes for what is handed over
+//!          (artifacts, screenshots, files sent to you). Prompts and replies travel there: see talk.rs
 //!
-//! Nodes merge repeat uses, each layer holds at most CAP nodes and folds the
+//! Nodes merge repeat uses, each node layer holds at most CAP nodes and folds the
 //! rest into a "+N" node. Subagents become the corners of a hexagon on the top face.
 //!
 //! The same classification is written again in relay/src/viewer.html; keep them in step.
@@ -134,6 +136,10 @@ pub enum Ref {
     Sub(String),
     Node(Layer, usize),
     More(Layer),
+    /// The central "you" node of the bottom layer.
+    You,
+    /// One of the USER_NODES ring nodes around it.
+    User(usize),
 }
 
 #[derive(Clone, Debug)]
@@ -157,7 +163,6 @@ pub struct Layers {
     pub sets: [LayerSet; 3],
     pub subs: Vec<Sub>,
     pub pulses: Vec<Pulse>,
-    known: HashSet<String>,
     /// Subagents that have stopped, so their corners can be reused.
     pub finished: HashSet<String>,
 }
@@ -222,17 +227,6 @@ fn bash_acts(cmd: &str, cwd: &str) -> Vec<Act> {
         }
         let args: Vec<&str> = rest.iter().copied().filter(|t| !t.starts_with('-')).collect();
         let sub = args.first().copied().unwrap_or("");
-        // New project?
-        let new_project = matches!(
-            (prog, sub),
-            ("cargo", "new" | "init") | ("npm", "init" | "create") | ("pnpm", "create") | ("yarn", "create") | ("git", "init") | ("rails", "new")
-                | ("poetry", "new") | ("uv", "init") | ("django-admin", "startproject")
-        ) || (prog == "npx" && sub.starts_with("create-"));
-        if new_project {
-            let name = args.last().filter(|_| args.len() > 1).copied().unwrap_or(".");
-            let name = if name == "." { basename(cwd.trim_end_matches(['/', '\\'])).to_string() } else { name.to_string() };
-            out.push(act(Layer::Top, format!("proj:{name}"), name.clone(), "new project", one_line(&name, 14), false));
-        }
         if prog == "git" && matches!(sub, "push" | "pull" | "fetch" | "clone" | "ls-remote") {
             let repo = repo_of(&toks, cwd);
             let last = match (sub, args.get(2)) {
@@ -252,18 +246,18 @@ fn bash_acts(cmd: &str, cwd: &str) -> Vec<Act> {
         }
         let key = if MULTI.contains(&prog) && !sub.is_empty() { format!("{prog} {sub}") } else { prog.to_string() };
         if shell_seen.insert(key.clone()) {
-            out.push(act(Layer::Bot, format!("sh:{key}"), format!("$ {key}"), one_line(seg, 40), one_line(&key, 14), false));
+            out.push(act(Layer::Mid, format!("sh:{key}"), format!("$ {key}"), one_line(seg, 40), one_line(&key, 14), false));
         }
     }
     if cmd.to_lowercase().contains("screenshot") {
-        out.push(act(Layer::Top, "screenshot", "screenshots", "screenshot", "png", false));
+        out.push(act(Layer::Bot, "screenshot", "screenshots", "screenshot", "png", false));
     }
     out
 }
 
-/// Classify one tool call from the hook data alone. `post` is the PostToolUse
-/// side, which only reports what came back, so it creates nothing new.
-fn classify(tool: &str, input: &Value, cwd: &str, rel: &dyn Fn(&str) -> String, known: &mut HashSet<String>, post: bool) -> Vec<Act> {
+/// Classify one tool call from the hook data alone: what Claude uses (middle) and
+/// what it hands to the user (bottom).
+fn classify(tool: &str, input: &Value, cwd: &str, rel: &dyn Fn(&str) -> String) -> Vec<Act> {
     let s = |k: &str| input.get(k).and_then(Value::as_str).unwrap_or("");
     let mut out = vec![];
     match tool {
@@ -272,24 +266,15 @@ fn classify(tool: &str, input: &Value, cwd: &str, rel: &dyn Fn(&str) -> String, 
             let path = rel(&f);
             let name = basename(&path).to_string();
             if matches!(tool, "Read" | "NotebookRead") {
-                if !post {
-                    known.insert(path.clone());
-                }
-                out.push(act(Layer::Bot, format!("f:{path}"), name.clone(), "read", name, true));
+                out.push(act(Layer::Mid, format!("f:{path}"), name.clone(), "read", name, true));
             } else {
+                // Files Claude creates are local files like any other: one node.
                 let (p, m) = knowledge::diff_counts(tool, input);
-                let fresh = tool == "Write" && !known.contains(&path);
-                if !post {
-                    known.insert(path.clone());
-                }
                 let last = if tool == "Write" { format!("write +{p}") } else { format!("edit +{p} −{m}") };
-                out.push(act(Layer::Bot, format!("f:{path}"), name.clone(), last, format!("+{p} −{m}"), false));
-                if fresh && !post {
-                    out.push(act(Layer::Top, format!("new:{path}"), name.clone(), "created", name, false));
-                }
+                out.push(act(Layer::Mid, format!("f:{path}"), name.clone(), last, format!("+{p} −{m}"), false));
             }
         }
-        "Grep" | "Glob" => out.push(act(Layer::Bot, format!("find:{tool}"), tool.to_lowercase(), format!("{} {}", tool.to_lowercase(), one_line(s("pattern"), 20)), one_line(s("pattern"), 14), true)),
+        "Grep" | "Glob" => out.push(act(Layer::Mid, format!("find:{tool}"), tool.to_lowercase(), format!("{} {}", tool.to_lowercase(), one_line(s("pattern"), 20)), one_line(s("pattern"), 14), true)),
         "Bash" => out = bash_acts(s("command"), cwd),
         "WebFetch" => {
             let h = host_of(s("url"));
@@ -314,24 +299,24 @@ fn classify(tool: &str, input: &Value, cwd: &str, rel: &dyn Fn(&str) -> String, 
             let last = if tool == "AskUserQuestion" { "asked you" } else { "notified you" };
             out.push(act(Layer::Bot, "send:msg", "to you", last, "msg", false));
         }
-        t if t.starts_with("Artifact") => out.push(act(Layer::Top, "artifact", "artifacts", "artifact", "artifact", false)),
+        t if t.starts_with("Artifact") => out.push(act(Layer::Bot, "artifact", "artifacts", "artifact", "artifact", false)),
         t if t.starts_with("mcp__") => {
             let mut parts = t.splitn(3, "__").skip(1);
             let server = parts.next().unwrap_or("mcp");
             let name = parts.next().unwrap_or("");
             out.push(act(Layer::Mid, format!("mcp:{server}"), one_line(server, 14), name.to_string(), one_line(name, 14), false));
             if t.to_lowercase().contains("screenshot") {
-                out.push(act(Layer::Top, "screenshot", "screenshots", "screenshot", "png", false));
+                out.push(act(Layer::Bot, "screenshot", "screenshots", "screenshot", "png", false));
             }
             if server.contains("artifact") && matches!(name, "publish_version" | "publish_files" | "edit_version" | "create_from_type") {
                 let title = if s("title").is_empty() { "artifact" } else { s("title") };
-                out.push(act(Layer::Top, format!("artifact:{title}"), one_line(title, 14), "published", one_line(title, 14), false));
+                out.push(act(Layer::Bot, format!("artifact:{title}"), one_line(title, 14), "published", one_line(title, 14), false));
             }
         }
         _ => {}
     }
     if tool.to_lowercase().contains("screenshot") && !tool.starts_with("mcp__") {
-        out.push(act(Layer::Top, "screenshot", "screenshots", "screenshot", "png", false));
+        out.push(act(Layer::Bot, "screenshot", "screenshots", "screenshot", "png", false));
     }
     out
 }
@@ -391,18 +376,10 @@ impl Layers {
                 // A line leaves Claude and draws the new corner.
                 self.push(Pulse { from: Ref::Claude, to: Ref::Sub(agent.clone()), start: ts, tag: one_line(&self.subs[i].kind.clone(), 12), color });
             }
-            "Typed" => {
-                // Claude's typed words, read from the transcript at Stop.
-                let words = ev.data["words"].as_u64().unwrap_or(0);
-                let tag = format!("{words}w");
-                let idx = self.sets[0].touch("text", "text", format!("wrote {words} words"), ts, color, &Ref::Claude);
-                let to = idx.map(|i| Ref::Node(Layer::Top, i)).unwrap_or(Ref::More(Layer::Top));
-                self.push(Pulse { from: Ref::Claude, to, start: ts, tag, color });
-            }
             k @ ("PreToolUse" | "PostToolUse") => {
                 let post = k == "PostToolUse";
                 let cwd = ev.str("cwd").unwrap_or("").to_string();
-                let acts = classify(ev.tool(), ev.input(), &cwd, rel, &mut self.known, post);
+                let acts = classify(ev.tool(), ev.input(), &cwd, rel);
                 if acts.is_empty() {
                     return;
                 }
@@ -412,7 +389,7 @@ impl Layers {
                 for a in acts {
                     if post {
                         // What came back: a token count flowing in to the agent.
-                        if toks < 25 || !a.inbound && a.layer == Layer::Top {
+                        if toks < 25 || !a.inbound && a.layer == Layer::Bot {
                             continue;
                         }
                         let Some(i) = self.sets[a.layer as usize].nodes.iter().position(|n| n.key == a.key) else { continue };
@@ -441,9 +418,19 @@ pub fn layer_y(l: Layer) -> f64 {
 }
 
 pub fn slot_pos(l: Layer, slot: usize) -> (f64, f64, f64) {
-    let (r, off) = if l == Layer::Top { (0.84, 15f64.to_radians()) } else { (0.72, 0.0) };
+    // The user layer's handed-over nodes sit on an outer ring, turned a little off the middle ring.
+    let (r, off) = if l == Layer::Bot { (0.76, 15f64.to_radians()) } else { (0.72, 0.0) };
     let a = std::f64::consts::TAU * slot as f64 / SLOTS as f64 + off;
     (r * a.cos(), layer_y(l), r * a.sin())
+}
+
+/// How many user nodes ring the central "you" node.
+pub const USER_NODES: usize = 6;
+
+/// The user ring: small nodes around "you", where prompts start and replies land.
+pub fn user_pos(i: usize) -> (f64, f64, f64) {
+    let a = std::f64::consts::TAU * (i % USER_NODES) as f64 / USER_NODES as f64 + 0.3;
+    (0.3 * a.cos(), layer_y(Layer::Bot), 0.3 * a.sin())
 }
 
 /// Where subagent number `k` (in start order) sits on the top face: the first
@@ -463,6 +450,8 @@ impl Layers {
             Ref::Sub(id) => sub_pos(self.subs.iter().position(|s| s.id == *id).unwrap_or(0)),
             Ref::Node(l, i) => slot_pos(*l, *i),
             Ref::More(l) => slot_pos(*l, SLOTS - 1),
+            Ref::You => (0.0, layer_y(Layer::Bot), 0.0),
+            Ref::User(i) => user_pos(*i),
         }
     }
 
@@ -479,22 +468,27 @@ mod tests {
     use serde_json::json;
 
     fn run(tool: &str, input: Value) -> Vec<(Layer, String, String)> {
-        let mut known = HashSet::new();
-        classify(tool, &input, "/w/proj", &|p| p.to_string(), &mut known, false).into_iter().map(|a| (a.layer, a.label, a.last)).collect()
+        classify(tool, &input, "/w/proj", &|p| p.to_string()).into_iter().map(|a| (a.layer, a.label, a.last)).collect()
     }
 
     #[test]
     fn classifies() {
         let r = run("Bash", json!({"command": "git push origin main"}));
         assert_eq!(r, vec![(Layer::Mid, "proj".into(), "push main".into())]);
+        // A new project is just a shell command now; nothing lands on Claude's layer.
         let r = run("Bash", json!({"command": "cd x && cargo new demo-cli"}));
-        assert!(r.iter().any(|a| a.0 == Layer::Top && a.2 == "new project"));
-        assert!(r.iter().any(|a| a.0 == Layer::Bot && a.1 == "$ cargo new"));
+        assert_eq!(r, vec![(Layer::Mid, "$ cargo new".into(), "cargo new demo-cli".into())]);
         assert_eq!(run("WebFetch", json!({"url": "https://docs.rs/ratatui/x"}))[0].1, "docs.rs");
         assert_eq!(run("mcp__Gmail__search_threads", json!({}))[0].1, "Gmail");
+        // A file Claude creates is one local-file node in the middle ring.
         let w = run("Write", json!({"file_path": "a/b.rs", "content": "x\ny\n"}));
-        assert_eq!(w.len(), 2);
-        assert_eq!(w[0].2, "write +2");
+        assert_eq!(w, vec![(Layer::Mid, "b.rs".into(), "write +2".into())]);
+        // Things handed over sit on the user layer.
+        assert_eq!(run("SendUserFile", json!({"files": ["/x/report.md"]}))[0].0, Layer::Bot);
+        assert_eq!(run("mcp__playwright__browser_take_screenshot", json!({}))[1].0, Layer::Bot);
+        let a = run("mcp__claude-artifacts__publish_version", json!({"title": "Auth flow"}));
+        assert!(a.iter().any(|x| x.0 == Layer::Bot && x.1 == "Auth flow") && a.iter().any(|x| x.0 == Layer::Mid));
+        assert!(run("Edit", json!({"file_path": "a.rs", "old_string": "a", "new_string": "b"})).iter().all(|x| x.0 == Layer::Mid));
     }
 
     #[test]
