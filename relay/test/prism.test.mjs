@@ -277,3 +277,10 @@ test("no package nodes: imports make no node", () => {
   const S = run([pre(100, "Write", { file_path: "/r/a.ts", content: "import x from 'pkg'" }, "w")]);
   assert.equal(S.layers.sets[1].nodes.filter((n) => n.kind === "pk").length, 0);
 });
+
+test("satellites: at most 5 per node; the rest hang on chained overflow nodes", () => {
+  const S = run([pre(100, "Bash", { command: "tool -a -b -c -d -e -f -g -h -i -j -k" }, "a")]);
+  const slots = S.layers.sats.filter((x) => x.tool === "sh:tool").map((x) => x.slot); assert.equal(slots.length, 11);
+  const groups = {}; for (const s of slots) groups[Math.floor(s / api.SAT_GROUP)] = (groups[Math.floor(s / api.SAT_GROUP)] || 0) + 1;
+  assert.equal(groups[0], 5); assert.equal(groups[1], 5); assert.equal(groups[2], 1);
+});
