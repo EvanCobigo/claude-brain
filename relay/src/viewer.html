@@ -230,12 +230,14 @@ const YOU_CAPS = { todo: 30, prompt: 20, appr: 20, ask: 10, pr: 10 };
 const youCap = (key) => Math.max(3, Math.round((YOU_CAPS[String(key).split(":")[0]] || 24) * (IS_PHONE ? .5 : 1)));
 const isFileNode = (k) => String(k).startsWith("f:");
 const TOOL_RGB = [255, 176, 60], FILE_RGB = [110, 150, 255];   // tools: warm, files: cool (the legend uses the same)
+const READ_RGB = [60, 225, 255], WRITE_RGB = [255, 150, 40];   // a file flashes cyan when read and amber when written; its resting colour drifts toward whichever it gets more
+let curT = 0;   // the time of the frame being drawn (line ends and nodes read the same file colour)
 const REPLY_RGB = [255, 140, 220];   // Claude's reply packets (your prompts' packets are the you-layer blue)
 const FILE_CORE = 1.75;              // a file circle's core radius: a third smaller than before, still larger than a tool diamond with its soft halo
 const TOOL_H = .17;                  // tools spread up and down within this much of their plane's height
 const TOOL_Y = .2, FILE_Y = -.2;      // the tools plane above the files plane, inside PR #9's middle layer
 const TOOL_R = .36, TOOL_SEP = IS_PHONE ? .026 : .03, YOU_SEP = .085;
-const TOOL_GROUPS = { sh: 0, find: 1, web: 2, mcp: 3, skill: 4, gh: 5, br: 5 };   // Bash / Grep+Glob / web / MCP / skills / git: each type has its own area of the tools plane
+const TOOL_GROUPS = { bg: 2.5, sh: 0, find: 1, web: 2, mcp: 3, skill: 4, gh: 5, br: 5 };   // Bash / Grep+Glob / web / MCP / skills / git: each type has its own area of the tools plane
 const YOU_AREA = { prompt: 0, todo: 1, appr: 2, ask: 3, pr: 4 };
 const toolGroup = (key) => TOOL_GROUPS[String(key).split(":")[0]] ?? 0;
 const gauss = (h, salt) => Math.sqrt(-2 * Math.log(Math.max(1e-6, unit(h, salt)))) * Math.cos(2 * Math.PI * unit(h, salt + 1));
@@ -329,7 +331,7 @@ const prRefOf = (text) => { const m = String(text || "").match(/github\.com\/([^
 
 // ==== END CORE ====
 
-const newLayers = (newNode) => ({ sets: [0, 1, 2, 3].map(() => ({ nodes: [], folded: new Set(), more: newNode("+", "+", 0) })), subs: [], pulses: [], links: new Map(), recentEdit: null, leads: [], trail: [], traces: [], reads: [], openFail: [], reruns: new Map(), sats: [],
+const newLayers = (newNode) => ({ sets: [0, 1, 2, 3].map(() => ({ nodes: [], folded: new Set(), more: newNode("+", "+", 0) })), subs: [], pulses: [], links: new Map(), recentEdit: null, leads: [], trail: [], traces: [], reads: [], openFail: [], reruns: new Map(), sats: [], pairs: new Map(), turnFiles: [],
   pending: [], todos: new Map(), asks: new Map(), staged: new Set(), edited: new Set(), tcOwner: new Map(), gitOps: new Map() });
 // ---------- the model of one session ----------
 const TEST_CMD = /cargo (test|nextest)|npm (run )?test|npm t\b|yarn test|pnpm test|bun test|pytest|unittest|go test|jest|vitest|mvn test|gradle test|dotnet test|rspec|phpunit|ctest/i;
@@ -467,6 +469,9 @@ function build(sess) {
     const v = set.nodes.indexOf(victim), old = victim; set.nodes[v] = n; placeNew(set, l, n); set.more.count += old.count; set.more.lastTs = Math.max(set.more.lastTs, old.lastTs); set.folded.add(old.key);
     return v;
   };
+  const markRW = (n, m, ts) => { if (!n || !m) return; if (m === "r") n.rd = (n.rd || 0) + 1; else { n.wr = (n.wr || 0) + 1; n.deleted = null; } n.mode = m; n.modeT = ts + 2 * HOP; };
+  const addPair = (a, b, ts) => { const k = a < b ? a + "\n" + b : b + "\n" + a; let q = L.pairs.get(k); if (!q) { q = { a, b, n: 0, last: ts }; L.pairs.set(k, q); if (L.pairs.size > 1500) L.pairs.delete(L.pairs.keys().next().value); } q.n++; q.last = ts; };
+  const endBg = (ts, test) => { let hit = 0; for (const n of L.sets[1].nodes) if (n.bg && n.bg.end == null && test(n)) { n.bg.end = ts + 1; hit++; } return hit; };
   const finished = (id) => ["done", "failed"].includes(S.agents.get(id)?.status);
   const subIndex = (id, kind, ts) => {
     let i = L.subs.findIndex((s) => s.id === id); if (i >= 0) return i;
@@ -519,7 +524,10 @@ function build(sess) {
       const carrier = out.findIndex((x) => x.key === "sh:" + prog), cAct = out[carrier];
       // a file named on the command line is its own node, used by this command
       const reads = ["cat", "head", "tail", "less", "bat", "grep", "rg", "wc", "sed", "awk", "diff", "nl"].includes(prog), keys = [];
-      for (const t of p.files) { const path = R(t), name = base(path), a = fileAct(path, prog + " " + name, name, reads, false); a.after = carrier >= 0 ? carrier : null; out.push(a); keys.push(a.key); }
+      const writes = ["tee", "touch", "cp", "mv", "install"].includes(prog) || (prog === "sed" && p.flags.some((f) => /^-[a-zA-Z]*i/.test(f) || f.startsWith("--in-place")));
+      const gone = ["rm", "unlink", "trash", "shred"].includes(prog) || (prog === "git" && sub === "rm");
+      for (const t of p.files) { const path = R(t), name = base(path), a = fileAct(path, prog + " " + name, name, reads, false); a.after = carrier >= 0 ? carrier : null;
+        a.mode = gone ? null : writes || new RegExp(">>?\\s*[\"']?" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(seg) ? "w" : reads ? "r" : null; if (gone) a.del = true; out.push(a); keys.push(a.key); }
       if (prog === "git") {   // branches, and what a commit will include
         const plain = args.filter((x) => !/^["'`]/.test(x)), nw = p.flags.some((f) => ["-b", "-B", "-c", "-C"].includes(f));
         if (p.sub === "add") cAct.git = { op: "add", files: keys, all: plain.includes(".") || p.flags.some((f) => f === "-A" || f === "--all") };
@@ -551,7 +559,9 @@ function build(sess) {
     } else if (tool === "TodoWrite") { const td = (Array.isArray(input.todos) ? input.todos : []).filter((x) => x.status !== "deleted"), d = td.filter((x) => x.status === "completed").length, lab = `todo ${d}/${td.length}`; const a = act_(2, "intent:todo", lab, lab, `${d}/${td.length}`, false); a.laser = true; out.push(a); }
     else if (tool === "ExitPlanMode") { const a = act_(2, "intent:plan", "plan", "plan submitted", "plan", false); a.laser = true; out.push(a); }
     else if (tool === "Grep" || tool === "Glob") { const a = act_(1, "find:" + tool, tool.toLowerCase(), tool.toLowerCase() + " " + oneLine(s("pattern"), 20), oneLine(s("pattern"), 14), true); a.pattern = s("pattern").trim() || null; out.push(a); }
-    else if (tool === "Bash") return bashActs(s("command"), cwd, R);
+    else if (tool === "Bash") { const acts = bashActs(s("command"), cwd, R), cmd = s("command").trim();
+      if (input.run_in_background === true || /[^&]&\s*$/.test(cmd)) { const name = oneLine(cmd.replace(/\s*&\s*$/, ""), 40), a = act_(1, "bg:" + name, "⚙ " + oneLine(name, 16), "background: " + name, "bg", false); a.bg = true; const c = acts.findIndex((x) => x.key.startsWith("sh:")); a.after = c >= 0 ? c : null; acts.push(a); }
+      return acts; }
     else if (tool === "WebFetch") { const h = hostOf(s("url")); out.push(act_(1, "web:" + h, h, "fetch " + h, h, true)); }
     else if (tool === "WebSearch") out.push(act_(1, "web:search", "search", `search “${oneLine(s("query"), 24)}”`, oneLine(s("query"), 14), true));
     else if (tool === "Skill") { const n = s("skill") || s("name"); out.push(act_(1, "skill:" + n, n, "load", n, true)); }
@@ -608,11 +618,11 @@ function build(sess) {
   const noteRead = (key, ts) => { L.reads = L.reads.filter(([k]) => k !== key); L.reads.push([key, ts]); if (L.reads.length > 40) L.reads.shift(); };
   // a pattern was used: its satellite appears (hidden until used) or is refreshed
   const touchSat = (tool, pattern, ts, kind, label) => {
-    L.sats = L.sats.filter((x) => ts - x.last < SAT_SECS);
     const key = tool + "|" + pattern, used = L.sats.filter((x) => x.tool === tool && x.slot != null).map((x) => x.slot); let free = null; for (let k = 0; k < SAT_MAX; k++) if (!used.includes(k)) { free = k; break; }
+    const takeSlot = () => { if (free != null) return free; let old = null; for (const x of L.sats) if (x.tool === tool && x.slot != null && x.key !== key && (!old || x.last < old.last)) old = x; if (!old) return null; const k = old.slot; old.slot = null; return k; };   // satellites never vanish: the least recently used one folds into "+N" when all eight spots are taken
     const sat = L.sats.find((x) => x.key === key);
-    if (sat) { sat.count++; sat.last = ts; sat.level = Math.min(1, satAct(sat, ts) + .8); sat.lt = ts; if (sat.slot == null) sat.slot = free; }
-    else { L.sats.push({ key, tool, pattern, kind: kind || "pt", label: label || oneLine(pattern, 16), count: 1, last: ts, level: .8, lt: ts, slot: free, files: [], state: null }); if (L.sats.length > 120) L.sats.shift(); }
+    if (sat) { sat.count++; sat.last = ts; sat.level = Math.min(1, satAct(sat, ts) + .8); sat.lt = ts; if (sat.slot == null) sat.slot = takeSlot(); }
+    else { L.sats.push({ key, tool, pattern, kind: kind || "pt", label: label || oneLine(pattern, 16), count: 1, last: ts, level: .8, lt: ts, slot: null, files: [], state: null }); L.sats[L.sats.length - 1].slot = takeSlot(); if (L.sats.length > 400) L.sats.shift(); }
     return key; };
   const mkPulse = (path, start, tag, color) => ({ from: path[0], to: path[path.length - 1], via: path.slice(1, -1), start, tag, color, laser: false });
   // ---- the new you-layer nodes (set 3): todo items, your prompts, permissions you answered, questions, PRs ----
@@ -696,8 +706,16 @@ function build(sess) {
       const origin = ag === "main" ? ["c"] : ["s", ag], toks = Math.floor(respText(e.tool_response).length / 4), together = [], at = []; let testRun = false;
       const lead = leadFor(tool, e.tool_input || {});
       for (const a of acts) {
+        if (post && a.bg) { const nd = L.sets[1].nodes.find((n) => n.key === a.key), m = /(?:backgroundTaskId|bash_id|shell_id|task_id|taskId)"\s*:\s*"([^"]+)"|ID:\s*([\w-]+)/.exec(JSON.stringify(e.tool_response || "")); if (nd && nd.bg && m) nd.bg.id = m[1] || m[2]; }
         if (post) { const i = L.sets[a.l].nodes.findIndex((n) => n.key === a.key); at.push(i >= 0 ? ["n", a.l, i] : null); continue; }
         const i = touch(a.l, a.key, a.label, a.what, ts, color, origin);
+        if (i >= 0 && a.l === 1) { const nd = L.sets[1].nodes[i];
+          if (a.key.startsWith("f:")) {
+            markRW(nd, a.mode !== undefined ? a.mode : (tool === "Read" || tool === "NotebookRead") ? "r" : ["Edit", "MultiEdit", "NotebookEdit", "Write"].includes(tool) ? "w" : null, ts);
+            if (a.del) nd.deleted = ts + 2 * HOP;   // rm / git rm: the node cracks apart and fades out
+            for (const k2 of L.turnFiles.slice(-5)) if (k2 !== a.key) addPair(k2, a.key, ts);   // files met in one turn are pulled slightly together
+            L.turnFiles = L.turnFiles.filter((k) => k !== a.key); L.turnFiles.push(a.key);
+          } else if (a.bg) nd.bg = { start: ts, end: null, id: nd.bg?.id }; }
         if (a.l === 1) {
           together.push(a.key); testRun = testRun || a.test;
           if (a.key.startsWith("f:") && !a.inbound && /^(edit|write)/.test(a.what)) L.recentEdit = [a.key, ts];
@@ -717,6 +735,7 @@ function build(sess) {
         if (!post) { lpush(mkPulse([head, at[i], sat], ts, oneLine(a.pattern, 14), color)); return; }
         const hit = [];
         for (const f of (Array.isArray(e.tool_response?.filenames) ? e.tool_response.filenames : []).slice(0, 40)) { const key = "f:" + R(f), j = L.sets[1].nodes.findIndex((n) => n.key === key); if (j >= 0 && !hit.some((h) => h[0] === key)) hit.push([key, j]); }
+        for (const [key, j] of hit.slice(0, 8)) markRW(L.sets[1].nodes[j], "r", ts);
         for (const [key, j] of hit.slice(0, 8)) lpush(mkPulse([head, at[i], sat, ["n", 1, j]], ts, base(key.slice(2)), color));
         const sObj = L.sats.find((x) => x.key === sk); if (sObj) sObj.files = hit.map((h) => h[0]);
       });
@@ -767,9 +786,9 @@ function build(sess) {
     } else if (kind === "PermissionRequest") { if (!L.pending.some((p) => e.tool_use_id && p.id === e.tool_use_id)) { L.pending.push({ ts, tool: e.tool_name || "", id: e.tool_use_id || null }); if (L.pending.length > 6) L.pending.shift(); } }
     else if (kind === "PermissionDenied") settleApproval(ts, "denied", e.tool_name || "", e.tool_use_id, ag, color);
     else if (kind === "Interrupt" || (kind === "Stop" && ag === "main")) settleAll(ts, color);
-    else if (kind === "SessionEnd") L.pending = [];
+    else if (kind === "SessionEnd") { L.pending = []; endBg(ts, () => true); }
     else if (kind === "UserPromptSubmit" && ag === "main") {
-      settleAll(ts, color); const text = String(e.prompt || "").trim(); L.lastPrompt = null; if (!text) return;
+      L.turnFiles = []; settleAll(ts, color); const text = String(e.prompt || "").trim(); L.lastPrompt = null; if (!text) return;
       if (you3("prompt:" + ts, "prompt " + hm(ts), `${text.split(/\s+/).length} words`, ts, color)) L.lastPrompt = "prompt:" + ts;   // your prompt is a node; its words are never shown
     }
   };
@@ -857,6 +876,8 @@ function build(sess) {
     if (kind === "Stop") { S.stoppedAt = ts; A.status = "idle"; A.inflight = []; }
     if (kind === "Interrupt" && ag === "main") { A.status = "idle"; A.inflight = []; }
     if (kind === "PreToolUse" && ag === "main") {
+      if (/^(KillShell|KillBash|TaskStop)$/.test(tool)) { const id = String(input.shell_id || input.bash_id || input.task_id || input.taskId || ""); if (!id || !endBg(ts, (n) => n.bg.id === id)) endBg(ts, () => true); }
+      else if (tool === "Bash" && /\b(pkill|killall|kill)\b/.test(String(input.command || ""))) { const words = String(input.command).split(/\s+/).filter((w) => /^[a-z][\w.-]{2,}$/i.test(w) && !/^(pkill|killall|kill|sudo)$/.test(w)); if (!endBg(ts, (n) => words.some((w) => n.key.includes(w)))) endBg(ts, () => true); }
       if (tool === "TodoWrite" && Array.isArray(input.todos)) S.todos = input.todos.map((t, i) => ({ id: String(t.id ?? i + 1), content: t.content || "", active: t.activeForm || "", status: t.status || "pending" }));
       if (tool === "TaskCreate") S.todos.push({ id: String(S.todos.length + 1), content: input.subject || "", active: input.activeForm || "", status: "pending" });
       if (tool === "TaskUpdate") { const t = S.todos.find((t) => t.id === String(input.taskId)); if (t) { if (input.status) t.status = input.status; if (input.subject) t.content = input.subject; } }
@@ -1287,6 +1308,12 @@ function stepNodes(S, tNow) {
   });
   const blend = 1 - Math.exp(-dt / 1.5);
   nodes.forEach((x, i) => { const p = x.pos; p.vx += (want[i][0] - p.vx) * blend; p.vz += (want[i][1] - p.vz) * blend; const sp = Math.hypot(p.vx, p.vz); if (sp > .06) { p.vx *= .06 / sp; p.vz *= .06 / sp; } p.x += p.vx * dt; p.z += p.vz * dt; });
+  // files used together (same chain or turn) are pulled slightly closer, slowly, never closer than a small gap; pairs that stop being used together drift apart even more slowly
+  { const idx = new Map(nodes.map((x) => [x.key, x])), GAP = SEP * 1.15;
+    for (const q of S.layers.pairs.values()) { const A = idx.get(q.a), B = idx.get(q.b); if (!A || !B) continue;
+      const w = Math.min(1, q.n / 4) * Math.pow(.5, Math.max(0, tNow - q.last) / 900), dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z, d = Math.max(1e-6, Math.hypot(dx, dz));
+      if (w > .12) { if (d > GAP) { const m = .005 * w * dt * Math.min(1, (d - GAP) / .3) / 2; A.pos.x += dx / d * m; A.pos.z += dz / d * m; B.pos.x -= dx / d * m; B.pos.z -= dz / d * m; } }
+      else if (d < .4) { const m = .0006 * dt * (1 - d / .4) / 2; A.pos.x -= dx / d * m; A.pos.z -= dz / d * m; B.pos.x += dx / d * m; B.pos.z += dz / d * m; } } }
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const a = nodes[i].pos, b = nodes[j].pos, dx = a.x - b.x, dz = a.z - b.z; if (dx * dx + dz * dz >= SEP_HARD * SEP_HARD) continue; const d = Math.hypot(dx, dz);
       if (d < SEP_HARD) { const nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0, m = Math.min(.01, (SEP_HARD - d) / 2); a.x += nx * m; a.z += nz * m; b.x -= nx * m; b.z -= nz * m; } }
@@ -1307,7 +1334,7 @@ const traceStrength = (tr, t) => { const age = Math.max(0, t - tr.start); return
 const traceGreen = (tr, t) => tr.resolved != null ? Math.max(0, 1 - Math.max(0, t - tr.resolved) / FIX_GREEN) : 0;
 const satPhaseMemo = new Map(), satPhase = (tool) => { let v = satPhaseMemo.get(tool); if (v === undefined) { v = unit(fnv(tool), 9); satPhaseMemo.set(tool, v); } return v; };
 const satAct = (x, t) => x.level * Math.pow(.5, Math.max(0, t - x.lt) / 3);
-const satFade = (x, t) => Math.max(0, Math.min(1, (SAT_SECS - (t - x.last)) / 20));   // one-minute rule: full for 40 s after use, gone after 60
+const satFade = () => 1;   // satellites never fade out: they keep the same minimum brightness as other nodes
 // a satellite sits on its own spot around its search tool's node (on the node itself while it has none)
 const satPos = (S, x) => { const i = S.layers.sets[1].nodes.findIndex((n) => n.key === x.tool); if (i < 0) return null; const p = nodePos(S, 1, i); if (x.slot == null) return p;
   const a = 2 * Math.PI * (x.slot / SAT_MAX + satPhase(x.tool)), r = x.kind === "pt" ? SAT_R : SAT_R * .7; return [p[0] + r * Math.cos(a), p[1] + hOff(x.pattern) * .3, p[2] + r * Math.sin(a)]; };
@@ -1326,8 +1353,14 @@ const userPos = (i) => { const a = 2 * Math.PI * (i % 6) / 6 + .3; return [.3 * 
 function diamond(p, col, r, glow) { if (glow > 1) { ctx.shadowColor = col; ctx.shadowBlur = glow * .7; } ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(p[0], p[1] - r); ctx.lineTo(p[0] + r * .85, p[1]); ctx.lineTo(p[0], p[1] + r); ctx.lineTo(p[0] - r * .85, p[1]); ctx.closePath(); ctx.fill(); if (glow > 1) ctx.shadowBlur = 0; }
 function softCircle(p, c, k, r, glow) { ctx.fillStyle = rgba(c, k * .28); ctx.beginPath(); ctx.arc(p[0], p[1], r * 1.9, 0, 7); ctx.fill(); const col = rgba(c, k); if (glow > 1) { ctx.shadowColor = col; ctx.shadowBlur = glow * .7; } ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fill(); if (glow > 1) ctx.shadowBlur = 0; }
 // the colour of a node: tools warm, files cool; on the new you layer, approvals green or red, PRs by state
+function fileRGB(n) {
+  const rd = n.rd || 0, wr = n.wr || 0, tot = rd + wr; let c = FILE_RGB;
+  if (tot) { const sh = wr / tot, dom = sh > .5 ? WRITE_RGB : READ_RGB, k = Math.min(.5, Math.abs(sh - .5) * 1.1 * Math.min(1, tot / 3)); c = c.map((x, i) => x + (dom[i] - x) * k); }
+  if (n.modeT != null) { const age = curT - n.modeT; if (age >= 0 && age < 2.5) { const f = Math.exp(-age / .9) * .9, fc = n.mode === "r" ? READ_RGB : WRITE_RGB; c = c.map((x, i) => x + (fc[i] - x) * f); } }
+  return c;
+}
 function baseRGB(l, n) {
-  if (l === 1) return isFileNode(n.key) ? FILE_RGB : TOOL_RGB;
+  if (l === 1) return isFileNode(n.key) ? fileRGB(n) : TOOL_RGB;
   if (l === 3) { if (n.kind === "appr") return n.state === "denied" ? RED : GREEN; if (n.kind === "pr") return n.state === "merged" ? VIOLET : n.state === "closed" ? GREY : LAYER_RGB[2]; if (n.kind === "todo" && n.state === "done") return GREEN; return LAYER_RGB[2]; }
   return LAYER_RGB[l];
 }
@@ -1407,7 +1440,7 @@ const EMPTY = { layers: { sets: [0, 1, 2, 3].map(() => ({ nodes: [], folded: new
 
 // One session's prism inside rectangle R. Subtler than the PC view: thin lines, few labels.
 function drawPrism(S, R, o) {
-  const t = o.t ?? Date.now() / 1000 - LAG, L = S.layers, W = R.w, H = R.h, aspect = W / H, lit = o.lit ?? 1, compact = !!o.compact;
+  const t = curT = o.t ?? Date.now() / 1000 - LAG, L = S.layers, W = R.w, H = R.h, aspect = W / H, lit = o.lit ?? 1, compact = !!o.compact;
   const P = (p) => { const s = project(p, o.angle, aspect); return [R.x + s[0] * W, R.y + (1 - s[1]) * H, s[2]]; };
   const line = (p, q) => { ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); };
   const k0 = .4 + .6 * lit;
@@ -1592,9 +1625,15 @@ function drawPrism(S, R, o) {
     // uses nodes are small; only the busiest few carry a label (tap one to see it)
     const busyAt = l === 1 ? Math.max(3, set.nodes.map((n) => n.count).sort((x, y) => y - x)[2] || 0) : 0;
     for (const [slot, n, isMore] of items) {
-      const p = P(nodePos(S, l, slot)), a = Math.max(nodeAct(n, t), pass.get(l + ":" + slot) || 0), g = nodeGlow(n, t), sc = scarLevel(n, t), c0 = hotMix(baseRGB(l, n), Math.min(.9, a * .7)), c = c0.map((x, q) => Math.round(x + (RED[q] - x) * .65 * sc)), k = nodeAlpha(g, a, p[2], lit, stale(n, t)) * (l === 3 && n.state === "pending" ? .7 : 1);
+      const dead = l === 1 && n.deleted != null && t >= n.deleted ? t - n.deleted : -1; if (dead > 3) continue;   // a deleted file: cracks apart, then fades out
+      const bgp = l === 1 && n.bg ? Math.max(0, (.5 + .5 * Math.sin(t * 1.8)) * (n.bg.end != null && t > n.bg.end ? Math.exp(-(t - n.bg.end) / 3) : 1)) : 0;   // a background process pulses slowly while it runs and settles when it stops
+      const p = P(nodePos(S, l, slot)), a = Math.max(nodeAct(n, t), pass.get(l + ":" + slot) || 0, bgp * .5), g = nodeGlow(n, t), sc = scarLevel(n, t), c0 = hotMix(baseRGB(l, n), Math.min(.9, a * .7)), c = c0.map((x, q) => Math.round(x + (RED[q] - x) * .65 * sc)), k = nodeAlpha(g, a, p[2], lit, stale(n, t)) * (l === 3 && n.state === "pending" ? .7 : 1);
       const rr = (isMore ? 2.2 : l === 1 ? (isFileNode(n.key) ? FILE_CORE + .45 * g + .95 * a : 2 + .8 * g + 1.3 * a) : 1.6 + 1.4 * g + 2 * a) * (.8 + .4 * p[2]) * (W < 520 && l === 1 ? .85 : 1);
-      if (l === 1 && !isMore) { if (isFileNode(n.key)) softCircle(p, c, k, rr, a * 12); else diamond(p, rgba(c, Math.min(1, k * 1.15)), rr, a * 12); }   // files: larger soft circles, tools: small bright diamonds
+      if (dead >= 0) { const u = Math.min(1, dead / .9), ax = unit(fnv(n.key), 5) * Math.PI, fadeK = dead < .9 ? 1 : Math.max(0, 1 - (dead - .9) / 2.1);
+        for (const sg of [-1, 1]) { ctx.fillStyle = rgba(c, k * fadeK * .9); ctx.beginPath(); ctx.arc(p[0] + sg * Math.cos(ax + 1.57) * u * 5, p[1] + sg * Math.sin(ax + 1.57) * u * 5, rr, ax + (sg > 0 ? 0 : Math.PI), ax + (sg > 0 ? Math.PI : 2 * Math.PI)); ctx.fill(); }
+        if (dead < 1.2) { ctx.strokeStyle = rgba([255, 235, 200], (1 - dead / 1.2) * .9); ctx.lineWidth = .8; ctx.beginPath(); for (let j = -3; j <= 3; j++) { const q = j / 3 * rr * 1.5, w = j % 2 ? 1.3 : -1.3; ctx.lineTo(p[0] + Math.cos(ax) * q - Math.sin(ax) * w, p[1] + Math.sin(ax) * q + Math.cos(ax) * w); } ctx.stroke(); }
+        continue; }
+      if (l === 1 && !isMore) { if (isFileNode(n.key)) softCircle(p, c, k, rr, a * 12); else diamond(p, rgba(c, Math.min(1, k * 1.15)), rr * (1 + .25 * bgp), a * 12 + bgp * 8); }   // files: larger soft circles, tools: small bright diamonds
       else dot(p, rgba(c, k), rr, a * 12);
       if (l === 3 && (n.state === "waiting" || n.state === "open")) { ctx.strokeStyle = rgba(c, .6); ctx.lineWidth = .8; ctx.beginPath(); ctx.arc(p[0], p[1], rr + 2.5, 0, 7); ctx.stroke(); }   // open questions and PRs stay ringed
       const picked = !compact && selNode && selNode.l === l && selNode.key === n.key;
@@ -1605,9 +1644,9 @@ function drawPrism(S, R, o) {
   }
   // satellite dots, their patterns (shortened to 16 characters) when just used, and "+N" for a tool's extra ones
   for (const x of L.sats) { const f = satFade(x, t), sp = x.slot != null && f > 0 ? satPos(S, x) : null; if (!sp) continue; const p = P(sp), act = satAct(x, t);
-    dot(p, rgba(hotMix(satRGB(x), Math.min(.8, act * .6)), (.3 + .5 * act) * f * (.5 + .5 * lit)), (x.kind === "cm" ? 1.5 : 1) + .8 * act, act * 5);
+    dot(p, rgba(hotMix(satRGB(x), Math.min(.8, act * .6)), (.6 + .4 * act) * f * (.5 + .5 * lit)), (x.kind === "cm" ? 1.5 : 1) + .8 * act, act * 5);
     if (!compact && act > .25) labels.push([act * 3, p, x.label, satRGB(x), false, .5 * f]); }
-  if (!compact) { const more = new Map(); for (const x of L.sats) if (x.slot == null && t - x.last < SAT_SECS) more.set(x.tool, (more.get(x.tool) || 0) + 1);
+  if (!compact) { const more = new Map(); for (const x of L.sats) if (x.slot == null) more.set(x.tool, (more.get(x.tool) || 0) + 1);
     for (const [tool, n] of more) { const ti = loc.get(tool); if (ti) { const p = P(nodePos(S, 1, ti[1])); labels.push([1, [p[0], p[1] - 10, p[2]], "+" + n, LAYER_RGB[1], false, .5]); } } }
   if (compact) return;
   // text, most important first, never on top of other text
@@ -1625,6 +1664,8 @@ function drawPrism(S, R, o) {
     diamond([lx, ly], rgba(TOOL_RGB, .95), 3.6, 0); ctx.fillStyle = lc; ctx.fillText("tools", lx + 10, ly);
     softCircle([lx, ly + 14], FILE_RGB, .8, FILE_CORE + .4, 0); ctx.fillStyle = lc; ctx.fillText("files", lx + 10, ly + 14);
     dot([lx - 1.5, ly + 28], rgba(TOOL_RGB, .7), 1, 0); dot([lx + 1.5, ly + 29.5], rgba(FILE_RGB, .7), 1, 0); ctx.fillStyle = lc; ctx.fillText("flags · functions · commits", lx + 10, ly + 28);
+    softCircle([lx, ly + 42], READ_RGB, .8, FILE_CORE, 0); ctx.fillStyle = lc; ctx.fillText("file read", lx + 10, ly + 42);
+    softCircle([lx, ly + 56], WRITE_RGB, .8, FILE_CORE, 0); ctx.fillStyle = lc; ctx.fillText("file written", lx + 10, ly + 56);
   }
   if (o.replay) put("replay", R.x - 4, R.y + 14, USER, .55, false);
   labels.sort((a, b) => b[0] - a[0]);
