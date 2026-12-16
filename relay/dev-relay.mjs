@@ -1,0 +1,25 @@
+// A throwaway local relay for trying the viewer without Cloudflare: node dev-relay.mjs [port]
+// It serves the viewer at / and stores events in memory, taking any key. Feed it with:
+//   claude-brain demo-feed http://127.0.0.1:8787 --key x --speed 4
+import http from "node:http";
+import fs from "node:fs";
+
+const port = +(process.argv[2] || 8787), rows = [];
+const viewer = new URL("./src/viewer.html", import.meta.url);
+http.createServer((req, res) => {
+  const url = new URL(req.url, "http://x");
+  const json = (data, status = 200) => { res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(data)); };
+  if (req.method === "GET" && url.pathname === "/") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }); return res.end(fs.readFileSync(viewer)); }
+  if (req.method === "POST" && url.pathname === "/event") {
+    let body = ""; req.on("data", (c) => (body += c)); req.on("end", () => {
+      try { const data = JSON.parse(body), now = Date.now() / 1000;
+        for (const it of Array.isArray(data) ? data : [data]) { const event = it.event && typeof it.event === "object" ? it.event : it; rows.push({ seq: rows.length + 1, ts: typeof it.ts === "number" && it.event ? it.ts : now, event }); }
+        json({ stored: rows.length }); } catch { json({ error: "bad json" }, 400); }
+    }); return;
+  }
+  if (req.method === "GET" && url.pathname === "/events") {
+    const since = +url.searchParams.get("since") || 0, limit = Math.min(2000, +url.searchParams.get("limit") || 1000), out = rows.filter((r) => r.seq > since).slice(0, limit);
+    return json({ events: out, next: out.length ? out[out.length - 1].seq : since, more: out.length === limit });
+  }
+  json({ error: "not found" }, 404);
+}).listen(port, "127.0.0.1", () => console.log(`dev relay on http://127.0.0.1:${port}  (open it with #key=x)`));
