@@ -124,7 +124,7 @@ test("line colours blend hue to hue, never through grey, and keep each end's own
 
 test("Claude's replies go to you as phrase packets, like your prompts the other way and in another colour", () => {
   const S = run([ev(100, "UserPromptSubmit", { prompt: "please add refresh token rotation to the login route and update every test" }), ev(110, "Typed", { words: 60, text: "Done. I changed token.rs and added tests." })]);
-  const to = S.talk.waves.filter((w) => w.from[0] === "c" && w.to[0] === "u"), from = S.talk.waves.filter((w) => w.to[0] === "c");
+  const to = S.talk.waves.filter((w) => w.from[0] === "c" && w.to[0] === "y"), from = S.talk.waves.filter((w) => w.to[0] === "c");
   assert.ok(to.length >= 4, "a 60-word reply is several packets"); assert.ok(to.every((w, i) => i === 0 || w.start >= to[i - 1].start), "staggered");
   assert.ok(to.every((w) => w.rgb === api.REPLY_RGB) && from.length >= 2 && from.every((w) => w.rgb === api.USER), "replies and prompts have different colours");
   assert.notEqual(JSON.stringify(api.REPLY_RGB), JSON.stringify(api.USER)); assert.equal(S.talk.lasers.length, 0, "no laser for replies any more");
@@ -283,4 +283,11 @@ test("satellites: at most 5 per node; the rest hang on chained overflow nodes", 
   const slots = S.layers.sats.filter((x) => x.tool === "sh:tool").map((x) => x.slot); assert.equal(slots.length, 11);
   const groups = {}; for (const s of slots) groups[Math.floor(s / api.SAT_GROUP)] = (groups[Math.floor(s / api.SAT_GROUP)] || 0) + 1;
   assert.equal(groups[0], 5); assert.equal(groups[1], 5); assert.equal(groups[2], 1);
+});
+
+test("spires: reply packets leave through Claude spires and go straight into you", () => {
+  const S = run([ev(100, "Typed", { words: 80, text: "x" })]);
+  const ps = S.talk.waves.filter((w) => w.from[0] === "c" && w.to[0] === "y"); assert.ok(ps.length >= 6);
+  const rts = ps.map((w) => api.routeOf(w)); assert.ok(rts.every((r) => r.map((x) => x[0]).join() === "c,p,y"));
+  assert.ok(new Set(rts.map((r) => r[1][1])).size >= 2);
 });

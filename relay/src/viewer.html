@@ -248,7 +248,7 @@ const REPLY_RGB = [255, 140, 220];   // Claude's reply packets (your prompts' pa
 const FILE_CORE = 1.75;              // a file circle's core radius: a third smaller than before, still larger than a tool diamond with its soft halo
 const TOOL_H = .17;                  // tools spread up and down within this much of their plane's height
 const TOOL_Y = .2, FILE_Y = -.2;      // the tools plane above the files plane, inside PR #9's middle layer
-const TOOL_R = .36, TOOL_SEP = IS_PHONE ? .026 : .03, YOU_SEP = .085;
+const TOOL_R = .42, TOOL_SEP = IS_PHONE ? .026 : .03, YOU_SEP = .085;
 const TOOL_GROUPS = { bg: 2.5, sh: 0, find: 1, web: 2, mcp: 3, skill: 4, gh: 5, br: 5 };   // Bash / Grep+Glob / web / MCP / skills / git: each type has its own area of the tools plane
 const YOU_AREA = { prompt: 0, todo: 1, appr: 2, ask: 3, pr: 4 };
 const toolGroup = (key) => TOOL_GROUPS[String(key).split(":")[0]] ?? 0;
@@ -257,7 +257,7 @@ const gauss = (h, salt) => Math.sqrt(-2 * Math.log(Math.max(1e-6, unit(h, salt))
 function placeTool(key, others) {
   const h = fnv(key), ca = toolGroup(key) * Math.PI / 3 + .4; let best = null, roomBest = -1;
   for (let k = 0; k < 48; k++) {
-    let x = .21 * Math.cos(ca) + gauss(h, 3 + 2 * k) * (.04 + .005 * k), z = .21 * Math.sin(ca) + gauss(h, 4 + 2 * k) * (.04 + .005 * k); const r = Math.hypot(x, z); if (r > TOOL_R) { x *= TOOL_R / r; z *= TOOL_R / r; }
+    let x = .24 * Math.cos(ca) + gauss(h, 3 + 2 * k) * (.05 + .006 * k), z = .24 * Math.sin(ca) + gauss(h, 4 + 2 * k) * (.05 + .006 * k); const r = Math.hypot(x, z); if (r > TOOL_R) { x *= TOOL_R / r; z *= TOOL_R / r; }
     let room = 9; for (const o of others) { const d = Math.hypot(o.x - x, o.z - z) - TOOL_SEP; if (d < room) { room = d; if (room < 0) break; } }
     if (room >= 0) return { x, z }; if (room > roomBest) { roomBest = room; best = { x, z }; }
   }
@@ -901,7 +901,7 @@ function build(sess) {
   for (const arr of [T.waves, T.packets]) { const push = arr.push; arr.push = function (...xs) { for (const x of xs) x.seq = rr++; return push.apply(this, xs); }; }
   // Claude's reply, the way your prompt goes the other way: phrase packets (2 to 5 words each) run from Claude down to a user node, staggered, in their own colour
   const laser = (ts, power, words) => { const node = Number(fnv(ts + "L") % 6n); let at = ts;
-    phraseSizes(Math.max(1, words || 1), "r" + ts).forEach((_, k) => { T.waves.push({ from: ["c"], to: ["u", node], start: at, rgb: REPLY_RGB, dur: 1, power, tag: "" }); at += .1 + .08 * Number(fnv("r" + ts + "s" + k) % 100n) / 100; });
+    phraseSizes(Math.max(1, words || 1), "r" + ts).forEach((_, k) => { T.waves.push({ from: ["c"], to: ["y"], node, start: at, rgb: REPLY_RGB, dur: 1, power, tag: "" }); at += .1 + .08 * Number(fnv("r" + ts + "s" + k) % 100n) / 100; });
     if (T.waves.length > 120) T.waves.splice(0, T.waves.length - 120); };
   const phraseSizes = (words, salt) => {
     const out = []; let rem = Math.max(1, words);
@@ -1442,7 +1442,7 @@ function stepNodes(S, tNow) {
   }
   // a folder hub is a parent: its files (and sub-folder hubs) settle in rings around it (parents first, so nested hubs carry their own rings along)
   { const hubs = S.layers.sets[1].nodes.filter((x) => x.kind === "d" && x.members && x.pos).sort((a, b) => a.key.length - b.key.length), byKey = new Map(S.layers.sets[1].nodes.filter((x) => x.pos).map((x) => [x.key, x])), rate = Math.min(1, dt * 1.5);
-    for (const h of hubs) { let k = 0; for (const mk of h.members) { const m = byKey.get(mk); if (!m || m.hubNode !== h) continue; const ring = Math.floor(k / 6), a = (k % 6) * Math.PI / 3 + ring * Math.PI / 6 + unit(fnv(h.key), 41) * 6.28, r = .11 + .08 * ring; k++;
+    for (const h of hubs) { let k = 0; for (const mk of h.members) { const m = byKey.get(mk); if (!m || m.hubNode !== h) continue; const ring = Math.floor(k / 6), a = (k % 6) * Math.PI / 3 + ring * Math.PI / 6 + unit(fnv(h.key), 41) * 6.28 + curT * .02 * (ring % 2 ? -1 : 1) * (unit(fnv(h.key), 43) > .5 ? 1 : -1), r = .15 + .1 * ring; k++;   // members are satellites of their folder: very loose, slow orbits
       m.pos.x += (h.pos.x + r * Math.cos(a) - m.pos.x) * rate; m.pos.z += (h.pos.z + r * Math.sin(a) - m.pos.z) * rate; m.pos.vx = m.pos.vz = 0; } } }
 }
 // where a node is drawn: middle-layer nodes wherever they have drifted to, the rest on their ring slot
@@ -1455,7 +1455,7 @@ const nodePos = (S, l, slot) => {
   if (l === 3 && n && n.pos) return [n.pos.x, -.7 + off * .6, n.pos.z];
   const p = slotPos(l, slot); return [p[0], p[1] + off, p[2]];
 };
-const READ_WIN = 120, TRACE_SECS = 24, TRACE_TRAVEL = 4, FIX_OPEN = 300, FIX_GREEN = 1.5, FIX_FADE = 4, SAT_MAX = 8, SAT_SECS = 60, SAT_R = .17, SAT_SPIN = .015;
+const READ_WIN = 120, TRACE_SECS = 24, TRACE_TRAVEL = 4, FIX_OPEN = 300, FIX_GREEN = 1.5, FIX_FADE = 4, SAT_MAX = 8, SAT_SECS = 60, SAT_R = .14, SAT_SPIN = .015;
 const traceStrength = (tr, t) => { const age = Math.max(0, t - tr.start); return tr.kind === "fix" ? (tr.resolved != null ? Math.max(0, 1 - Math.max(0, t - tr.resolved) / FIX_FADE) : Math.max(0, 1 - age / FIX_OPEN)) : Math.max(0, 1 - age / TRACE_SECS); };
 const traceGreen = (tr, t) => tr.resolved != null ? Math.max(0, 1 - Math.max(0, t - tr.resolved) / FIX_GREEN) : 0;
 const satPhaseMemo = new Map(), satPhase = (tool) => { let v = satPhaseMemo.get(tool); if (v === undefined) { v = unit(fnv(tool), 9); satPhaseMemo.set(tool, v); } return v; };
@@ -1605,7 +1605,7 @@ function drawPrism(S, R, o) {
   const lerp = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
   // the user layer: a ring of user nodes around "you"; the line between you and Claude snaps red on an interrupt
   const T = S.talk || { packets: [], lasers: [], gateAt: null, snapAt: null, waitSince: null };
-  const you = P([0, -.7, 0]), up = [0, 1, 2, 3, 4, 5].map((i) => P(userPos(i))), landed = [0, 0, 0, 0, 0, 0], bt = .5 + .5 * Math.sin(Date.now() / 1000 * 5);
+  const you = P([0, -.7, 0]), up = [0, 1, 2, 3, 4, 5].map((i) => P(userPos(i))), landed = [0, 0, 0, 0, 0, 0]; let youLand = 0; const bt = .5 + .5 * Math.sin(Date.now() / 1000 * 5);
   const wAge = warnNow && warnNow.sid === current && !compact && S !== EMPTY ? Date.now() / 1000 - warnNow.at : 99, wOn = wAge >= 0 && wAge < 12 ? (1 - wAge / 12) * (Math.floor(performance.now() / 160) % 2 ? .45 : 1) : 0;
   up.forEach((p, i) => { ctx.strokeStyle = wOn ? rgba(RED, Math.min(1, .14 + .8 * wOn)) : rgba(USER, .14 * k0); line(p, up[(i + 1) % 6]); ctx.strokeStyle = rgba(USER, .1 * k0); line(you, p); });
   const snap = T.snapAt != null && t >= T.snapAt ? Math.max(0, 1 - (t - T.snapAt) / 1.4) : 0;
@@ -1714,7 +1714,7 @@ function drawPrism(S, R, o) {
     ctx.strokeStyle = rgba(hotMix(LASER, .15 + .65 * fade), (.3 + .7 * l.power) * fade * (.5 + .5 * lit)); ctx.lineWidth = .7 + .9 * l.power; line(cen, tip);
     if (head >= 1) landed[l.node] = Math.max(landed[l.node], l.power * fade);
   }
-  for (const w of T.waves || []) if (w.to[0] === "u") { const age = t - w.start; if (age >= .9 && age < 1.5) landed[w.to[1]] = Math.max(landed[w.to[1]], (w.power || .5) * (1 - (age - .9) / .6)); }   // the user node a reply packet reaches lights up
+  for (const w of T.waves || []) if (w.from[0] === "c" && w.to[0] === "y") { const age = t - w.start; if (age >= .3 && age < 1) youLand = Math.max(youLand, (w.power || .5) * (1 - (age - .3) / .7)); }   // "you" lights up when a reply packet arrives
   ctx.restore();
   // the permission gate: rings spread from "you" while Claude waits for an approval
   if (T.gateAt != null && t >= T.gateAt) {
@@ -1747,7 +1747,7 @@ function drawPrism(S, R, o) {
     const sent = T.packets.reduce((m, k) => k.node === i && t - k.start >= 0 && t - k.start < .5 ? Math.max(m, 1 - (t - k.start) / .5) : m, 0), a = Math.max(sent, landed[i]);
     dot(p, rgba(hotMix(USER, a * .7), (.4 + .6 * a) * (.55 + .45 * p[2]) * (.5 + .5 * lit)), (1.5 + 1.6 * a) * (.8 + .4 * p[2]), a * 10);
   });
-  dot(you, rgba(hotMix(USER, .3), (.65 + .35 * (T.gateAt != null ? bt : 0)) * (.5 + .5 * lit)), 2.8, 6);
+  dot(you, rgba(hotMix(USER, .3 + .5 * youLand), (.65 + .35 * (T.gateAt != null ? bt : 0)) * (.5 + .5 * lit)), 2.8, 6);
   ctx.strokeStyle = rgba(USER, .5 * (.5 + .5 * lit)); ctx.lineWidth = .9; ctx.beginPath(); ctx.arc(you[0], you[1], 5.5, 0, 7); ctx.stroke();
   if (!compact) {
     labels.push([9, you, "you", USER, true]);
