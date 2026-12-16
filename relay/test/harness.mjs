@@ -23,7 +23,7 @@ export function load({ phone = false, file = "../src/viewer.html" } = {}) {
   const ctx = vm.createContext(sandbox);
   vm.runInContext(code, ctx);
   const get = (expr) => vm.runInContext(expr, ctx);
-  let api = null; try { api = get(`({ build, newSession, parseSeg, shSplit, flagsOf, fnNames, tcNames, testResults, commitOf, toolGroup, seedNode, stepNodes, nodePos, pulseLeg, pulseSecs, routeOf, edgeGlow, hueMix, isFileNode,
+  let api = null; try { api = get(`({ build, newSession, parseSeg, shSplit, flagsOf, fnNames, importsOf, isBuildCmd, buildOutputs, tcNames, testResults, commitOf, toolGroup, seedNode, stepNodes, nodePos, pulseLeg, pulseSecs, routeOf, edgeGlow, hueMix, isFileNode,
     nodeAlpha, get FILE_CORE() { return FILE_CORE; }, get TOOL_H() { return TOOL_H; }, get REPLY_RGB() { return REPLY_RGB; }, get USER() { return USER; }, get HOP_DELAY() { return HOP_DELAY; }, get HOP_TRAVEL() { return HOP_TRAVEL; }, get HOP() { return HOP; }, get TRAVEL() { return TRAVEL; }, get CAP_KIND() { return CAP_KIND; }, get TOOL_R() { return TOOL_R; }, get TOOL_SEP() { return TOOL_SEP; },
     get SAT_SECS() { return SAT_SECS; }, get MAX_SATS() { return MAX_SATS; }, get IS_PHONE() { return IS_PHONE; }, get TOOL_Y() { return TOOL_Y; }, get FILE_Y() { return FILE_Y; } })`); } catch (e) { /* another version of the viewer (for comparing): no api */ }
   return { ctx, get, api };
