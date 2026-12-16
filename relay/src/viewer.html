@@ -1388,7 +1388,7 @@ function seedNode(S, set, n) {
   if (isFileNode(n.key) && !n.key.startsWith("f:")) return seedAux(S, set, n);
   if (!isFileNode(n.key)) {   // tools: a tight clump per type near the centre of the layer; they stay put
     let p = S.phys.get(n.key);
-    if (!p) { const others = []; for (const q of S.phys.values()) if (q.tool) others.push(q); const xz = placeTool(n.key, others); const idx = S.phys.toolN = (S.phys.toolN || 0) + 1, f = (idx * .6180339887 + (unit(fnv(n.key), 31) - .5) * .4 + 8) % 1; p = { x: xz.x, z: xz.z, vx: 0, vz: 0, tool: true, h: (((toolGroup(n.key) % 6) + .5) / 6 * 2 - 1 + (f - .5) * .25) * TOOL_H }; S.phys.set(n.key, p); }   // heights spread evenly (golden-ratio steps) with a random wobble
+    if (!p) { const others = []; for (const q of S.phys.values()) if (q.tool) others.push(q); const xz = placeTool(n.key, others); const idx = S.phys.toolN = (S.phys.toolN || 0) + 1, f = (idx * .6180339887 + (unit(fnv(n.key), 31) - .5) * .4 + 8) % 1; p = { x: xz.x, z: xz.z, vx: 0, vz: 0, tool: true, h: (f * 2 - 1) * TOOL_H }; S.phys.set(n.key, p); }   // heights spread evenly (golden-ratio steps) with a random wobble
     n.pos = p; return;
   }
   let p = S.phys.get(n.key);
