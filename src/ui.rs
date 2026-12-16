@@ -147,10 +147,8 @@ pub fn draw(f: &mut Frame, app: &mut App) {
             Focus::Knowledge => draw_knowledge(f, app, body),
             Focus::Usage => draw_usage(f, app, body),
         }
-    } else if app.multi {
-        let [a, b] = Layout::horizontal([Constraint::Percentage(26), Constraint::Min(20)]).areas(body);
-        draw_agents(f, app, a);
-        draw_multi(f, app, b);
+    } else if app.fleet {
+        draw_fleet(f, app, body);
     } else {
         let [a, b, k] = Layout::horizontal([
             Constraint::Percentage(26),
@@ -640,10 +638,10 @@ fn brain_canvas<'a>(v: BrainView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widget
 }
 
 fn draw_brain(f: &mut Frame, app: &mut App, area: Rect) {
-    if app.multi {
-        return draw_multi(f, app, area);
-    }
     let focused = app.focus == Focus::Brain;
+    if app.diff_age().is_none() {
+        return draw_layers(f, app, area, focused);
+    }
     let visible = app.visible_neurons();
     let diff_age = app.diff_age();
     let b = &app.m().brain;
@@ -722,48 +720,382 @@ fn draw_brain(f: &mut Frame, app: &mut App, area: Rect) {
     f.render_widget(Paragraph::new(info), info_area);
 }
 
-/// All sessions side by side as small brains.
-fn draw_multi(f: &mut Frame, app: &mut App, area: Rect) {
-    let n = app.sessions.len().max(1);
-    let cols = (n as f64).sqrt().ceil() as usize;
-    let rows = n.div_ceil(cols);
-    let row_areas = Layout::vertical(vec![Constraint::Ratio(1, rows as u32); rows]).split(area);
-    for (r, row_area) in row_areas.iter().enumerate() {
-        let col_areas = Layout::horizontal(vec![Constraint::Ratio(1, cols as u32); cols]).split(*row_area);
-        for (c, cell) in col_areas.iter().enumerate() {
-            let i = r * cols + c;
-            if i >= app.sessions.len() {
-                continue;
+const TOP_RGB: (u8, u8, u8) = (90, 255, 215);
+const MID_RGB: (u8, u8, u8) = (255, 196, 70);
+const BOT_RGB: (u8, u8, u8) = (120, 255, 140);
+const RED_RGB: (u8, u8, u8) = (255, 85, 70);
+
+fn layer_rgb(l: crate::layers::Layer) -> (u8, u8, u8) {
+    match l {
+        crate::layers::Layer::Top => TOP_RGB,
+        crate::layers::Layer::Mid => MID_RGB,
+        crate::layers::Layer::Bot => BOT_RGB,
+    }
+}
+
+/// What the three-layer prism needs to draw one session.
+struct LayersView<'a> {
+    m: &'a crate::model::Model,
+    now: f64,
+    angle: f64,
+    aspect: f64,
+    /// Canvas size in terminal cells, for keeping labels from overlapping.
+    cols: u16,
+    rows: u16,
+    /// Small fleet prism: dots only, no text.
+    compact: bool,
+    /// How brightly the whole prism burns, 0..1 (its session's activity in the fleet).
+    lit: f64,
+}
+
+fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widgets::canvas::Context) + 'a> {
+    use crate::brain::{End, flash_level, hex_edges, hsv, phosphor, project};
+    use crate::layers::{LAYERS, Layer, SLOTS, layer_y, slot_pos, sub_pos};
+    let (m, now) = (v.m, v.now);
+    let ly = &m.layers;
+    let pr = move |p: (f64, f64, f64)| project(p, v.angle, v.aspect);
+    let frame_rgb = {
+        let (r, g, b) = hsv(phosphor(m.brain.pen_hue), 0.75, 0.95);
+        (r as u8, g as u8, b as u8)
+    };
+    let edges: Vec<_> = hex_edges().into_iter().map(|(p, q)| (pr(p), pr(q))).collect();
+    let mid_ring: Vec<_> = (0..6)
+        .map(|i| {
+            let (a, b) = (std::f64::consts::TAU * i as f64 / 6.0, std::f64::consts::TAU * ((i + 1) % 6) as f64 / 6.0);
+            (pr((a.cos(), 0.0, a.sin())), pr((b.cos(), 0.0, b.sin())))
+        })
+        .collect();
+    Canvas::default().marker(Marker::Braille).x_bounds([0.0, 1.0]).y_bounds([0.0, 1.0]).paint(move |ctx| {
+        let lit = v.lit.clamp(0.0, 1.0);
+        // Label bookkeeping: one cell per character, so text never lands on text.
+        let (cols, rows) = (v.cols.max(1) as usize, v.rows.max(1) as usize);
+        let mut occ = vec![false; cols * rows];
+        // ratatui maps (x, y) to a cell with truncation over (size - 1); do the same.
+        let (wx, wy) = ((cols as f64 - 1.0).max(1.0), (rows as f64 - 1.0).max(1.0));
+        let mut place = |x: f64, y: f64, len: usize| -> Option<f64> {
+            let (cy, mut cx) = (((1.0 - y) * wy) as isize, (x * wx) as isize);
+            if cx + len as isize > cols as isize - 1 {
+                cx = (x * wx) as isize - len as isize - 2;
             }
-            let m = &app.sessions[i];
-            let goal = m.goal.current().map(|g| g.prompt.clone()).unwrap_or_else(|| "no prompt yet".into());
-            let edited = m.brain.neurons.iter().filter(|n| n.edited).count();
-            let title = format!(
-                "{} · {} · {} edited · ${:.2}",
-                crate::model::short_id(if m.session.is_empty() { "-" } else { &m.session }),
-                one_line(&goal, (cell.width as usize).saturating_sub(34)),
-                edited,
-                m.usage.total_cost()
-            );
-            let block = pane(&title, i == app.sel);
-            let inner = block.inner(*cell);
-            f.render_widget(block, *cell);
-            let view = BrainView {
-                b: &m.brain,
-                visible: app.visible_in(i),
-                now: app.clock,
-                sel: None,
-                labels: inner.width > 50,
-                diff_age: None,
-                blink: (app.clock * 2.0) as i64 % 2 == 0,
-                angle: app.spin() + i as f64 * 0.7,
-                aspect: inner.width as f64 / (inner.height.max(1) as f64 * 2.0),
-                clusters: cluster_infos(m),
+            if cy < 0 || cy >= rows as isize || cx < 0 {
+                return None;
+            }
+            let row = cy as usize * cols;
+            let span = (cx as usize)..(cx as usize + len + 1).min(cols);
+            if occ[row + span.start..row + span.end].iter().any(|&o| o) {
+                return None;
+            }
+            occ[row + span.start..row + span.end].iter_mut().for_each(|o| *o = true);
+            Some(cx as f64 / wx)
+        };
+        // The prism, and the middle layer's plane.
+        for (p, q) in &edges {
+            ctx.draw(&CLine { x1: p.0, y1: p.1, x2: q.0, y2: q.1, color: rgb(frame_rgb, (0.35 + 0.5 * (p.2 + q.2) / 2.0) * (0.4 + 0.6 * lit)) });
+        }
+        for (p, q) in &mid_ring {
+            ctx.draw(&CLine { x1: p.0, y1: p.1, x2: q.0, y2: q.1, color: rgb(MID_RGB, 0.2 * (0.4 + 0.6 * lit)) });
+        }
+        let center = pr((0.0, layer_y(Layer::Top), 0.0));
+        // Subagent hexagons on the top face, growing corner by corner.
+        let n_sub = ly.subs.len().min(12);
+        let sub_state = |id: &str| m.agents.map.get(id).map(|a| a.status);
+        for k in 0..n_sub {
+            let s = &ly.subs[k];
+            let age = now - s.started;
+            let st = sub_state(&s.id);
+            let base = if st == Some(Status::Failed) { RED_RGB } else { agent_rgb(m.agents.color(&s.id)) };
+            let dim = if st.is_some_and(|x| !x.active() && x != Status::Queued) { 0.4 } else { 1.0 };
+            let col = rgb(base, 0.55 * dim * (0.4 + 0.6 * lit));
+            let p = pr(sub_pos(k));
+            let lerp = |a: (f64, f64, f64), b: (f64, f64, f64), t: f64| (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+            let t0 = (age / 0.5).clamp(0.0, 1.0);
+            let q = lerp(center, p, t0);
+            ctx.draw(&CLine { x1: center.0, y1: center.1, x2: q.0, y2: q.1, color: rgb(base, 0.22 * dim * (0.4 + 0.6 * lit)) });
+            if k % 6 > 0 {
+                let prev = pr(sub_pos(k - 1));
+                let q = lerp(prev, p, ((age - 0.4) / 0.6).clamp(0.0, 1.0));
+                ctx.draw(&CLine { x1: prev.0, y1: prev.1, x2: q.0, y2: q.1, color: col });
+            }
+            if k % 6 == 5 {
+                let first = pr(sub_pos(k - 5));
+                let q = lerp(p, first, ((age - 1.0) / 0.6).clamp(0.0, 1.0));
+                ctx.draw(&CLine { x1: p.0, y1: p.1, x2: q.0, y2: q.1, color: col });
+            }
+        }
+        ctx.layer();
+        // Claude: the neuron cluster, thinking connections blinking inside it.
+        let claude = m.brain.clusters.iter().position(|c| c.agent == MAIN);
+        if let Some(ci) = claude {
+            let c = &m.brain.clusters[ci];
+            let act = c.activation as f64;
+            let base = TOP_RGB;
+            let cen = pr(c.center);
+            for n in &c.nodes {
+                let n = pr(*n);
+                ctx.draw(&CLine { x1: cen.0, y1: cen.1, x2: n.0, y2: n.1, color: rgb(hot(base, act * 0.6), (0.35 + 0.65 * act) * 0.8 * (0.4 + 0.6 * lit)) });
+            }
+            for fl in &m.brain.flashes {
+                let level = flash_level(now - fl.start);
+                if level < 0.03 {
+                    continue;
+                }
+                if let (End::Cluster(a, i), End::Cluster(b, j)) = (fl.a, fl.b) {
+                    if a == ci && b == ci {
+                        let (p, q) = (pr(m.brain.end_point(End::Cluster(a, i))), pr(m.brain.end_point(End::Cluster(b, j))));
+                        let (r, g, bb) = hsv(phosphor(fl.hue), 0.7 - 0.55 * level, 0.25 + 0.75 * level);
+                        ctx.draw(&CLine { x1: p.0, y1: p.1, x2: q.0, y2: q.1, color: Color::Rgb(r as u8, g as u8, bb as u8) });
+                    }
+                }
+            }
+        }
+        ctx.layer();
+        // Firing lines and transfer waves between an agent and the node it uses.
+        let mut tags = vec![];
+        for p in &ly.pulses {
+            let t = ((now - p.start) / crate::layers::PULSE_SECONDS).clamp(0.0, 1.0);
+            let (a, c) = (ly.point(&p.from), ly.point(&p.to));
+            let (pa, pc) = (pr(a), pr(c));
+            let base = agent_rgb(p.color);
+            ctx.draw(&CLine { x1: pa.0, y1: pa.1, x2: pc.0, y2: pc.1, color: rgb(base, (0.08 + 0.3 * (1.0 - t)) * (0.4 + 0.6 * lit)) });
+            for k in 0..14 {
+                let f = k as f64 / 13.0;
+                let tt = t - 0.35 * (1.0 - f);
+                if !(0.0..=1.0).contains(&tt) {
+                    continue;
+                }
+                let s = pr((a.0 + (c.0 - a.0) * tt, a.1 + (c.1 - a.1) * tt, a.2 + (c.2 - a.2) * tt));
+                ctx.draw(&Points { coords: &[(s.0, s.1)], color: rgb(hot(base, 0.6 * f * f), (0.3 + 0.7 * f) * (0.5 + 0.5 * lit)) });
+            }
+            if !v.compact && !p.tag.is_empty() && t < 0.95 {
+                let head = pr((a.0 + (c.0 - a.0) * t, a.1 + (c.1 - a.1) * t, a.2 + (c.2 - a.2) * t));
+                tags.push((head, p.tag.clone(), base, 1.0 - t));
+            }
+        }
+        ctx.layer();
+        // Layer captions at one corner of each plane.
+        if !v.compact {
+            for (l, name) in [(Layer::Top, "▲ CLAUDE"), (Layer::Mid, "◆ SERVICES"), (Layer::Bot, "▼ LOCAL")] {
+                let p = pr((1.0, layer_y(l), 0.0));
+                if let Some(x) = place(p.0 + 0.01, p.1, name.chars().count()) {
+                    ctx.print(x, p.1, Span::styled(name, Style::new().fg(rgb(layer_rgb(l), 0.5)).add_modifier(Modifier::BOLD)));
+                }
+            }
+        }
+        // Collected labels, most important first.
+        let mut labels: Vec<(f64, (f64, f64, f64), Vec<Span>)> = vec![];
+        // Claude's node.
+        if let Some(ci) = claude {
+            let c = &m.brain.clusters[ci];
+            let act = c.activation as f64;
+            let cen = pr(c.center);
+            for (j, n) in c.nodes.iter().enumerate() {
+                let n = pr(*n);
+                let flick = act > 0.15 && ((now * 6.0) as usize + j) % CLUSTER_NODES < 2;
+                let col = rgb(hot(TOP_RGB, if flick { 0.7 } else { act * 0.5 }), (0.45 + 0.55 * act) * (0.6 + 0.4 * n.2) * (0.5 + 0.5 * lit));
+                ctx.print(n.0, n.1, Span::styled(if flick || act > 0.6 { "●" } else { "•" }, Style::new().fg(col)));
+            }
+            let calls = m.usage.per_agent.get(MAIN).map(|a| a.calls).unwrap_or(0);
+            labels.push((9.0, cen, vec![Span::styled(format!("<Claude>×{calls}"), Style::new().fg(rgb(TOP_RGB, 0.95)).add_modifier(Modifier::BOLD))]));
+        } else {
+            ctx.print(center.0, center.1, Span::styled("•", Style::new().fg(rgb(TOP_RGB, 0.4))));
+        }
+        // Subagent corners: pulse while running, dim when done, red on failure.
+        for k in 0..n_sub {
+            let s = &ly.subs[k];
+            let st = sub_state(&s.id);
+            let p = pr(sub_pos(k));
+            let failed = st == Some(Status::Failed);
+            let running = st.is_none_or(|x| x.active() || x == Status::Queued);
+            let act = m.brain.clusters.iter().find(|c| c.agent == s.id).map(|c| c.activation as f64).unwrap_or(0.0);
+            let base = if failed { RED_RGB } else { agent_rgb(m.agents.color(&s.id)) };
+            let pulse = if running { 0.65 + 0.35 * (now * 6.0 + k as f64).sin() } else { 0.0 };
+            let (glyph, kk) = if failed {
+                ("✗", 0.95)
+            } else if running {
+                ("●", pulse.max(act))
+            } else {
+                ("•", 0.3)
             };
-            f.render_widget(brain_canvas(view), inner);
+            let mut style = Style::new().fg(rgb(hot(base, if running { 0.3 * pulse } else { 0.0 }), kk * (0.6 + 0.4 * p.2) * (0.5 + 0.5 * lit)));
+            if running {
+                style = style.add_modifier(Modifier::BOLD);
+            }
+            ctx.print(p.0, p.1, Span::styled(glyph, style));
+            if !v.compact {
+                let a = m.agents.map.get(&s.id);
+                let tools: usize = a.map(|a| a.tools.iter().map(|t| t.1).sum()).unwrap_or(0);
+                let mut text = format!("{}×{}", one_line(&s.kind, 14), tools);
+                if running && !a.is_none_or(|a| a.last_tool.is_empty()) {
+                    text = format!("{text} {}", one_line(&a.unwrap().last_tool, 18));
+                }
+                let pri = if running { 6.0 + act } else { 2.0 };
+                labels.push((pri, p, vec![Span::styled(text, Style::new().fg(rgb(base, if running { 0.95 } else { 0.4 })))]));
+            }
+        }
+        if ly.subs.len() > 12 {
+            let p = pr(sub_pos(11));
+            labels.push((5.0, p, vec![Span::styled(format!("+{} more", ly.subs.len() - 12), Style::new().fg(rgb(RED_RGB, 0.6)))]));
+        }
+        // The nodes of every layer.
+        for l in LAYERS {
+            let set = ly.set(l);
+            let base = layer_rgb(l);
+            let mut items: Vec<(usize, &crate::layers::Node, bool)> = set.nodes.iter().enumerate().map(|(i, n)| (i, n, false)).collect();
+            if set.folded() > 0 {
+                items.push((SLOTS - 1, &set.more, true));
+            }
+            for (slot, n, is_more) in items {
+                let p = pr(slot_pos(l, slot));
+                let act = n.act(now);
+                let glow = n.glow(now);
+                let hotter = hot(base, (act * 0.7).min(0.9));
+                let k = (0.3 + 0.7 * glow.max(act)) * (0.55 + 0.45 * p.2) * (0.45 + 0.55 * lit);
+                let glyph = if is_more {
+                    "+"
+                } else if act > 0.45 {
+                    "●"
+                } else if glow > 0.3 || n.count > 3 {
+                    "•"
+                } else {
+                    "·"
+                };
+                let mut st = Style::new().fg(rgb(hotter, k));
+                if act > 0.45 {
+                    st = st.add_modifier(Modifier::BOLD);
+                }
+                ctx.print(p.0, p.1, Span::styled(glyph, st));
+                if v.compact {
+                    continue;
+                }
+                let name = if is_more { format!("+{}", set.folded()) } else { one_line(&n.label, 14) };
+                let mut text = format!("{name}×{}", n.count);
+                if act > 0.12 && !n.last.is_empty() {
+                    text = format!("{text} {}", one_line(&n.last, 22));
+                }
+                let pri = act * 4.0 + glow + (n.count as f64).ln_1p() * 0.1 + if p.2 > 0.5 { 0.3 } else { 0.0 };
+                labels.push((pri, p, vec![Span::styled(text, Style::new().fg(rgb(hotter, 0.45 + 0.5 * act.max(glow * 0.6))))]));
+            }
+        }
+        labels.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (_, p, spans) in labels {
+            let len: usize = spans.iter().map(|s| s.width()).sum();
+            if let Some(x) = place(p.0 + 0.012, p.1, len) {
+                ctx.print(x, p.1, Line::from(spans));
+            }
+        }
+        // What moved, riding the head of each wave.
+        for (head, tag, base, fade) in tags.into_iter().rev().take(10) {
+            if let Some(x) = place(head.0 + 0.01, head.1 + 0.03, tag.chars().count()) {
+                ctx.print(x, head.1 + 0.03, Span::styled(tag, Style::new().fg(rgb(hot(base, 0.4), 0.45 + 0.5 * fade)).italic()));
+            }
+        }
+    })
+}
+
+/// Active mode: the picked session, full size, with the three layers.
+fn draw_layers(f: &mut Frame, app: &mut App, area: Rect, focused: bool) {
+    let m = app.m();
+    let title = format!("PRISM · ▲ Claude  ◆ services  ▼ local · {}", crate::model::short_id(if m.session.is_empty() { "-" } else { &m.session }));
+    let block = pane(&title, focused);
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    let [canvas_area, info_area] = Layout::vertical([Constraint::Min(3), Constraint::Length(2)]).areas(inner);
+    app.brain_aspect = canvas_area.width as f64 / (canvas_area.height.max(1) as f64 * 2.0);
+    let m = app.m();
+    let view = LayersView {
+        m,
+        now: app.clock,
+        angle: app.spin(),
+        aspect: app.brain_aspect,
+        cols: canvas_area.width,
+        rows: canvas_area.height,
+        compact: false,
+        lit: 1.0,
+    };
+    f.render_widget(layers_canvas(view), canvas_area);
+    use crate::layers::Layer;
+    let count = |l: Layer| {
+        let s = m.layers.set(l);
+        let more = if s.folded() > 0 { format!("+{}", s.folded()) } else { String::new() };
+        format!("{}{more}", s.nodes.len())
+    };
+    let (mut run, mut done, mut fail) = (0, 0, 0);
+    for s in &m.layers.subs {
+        match m.agents.map.get(&s.id).map(|a| a.status) {
+            Some(Status::Failed) => fail += 1,
+            Some(Status::Done) => done += 1,
+            _ => run += 1,
+        }
+    }
+    let line1 = Line::from(vec![
+        Span::styled(format!("▲ {} ", count(Layer::Top)), Style::new().fg(rgb(TOP_RGB, 0.9))),
+        Span::styled(format!("◆ {} ", count(Layer::Mid)), Style::new().fg(rgb(MID_RGB, 0.9))),
+        Span::styled(format!("▼ {}   ", count(Layer::Bot)), Style::new().fg(rgb(BOT_RGB, 0.9))),
+        Span::styled(format!("subagents {run} running · {done} done · "), Style::new().fg(Color::Gray)),
+        Span::styled(format!("{fail} failed"), Style::new().fg(if fail > 0 { Color::Red } else { Color::DarkGray })),
+    ]);
+    let line2 = Line::from(Span::styled(
+        format!("{} sessions running   [m] fleet  [s] next session  [d] diff map", app.live_sessions().len()),
+        Style::new().fg(Color::DarkGray),
+    ));
+    f.render_widget(Paragraph::new(vec![line1, line2]), info_area);
+}
+
+/// Fleet view: a small three-layer prism for every session running now, sized
+/// by its spend and lit by its activity.
+fn draw_fleet(f: &mut Frame, app: &mut App, area: Rect) {
+    let mut live = app.live_sessions();
+    let outer = pane(&format!("FLEET · {} running (10 min idle drops off) · [s] pick  [Enter] open  [m] back", live.len()), true);
+    let inner = outer.inner(area);
+    f.render_widget(outer, area);
+    if live.is_empty() {
+        f.render_widget(Paragraph::new("No session has sent an event in the last 10 minutes."), inner);
+        return;
+    }
+    live.truncate(12);
+    let max_cost = live.iter().map(|&i| app.sessions[i].usage.total_cost()).fold(0.0, f64::max);
+    // Width of a cell grows with the square root of what the session has cost.
+    let weight = |i: usize| -> u16 {
+        let r = if max_cost > 0.0 { (app.sessions[i].usage.total_cost() / max_cost).sqrt() } else { 0.5 };
+        (35.0 + 65.0 * r) as u16
+    };
+    let cols = (live.len() as f64).sqrt().ceil() as usize;
+    let chunks: Vec<&[usize]> = live.chunks(cols).collect();
+    let row_w: Vec<u16> = chunks.iter().map(|c| c.iter().map(|&i| weight(i)).max().unwrap_or(50)).collect();
+    let row_areas = Layout::vertical(row_w.iter().map(|&w| Constraint::Fill(w)).collect::<Vec<_>>()).split(inner);
+    for (r, chunk) in chunks.iter().enumerate() {
+        let cells = Layout::horizontal(chunk.iter().map(|&i| Constraint::Fill(weight(i))).collect::<Vec<_>>()).split(row_areas[r]);
+        for (c, &i) in chunk.iter().enumerate() {
+            let m = &app.sessions[i];
+            let act = (m.layers.activity(app.clock) * 1.6 + m.brain.clusters.iter().map(|c| c.activation as f64).fold(0.0, f64::max) * 0.6).min(1.0);
+            let goal = m.goal.current().map(|g| g.prompt.clone()).unwrap_or_else(|| "no prompt yet".into());
+            let title = format!(
+                "{} · ${:.2} · {} sub · {}",
+                crate::model::short_id(&m.session),
+                m.usage.total_cost(),
+                m.layers.subs.len(),
+                one_line(&goal, (cells[c].width as usize).saturating_sub(30))
+            );
+            let selected = i == app.sel;
+            let block = pane(&title, selected);
+            let block = if selected { block } else { block.border_style(Style::new().fg(rgb((70, 205, 105), 0.4 + 0.6 * act))) };
+            let ia = block.inner(cells[c]);
+            f.render_widget(block, cells[c]);
+            let view = LayersView {
+                m,
+                now: app.clock,
+                angle: app.spin() + i as f64 * 0.7,
+                aspect: ia.width as f64 / (ia.height.max(1) as f64 * 2.0),
+                cols: ia.width,
+                rows: ia.height,
+                compact: true,
+                lit: 0.25 + 0.75 * act,
+            };
+            f.render_widget(layers_canvas(view), ia);
         }
     }
 }
+
 
 fn draw_knowledge(f: &mut Frame, app: &App, area: Rect) {
     let focused = app.focus == Focus::Knowledge;
@@ -979,10 +1311,11 @@ fn draw_help(f: &mut Frame) {
         ("← →", "scrub 5 s (Shift: 60 s)"),
         ("Home / End", "jump to start / end (live: back to live)"),
         ("+ -", "playback speed"),
-        ("h", "show every file in the repo as a neuron"),
+        ("h", "diff map: show every repo file"),
         ("d", "session diff map: only changed files, with +/-"),
-        ("s / S", "next / previous session"),
-        ("m", "all sessions side by side"),
+        ("s / S", "pick next / previous running session"),
+        ("m / f", "fleet view (all running sessions) / active mode"),
+        ("Enter", "fleet: open the selected session"),
         ("a", "alerts: loops, re-reads, conflicts, turn limits"),
         ("R", "export a GIF highlight reel of this session"),
         ("g", "goal history and todos"),

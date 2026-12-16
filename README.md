@@ -4,13 +4,20 @@ A terminal dashboard that runs beside Claude Code and shows, live, what Claude i
 
 - **Goal bar**: the latest prompt, the todo item in progress, todo progress and elapsed time. `g` shows goal history.
 - **Agents**: the subagent tree (`●` working, `◐` waiting on a tool, `✓` done, `✗` failed, `○` queued) with tool counts. `Enter` filters the other panes to one agent.
-- **Network**: a rotating 3D hexagon with every file as a neuron inside it (each folder gets its own wedge). A neuron's colour comes from the letters Claude wrote into it, and it glows whiter the more it is used and the more recently it fired. Reads fire it a little, edits fire it fully and mark it `◆`. Thinking (prompts, replies, tool calls without a file) makes lines blink on and fade like real neurons; moving between files sends a wave along the connection. Files touched within a few seconds of each other grow a synapse.
+- **Prism**: a rotating hexagonal prism with three layers, built only from what the hooks send (tool names, file paths, commands):
+  - **Top, Claude**: the neuron cluster, plus a node for each thing it makes: the text it writes, screenshots, artifacts, and new files and projects.
+  - **Middle, outside services**: a node per GitHub repo it touches (`git push/pull`, `gh`), per connector (MCP tools, named by server), per skill it loads, per web host fetched, and one for searches.
+  - **Bottom, local**: a node per file read or edited, per shell command, and per message or file sent to you.
+  - Each node shows a short label, its use count and the last thing done there (`edit +12 −3`, `push main`, `fetch docs.rs`). Repeat uses merge into one node. It pulses when used, glows brighter with heavier use and fades when idle. A layer holds 11 nodes; the rest fold into `+N`.
+  - Firing lines and waves run from Claude (or a subagent) to the node it uses, through the layers, tagged with what moved (a file name, `~1.2k tok`).
+  - **Subagent hexagon**: when Claude starts a subagent, a line leaves the Claude node and draws a hexagon on the top face. Each corner is one subagent, labelled with its type, in start order. Past 6, a larger hexagon grows around the first (12 corners; after that a new subagent reuses the oldest finished corner). A corner pulses while it runs, dims when done and turns red if it fails, and fires its own lines to the nodes it uses.
+  - Claude's typed words are not in hook data, so at `Stop` they are read from the transcript (the cloud hook does this and sends the word count and a 60-character preview). Anything the hooks cannot see is left out: for example a screenshot taken by a tool whose name and command don't say "screenshot", files made by a script's side effects, and what a subagent typed.
 - **Knowledge**: trees of files read, files changed (+/- lines), searches, web pages, commands (✓/✗) and tools used. `/` searches, `Enter` on a file jumps to its neuron.
 - **Usage**: a cartoon cash register that rings up the session's cost, with dollar bills flying out each time credits are used, plus tokens and their USD value per agent (main and each helper), read from the session transcripts because hooks don't carry token counts. Shows the burn rate, when the 5-hour window resets, and, with `--budget`, when you'll hit your limit at the current pace.
 - **Context meter** (third line of the goal bar): how full Claude's context is, a history of it with a yellow `┃` at every compaction, and a nudge to start a fresh session past 85%.
 - **Alerts**: a helper that keeps running the same command, re-reads a file without editing it, keeps failing, or hits its turn limit gets a `⚠` in the agent tree. A file that two agents edit within 3 minutes of each other turns into a red `!` neuron. `a` lists all alerts.
 - **Session diff map**: when a session ends (or press `d`), the brain fades to only the files that changed, labelled with `+added -removed` lines.
-- **Sessions**: each Claude Code session gets its own model. `s` switches between them, `m` shows them all side by side as small brains.
+- **Fleet and active mode**: each Claude Code session gets its own model (kept apart by the `session_id` the hooks send). `m` or `f` toggles the **fleet view**: a small three-layer prism for every session running now, sized by its dollar spend and lit by its activity. A session drops off after 10 minutes with no events. In **active mode** one session is shown full size; it follows the one you picked with `s`/`S` (or `Enter` in the fleet), and if that session stops running (SessionEnd or 10 idle minutes) it switches to the most recently active one by itself.
 - **Highlight reel**: `R` (or `claude-brain reel`) renders the session's brain lighting up into a GIF, ending on the diff map.
 - **Ticker** and timeline at the bottom.
 
@@ -28,7 +35,7 @@ Or use the prebuilt `claude-brain.exe` if one sits next to this README.
 
 ## Use
 
-Try it without Claude (two fake sessions side by side, with a pretend $150 budget):
+Try it without Claude (two fake sessions at once, one running 8 subagents, with demo events for every layer and a pretend $150 budget; press `m` for the fleet view):
 
 ```
 claude-brain demo
@@ -102,7 +109,7 @@ Setup (these steps need your accounts, so they're yours to do):
    - add a **network secret** for host `claude-brain-relay.<you>.workers.dev`, type Bearer, value = your POST_KEY. The proxy attaches the key and allows the host, and the key never sits in the repo; or
    - add `claude-brain-relay.<you>.workers.dev` under **Allowed domains** and add an environment variable `CLAUDE_BRAIN_KEY` = your POST_KEY.
 5. **Watch.**
-   - iPhone: open `https://claude-brain-relay.<you>.workers.dev/#key=<READ_KEY>` in Safari, then Share → Add to Home Screen. The key is saved on the phone and removed from the address bar.
+   - iPhone: open `https://claude-brain-relay.<you>.workers.dev/#key=<READ_KEY>` in Safari, then Share → Add to Home Screen. The key is saved on the phone and removed from the address bar. The page has the same three-layer prism and subagent hexagon in a quieter style. **Fleet** shows every running session (tap a card to open it); in active mode tap the prism, or the button, to go back. The session list picks a session by hand; if the picked one stops running the page moves to the newest running one.
    - Terminal: `claude-brain watch https://claude-brain-relay.<you>.workers.dev --key <READ_KEY>` (or set `CLAUDE_BRAIN_READ_KEY`).
 
 The relay keeps events for 7 days. Prompts, file paths and edit snippets go to it (long strings cut to 2000 characters), so keep the read key private. Cloudflare's free plan covers this easily: each hook call is one request.
@@ -127,10 +134,11 @@ Live events are logged to `.claude/claude-brain/events.jsonl` in the project. Th
 | ← → | scrub 5 s (Shift: 60 s) |
 | Home / End | start / end (live: back to live) |
 | + - | playback speed |
-| h | show every repo file as a neuron |
+| h | diff map: show every repo file as a neuron |
 | d | session diff map |
-| s / S | next / previous session |
-| m | all sessions side by side |
+| s / S | pick next / previous running session |
+| m / f | fleet view / active mode |
+| Enter (fleet) | open the selected session full size |
 | a | alerts |
 | R | export a GIF of this session |
 | g | goal history |
@@ -157,8 +165,9 @@ src/
   goal.rs        goal, todos, history
   knowledge.rs   information trees
   brain.rs       neurons, synapses, flashes, waves, 3D hexagon layout, letter colours
+  layers.rs      the three layers: classifies tool calls into nodes, the subagent hexagon
   app.rs         event store, playback clock, keys
-  ui.rs          ratatui rendering, cash register
+  ui.rs          ratatui rendering, three-layer prism, fleet view, cash register
 cloud/
   claude_brain_relay.py   hook script for cloud sessions
 relay/

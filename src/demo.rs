@@ -31,6 +31,8 @@ struct Sim {
     sid: String,
     /// Tokens in the main agent's context.
     ctx: u64,
+    /// This session runs the 8-subagent swarm.
+    many: bool,
 }
 
 impl Sim {
@@ -139,11 +141,87 @@ impl Sim {
     }
 
     fn finish_spawn(&mut self, tuid: &str, kind: &str, desc: &str, msg: &str) {
+        self.finish_spawn_as(tuid, kind, desc, msg, false);
+    }
+
+    fn finish_spawn_as(&mut self, tuid: &str, kind: &str, desc: &str, msg: &str, fail: bool) {
         self.send(
-            "PostToolUse",
+            if fail { "PostToolUseFailure" } else { "PostToolUse" },
             None,
             json!({"tool_name": "Agent", "tool_input": {"subagent_type": kind, "description": desc}, "tool_use_id": tuid, "tool_response": msg}),
         );
+    }
+
+    /// Claude's typed words, as the Stop-time transcript read would report them.
+    fn typed(&mut self) {
+        let words = 40 + (self.rand() * 220.0) as u64;
+        self.send("Typed", None, json!({"words": words, "chars": words * 6, "preview": "Done: refresh tokens now rotate on every use."}));
+    }
+
+    /// One of everything: things Claude makes, outside services, local work.
+    fn layers_round(&mut self, round: usize) {
+        let big = "line of output\n".repeat(300);
+        // Top: what Claude makes.
+        self.tool(None, "Write", json!({"file_path": format!("{ROOT}/src/auth/rotate{round}.rs"), "content": "pub fn rotate() {}\n".repeat(9)}), json!({}));
+        self.tool(None, "mcp__playwright__browser_take_screenshot", json!({"filename": "login.png"}), json!({}));
+        self.tool(None, "mcp__claude-artifacts__publish_version", json!({"title": "Auth flow"}), json!({"stdout": "published"}));
+        self.tool(None, "Bash", json!({"command": format!("cargo new demo-cli{round}")}), json!({"stdout": "Created binary package"}));
+        // Middle: GitHub, connectors, skills, the web.
+        self.tool(None, "Bash", json!({"command": "git push origin main"}), json!({"stdout": "main -> main"}));
+        self.tool(None, "Bash", json!({"command": "gh pr create --title 'Rotate refresh tokens'"}), json!({"stdout": "https://github.com/acme/oauth-api/pull/12"}));
+        self.tool(None, "Bash", json!({"command": "gh pr view 12 --repo acme/oauth-api"}), json!({"stdout": big}));
+        self.tool(None, "mcp__Gmail__search_threads", json!({"query": "oauth"}), json!({"stdout": big}));
+        self.tool(None, "mcp__linear__list_issues", json!({}), json!({"stdout": big}));
+        self.tool(None, "Skill", json!({"skill": "simplify"}), json!({}));
+        self.tool(None, "WebSearch", json!({"query": "rust jwt refresh rotation"}), json!({}));
+        self.tool(None, "WebFetch", json!({"url": "https://docs.rs/jsonwebtoken/latest"}), json!({"stdout": big}));
+        // Bottom: shell, and what goes to you.
+        self.tool(None, "Bash", json!({"command": "cargo test --all"}), json!({"stdout": big, "exit_code": 0}));
+        self.tool(None, "SendUserFile", json!({"files": [format!("{ROOT}/docs/auth.md")]}), json!({}));
+        self.tool(None, "PushNotification", json!({"message": "tests pass"}), json!({}));
+        self.typed();
+    }
+
+    /// Eight subagents at once: the hexagon grows to a second ring.
+    fn swarm(&mut self, round: usize) {
+        let kinds = ["Explore", "Plan", "general-purpose", "test-runner", "code-reviewer", "Explore", "security-review", "doc-writer"];
+        let mut team: Vec<(String, String, &str, String)> = vec![];
+        for (i, kind) in kinds.iter().enumerate() {
+            let desc = format!("{kind} job {}", i + 1);
+            let tuid = self.spawn(kind, &desc);
+            let id = format!("{}sw{round}x{i}", self.sid);
+            self.pause(0.1, 0.2);
+            self.send("SubagentStart", Some((id.as_str(), kind)), json!({"parent_tool_use_id": tuid}));
+            self.pause(0.5, 0.8);
+            team.push((id, tuid, kind, desc));
+        }
+        let big = "result text ".repeat(400);
+        for pass in 0..3 {
+            for (i, (id, _, kind, _)) in team.clone().iter().enumerate() {
+                let a = Some((id.as_str(), *kind));
+                match (pass, i % 4) {
+                    (0, 0) => { self.read(a, "src/auth/oauth.rs"); }
+                    (0, 1) => { self.grep(a, "rotate", &["src/auth/token.rs", "src/routes/login.rs"]); }
+                    (0, 2) => { self.read(a, "src/db/schema.rs"); }
+                    (0, _) => { self.read(a, "tests/routes_test.rs"); }
+                    (1, 0) => { self.tool(a, "WebFetch", json!({"url": "https://oauth.net/2/"}), json!({"stdout": big})); }
+                    (1, 1) => { self.tool(a, "mcp__github__list_pull_requests", json!({}), json!({"stdout": big})); }
+                    (1, 2) => { self.tool(a, "Bash", json!({"command": "gh issue list --repo acme/oauth-api"}), json!({"stdout": big})); }
+                    (1, _) => { self.tool(a, "Skill", json!({"skill": "security-review"}), json!({})); }
+                    (_, 0) => { self.tool(a, "Bash", json!({"command": "cargo clippy"}), json!({"stdout": big})); }
+                    (_, 1) => { self.edit(a, "docs/api.md"); }
+                    (_, 2) => { self.read(a, "Cargo.toml"); }
+                    _ => { self.tool(a, "Bash", json!({"command": "cargo test auth"}), json!({"stdout": "ok"})); }
+                }
+            }
+        }
+        for (i, (id, tuid, kind, desc)) in team.iter().enumerate() {
+            let fail = i == 4;
+            let msg = if fail { "Could not finish: review timed out." } else { "Done." };
+            self.send("SubagentStop", Some((id.as_str(), *kind)), json!({"last_assistant_message": msg}));
+            self.finish_spawn_as(tuid, kind, desc, msg, fail);
+            self.pause(0.3, 0.8);
+        }
     }
 
     fn episode(&mut self, round: usize) -> bool {
@@ -227,6 +305,10 @@ impl Sim {
         self.send("SubagentStop", tr_a, json!({"last_assistant_message": "All 14 auth tests pass."}));
         self.finish_spawn(&t4, "test-runner", "Write and run refresh tests", "All tests pass.");
         self.todos(&plan, 4);
+        self.layers_round(round);
+        if self.many {
+            self.swarm(round);
+        }
         self.read(None, "docs/auth.md");
         self.edit(None, "docs/auth.md");
         self.todos(&plan, 5);
@@ -240,7 +322,7 @@ impl Sim {
 pub fn spawn(tx: Sender<Event>, speed: f64, k: usize) {
     thread::spawn(move || {
         let sid = format!("demo{}", k + 1);
-        let mut sim = Sim { tx, rng: 0x9e3779b97f4a7c15 ^ (k as u64 * 0x51ed27), n: 0, speed, sid, ctx: 30_000 };
+        let mut sim = Sim { tx, rng: 0x9e3779b97f4a7c15 ^ (k as u64 * 0x51ed27), n: 0, speed, sid, ctx: 30_000, many: k == 0 };
         // Stagger the sessions so they don't move in lockstep.
         thread::sleep(Duration::from_secs_f64(k as f64 * 2.5 / speed));
         sim.send("SessionStart", None, json!({}));

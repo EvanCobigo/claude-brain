@@ -241,6 +241,12 @@ fn parse_lines(cx: &mut Ctx, text: &str, forced: Option<(String, String)>) {
                                 ));
                             }
                             Some("text") => {
+                                if agent.is_none() {
+                                    let t = b["text"].as_str().unwrap_or("");
+                                    if !t.trim().is_empty() {
+                                        cx.out.push(Event::new(ts, mk("Typed", typed(t))));
+                                    }
+                                }
                                 if let Some((id, _)) = &agent {
                                     if let Some(a) = cx.agents.get_mut(id) {
                                         a.last_text = b["text"].as_str().unwrap_or("").to_string();
@@ -277,4 +283,50 @@ pub fn latest_for(project: &Path) -> Option<std::path::PathBuf> {
         .map(|e| e.path())
         .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("jsonl"))
         .max_by_key(|p| fs::metadata(p).and_then(|m| m.modified()).ok())
+}
+
+/// The payload of a `Typed` event: how much Claude wrote in one text block.
+pub fn typed(text: &str) -> Value {
+    json!({"words": text.split_whitespace().count(), "chars": text.chars().count(), "preview": event::one_line(text, 60)})
+}
+
+/// What Claude typed in the turn that just ended, read from the transcript's
+/// tail at Stop (hooks don't carry it). None if nothing was written.
+pub fn typed_this_turn(path: &Path) -> Option<Value> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = fs::File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    let start = len.saturating_sub(600_000);
+    f.seek(SeekFrom::Start(start)).ok()?;
+    let mut buf = String::new();
+    let mut raw = vec![];
+    f.read_to_end(&mut raw).ok()?;
+    buf.push_str(&String::from_utf8_lossy(&raw));
+    let mut texts = vec![];
+    for line in buf.lines().rev() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+        if v["isSidechain"].as_bool() == Some(true) {
+            continue;
+        }
+        match v["type"].as_str() {
+            Some("assistant") => {
+                if let Value::Array(blocks) = &v["message"]["content"] {
+                    for b in blocks.iter().filter(|b| b["type"] == "text") {
+                        texts.push(b["text"].as_str().unwrap_or("").to_string());
+                    }
+                }
+            }
+            // A real prompt (not a tool result) starts the turn.
+            Some("user") => {
+                let c = &v["message"]["content"];
+                let tool_result = matches!(c, Value::Array(bs) if bs.iter().any(|b| b["type"] == "tool_result"));
+                if !tool_result && v["isMeta"].as_bool() != Some(true) {
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let all = texts.into_iter().rev().collect::<Vec<_>>().join("\n");
+    (!all.trim().is_empty()).then(|| typed(&all))
 }

@@ -10,6 +10,7 @@ mod event;
 mod goal;
 mod install;
 mod knowledge;
+mod layers;
 mod model;
 mod reel;
 mod relay;

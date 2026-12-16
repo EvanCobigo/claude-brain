@@ -1,12 +1,13 @@
 //! The state model: four reducers that consume the event stream.
 
-use crate::agents::Agents;
+use crate::agents::{Agents, Status};
 use crate::alerts::Alerts;
 use crate::usage::Usage;
 use crate::brain::Brain;
 use crate::event::{self, Event, MAIN};
 use crate::goal::GoalState;
 use crate::knowledge::{self, Knowledge};
+use crate::layers::Layers;
 
 #[derive(Clone)]
 pub struct Model {
@@ -19,6 +20,9 @@ pub struct Model {
     pub alerts: Alerts,
     pub session: String,
     pub ended_at: Option<f64>,
+    pub layers: Layers,
+    /// Time of the newest event, for the fleet view's 10-minute drop-off.
+    pub last_ts: f64,
 }
 
 impl Model {
@@ -37,6 +41,8 @@ impl Model {
             alerts: Alerts::default(),
             session: String::new(),
             ended_at: None,
+            layers: Layers::default(),
+            last_ts: 0.0,
         }
     }
 
@@ -61,6 +67,7 @@ impl Model {
                 self.session = s.to_string();
             }
         }
+        self.last_ts = self.last_ts.max(ev.ts);
         match ev.kind() {
             "SessionEnd" => self.ended_at = Some(ev.ts),
             "SessionStart" | "UserPromptSubmit" => self.ended_at = None,
@@ -82,6 +89,13 @@ impl Model {
         let rel = move |p: &str| rel_path(root.as_deref(), p);
         self.knowledge.apply(ev, &label, &rel);
         self.alerts.apply(ev, &rel);
+        let color = self.agents.color(&ev.agent());
+        self.layers.finished = self.agents.map.values().filter(|a| matches!(a.status, Status::Done | Status::Failed)).map(|a| a.id.clone()).collect();
+        self.layers.apply(ev, &rel, color);
+        // Subagent clusters sit on their hexagon corner.
+        for (k, sub) in self.layers.subs.iter().enumerate() {
+            self.brain.set_cluster_pos(&sub.id, crate::layers::sub_pos(k));
+        }
 
         // Brain stimulus.
         let agent = ev.agent();
@@ -136,8 +150,16 @@ impl Model {
 
     pub fn tick(&mut self, now: f64) {
         self.brain.tick(now);
+        self.layers.tick(now);
+    }
+
+    /// Still running: no SessionEnd and an event within the last 10 minutes.
+    pub fn is_live(&self, now: f64) -> bool {
+        self.last_ts > 0.0 && self.ended_at.is_none() && now - self.last_ts < LIVE_SECONDS
     }
 }
+
+pub const LIVE_SECONDS: f64 = 600.0;
 
 pub fn short_id(id: &str) -> &str {
     let id = id.strip_prefix("q:").unwrap_or(id);

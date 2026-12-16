@@ -504,6 +504,15 @@ impl Brain {
         c
     }
 
+    /// Park a subagent's cluster on its hexagon corner (all its nodes at one point).
+    pub fn set_cluster_pos(&mut self, agent: &str, p: (f64, f64, f64)) {
+        if let Some(&c) = self.cluster_index.get(agent) {
+            let cl = &mut self.clusters[c];
+            cl.center = p;
+            cl.nodes = vec![p; CLUSTER_NODES];
+        }
+    }
+
     /// A thinking step: the agent's cluster lights up inside, and a few
     /// connections out to the files it is working on blink on and fade.
     pub fn think(&mut self, agent: &str, color: usize, ts: f64) {
