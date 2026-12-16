@@ -1793,10 +1793,10 @@ function drawPrism(S, R, o) {
     softCircle([lx, ly + 42], READ_RGB, .8, FILE_CORE, 0); ctx.fillStyle = lc; ctx.fillText("file read", lx + 10, ly + 42);
     softCircle([lx, ly + 56], WRITE_RGB, .8, FILE_CORE, 0); ctx.fillStyle = lc; ctx.fillText("file written", lx + 10, ly + 56);
     softCircle([lx, ly + 70], FILE_RGB, .8, FILE_CORE * 1.5, 0); ctx.strokeStyle = rgba(FILE_RGB, .6); ctx.lineWidth = .8; ctx.beginPath(); ctx.arc(lx, ly + 70, FILE_CORE * 2.6, 0, 7); ctx.stroke(); ctx.fillStyle = lc; ctx.fillText("folder", lx + 12, ly + 70);
-    dot([lx - 1.5, ly + 84], rgba(FILE_RGB, .7), 1, 0); dot([lx + 1.5, ly + 85.5], rgba(READ_RGB, .8), 1, 0); dot([lx + 4, ly + 83], rgba(WRITE_RGB, .8), 1, 0); ctx.fillStyle = lc; ctx.fillText("function (cyan read, amber edit)", lx + 10, ly + 84);
+    dot([lx - 1.5, ly + 84], rgba(FILE_RGB, .7), 1, 0); dot([lx + 1.5, ly + 85.5], rgba(READ_RGB, .8), 1, 0); dot([lx + 4, ly + 83], rgba(WRITE_RGB, .8), 1, 0); ctx.fillStyle = lc; ctx.fillText("function", lx + 10, ly + 84);
     ctx.fillStyle = rgba(PKG_RGB, .9); ctx.fillRect(lx - 2, ly + 96, 4, 4); ctx.fillStyle = lc; ctx.fillText("package", lx + 10, ly + 98);
     ctx.strokeStyle = rgba(PAGE_RGB, .9); ctx.lineWidth = 1.1; ctx.beginPath(); ctx.arc(lx, ly + 112, 2.6, 0, 7); ctx.stroke(); ctx.fillStyle = lc; ctx.fillText("web page", lx + 10, ly + 112);
-    softCircle([lx, ly + 126], BUILD_RGB, .4, FILE_CORE * .85, 0); ctx.fillStyle = lc; ctx.fillText("build output (fades)", lx + 10, ly + 126);
+    softCircle([lx, ly + 126], BUILD_RGB, .4, FILE_CORE * .85, 0); ctx.fillStyle = lc; ctx.fillText("build output", lx + 10, ly + 126);
   }
   if (o.replay) put("replay", R.x - 4, R.y + 14, USER, .55, false);
   labels.sort((a, b) => b[0] - a[0]);
