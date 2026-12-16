@@ -6,8 +6,9 @@ A terminal dashboard that runs beside Claude Code and shows, live, what Claude i
 - **Agents**: the subagent tree (`●` working, `◐` waiting on a tool, `✓` done, `✗` failed, `○` queued) with tool counts. `Enter` filters the other panes to one agent.
 - **Network**: a rotating 3D hexagon with every file as a neuron inside it (each folder gets its own wedge). A neuron's colour comes from the letters Claude wrote into it, and it glows whiter the more it is used and the more recently it fired. Reads fire it a little, edits fire it fully and mark it `◆`. Thinking (prompts, replies, tool calls without a file) makes lines blink on and fade like real neurons; moving between files sends a wave along the connection. Files touched within a few seconds of each other grow a synapse.
 - **Knowledge**: trees of files read, files changed (+/- lines), searches, web pages, commands (✓/✗) and tools used. `/` searches, `Enter` on a file jumps to its neuron.
-- **Usage**: a cartoon cash register that rings up the session's cost, with dollar bills flying out each time credits are used, plus tokens and their USD value per agent (main and each helper), read from the session transcripts because hooks don't carry token counts. Shows the burn rate, when the 5-hour window resets, and, with `--budget`, when you'll hit your limit at the current pace.
+- **Usage**: a cartoon cash register that rings up the session's cost, with a few sparse `$` drifting down each agent's pipe, plus tokens and their USD value per agent (main and each helper), read from the session transcripts because hooks don't carry token counts. Shows the burn rate, when the 5-hour window resets, and, with `--budget`, when you'll hit your limit at the current pace.
 - **Context meter** (third line of the goal bar): how full Claude's context is, a history of it with a yellow `┃` at every compaction, and a nudge to start a fresh session past 85%.
+- **Heat map and tests** (left column, and on the phone): the top 8 files by reads and edits, hottest first and brightest (`◆` = edited), then `+N more`; below it, the last 10 test runs (cargo test, npm test, pytest and similar) with ✓/✗ and pass/fail counts when the output has them.
 - **Alerts**: a helper that keeps running the same command, re-reads a file without editing it, keeps failing, or hits its turn limit gets a `⚠` in the agent tree. A file that two agents edit within 3 minutes of each other turns into a red `!` neuron. `a` lists all alerts.
 - **Session diff map**: when a session ends (or press `d`), the brain fades to only the files that changed, labelled with `+added -removed` lines.
 - **Sessions**: each Claude Code session gets its own model. `s` switches between them, `m` shows them all side by side as small brains.
@@ -156,6 +157,7 @@ src/
   agents.rs      subagent tree
   goal.rs        goal, todos, history
   knowledge.rs   information trees
+  insights.rs    file heat and test results
   brain.rs       neurons, synapses, flashes, waves, 3D hexagon layout, letter colours
   app.rs         event store, playback clock, keys
   ui.rs          ratatui rendering, cash register

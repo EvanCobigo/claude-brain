@@ -6,6 +6,7 @@ use crate::usage::Usage;
 use crate::brain::Brain;
 use crate::event::{self, Event, MAIN};
 use crate::goal::GoalState;
+use crate::insights::Insights;
 use crate::knowledge::{self, Knowledge};
 
 #[derive(Clone)]
@@ -17,6 +18,7 @@ pub struct Model {
     pub brain: Brain,
     pub usage: Usage,
     pub alerts: Alerts,
+    pub insights: Insights,
     pub session: String,
     pub ended_at: Option<f64>,
 }
@@ -35,6 +37,7 @@ impl Model {
             brain,
             usage: Usage::default(),
             alerts: Alerts::default(),
+            insights: Insights::default(),
             session: String::new(),
             ended_at: None,
         }
@@ -82,6 +85,7 @@ impl Model {
         let rel = move |p: &str| rel_path(root.as_deref(), p);
         self.knowledge.apply(ev, &label, &rel);
         self.alerts.apply(ev, &rel);
+        self.insights.apply(ev, &rel);
 
         // Brain stimulus.
         let agent = ev.agent();

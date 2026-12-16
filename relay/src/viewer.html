@@ -51,7 +51,14 @@
   .tick b { font-weight:600; }
   .muted { color:var(--dim); }
   .big { font-size:22px; font-weight:700; color:var(--hot); text-shadow:0 0 10px rgba(90,255,140,.35); }
-  .roll { color:#fff; text-shadow:0 0 8px #8f8; }
+  .tokwrap { position:relative; }
+  #gain { position:absolute; right:0; top:-1.25em; font-size:11px; color:var(--hot); opacity:0; pointer-events:none; }
+  #gain.go { animation: gainfade 1s ease-out forwards; }
+  @keyframes gainfade { from { opacity:.9; } to { opacity:0; } }
+  .heat, .tests { font-size:11.5px; }
+  .heat .file { padding:1px 0; } .heat .more, .tests .hd { color:var(--faint); font-size:10.5px; }
+  .tests { margin-top:6px; } .tests .t { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--dim); padding:1px 0; }
+  .tests .ok { color:var(--mid); } .tests .bad { color:var(--red); } .tests .run { color:var(--amber); }
   pre.flow { margin:10px 0 4px; font:inherit; font-size:12px; line-height:1.35; white-space:pre; overflow:hidden; }
   .coin { color:var(--hot); font-weight:700; text-shadow:0 0 6px #7f7; }
   .pipe { color:var(--mid); } .pipe.idle { color:var(--faint); }
@@ -83,12 +90,13 @@
   <main>
     <section class="card">
       <h2>Tokens &amp; burn</h2>
-      <div class="row"><span class="big grow" id="total">$0.00</span><span class="muted" id="tokcount"></span></div>
+      <div class="row"><span class="big grow" id="total">$0.00</span><span class="muted tokwrap"><span id="gain"></span><span id="tokcount"></span></span></div>
       <table id="tokens"></table>
       <pre class="flow" id="flow"></pre>
       <div class="muted" id="burn"></div>
       <div class="row" style="margin-top:6px"><span class="muted">5h budget $</span><input id="budget" type="number" min="0" step="1" style="width:80px"><span class="grow muted" id="forecast"></span></div>
     </section>
+    <section class="card"><h2>Hot files · tests</h2><div id="heat" class="heat"></div><div id="tests" class="tests"></div></section>
     <section class="card"><h2>Processes</h2><table class="proc" id="agents"></table></section>
     <section class="card"><h2>Alerts</h2><div id="alerts" class="muted">No loops or conflicts.</div></section>
     <section class="card"><h2>Files changed</h2><div id="files" class="muted">None yet.</div></section>
@@ -151,6 +159,7 @@ function summary(tool, input) {
 }
 
 // ---------- the model of one session ----------
+const TEST_CMD = /cargo (test|nextest)|npm (run )?test|npm t\b|yarn test|pnpm test|bun test|pytest|unittest|go test|jest|vitest|mvn test|gradle test|dotnet test|rspec|phpunit|ctest/i;
 function newSession(id) {
   return { id, root: null, events: [], dirty: true };
 }
@@ -168,6 +177,7 @@ function build(sess) {
     clusters: [], clusterIdx: new Map(),
     usage: new Map(), samples: [], context: [], compactions: [], mainModel: "", seen: new Set(), ticker: [],
     recentSig: new Map(), rereads: new Map(), fails: new Map(), endedAt: null,
+    heat: new Map(), tests: [], testPend: new Map(),
   };
   const agent = (id, kind, parent, task, ts, status) => {
     if (!S.agents.has(id)) S.agents.set(id, { id, kind, parent, children: [], status, task: task || "", started: ts, tools: new Map(), inflight: [], last: "", color: S.nextColor++, spawn: null, msg: "" });
@@ -288,6 +298,23 @@ function build(sess) {
       if (tool === "TodoWrite" && Array.isArray(input.todos)) S.todos = input.todos.map((t, i) => ({ id: String(t.id ?? i + 1), content: t.content || "", active: t.activeForm || "", status: t.status || "pending" }));
       if (tool === "TaskCreate") S.todos.push({ id: String(S.todos.length + 1), content: input.subject || "", active: input.activeForm || "", status: "pending" });
       if (tool === "TaskUpdate") { const t = S.todos.find((t) => t.id === String(input.taskId)); if (t) { if (input.status) t.status = input.status; if (input.subject) t.content = input.subject; } }
+    }
+    // file heat and test runs
+    if (kind === "PreToolUse") {
+      const hf = fileOf(tool, input);
+      if (hf) { const p = R(hf), h = S.heat.get(p) || { n: 0, edit: false, ts: 0 }; h.n++; h.ts = ts; if (["Edit","Write","MultiEdit","NotebookEdit"].includes(tool)) h.edit = true; S.heat.set(p, h); }
+      else if (tool === "Bash" && TEST_CMD.test(String(input.command || ""))) {
+        const t = { cmd: oneLine(input.command, 50), ok: null, passed: null, failed: null }; S.tests.push(t); S.testPend.set(e.tool_use_id, t);
+        if (S.tests.length > 10) S.tests.shift();
+      }
+    }
+    if ((kind === "PostToolUse" || kind === "PostToolUseFailure") && S.testPend.has(e.tool_use_id)) {
+      const t = S.testPend.get(e.tool_use_id); S.testPend.delete(e.tool_use_id);
+      const r = e.tool_response, txt = typeof r === "string" ? r : r ? [r.stdout, r.stderr, r.output, r.error].filter((x) => typeof x === "string").join("\n") : "";
+      let pa = 0, fa = 0, seen = false;
+      for (const line of txt.split("\n")) { if (/^\s*Test Suites/.test(line)) continue; for (const m of line.matchAll(/(\d+)\s+(passed|failed)\b/g)) { seen = true; if (m[2] === "passed") pa += +m[1]; else fa += +m[1]; } }
+      if (seen) { t.passed = pa; t.failed = fa; }
+      t.ok = kind === "PostToolUse" && !(r && r.exit_code) && !fa;
     }
     // agents
     if (kind === "PreToolUse") {
@@ -464,6 +491,13 @@ function renderPanels() {
     return h;
   };
   $("agents").innerHTML = `<tr><th>name</th><th style="text-align:left">state</th><th>time</th></tr>` + walk("main", 0, true);
+  // hot files and tests: quiet by design
+  const hot = [...S.heat.entries()].sort((a, b) => b[1].n - a[1].n || b[1].ts - a[1].ts), hmax = hot.length ? hot[0][1].n : 1;
+  $("heat").innerHTML = hot.slice(0, 8).map(([p, h]) => `<div class="file" style="color:rgba(120,255,160,${(.25 + .6 * h.n / hmax).toFixed(2)})"><span>${esc(p)}</span><span>${h.edit ? "◆" : ""}${h.n}</span></div>`).join("") +
+    (hot.length > 8 ? `<div class="more">+${hot.length - 8} more</div>` : "") || '<span class="muted">No files yet.</span>';
+  $("tests").innerHTML = S.tests.length ? '<div class="hd">tests</div>' + S.tests.slice().reverse().map((t) => {
+    const c = t.passed === null ? "" : ` · ${t.passed}✓` + (t.failed ? ` ${t.failed}✗` : "");
+    return `<div class="t ${t.ok === null ? "run" : t.ok ? "ok" : "bad"}">${t.ok === null ? "…" : t.ok ? "✓" : "✗"} ${esc(t.cmd)}${c}</div>`; }).join("") : "";
   // alerts
   $("alerts").innerHTML = S.alerts.slice().reverse().map((x) => {
     const a = S.agents.get(x.agent); const who = x.agent === "main" ? "main" : `${a?.kind || "agent"}`;
@@ -480,19 +514,18 @@ function renderPanels() {
 }
 
 // ---------- money flow: $ travel down each agent's pipe into the burn meter ----------
-const money_ = { target: 0, shown: 0, tokens: 0, shownTok: 0, rows: [], phase: new Map(), budget: null, used: 0, accel: false, lastDraw: 0 };
-function rollHTML(shown, target) {
-  let i = 0; while (i < shown.length && shown[i] === target[i]) i++;
-  return esc(shown.slice(0, i)) + (i < shown.length ? `<span class="roll">${esc(shown.slice(i))}</span>` : "");
-}
+const money_ = { target: 0, shown: 0, tokens: 0, prevTok: null, gain: 0, gainAt: 0, rows: [], phase: new Map(), budget: null, used: 0, accel: false, lastDraw: 0 };
 function animateMoney(dt, wall) {
-  const M = money_, k = 1 - Math.exp(-dt * 4);
-  if (M.target < M.shown) M.shown = M.target; else { M.shown += (M.target - M.shown) * k; if (M.target - M.shown < .0005) M.shown = M.target; }
-  if (M.tokens < M.shownTok) M.shownTok = M.tokens; else { M.shownTok += (M.tokens - M.shownTok) * k; if (M.tokens - M.shownTok < 1) M.shownTok = M.tokens; }
-  for (const r of M.rows) { const sp = r.rate > 0 ? 2 + Math.min(12, r.rate * 40) : 0; M.phase.set(r.id, (M.phase.get(r.id) || 0) + sp * dt); }
+  const M = money_;
+  for (const r of M.rows) { const sp = r.rate > 0 ? 1 + Math.min(3, r.rate * 15) : 0; M.phase.set(r.id, (M.phase.get(r.id) || 0) + sp * dt); }
+  if (M.prevTok !== null && M.tokens > M.prevTok) {
+    M.gain = (wall - M.gainAt < 300 ? M.gain : 0) + (M.tokens - M.prevTok); M.gainAt = wall;
+    const g = $("gain"); g.textContent = "+" + M.gain.toLocaleString("en-US"); g.classList.remove("go"); void g.offsetWidth; g.classList.add("go");
+  }
+  M.prevTok = M.tokens;
   if (wall - M.lastDraw < 90) return; M.lastDraw = wall;
-  $("total").innerHTML = rollHTML("$" + M.shown.toFixed(2), "$" + M.target.toFixed(2));
-  $("tokcount").innerHTML = rollHTML(Math.round(M.shownTok).toLocaleString("en-US"), Math.round(M.tokens).toLocaleString("en-US")) + " tok";
+  $("total").textContent = "$" + M.target.toFixed(2);
+  $("tokcount").textContent = Math.round(M.tokens).toLocaleString("en-US") + " tok";
   // Width in characters of the flow box.
   const pre = $("flow"), cw = 7.3, cols = Math.max(24, Math.floor(pre.clientWidth / cw));
   const lab = 9, meterW = 4, pipe = Math.max(4, cols - lab - 2 - meterW - 1);
@@ -507,7 +540,7 @@ function animateMoney(dt, wall) {
     if (row) {
       const name = row.label.length > lab - 1 ? row.label.slice(0, lab - 2) + "…" : row.label;
       line += `<span style="color:rgb(${row.color})">${esc(name.padEnd(lab - 1))} o</span>`;
-      const ph = M.phase.get(row.id) || 0, gap = row.rate > 0 ? Math.max(2, Math.min(9, 9 / Math.sqrt(1 + row.rate * 25))) : Infinity;
+      const ph = M.phase.get(row.id) || 0, gap = row.rate > 0 ? Math.max(10, pipe / Math.min(3, 1 + Math.sqrt(row.rate * 25)), pipe / 3 + .5) : Infinity;
       let seg = "";
       for (let x = 0; x < pipe; x++) {
         const coin = isFinite(gap) && (((x - ph) % gap) + gap) % gap < 1;
@@ -518,7 +551,7 @@ function animateMoney(dt, wall) {
     if (ratio !== null) {
       const full = h - r <= filled;
       line += `<span class="muted">|</span><span class="${full ? fillCls : "empty"}">${full ? "▓▓" : "░░"}</span><span class="muted">|</span>`;
-    } else if (r === 0) line += `<span class="big" style="font-size:13px">${esc("$" + M.shown.toFixed(2))}</span>`;
+    } else if (r === 0) line += `<span class="big" style="font-size:13px">${esc("$" + M.target.toFixed(2))}</span>`;
     out.push(line);
   }
   if (ratio !== null) out.push(`<span class="muted">meter: ${esc(money(M.used))} of ${esc(money(M.budget))} this 5h window</span>`);
@@ -640,7 +673,7 @@ function frame() {
 // ---------- start ----------
 function start() {
   $("gate").hidden = true; $("app").hidden = false;
-  $("session").onchange = (e) => { current = e.target.value; money_.shown = 0; money_.shownTok = 0; const s = sessions.get(current); if (s) s.dirty = true; setDiff(false); refreshSessions(); };
+  $("session").onchange = (e) => { current = e.target.value; money_.prevTok = null; const s = sessions.get(current); if (s) s.dirty = true; setDiff(false); refreshSessions(); };
   $("diff").onclick = () => setDiff(!diffOn);
   $("budget").value = localStorage.getItem("cbBudget") || "";
   $("budget").oninput = (e) => { localStorage.setItem("cbBudget", e.target.value); renderPanels(); };
