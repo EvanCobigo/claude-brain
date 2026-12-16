@@ -5,7 +5,7 @@ claude-brain is a read-only live visualizer for Claude Code sessions. The web vi
 ## Baseline
 - PR #9's look is the baseline. New features are added on top of it and must not change it: the same prism size and scale on screen, panel widths and font sizes; the same node positions, shapes and movement for PR #9's nodes (files drift as they did, the small ring of user nodes around "you" and the ring of handed-over nodes are as they were); nodes are always visible (no hide-until-signal, no fade-out; even the oldest, least used node keeps about half its brightness); tapping a node shows its last five actions and there is no hover handler. Compare with `git show 2b25b19:relay/src/viewer.html` before changing anything visual.
 - If a feature can't fit without changing that look, leave it out and tell the user which.
-- The exceptions the user asked for: the middle layer is split into a tools plane (warm diamonds in small clumps by type) above a files plane (larger cool circles, spread as before), with a legend, and the hop delay is 0.4 s.
+- The exceptions the user asked for: the middle layer is split into a tools plane (warm diamonds in small clumps by type) above a files plane (larger cool circles, spread as before), with a legend, and the hop delay is 0.1 s.
 
 ## Always
 - Every feature goes in the web viewer and works in a desktop browser and on iPhone, in PR #9's hacker-terminal style.
@@ -30,7 +30,7 @@ Paths (a light only passes through nodes the action really went through; never i
 - Search: Claude → search tool → pattern → each matched file that has a node.
 - Direct Read, Edit or Write: straight between Claude and the file. Subagents: Claude → hexagon → command → …
 - Test results return test case → file → command → Claude.
-- Hop by hop: the light waits 0.4 s (one constant, HOP_DELAY) at each node, which pulses as it arrives.
+- Hop by hop: the light waits 0.1 s (one constant, HOP_DELAY) at each node, which pulses as it arrives. All signal lines are straight (no curves). A passed connection blinks for 0.15 s and fades over about 6 s, blending hue to hue from one node's colour to the other's (no grey). Prompts travel prompt node → you → Claude. Each node kind has its own area in its layer.
 - Approvals: a wave from the approval node up to Claude. Questions: a laser down when asked, a wave up when answered.
 - Unchanged from PR #9: read → edit lines, error → fix lines, screenshot lines, error scars, the web search trail, co-use lines.
 

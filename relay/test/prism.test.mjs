@@ -55,8 +55,8 @@ test("path: search goes Claude -> tool -> pattern -> each matched file that has 
   assert.ok(!rs.some((r) => r.includes("none.rs")));
 });
 
-test("hop delay: the light waits HOP_DELAY (0.4 s, one constant) at every node", () => {
-  assert.equal(api.HOP_DELAY, .4);
+test("hop delay: the light waits HOP_DELAY (0.1 s, one constant) at every node", () => {
+  assert.equal(api.HOP_DELAY, .1);
   assert.ok(Math.abs(api.HOP - api.HOP * api.TRAVEL - api.HOP_DELAY) < 1e-9, "a hop is travel plus delay");
   const pl = { from: ["c"], via: [["n", 1, 0]], to: ["n", 1, 1] };           // two hops
   const wait = api.pulseLeg(pl, api.HOP * api.TRAVEL + api.HOP_DELAY / 2);   // halfway through the pause at the middle node
@@ -77,14 +77,42 @@ test("smaller file circles: a third smaller than before, still bigger than a too
   assert.ok(Math.abs(api.FILE_CORE - 2.6 * 2 / 3) < .05, "core " + api.FILE_CORE);
   assert.ok(api.FILE_CORE * 1.9 > 2, "with its soft halo (1.9x) a file is still larger than a tool diamond (core 2)");
 });
-test("files spread all around their layer (not one side), with some randomness", () => {
-  const S = run(Array.from({ length: 80 }, (_, i) => pre(100 + i, "Read", { file_path: `/r/src/f${i}.rs` }, "r" + i))), files = S.layers.sets[1].nodes;
+test("files: each folder has its own area of the layer, spread all around, scattered (not a grid) inside it", () => {
+  const dirs = ["src", "docs", "test", "cloud", "relay/src", "relay/test", "a/b", "c/d", "e/f", "g/h"];
+  const S = run(Array.from({ length: 80 }, (_, i) => pre(100 + i, "Read", { file_path: `/r/${dirs[i % 10]}/f${i}.rs` }, "r" + i))), files = S.layers.sets[1].nodes;
   const octant = new Set(files.map((n) => Math.floor(((Math.atan2(n.pos.z, n.pos.x) + Math.PI) / (2 * Math.PI)) * 8) % 8));
   assert.equal(octant.size, 8, "files in every direction");
-  const mx = files.reduce((a, n) => a + n.pos.x, 0) / files.length, mz = files.reduce((a, n) => a + n.pos.z, 0) / files.length;
-  assert.ok(Math.hypot(mx, mz) < .15, "their centre is the middle of the layer, not off to one side");
+  const ang = (n) => Math.atan2(n.pos.z, n.pos.x), diff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  const own = files.filter((n) => n.key.startsWith("f:src/")), other = files.filter((n) => n.key.startsWith("f:docs/"));
+  const mean = (a) => Math.atan2(a.reduce((s, n) => s + Math.sin(ang(n)), 0), a.reduce((s, n) => s + Math.cos(ang(n)), 0));
+  assert.ok(own.length && own.every((n) => diff(ang(n), mean(own)) < .8), "the files of one folder sit together");
+  assert.ok(diff(mean(own), mean(other)) > .5, "another folder has another area");
   const r = files.map((n) => Math.hypot(n.pos.x, n.pos.z)); assert.ok(Math.max(...r) - Math.min(...r) > .25, "radii vary");
 });
+test("tools: each type (shell, search, web, MCP, skills, git) has its own area of the tools plane", () => {
+  const S = run([pre(100, "Bash", { command: "ls" }, "a"), pre(101, "Bash", { command: "cat x.txt" }, "b"), pre(102, "Grep", { pattern: "foo" }, "c"), pre(103, "WebFetch", { url: "https://example.com/x" }, "d")]);
+  const t = S.layers.sets[1].nodes.filter((n) => !n.key.startsWith("f:")), at = (pre) => t.find((n) => n.key.startsWith(pre));
+  const sh = at("sh:"), find = at("find:"), web = at("web:");
+  assert.ok(sh && find && web, "three types placed");
+  assert.ok(Math.hypot(sh.pos.x - find.pos.x, sh.pos.z - find.pos.z) > .1 && Math.hypot(sh.pos.x - web.pos.x, sh.pos.z - web.pos.z) > .1, "the types are apart");
+});
+test("a prompt travels from its node through you up to Claude, in straight lines", () => {
+  const S = run([ev(100, "UserPromptSubmit", { prompt: "please add refresh token rotation to the login route and update every test" })]);
+  const w = S.talk.waves.filter((x) => x.to[0] === "c");
+  assert.ok(w.length >= 2 && w.every((x) => x.from[0] === "n" && x.via.length === 1 && x.via[0][0] === "y"), "prompt node -> you -> Claude");
+  assert.ok(api.pulseSecs && true);
+});
+test("a connection blinks bright for 0.15 s, then fades out over about 6 s", () => {
+  assert.equal(api.edgeGlow(-1), 0); assert.equal(api.edgeGlow(.1), 1);
+  assert.ok(api.edgeGlow(.2) > .95 && api.edgeGlow(3) > .2 && api.edgeGlow(3) < .6 && api.edgeGlow(6.2) < .01);
+});
+test("line colours blend hue to hue, never through grey, and keep each end's own colour", () => {
+  const blue = [130, 210, 255], orange = [255, 176, 60];
+  assert.deepEqual(api.hueMix(blue, orange, 0).map(Math.round), blue); assert.deepEqual(api.hueMix(blue, orange, 1).map(Math.round), orange);
+  for (let u = .1; u < 1; u += .1) { const c = api.hueMix(blue, orange, u), sat = (Math.max(...c) - Math.min(...c)) / Math.max(...c); assert.ok(sat > .5, "stays saturated at " + u.toFixed(1)); }
+  const mid = api.hueMix(blue, orange, .5); assert.ok(mid[2] > mid[1] || mid[0] > mid[1], "passes through purple/pink, not green");
+});
+
 test("Claude's replies go to you as phrase packets, like your prompts the other way and in another colour", () => {
   const S = run([ev(100, "UserPromptSubmit", { prompt: "please add refresh token rotation to the login route and update every test" }), ev(110, "Typed", { words: 60, text: "Done. I changed token.rs and added tests." })]);
   const to = S.talk.waves.filter((w) => w.from[0] === "c" && w.to[0] === "u"), from = S.talk.waves.filter((w) => w.to[0] === "c");

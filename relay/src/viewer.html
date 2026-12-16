@@ -222,7 +222,7 @@ function summary(tool, input) {
 
 // ==== CORE: logic added on top of PR #9's look (loaded by relay/test/prism.test.mjs, so it touches no DOM) ====
 const IS_PHONE = (() => { const f = globalThis.__CB_PHONE; if (f !== undefined) return !!f; try { return /iPhone|iPod/.test(navigator.userAgent) || innerWidth < 600; } catch (e) { return false; } })();
-const HOP_DELAY = .4;        // seconds a light waits at every node on its way (the one tunable for the pause)
+const HOP_DELAY = .1;        // seconds a light waits at every node on its way (the one tunable for the pause)
 const HOP_TRAVEL = .5;       // seconds a light takes to cross one hop
 const MAX_SATS = 8;          // satellites one parent shows; the rest are counted as "+N"
 const CAP_KIND = IS_PHONE ? 120 : 300;   // tools and files each hold this many nodes before folding into "+N"
@@ -234,15 +234,16 @@ const REPLY_RGB = [255, 140, 220];   // Claude's reply packets (your prompts' pa
 const FILE_CORE = 1.75;              // a file circle's core radius: a third smaller than before, still larger than a tool diamond with its soft halo
 const TOOL_H = .17;                  // tools spread up and down within this much of their plane's height
 const TOOL_Y = .2, FILE_Y = -.2;      // the tools plane above the files plane, inside PR #9's middle layer
-const TOOL_R = .34, TOOL_SEP = IS_PHONE ? .026 : .03, YOU_SEP = .085;
-const TOOL_GROUPS = { sh: 0, gh: 0, br: 0, find: 1, web: 2, mcp: 3, skill: 3 };   // Bash / Grep+Glob / web / MCP: each type forms its own clump
+const TOOL_R = .36, TOOL_SEP = IS_PHONE ? .026 : .03, YOU_SEP = .085;
+const TOOL_GROUPS = { sh: 0, find: 1, web: 2, mcp: 3, skill: 4, gh: 5, br: 5 };   // Bash / Grep+Glob / web / MCP / skills / git: each type has its own area of the tools plane
+const YOU_AREA = { prompt: 0, todo: 1, appr: 2, ask: 3, pr: 4 };
 const toolGroup = (key) => TOOL_GROUPS[String(key).split(":")[0]] ?? 0;
 const gauss = (h, salt) => Math.sqrt(-2 * Math.log(Math.max(1e-6, unit(h, salt)))) * Math.cos(2 * Math.PI * unit(h, salt + 1));
 // tools: packed tightly into a small cluster near the centre of their layer, one clump per type; the spot is chosen from the name
 function placeTool(key, others) {
-  const h = fnv(key), ca = (toolGroup(key) + .5) * Math.PI / 2 + .4; let best = null, roomBest = -1;
+  const h = fnv(key), ca = toolGroup(key) * Math.PI / 3 + .4; let best = null, roomBest = -1;
   for (let k = 0; k < 48; k++) {
-    let x = .15 * Math.cos(ca) + gauss(h, 3 + 2 * k) * (.05 + .007 * k), z = .15 * Math.sin(ca) + gauss(h, 4 + 2 * k) * (.05 + .007 * k); const r = Math.hypot(x, z); if (r > TOOL_R) { x *= TOOL_R / r; z *= TOOL_R / r; }
+    let x = .21 * Math.cos(ca) + gauss(h, 3 + 2 * k) * (.04 + .005 * k), z = .21 * Math.sin(ca) + gauss(h, 4 + 2 * k) * (.04 + .005 * k); const r = Math.hypot(x, z); if (r > TOOL_R) { x *= TOOL_R / r; z *= TOOL_R / r; }
     let room = 9; for (const o of others) { const d = Math.hypot(o.x - x, o.z - z) - TOOL_SEP; if (d < room) { room = d; if (room < 0) break; } }
     if (room >= 0) return { x, z }; if (room > roomBest) { roomBest = room; best = { x, z }; }
   }
@@ -250,9 +251,9 @@ function placeTool(key, others) {
 }
 // new nodes on the you layer (todos, prompts, approvals, questions, PRs): they sit among PR #9's ring slots without touching them
 function placeYou(key, others) {
-  const h = fnv(key), kh = fnv("you:" + String(key).split(":")[0]), ca = unit(kh, 1) * 2 * Math.PI; let best = null, roomBest = -1;
+  const h = fnv(key), ca = (YOU_AREA[String(key).split(":")[0]] ?? 5) * Math.PI / 3 + .52; let best = null, roomBest = -1;   // one area per kind: prompts, todos, approvals, questions, PRs
   for (let k = 0; k < 48; k++) {
-    let x = .55 * Math.cos(ca) + gauss(h, 3 + 2 * k) * (.16 + .012 * k), z = .55 * Math.sin(ca) + gauss(h, 4 + 2 * k) * (.16 + .012 * k); const r = Math.hypot(x, z);
+    let x = .56 * Math.cos(ca) + gauss(h, 3 + 2 * k) * (.09 + .01 * k), z = .56 * Math.sin(ca) + gauss(h, 4 + 2 * k) * (.09 + .01 * k); const r = Math.hypot(x, z);
     if (r > .9) { x *= .9 / r; z *= .9 / r; } else if (r < .14) { x = x / Math.max(r, 1e-6) * .14; z = z / Math.max(r, 1e-6) * .14; }
     let room = 9; for (const o of others) { const d = Math.hypot(o.x - x, o.z - z) - YOU_SEP; if (d < room) { room = d; if (room < 0) break; } }
     if (room >= 0) return { x, z }; if (room > roomBest) { roomBest = room; best = { x, z }; }
@@ -793,7 +794,7 @@ function build(sess) {
       T.waitSince = null; T.gateAt = null;
       const words = String(e.prompt || "").trim().split(/\s+/).filter(Boolean).length, salt = String(ts); let at = ts;
       const pi = L.lastPrompt ? L.sets[3].nodes.findIndex((n) => n.key === L.lastPrompt) : -1;
-      phraseSizes(words, salt).forEach((_, k) => { if (pi >= 0) { T.waves.push({ from: ["n", 3, pi], to: ["c"], start: at, rgb: USER, dur: 1, tag: "" }); if (T.waves.length > 120) T.waves.shift(); } else T.packets.push({ start: at, node: Number(fnv(salt + "n" + k) % 6n) }); at += .1 + .08 * Number(fnv(salt + "s" + k) % 100n) / 100; });
+      phraseSizes(words, salt).forEach((_, k) => { if (pi >= 0) { T.waves.push({ from: ["n", 3, pi], via: [["y"]], to: ["c"], start: at, rgb: USER, tag: "" }); if (T.waves.length > 120) T.waves.shift(); } else T.packets.push({ start: at, node: Number(fnv(salt + "n" + k) % 6n) }); at += .1 + .08 * Number(fnv(salt + "s" + k) % 100n) / 100; });
       if (T.packets.length > 60) T.packets.splice(0, T.packets.length - 60);
     } else if (kind === "Typed") {
       // each block of text Claude writes, when it lands in the transcript
@@ -1238,6 +1239,8 @@ const linkStrength = (l, t) => l.level * Math.pow(.5, Math.max(0, t - l.lt) / LI
 const kindOf = (key) => key.split(":")[0];
 const M64 = (1n << 64n) - 1n;
 const unit = (h, salt) => { let x = (h ^ ((BigInt(salt) * 0x9e3779b97f4a7c15n) & M64)) & M64; x = (x * 0xff51afd7ed558ccdn) & M64; return Number((x >> 40n) & 0xffffn) / 65535; };
+const fileDir = (key) => { const parts = String(key).slice(2).split("/").filter(Boolean); parts.pop(); return parts.slice(0, 2).join("/") || "."; };
+function fileArea(S, key) { const m = S.phys.areas || (S.phys.areas = new Map()), d = fileDir(key); let a = m.get(d); if (a === undefined) { a = (m.size * 2.399963 + .7) % (2 * Math.PI); m.set(d, a); } return a; }
 // first spot, seeded from the node's name: near its kind's direction, loosely spread, away from the others
 function seedNode(S, set, n) {
   if (!isFileNode(n.key)) {   // tools: a tight clump per type near the centre of the layer; they stay put
@@ -1247,13 +1250,14 @@ function seedNode(S, set, n) {
   }
   let p = S.phys.get(n.key);
   if (!p) {
-    const h = fnv(n.key), idx = S.phys.fileN = (S.phys.fileN || 0) + 1, ka = idx * 2.399963 + unit(h, 1) * .8; let best = null, gapBest = -1;   // each new file goes a golden angle further round the layer: spread all around, with some randomness
+    // each folder gets its own area of the layer (a golden angle further round for each new folder); files of a folder scatter loosely inside it
+    const h = fnv(n.key), ga = fileArea(S, n.key); let best = null, gapBest = -1;
     for (let c = 0; c < 8; c++) {
-      const ang = ka + (unit(h, 2 + c * 2) - .5) * .9, r = Math.sqrt(BAND_MIN ** 2 + (BAND_MAX ** 2 - BAND_MIN ** 2) * unit(h, 3 + c * 2)), q = { x: r * Math.cos(ang), z: r * Math.sin(ang), vx: 0, vz: 0 };
+      const ang = ga + gauss(h, 2 + c * 2) * .16, r = Math.sqrt(BAND_MIN ** 2 + (BAND_MAX ** 2 - BAND_MIN ** 2) * unit(h, 3 + c * 2)), q = { x: r * Math.cos(ang), z: r * Math.sin(ang), vx: 0, vz: 0 };
       const gap = Math.min(9, ...set.nodes.filter((o) => o !== n && o.pos && isFileNode(o.key)).map((o) => Math.hypot(o.pos.x - q.x, o.pos.z - q.z)));
       if (gap > gapBest) { gapBest = gap; best = q; } if (gap >= SEP * 1.4) break;
     }
-    p = best; S.phys.set(n.key, p);
+    p = best; p.area = ga; S.phys.set(n.key, p);
   }
   n.pos = p;
 }
@@ -1270,14 +1274,15 @@ function stepNodes(S, tNow) {
   const ph = S.phys, wall = Date.now() / 1000, dt = ph.t ? Math.min(.5, Math.max(0, wall - ph.t)) : 0; ph.t = wall;
   const nodes = S.layers.sets[1].nodes.filter((x) => isFileNode(x.key) && x.pos), n = nodes.length; if (!n || dt <= 0) return;   // files drift as in PR #9; tools keep their clumps
   const maxc = Math.max(8, ...nodes.map((x) => x.count)), cen = new Map();
-  for (const x of nodes) { const c = cen.get(kindOf(x.key)) || [0, 0, 0]; c[0] += x.pos.x; c[1] += x.pos.z; c[2]++; cen.set(kindOf(x.key), c); }
+  for (const x of nodes) { const c = cen.get(fileDir(x.key)) || [0, 0, 0]; c[0] += x.pos.x; c[1] += x.pos.z; c[2]++; cen.set(fileDir(x.key), c); }
   const want = nodes.map((x, i) => {
     const r = Math.max(1e-6, Math.hypot(x.pos.x, x.pos.z)), freq = Math.min(1, Math.log1p(x.count) / Math.log(1 + maxc)), pull = freq * Math.pow(.5, Math.max(0, tNow - x.lastTs) / IDLE_HALF);
     const target = BAND_MAX - (BAND_MAX - BAND_MIN - .04) * pull, rad = (target - r) * .05; let vx = x.pos.x / r * rad, vz = x.pos.z / r * rad;
     for (let j = 0; j < n; j++) { if (j === i) continue; const dx = x.pos.x - nodes[j].pos.x, dz = x.pos.z - nodes[j].pos.z; if (dx * dx + dz * dz >= SEP * SEP) continue; const d = Math.hypot(dx, dz);
       if (d < SEP) { const k = .12 * (SEP - d) / SEP; vx += (d > 1e-6 ? dx / d : 1) * k; vz += (d > 1e-6 ? dz / d : 0) * k; } }
-    const c = cen.get(kindOf(x.key));
-    if (c[2] > 1) { const dx = c[0] / c[2] - x.pos.x, dz = c[1] / c[2] - x.pos.z, d = Math.hypot(dx, dz); if (d > .3) { vx += dx / d * .01 * (d - .3); vz += dz / d * .01 * (d - .3); } }
+    const c = cen.get(fileDir(x.key));   // files of one folder stay loosely together, in their folder's area of the layer
+    if (c[2] > 1) { const dx = c[0] / c[2] - x.pos.x, dz = c[1] / c[2] - x.pos.z, d = Math.hypot(dx, dz); if (d > .2) { vx += dx / d * .02 * (d - .2); vz += dz / d * .02 * (d - .2); } }
+    if (x.pos.area != null) { const tx = r * Math.cos(x.pos.area) - x.pos.x, tz = r * Math.sin(x.pos.area) - x.pos.z, d = Math.hypot(tx, tz); if (d > .22) { vx += tx / d * .02 * (d - .22); vz += tz / d * .02 * (d - .22); } }
     return [vx, vz];
   });
   const blend = 1 - Math.exp(-dt / 1.5);
@@ -1333,16 +1338,34 @@ const nodeAct = (n, t) => n.level * Math.pow(.5, Math.max(0, t - n.lt) / 3);
 // how bright a node is: even the oldest, least used one keeps about half its brightness
 const nodeAlpha = (g, a, z, lit, st) => (.7 + .3 * Math.max(g, a)) * (.75 + .25 * z) * (.45 + .55 * lit) * (1 - .1 * st);
 const nodeGlow = (n, t) => { const heavy = Math.min(1, Math.log1p(n.count) / Math.log(21)), idle = Math.pow(.5, Math.max(0, t - n.lastTs) / 90); return Math.min(1, .12 + .55 * heavy * idle + .2 * idle); };
-// a point t of the way along a hop: straight, or (between nodes of a multi-step path) bowed upward
-const along = (a, z, t, curved) => { const p = [a[0] + (z[0] - a[0]) * t, a[1] + (z[1] - a[1]) * t, a[2] + (z[2] - a[2]) * t]; if (curved) p[1] += 4 * t * (1 - t) * (.06 + .25 * Math.hypot(z[0] - a[0], z[1] - a[1], z[2] - a[2])); return p; };
+const along = (a, z, t) => [a[0] + (z[0] - a[0]) * t, a[1] + (z[1] - a[1]) * t, a[2] + (z[2] - a[2]) * t];   // a point t of the way along a hop: always a straight line
 const HOP = HOP_TRAVEL + HOP_DELAY, TRAVEL = HOP_TRAVEL / HOP;   // a hop takes HOP_TRAVEL, then the light waits HOP_DELAY at the node
 const pulseNodes = (pl) => [pl.from, ...(pl.via || []), pl.to];
 const pulseSecs = (pl) => pl.via && pl.via.length ? (pl.via.length + 1) * HOP : 1.1;
 // where a pulse's light is now: its current hop, how far along it, and how long it has paused at the node
 function pulseLeg(pl, age) {
-  if (!pl.via || !pl.via.length) return { a: pl.from, z: pl.to, u: age / 1.1, dwell: 0, curved: false };
+  if (!pl.via || !pl.via.length) return { a: pl.from, z: pl.to, u: age / 1.1, dwell: 0 };
   const ns = pulseNodes(pl), hop = Math.min(ns.length - 2, Math.floor(age / HOP)), local = age / HOP - hop;
-  return { a: ns[hop], z: ns[hop + 1], u: Math.min(1, local / TRAVEL), dwell: Math.max(0, Math.min(1, (local - TRAVEL) / (1 - TRAVEL))), curved: true };
+  return { a: ns[hop], z: ns[hop + 1], u: Math.min(1, local / TRAVEL), dwell: Math.max(0, Math.min(1, (local - TRAVEL) / (1 - TRAVEL))) };
+}
+// a line's colour runs from one end's colour to the other's through hue (blue -> purple -> orange), never through grey; the route avoids green unless an end is green
+function hueMix(c1, c2, u) {
+  const hs = (c) => { const mx = Math.max(...c), mn = Math.min(...c), d = mx - mn; if (!d) return [0, 0, mx]; const h = mx === c[0] ? ((c[1] - c[2]) / d + 6) % 6 : mx === c[1] ? (c[2] - c[0]) / d + 2 : (c[0] - c[1]) / d + 4; return [h * 60, d / mx, mx]; };
+  if (u <= 0) return c1; if (u >= 1) return c2;
+  const a = hs(c1), b = hs(c2); if (a[1] < .15 || b[1] < .15) return c1.map((x, i) => x + (c2[i] - x) * u);
+  const up = (b[0] - a[0] + 360) % 360, dn = up - 360, mid = (h) => ((a[0] + h / 2) % 360 + 360) % 360, bad = (m) => m > 75 && m < 165 && !(inGreen(a[0]) || inGreen(b[0]));
+  const inGreen = (h) => h > 75 && h < 165;
+  const d = bad(mid(up)) ? dn : bad(mid(dn)) ? up : (Math.abs(up) <= Math.abs(dn) ? up : dn);
+  const h = ((a[0] + d * u) % 360 + 360) % 360 / 60, s = Math.max(.55, a[1] + (b[1] - a[1]) * u), v = a[2] + (b[2] - a[2]) * u, f = h - Math.floor(h), q = v * (1 - s), r = v * (1 - s * f), w = v * (1 - s * (1 - f));
+  return [[v, w, q], [r, v, q], [q, v, w], [q, r, v], [w, q, v], [v, q, r]][Math.floor(h) % 6];
+}
+// a connection a light has passed: it blinks bright for BLINK seconds, then fades out slowly over FADE seconds
+const BLINK = .15, FADE = 6;
+const edgeGlow = (age) => age < 0 ? 0 : age < BLINK ? 1 : Math.pow(Math.max(0, 1 - (age - BLINK) / FADE), 1.5);
+// every connection a pulse uses, each with the time its light starts along it (a stepping path: one hop after another; a wave or laser: its own start)
+function pulseEdges(pl) {
+  if (!pl.via || !pl.via.length) return [[pl.from, pl.to, pl.start]];
+  const ns = pulseNodes(pl); return ns.slice(1).map((z, k) => [ns[k], z, pl.start + k * HOP]);
 }
 const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${Math.max(0, Math.min(1, a))})`;
 function ptOf(S, r, t) {
@@ -1353,6 +1376,13 @@ function ptOf(S, r, t) {
   if (r[0] === "t") { const x = L.sats.find((q) => q.key === r[1]); return (x && satPos(S, x)) || [0, 0, 0]; }
   if (r[0] === "s") return subPos(Math.max(0, L.subs.findIndex((s) => s.id === r[1])));
   return nodePos(S, r[1], r[0] === "m" ? -1 : r[2]);
+}
+function refRGB(S, r) {
+  if (r[0] === "c" || r[0] === "m") return LAYER_RGB[r[0] === "m" ? r[1] : 0];
+  if (r[0] === "y" || r[0] === "u") return USER;
+  if (r[0] === "s") return PALETTE[(S.agents.get(r[1])?.color ?? 0) % 8];
+  if (r[0] === "t") { const x = S.layers.sats.find((q) => q.key === r[1]); return x ? satRGB(x) : GREY; }
+  return baseRGB(r[1], S.layers.sets[r[1]]?.nodes[r[2]] || { key: "", kind: "" });
 }
 function sessionActivity(S, t) {
   let s = S.thinking && t - S.thinking < 600 ? .5 : 0; for (const set of S.layers.sets) for (const n of [...set.nodes, set.more]) s += nodeAct(n, t);
@@ -1445,6 +1475,7 @@ function drawPrism(S, R, o) {
   // lines only between nodes that are on screen
   const loc = new Map(); [1, 2, 3].forEach((l) => L.sets[l].nodes.forEach((n, i) => loc.set(n.key, [l, i])));
   const nodeK = (l, i) => { const n = L.sets[l].nodes[i]; return .35 + .65 * Math.max(nodeGlow(n, t), nodeAct(n, t)); };
+  L.sets[3].nodes.forEach((n, i) => { if (n.key.startsWith("prompt:")) { ctx.strokeStyle = rgba(USER, .05 * k0); line(P(nodePos(S, 3, i)), you); } });   // each prompt hangs on a line to you, the way its words travel
   // a screenshot node keeps a faint line to "you" while it is visible: lit when it lands, fading with the node
   L.sets[2].nodes.forEach((n, i) => { if (n.key.startsWith("screenshot")) { ctx.strokeStyle = rgba(USER, (.04 + .2 * Math.max(nodeGlow(n, t), nodeAct(n, t))) * k0); line(P(nodePos(S, 2, i)), you); } });
   // where a change came from, slower and dimmer than a tool path: read -> edited file, and failed command -> edited file (red, green when the re-run passes)
@@ -1454,7 +1485,7 @@ function drawPrism(S, R, o) {
     const col = tr.kind === "fix" ? RED.map((x, q) => x + ([90, 255, 140][q] - x) * g) : [235, 215, 170], al = tr.kind === "fix" ? (.07 + .22 * st + .4 * g) * nk : (.05 + .15 * st) * nk;
     ctx.strokeStyle = rgba(col, al * k0); line(P(pa), P(pb));
     const u = (t - tr.start) / TRACE_TRAVEL;
-    if (u >= 0 && u < 1) for (let k = 0; k < 5; k++) { const q = P(along(pa, pb, Math.max(0, u - .08 * (1 - k / 4)), false)); ctx.fillStyle = rgba(col, (.12 + .25 * k / 4) * nk * k0); ctx.fillRect(q[0] - .8, q[1] - .8, 1.6, 1.6); }
+    if (u >= 0 && u < 1) for (let k = 0; k < 5; k++) { const q = P(along(pa, pb, Math.max(0, u - .08 * (1 - k / 4)))); ctx.fillStyle = rgba(col, (.12 + .25 * k / 4) * nk * k0); ctx.fillRect(q[0] - .8, q[1] - .8, 1.6, 1.6); }
   }
   // search pattern satellites: small nodes around their tool's node, on a thread to it
   for (const x of L.sats) { const f = satFade(x, t), sp = x.slot != null && f > 0 ? satPos(S, x) : null, ti = loc.get(x.tool); if (!sp || !ti) continue;
@@ -1463,19 +1494,23 @@ function drawPrism(S, R, o) {
   // the search trail: the pages visited, joined in the order they were visited, dim
   { const idx = new Map(L.sets[1].nodes.map((n, i) => [n.key, i])), tr = L.trail.map((k) => idx.get(k)).filter((i) => i !== undefined);
     tr.slice(1).forEach((j, n) => { const i = tr[n]; if (i === j) return; ctx.strokeStyle = rgba(hotMix(LAYER_RGB[1], .15), (.06 + .15 * (n + 1) / tr.length) * k0); line(P(nodePos(S, 1, i)), P(nodePos(S, 1, j))); }); }
-  // a faint curve along the whole way of a light that hops through several nodes, while it travels
-  for (const pl of L.pulses) { const age = t - pl.start; if (!pl.via || !pl.via.length || pl.laser || age < 0 || age > pulseSecs(pl)) continue;
-    ctx.strokeStyle = rgba(pl.color === 99 ? RED : PALETTE[pl.color % 8], .11 * k0); const ns = pulseNodes(pl).map((r) => ptOf(S, r, t));
-    for (let k = 0; k + 1 < ns.length; k++) { ctx.beginPath(); for (let q = 0; q <= 10; q++) { const p = P(along(ns[k], ns[k + 1], q / 10, true)); q ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); } ctx.stroke(); } }
   ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineWidth = LINE; ctx.lineCap = "butt";
   // your prompt's phrase packets run from the user nodes up to Claude: just waves, the words are never shown
-  const packetWaves = [...T.packets.map((k) => ({ from: ["u", k.node], to: ["c"], start: k.start, rgb: USER, dur: 1, tag: "" })), ...(T.waves || [])];
-  const writes = [];
-  for (const pl of [...L.pulses, ...packetWaves]) {
+  const packetWaves = [...T.packets.map((k) => ({ from: ["u", k.node], via: [["y"]], to: ["c"], start: k.start, rgb: USER, tag: "" })), ...(T.waves || [])];   // a prompt goes you -> Claude along the line between them
+  const writes = [], allPulses = [...L.pulses, ...packetWaves], lit2 = .5 + .5 * lit;
+  // the connections a signal has passed: bright for a blink, then a slow fade; each runs from one node's colour to the other's
+  { const edges = new Map();
+    for (const pl of allPulses) { const age = t - pl.start; if (age < 0 || age > (pl.dur || pulseSecs(pl)) + BLINK + FADE) continue;
+      for (const [a, z, t0] of pulseEdges(pl)) { const g = edgeGlow(t - t0); if (g < .02) continue; const ka = a.join(":"), kz = z.join(":"), key = ka < kz ? ka + ">" + kz : kz + ">" + ka, old = edges.get(key); if (!old || old[0] < g) edges.set(key, [g, a, z]); } }
+    for (const [g, a, z] of edges.values()) { const p = P(ptOf(S, a, t)), q = P(ptOf(S, z, t)), c1 = refRGB(S, a), c2 = refRGB(S, z), gr = ctx.createLinearGradient(p[0], p[1], q[0], q[1]);
+      for (let k = 0; k <= 4; k++) gr.addColorStop(k / 4, rgba(hotMix(hueMix(c1, c2, k / 4), g > .95 ? .45 : 0), (.12 + .75 * g) * lit2));
+      ctx.strokeStyle = gr; ctx.lineWidth = LINE * (1 + (g > .95 ? .6 : 0)); line(p, q); }
+    ctx.lineWidth = LINE; }
+  for (const pl of allPulses) {
     const age = t - pl.start; if (age < 0 || age > (pl.dur || pulseSecs(pl))) continue;
     if (pl.laser) { writes.push(pl); continue; }
-    const leg = pl.dur ? { a: pl.from, z: pl.to, u: age / pl.dur, dwell: 0, curved: false } : pulseLeg(pl, age);
-    const u = leg.u, a = ptOf(S, leg.a, t), z = ptOf(S, leg.z, t), c = pl.rgb || (pl.color === 99 ? RED : PALETTE[pl.color % 8]), at = (w) => P(along(a, z, w, leg.curved)), tail = .35 * (1 - leg.dwell);
+    const leg = pl.dur ? { a: pl.from, z: pl.to, u: age / pl.dur, dwell: 0 } : pulseLeg(pl, age);
+    const u = leg.u, a = ptOf(S, leg.a, t), z = ptOf(S, leg.z, t), c = pl.rgb || hueMix(refRGB(S, leg.a), refRGB(S, leg.z), u), at = (w) => P(along(a, z, w)), tail = .35 * (1 - leg.dwell);
     for (let k = 0; k < 14; k++) { const f = (k + 1) / 14, w0 = u - tail * (1 - k / 14), w1 = u - tail * (1 - f); if (w1 < 0 || w0 > 1) continue;
       ctx.strokeStyle = rgba(hotMix(c, .6 * f * f), (.15 + .8 * f) * (.5 + .5 * lit)); line(at(Math.max(0, w0)), at(Math.min(1, w1))); }
     if (pl.tag && u < .95) tags.push([at(Math.min(1, u)), pl.tag, c, 1 - u]);
