@@ -70,14 +70,14 @@ test("visibility: hidden until used, a minute after the last signal, then fades;
   const S = run([pre(100, "Read", { file_path: "/r/a.rs" }, "a")]), n = node(S, "f:a.rs"), t0 = n.first;
   assert.equal(api.visOf(n, t0 - 1), 0);
   assert.equal(api.visOf(n, t0), 1); assert.equal(api.visOf(n, t0 + 59), 1);
-  assert.ok(Math.abs(api.visOf(n, t0 + 60 + api.VIS_FADE / 2) - .5) < 1e-9); assert.equal(api.visOf(n, t0 + 60 + api.VIS_FADE), 0);
+  assert.ok(Math.abs(api.visOf(n, t0 + 60 + api.VIS_FADE / 2) - .5) < 1e-9); assert.equal(api.visOf(n, t0 + 60 + api.VIS_FADE), api.VIS_GHOST);   // a faint ghost, not gone
   const S2 = run([pre(100, "Read", { file_path: "/r/a.rs" }, "a"), pre(150, "Read", { file_path: "/r/a.rs" }, "b")]);
-  assert.equal(api.visOf(node(S2, "f:a.rs"), 205), 1); assert.equal(api.visOf(node(S2, "f:a.rs"), 215), 0);
+  assert.equal(api.visOf(node(S2, "f:a.rs"), 205), 1); assert.equal(api.visOf(node(S2, "f:a.rs"), 215), api.VIS_GHOST);
   assert.equal(node(S, "sh:x"), undefined);   // a node nobody used does not exist, so it is never drawn
 });
 test("error scar: a failed node stays visible for about ten minutes, with a mark", () => {
   const c = { command: "cargo build" }, S = run([pre(100, "Bash", c, "a"), fail(101, "Bash", c, "a", "error[E0382]: moved")]), n = node(S, "sh:cargo");
-  assert.ok(n.scar); assert.equal(api.visOf(n, 101 + 590), 1); assert.equal(api.visOf(n, 101 + 700), 0);
+  assert.ok(n.scar); assert.equal(api.visOf(n, 101 + 590), 1); assert.equal(api.visOf(n, 101 + 700), api.VIS_GHOST);
 });
 
 test("fixed layout: no overlap, no shape, same name gives the same spot", () => {
@@ -189,4 +189,35 @@ test("batch 10 lines still work: read -> edit, error -> fix, screenshots", () =>
   assert.ok(S.layers.traces.some((t) => t.kind === "read" && t.from === "f:a.rs" && t.to === "f:b.rs"));
   const fix = S.layers.traces.find((t) => t.kind === "fix"); assert.equal(fix.from, "sh:cargo"); assert.equal(fix.to, "f:b.rs"); assert.equal(fix.resolved, 121);
   assert.equal(node(S, "shot:130").layer, 3);
+});
+
+test("ghosts: a used node never fades below about 10%, however long it sits idle", () => {
+  const S = run([pre(100, "Read", { file_path: "/r/a.rs" }, "a")]), n = node(S, "f:a.rs");
+  assert.equal(api.VIS_GHOST, .1);
+  for (const dt of [70, 300, 5000, 1e6]) assert.equal(api.visOf(n, n.first + dt), .1);
+  assert.equal(api.lineVis(api.visOf(n, n.first + 1e6)), 0);       // but it has no lines or labels
+  assert.equal(api.visOf(n, n.first - 5), 0);                      // a node nobody has used yet is not there at all
+});
+test("tools pack into a small cluster near the centre, one clump per type; files stay spread wide", () => {
+  const phys = new Map(), kinds = ["sh", "find", "web", "mcp"], put = (k, i) => api.placeIn(phys, `${k}:n${i}`, 1, k);
+  for (let i = 0; i < 40; i++) for (const k of kinds) put(k, i);
+  const tools = [...phys.entries()].map(([key, p]) => [key.split(":")[0], p]);
+  assert.ok(tools.every(([, p]) => Math.hypot(p.x, p.z) <= api.TOOL_R + 1e-9), "inside a third of the layer's radius");
+  let min = 9; for (let i = 0; i < tools.length; i++) for (let j = i + 1; j < tools.length; j++) min = Math.min(min, Math.hypot(tools[i][1].x - tools[j][1].x, tools[i][1].z - tools[j][1].z));
+  assert.ok(min >= api.MIN_SEP_TOOL * .999, "no overlap " + min);
+  const cen = {}; for (const k of kinds) { const g = tools.filter(([x]) => x === k); cen[k] = [g.reduce((a, [, p]) => a + p.x, 0) / g.length, g.reduce((a, [, p]) => a + p.z, 0) / g.length]; }
+  const d = (k, c) => tools.filter(([x]) => x === k).reduce((a, [, p]) => a + Math.hypot(p.x - cen[c][0], p.z - cen[c][1]), 0) / 40;
+  for (const k of kinds) for (const o of kinds) if (o !== k) assert.ok(d(k, k) < d(k, o), `${k} sits nearer its own clump than ${o}'s`);
+  assert.equal(api.toolGroup("sh"), api.toolGroup("pkg")); assert.notEqual(api.toolGroup("find"), api.toolGroup("web"));
+  const files = new Map(); for (let i = 0; i < 100; i++) api.placeIn(files, "f:x" + i, 2, "f");
+  assert.ok(Math.max(...[...files.values()].map((p) => Math.hypot(p.x, p.z))) > .6, "files reach out across the layer");
+});
+test("hover: a spatial grid finds the node under the pointer like a full scan, looking at few nodes", () => {
+  const hits = Array.from({ length: 600 }, (_, i) => [(i * 37) % 700 + (i % 7) * .31, (i * 91) % 500 + (i % 5) * .17, { key: "n" + i }]), grid = api.buildGrid(hits, 24);
+  for (let q = 0; q < 300; q++) {
+    const x = (q * 13) % 700, y = (q * 29) % 500, brute = hits.map((h) => [Math.hypot(h[0] - x, h[1] - y), h]).filter((d) => d[0] < 12).sort((a, b) => a[0] - b[0])[0], got = api.gridNearest(grid, x, y, 12);
+    assert.equal(got ? got[2].key : null, brute ? brute[1][2].key : null);
+  }
+  const t0 = performance.now(); for (let q = 0; q < 20000; q++) api.gridNearest(grid, (q * 7) % 700, (q * 11) % 500, 12);
+  assert.ok(performance.now() - t0 < 300, "20000 lookups over 600 nodes are cheap");
 });

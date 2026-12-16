@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#000000">
 <title>claude-brain</title>
 <style>
-  /* Hacker terminal: green on black, monospace, no scanlines. Full-screen in a desktop browser, one column on a phone. */
+  /* Hacker terminal, kept calm for a phone: green on black, monospace, no scanlines. */
   :root { --bg:#000; --card:#030a05; --line:#123a1d; --text:#9effb0; --hot:#e2ffe6; --mid:#46cd69; --dim:#3a8a52; --faint:#1c4a29; --amber:#ffc446; --red:#ff5546; --accent:#5affd7; }
   * { box-sizing: border-box; }
   html, body { margin:0; background:var(--bg); color:var(--text); font: 13px/1.45 ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; }
@@ -39,18 +39,6 @@
   main { padding:0 12px 40px; display:grid; grid-template-columns: minmax(0,1fr); gap:12px; }
   main > * { min-width:0; }
   @media (min-width: 900px) { main { grid-template-columns: minmax(0,1fr) minmax(0,1fr); } .wide { grid-column: 1 / -1; } }
-  #app[hidden] { display:none; }
-  /* a desktop browser: the prism fills the window beside a column of panels; no scrolling the page */
-  @media (min-width: 900px) {
-    html, body { height:100%; overflow:hidden; }
-    #app { display:grid; grid-template-columns:minmax(0,1fr) 400px; grid-template-rows:auto minmax(0,1fr); height:100vh; }
-    #app > header { grid-column:1 / -1; position:static; }
-    #stage { grid-column:1; grid-row:2; min-height:0; overflow:hidden; }
-    #net { height:100%; }
-    main { grid-column:2; grid-row:2; grid-template-columns:minmax(0,1fr); overflow-y:auto; padding-top:12px; border-left:1px solid var(--line); align-content:start; }
-    main .wide { grid-column:auto; }
-    #chatsheet { left:auto; width:min(520px, 46vw); height:calc(100vh - 12px); top:6px; border:1px solid var(--mid); }
-  }
   .card { background:var(--card); border:1px solid var(--line); border-radius:4px; padding:10px 12px; }
   .card h2 { margin:0 0 8px; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--mid); font-weight:700; }
   .card h2::before { content:"[ "; color:var(--dim); } .card h2::after { content:" ]"; color:var(--dim); }
@@ -233,12 +221,17 @@ const IS_PHONE = (() => { const f = globalThis.__CB_PHONE; if (f !== undefined) 
 const HOP_DELAY = .4;        // seconds a light waits at every node on its way (the one tunable for the pause)
 const HOP_TRAVEL = .5;       // seconds a light takes to cross one hop
 const VIS_SECS = 60;         // a node stays visible this long after the last signal that passed through it
-const VIS_FADE = 4;          // then fades out over this long
+const VIS_FADE = 4;          // then fades out over this long, down to a faint ghost (never fully invisible) so the shape of the brain stays readable
+const VIS_GHOST = .1;
+const lineVis = (v) => Math.max(0, (v - VIS_GHOST) / (1 - VIS_GHOST));   // 0 for a ghost, 1 for a lit node: lines and labels only belong to nodes that are really visible
 const SCAR_SECS = 600;       // a node where something failed stays visible, with a red mark, for ten minutes
 const IDLE_HALF = 240, GRAV_TAU = 30;   // gravity: how fast use fades, and how slowly a node rises or sinks (seconds)
 const MAX_SATS = 8;          // satellites one parent shows; the rest are counted as "+N"
 const SAT_R = IS_PHONE ? .04 : .036;
 const MIN_SEP = IS_PHONE ? .058 : .07, PLANE_R = .9, HOLE_R = .15;
+const TOOL_R = .34, MIN_SEP_TOOL = IS_PHONE ? .026 : .03;   // tools pack tightly into a small cluster (a third of the plane's radius), files spread wide
+const TOOL_GROUPS = { sh: 0, pkg: 0, srv: 0, br: 0, gh: 0, find: 1, web: 2, mcp: 3, skill: 3 };   // Bash / Grep+Glob / web / MCP and skills: each forms its own clump
+const toolGroup = (kind) => TOOL_GROUPS[kind] ?? 0;
 const LAYER_Y = IS_PHONE ? [.7, 0, 0, -.7] : [.7, .24, -.24, -.7];
 const BAND = IS_PHONE ? [null, [-.27, .27], [-.27, .27], [-.04, .04]] : [null, [-.15, .15], [-.15, .15], [-.04, .04]];
 const CAP_LAYER = IS_PHONE ? 120 : 300;
@@ -261,17 +254,19 @@ const gauss = (h, salt) => Math.sqrt(-2 * Math.log(Math.max(1e-6, unit(h, salt))
 // ---- fixed positions: a node's spot on its layer's flat plane is chosen once, from its name ----
 const groupOf = (l) => IS_PHONE && (l === 1 || l === 2) ? "tf" : "l" + l;
 // a loose cloud: each kind of node has its own soft centre; a name picks a spot around it that overlaps no neighbour
-function placeXZ(key, kind, others, hole) {
-  const h = fnv(key), kh = fnv("kind:" + kind), ca = unit(kh, 1) * 2 * Math.PI, cr = (hole ? .42 : .12) + .3 * unit(kh, 2);
-  let best = null, gapBest = -1;
+function placeXZ(key, kind, others, hole, layer) {
+  const h = fnv(key), tool = layer === 1, kh = fnv("kind:" + kind);
+  const ca = tool ? (toolGroup(kind) + .5) * Math.PI / 2 + .4 : unit(kh, 1) * 2 * Math.PI, cr = tool ? .15 : (hole ? .42 : .12) + .3 * unit(kh, 2), lim = tool ? TOOL_R : PLANE_R;
+  let best = null, roomBest = -1;
   for (let k = 0; k < 48; k++) {
-    const sig = .14 + .014 * k;
+    const sig = tool ? .05 + .007 * k : .14 + .014 * k;
     let x = cr * Math.cos(ca) + gauss(h, 3 + 2 * k) * sig, z = cr * Math.sin(ca) + gauss(h, 4 + 2 * k) * sig, r = Math.hypot(x, z);
-    if (r > PLANE_R) { x *= PLANE_R / r; z *= PLANE_R / r; r = PLANE_R; }
+    if (r > lim) { x *= lim / r; z *= lim / r; r = lim; }
     if (hole && r < HOLE_R) { const q = HOLE_R / Math.max(1e-6, r); x = r < 1e-6 ? HOLE_R : x * q; z *= r < 1e-6 ? 1 : q; }
-    let gap = 9; for (const o of others) { const d = Math.hypot(o.x - x, o.z - z); if (d < gap) gap = d; if (gap < MIN_SEP) break; }
-    if (gap >= MIN_SEP) return { x, z };
-    if (gap > gapBest) { gapBest = gap; best = { x, z }; }
+    let room = 9;   // how far this spot is from clashing: the smallest (distance - the gap those two need)
+    for (const o of others) { const d = Math.hypot(o.x - x, o.z - z) - (tool && o.layer === 1 ? MIN_SEP_TOOL : MIN_SEP); if (d < room) { room = d; if (room < 0) break; } }
+    if (room >= 0) return { x, z };
+    if (room > roomBest) { roomBest = room; best = { x, z }; }
   }
   return best;
 }
@@ -279,7 +274,7 @@ function placeXZ(key, kind, others, hole) {
 function placeIn(phys, key, layer, kind) {
   if (phys.has(key)) return phys.get(key);
   const group = groupOf(layer), others = []; for (const p of phys.values()) if (p.group === group) others.push(p);
-  const { x, z } = placeXZ(key, kind, others, layer === 3), [lo, hi] = bandOf(layer), h0 = lo + unit(fnv(key), 77) * (hi - lo);
+  const { x, z } = placeXZ(key, kind, others, layer === 3, layer), [lo, hi] = bandOf(layer), h0 = lo + unit(fnv(key), 77) * (hi - lo);
   const rec = { x, z, h0, h: h0, group, layer }; phys.set(key, rec); return rec;
 }
 // gravity moves a node up and down only: busy, recent nodes rise toward Claude (never past the top of their band), idle ones sink back
@@ -302,7 +297,7 @@ function visOf(n, t) {
   if (n.open) return 1;                                           // open items stay lit until resolved
   if (n.scar && n.scar[0] <= t && t - n.scar[0] < SCAR_SECS) return 1;   // an error scar keeps its node
   const age = Math.max(0, t - n.last);
-  return age <= VIS_SECS ? 1 : Math.max(0, 1 - (age - VIS_SECS) / VIS_FADE);
+  return age <= VIS_SECS ? 1 : Math.max(VIS_GHOST, 1 - (age - VIS_SECS) / VIS_FADE);
 }
 
 // ---- hop by hop: the light crosses one hop, waits HOP_DELAY at the node (which flashes), crosses the next ----
@@ -408,6 +403,14 @@ function commitOf(text) { const m = String(text || "").match(/^\[([^\]\s]+)(?: \
 const prTitleOf = (cmd) => { const m = String(cmd || "").match(/(?:--title|-t)(?:=|\s+)("(?:[^"\\]|\\.)*"|'[^']*'|[^\s"']+)/); return m ? m[1].replace(/^["']|["']$/g, "") : ""; };
 const prRefOf = (text) => { const m = String(text || "").match(/github\.com\/([^\s/]+)\/([^\s/]+)\/pull\/(\d+)/); return m ? { repo: m[1] + "/" + m[2], n: +m[3] } : null; };
 
+// ---- hover: a simple spatial grid over the visible nodes' screen spots, so a lookup touches only the few nodes near the pointer ----
+const gridKey = (cx, cy) => (cx + 4096) * 16384 + (cy + 4096);
+function buildGrid(hits, cell) { const g = new Map(); for (const h of hits) { const k = gridKey(Math.floor(h[0] / cell), Math.floor(h[1] / cell)), a = g.get(k); if (a) a.push(h); else g.set(k, [h]); } return { cell, g }; }
+function gridNearest(grid, x, y, r) {
+  let best = null, bd = r; const c = grid.cell, cx = Math.floor(x / c), cy = Math.floor(y / c), span = Math.ceil(r / c);
+  for (let dx = -span; dx <= span; dx++) for (let dy = -span; dy <= span; dy++) { const a = grid.g.get(gridKey(cx + dx, cy + dy)); if (a) for (const h of a) { const d = Math.hypot(h[0] - x, h[1] - y); if (d < bd) { bd = d; best = h; } } }
+  return best;
+}
 // ---- fresh state for one session's four layers ----
 const newNode = (key, label, layer) => ({ key, label, layer, kind: kindOf(key), count: 0, what: "", first: null, last: null, level: 0, lt: 0, color: 0, hist: [], scar: null, open: false, sats: [], foldedKeys: new Set(), parent: null, sat: false, slot: null, state: null, born: 0, dh: 0 });
 const newLayers = () => ({ sets: [0, 1, 2, 3].map((l) => ({ nodes: [], folded: new Set(), more: Object.assign(newNode("+" + l, "+", l), { more: true }) })), by: new Map(), subs: [], pulses: [], links: new Map(), recentEdit: null, leads: [], trail: [], traces: [], reads: [], openFail: [], reruns: new Map(), markers: [], staged: new Set(), edited: new Set(), pending: [], todos: new Map(), asks: new Map(), commits: [] });
@@ -1243,12 +1246,12 @@ function animateMoney(dt, wall) {
 }
 
 // ---------- the rotating hexagon network ----------
-const cv = $("net"), ctx = cv.getContext("2d"), DESKTOP = window.matchMedia ? window.matchMedia("(min-width: 900px)") : { matches: false };
+const cv = $("net"), ctx = cv.getContext("2d");
 function project(p, angle, aspect) {
   const [s, c] = [Math.sin(angle), Math.cos(angle)];
   const x = p[0] * c + p[2] * s, z = -p[0] * s + p[2] * c, tilt = .42, ts = Math.sin(tilt), tc = Math.cos(tilt);
   const y = p[1] * tc + z * ts, z2 = -p[1] * ts + z * tc, k = 6 / (6 + z2);
-  const sc = aspect >= 1.2 ? .46 : .36, [sx, sy] = aspect >= 1 ? [sc / aspect, sc] : [sc, sc * aspect];
+  const [sx, sy] = aspect >= 1 ? [.36 / aspect, .36] : [.36, .36 * aspect];
   return [.5 + x * k * sx, .5 + y * k * sy, Math.max(0, Math.min(1, (1.2 - z2) / 2.4))];
 }
 const HEX = (() => { const e = [], pts = [...Array(6)].map((_, i) => [Math.cos(i * Math.PI / 3), Math.sin(i * Math.PI / 3)]);
@@ -1274,7 +1277,7 @@ const LINK_HALF = 150, READ_WIN = 120, TRACE_SECS = 24, TRACE_TRAVEL = 4, FIX_OP
 const linkStrength = (l, t) => l.level * Math.pow(.5, Math.max(0, t - l.lt) / LINK_HALF);
 const traceStrength = (tr, t) => { const age = Math.max(0, t - tr.start); return tr.kind === "fix" ? (tr.resolved != null ? Math.max(0, 1 - Math.max(0, t - tr.resolved) / FIX_FADE) : Math.max(0, 1 - age / FIX_OPEN)) : Math.max(0, 1 - age / TRACE_SECS); };
 const traceGreen = (tr, t) => tr.resolved != null ? Math.max(0, 1 - Math.max(0, t - tr.resolved) / FIX_GREEN) : 0;
-const LAYER_RGB = [[90, 255, 215], [255, 196, 70], [150, 225, 140], [130, 210, 255]], RED = [255, 85, 70], USER = LAYER_RGB[3], AMBER = LAYER_RGB[1], LASER = [150, 255, 235], GREEN = [90, 255, 140], VIOLET = [190, 140, 255], GREY = [140, 150, 150];
+const LAYER_RGB = [[90, 255, 215], [255, 176, 60], [110, 150, 255], [130, 210, 255]], RED = [255, 85, 70], USER = LAYER_RGB[3], AMBER = LAYER_RGB[1], LASER = [150, 255, 235], GREEN = [90, 255, 140], VIOLET = [190, 140, 255], GREY = [140, 150, 150];
 const pulseRGB = (pl) => pl.color === 99 ? RED : PALETTE[(pl.color || 0) % 8];
 const mmss = (s) => Math.floor(Math.max(0, s) / 60) + ":" + String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0");
 const sinceStr = (s) => s < 60 ? Math.floor(s) + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h" + String(Math.floor(s / 60) % 60).padStart(2, "0") + "m";
@@ -1288,6 +1291,11 @@ const along = (a, z, t, curved) => { const p = [a[0] + (z[0] - a[0]) * t, a[1] +
 const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${Math.max(0, Math.min(1, a))})`;
 const lerp = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
 
+// a node's brightness: its lit value while it is visible, easing down to a faint ghost (about 10%) when nothing has touched it for a while
+const ghost = (x, v) => VIS_GHOST + (Math.max(x, VIS_GHOST) - VIS_GHOST) * lineVis(v);
+// the two looks: tools are small bright diamonds in a warm colour, files larger soft circles in a cool one (the legend draws the same shapes)
+function diamond(p, col, r, glow) { if (glow > 1) { ctx.shadowColor = col; ctx.shadowBlur = glow * .7; } ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(p[0], p[1] - r); ctx.lineTo(p[0] + r * .85, p[1]); ctx.lineTo(p[0], p[1] + r); ctx.lineTo(p[0] - r * .85, p[1]); ctx.closePath(); ctx.fill(); if (glow > 1) ctx.shadowBlur = 0; }
+function softCircle(p, c, k, r, glow) { if (k > .16) { ctx.fillStyle = rgba(c, k * .28); ctx.beginPath(); ctx.arc(p[0], p[1], r * 1.9, 0, 7); ctx.fill(); } const col = rgba(c, k); if (glow > 1) { ctx.shadowColor = col; ctx.shadowBlur = glow * .7; } ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fill(); if (glow > 1) ctx.shadowBlur = 0; }
 // where a node is: its fixed spot on its layer's plane, at the height gravity has given it; a satellite hangs beside its parent
 function worldOf(S, n) {
   if (n.sat) { const par = S.layers.by.get(n.parent), pp = par && S.phys.get(par.key); if (!pp) return null; const a = n.ang0 + 2 * Math.PI * n.slot / MAX_SATS; return [pp.x + SAT_R * Math.cos(a), LAYER_Y[par.layer] + pp.h + n.dh, pp.z + SAT_R * Math.sin(a)]; }
@@ -1304,7 +1312,7 @@ function frameVis(S, t) {
   for (const l of [1, 2, 3]) { const set = S.layers.sets[l]; set.more.v = visOf(set.more, t); for (const n of set.nodes) { n.v = visOf(n, t); for (const s of n.sats) s.v = Math.min(visOf(s, t), n.v); } }
 }
 function sessionActivity(S, t) {
-  let s = S.thinking && t - S.thinking < 600 ? .5 : 0; for (const set of S.layers.sets) for (const n of set.nodes) if (n.v > 0) s += nodeAct(n, t) * .5;
+  let s = S.thinking && t - S.thinking < 600 ? .5 : 0; for (const set of S.layers.sets) for (const n of set.nodes) if (n.v > .5) s += nodeAct(n, t) * .5;
   const main = S.clusters.find((c) => c.agent === "main");
   return Math.min(1, s / 3 * 1.6 + (main ? S.act(main, t) * .6 : 0));
 }
@@ -1327,7 +1335,7 @@ function drawPrism(S, R, o) {
     signalDOM(g, t);
   }
   frameVis(S, t);
-  if (!compact) nodeHits = [];
+  if (!compact) { nodeHits = []; hitGrid = null; }
   ctx.save(); ctx.lineWidth = .9;
   ctx.shadowColor = `rgb(${fr | 0},${fg | 0},${fb | 0})`; ctx.shadowBlur = compact ? 0 : 6;
   for (const [a, b] of HEX) { const p = P(a), q = P(b); ctx.strokeStyle = rgba([fr, fg, fb], (.2 + .45 * (p[2] + q[2]) / 2) * k0); line(p, q); }
@@ -1372,28 +1380,28 @@ function drawPrism(S, R, o) {
   { const depth = depthOf(S, t); if (!compact && depth > .03) { const br = .5 + .5 * Math.sin(Date.now() / 1000 * 2 * Math.PI / 6), r0 = Math.min(W, H) * .045;
       for (let g = 0; g < 2; g++) { ctx.strokeStyle = rgba(hotMix(LAYER_RGB[0], .2 * depth), depth * (.4 - .15 * g) * (.7 + .3 * br) * k0); ctx.lineWidth = 1.4 - .4 * g; ctx.beginPath(); ctx.arc(cen[0], cen[1], r0 * (1 + .55 * g + .1 * br), 0, 7); ctx.stroke(); } ctx.lineWidth = .9; } }
   const tags = [], labels = [];
-  const vis = (key) => { const n = L.by.get(key); return n && n.v > .03 ? n : null; };
+  const vis = (key) => { const n = L.by.get(key); return n && lineVis(n.v) > .03 ? n : null; };
   if (!compact) {
     ctx.lineWidth = .9;
     // a satellite hangs on a thread to its parent; a commit has faint lines to the files it included (only between visible nodes)
-    for (let l = 1; l <= 3; l++) for (const n of L.sets[l].nodes) { if (n.v <= .03) continue; const pp = P(worldOf(S, n));
-      for (const s of n.sats) { if (s.v <= .03) continue; const act = nodeAct(s, t), sp = P(worldOf(S, s)); ctx.strokeStyle = rgba(LAYER_RGB[n.layer], (.08 + .22 * act) * s.v * k0); line(pp, sp);
-        if (s.files) for (const fk of s.files) { const f = vis(fk); if (f) { ctx.strokeStyle = rgba(LAYER_RGB[1], .1 * Math.min(s.v, f.v) * k0); line(sp, P(worldOf(S, f))); } } } }
+    for (let l = 1; l <= 3; l++) for (const n of L.sets[l].nodes) { if (lineVis(n.v) <= .03) continue; const pp = P(worldOf(S, n));
+      for (const s of n.sats) { if (lineVis(s.v) <= .03) continue; const act = nodeAct(s, t), sp = P(worldOf(S, s)); ctx.strokeStyle = rgba(LAYER_RGB[n.layer], (.08 + .22 * act) * lineVis(s.v) * k0); line(pp, sp);
+        if (s.files) for (const fk of s.files) { const f = vis(fk); if (f) { ctx.strokeStyle = rgba(LAYER_RGB[1], .1 * lineVis(Math.min(s.v, f.v)) * k0); line(sp, P(worldOf(S, f))); } } } }
     // co-use lines: between two visible nodes touched by one action; they fade with their nodes and brighten with joint use
-    for (const lk of L.links.values()) { const a = vis(lk.a), b = vis(lk.b), k = linkStrength(lk, t); if (!a || !b || k < .03) continue; ctx.strokeStyle = rgba(LAYER_RGB[1], (.07 + .3 * k) * Math.min(a.v, b.v) * k0); line(P(worldOf(S, a)), P(worldOf(S, b))); }
+    for (const lk of L.links.values()) { const a = vis(lk.a), b = vis(lk.b), k = linkStrength(lk, t); if (!a || !b || k < .03) continue; ctx.strokeStyle = rgba(LAYER_RGB[1], (.07 + .3 * k) * lineVis(Math.min(a.v, b.v)) * k0); line(P(worldOf(S, a)), P(worldOf(S, b))); }
     // a screenshot keeps a faint line to "you" while it is visible: lit when it lands
-    for (const n of L.sets[3].nodes) if (n.kind === "shot" && n.v > .03) { ctx.strokeStyle = rgba(USER, (.04 + .2 * Math.max(nodeGlow(n, t), nodeAct(n, t))) * n.v * k0); line(P(worldOf(S, n)), you); }
+    for (const n of L.sets[3].nodes) if (n.kind === "shot" && lineVis(n.v) > .03) { ctx.strokeStyle = rgba(USER, (.04 + .2 * Math.max(nodeGlow(n, t), nodeAct(n, t))) * lineVis(n.v) * k0); line(P(worldOf(S, n)), you); }
     // where a change came from, slower and dimmer than a tool path: read -> edited file, and failed command -> edited file (red, green when the re-run passes)
     for (const tr of L.traces) {
       const a = vis(tr.from), b = vis(tr.to); if (!a || !b) continue; const st = traceStrength(tr, t); if (st < .02) continue;
-      const nk = Math.min(a.v, b.v) * (.35 + .65 * Math.max(nodeGlow(a, t), nodeGlow(b, t))), g = traceGreen(tr, t), pa = worldOf(S, a), pb = worldOf(S, b);
+      const nk = lineVis(Math.min(a.v, b.v)) * (.35 + .65 * Math.max(nodeGlow(a, t), nodeGlow(b, t))), g = traceGreen(tr, t), pa = worldOf(S, a), pb = worldOf(S, b);
       const col = tr.kind === "fix" ? RED.map((x, q) => x + ([90, 255, 140][q] - x) * g) : [235, 215, 170], al = tr.kind === "fix" ? (.07 + .22 * st + .4 * g) * nk : (.05 + .15 * st) * nk;
       ctx.strokeStyle = rgba(col, al * k0); line(P(pa), P(pb));
       const u = (t - tr.start) / TRACE_TRAVEL;
       if (u >= 0 && u < 1) for (let k = 0; k < 5; k++) { const q = P(along(pa, pb, Math.max(0, u - .08 * (1 - k / 4)), false)); ctx.fillStyle = rgba(col, (.12 + .25 * k / 4) * nk * k0); ctx.fillRect(q[0] - .8, q[1] - .8, 1.6, 1.6); }
     }
     // the search trail: the pages visited, joined in the order they were visited, dim
-    { const tr = L.trail.map((k) => vis(k)).filter(Boolean); tr.slice(1).forEach((b, n) => { const a = tr[n]; if (a === b) return; ctx.strokeStyle = rgba(hotMix(LAYER_RGB[1], .15), (.06 + .15 * (n + 1) / tr.length) * Math.min(a.v, b.v) * k0); line(P(worldOf(S, a)), P(worldOf(S, b))); }); }
+    { const tr = L.trail.map((k) => vis(k)).filter(Boolean); tr.slice(1).forEach((b, n) => { const a = tr[n]; if (a === b) return; ctx.strokeStyle = rgba(hotMix(LAYER_RGB[1], .15), (.06 + .15 * (n + 1) / tr.length) * lineVis(Math.min(a.v, b.v)) * k0); line(P(worldOf(S, a)), P(worldOf(S, b))); }); }
   }
   // lights: hop by hop. The line behind a light stays faintly lit until the whole path has finished.
   ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineWidth = .9; ctx.lineCap = "butt";
@@ -1468,7 +1476,7 @@ function drawPrism(S, R, o) {
   // tools, files and you-layer nodes: only the visible ones are drawn; the busiest few carry a label (hover or tap a node to see it)
   const busyN = phone ? 3 : 5;
   for (let l = 1; l <= 3; l++) {
-    const set = L.sets[l], all = [...set.nodes, set.more].filter((n) => n.v > .02);
+    const set = L.sets[l], all = [...set.nodes, set.more].filter((n) => n.v > .02 && !(n.more && n.v <= VIS_GHOST));
     const busy = new Set(all.filter((n) => !n.more && l < 3 && n.v > .9).sort((a, b) => b.count - a.count).slice(0, busyN).map((n) => n.key));
     for (const n of all) {
       const w = worldOf(S, n); if (!w) continue; const p = P(w), a = nodeAct(n, t), g = nodeGlow(n, t), sc = scarLevel(n, t);
@@ -1477,27 +1485,30 @@ function drawPrism(S, R, o) {
       else if (n.kind === "pr") base = n.state === "merged" ? VIOLET : n.state === "closed" ? GREY : base;
       else if (n.kind === "todo") { dimK = n.state === "pending" ? .45 : 1; if (n.state === "done") base = GREEN; }
       else if (n.kind === "ask") dimK = n.open ? 1 : .8;
-      const c0 = hotMix(base, Math.min(.9, a * .7)), c = c0.map((x, q) => Math.round(x + (RED[q] - x) * .65 * sc)), k = (.42 + .58 * Math.max(g, a)) * (.6 + .4 * p[2]) * (.45 + .55 * lit) * n.v * dimK;
-      const size = n.more ? 2.2 : l === 1 ? 1.3 + 1.1 * g + 1.6 * a : l === 2 ? (phone ? .85 : 1.1) + .8 * g + 1.5 * a : 1.7 + 1.2 * g + 1.8 * a;
-      dot(p, rgba(c, k), size * (.8 + .4 * p[2]), a > .08 ? a * 12 : 0);
-      if (sc > .05) { ctx.strokeStyle = rgba(RED, .5 * sc * n.v); ctx.lineWidth = .8; ctx.beginPath(); ctx.arc(p[0], p[1], size + 3, 0, 7); ctx.stroke(); }   // the scar: a faint red mark
-      if (n.kind === "pr" || n.kind === "ask") { ctx.strokeStyle = rgba(c, .6 * n.v * (n.open ? 1 : .4)); ctx.lineWidth = .8; ctx.beginPath(); ctx.arc(p[0], p[1], size + 2.5, 0, 7); ctx.stroke(); }
+      const gl = Math.max(g, a), kBase = (l === 1 ? .72 + .28 * gl : l === 2 ? .42 + .4 * gl : .42 + .58 * gl) * (.6 + .4 * p[2]) * (.45 + .55 * lit) * dimK;
+      const c0 = hotMix(base, Math.min(.9, a * .7)), c = c0.map((x, q) => Math.round(x + (RED[q] - x) * .65 * sc)), k = ghost(kBase, n.v);   // a node nobody has touched for a while is a faint ghost, not gone
+      const size = n.more ? 2.2 : l === 1 ? 2 + .7 * g + 1.2 * a : l === 2 ? (phone ? 2 : 2.6) + .6 * g + 1.3 * a : 1.7 + 1.2 * g + 1.8 * a, rr = size * (.8 + .4 * p[2]) * (phone ? .85 : 1), glow = a > .08 ? a * 12 : 0;
+      if (l === 1 && !n.more) diamond(p, rgba(c, k), rr, glow);          // tools: small bright diamonds, warm
+      else if (l === 2 && !n.more) softCircle(p, c, k, rr, glow);        // files: larger soft circles, cool
+      else dot(p, rgba(c, k), size * (.8 + .4 * p[2]), glow);
+      if (sc > .05) { ctx.strokeStyle = rgba(RED, .5 * sc); ctx.lineWidth = .8; ctx.beginPath(); ctx.arc(p[0], p[1], size + 3, 0, 7); ctx.stroke(); }   // the scar: a faint red mark
+      if (n.kind === "pr" || n.kind === "ask") { ctx.strokeStyle = rgba(c, (.15 + .45 * lineVis(n.v)) * (n.open ? 1 : .5)); ctx.lineWidth = .8; ctx.beginPath(); ctx.arc(p[0], p[1], size + 2.5, 0, 7); ctx.stroke(); }
       const picked = sel && sel.key === n.key, hot = hov && hov.key === n.key;
       if (!compact && n.v > .3) nodeHits.push([p[0], p[1], n]);
       if (picked || hot) { ctx.strokeStyle = rgba([226, 255, 230], .7); ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(p[0], p[1], 6.5, 0, 7); ctx.stroke(); }
-      if (!compact && (picked || hot || a > .25 || busy.has(n.key) || n.more)) labels.push([picked || hot ? 100 : a * 4 + g + Math.log1p(n.count) * .1 + (p[2] > .5 ? .3 : 0), p, `${n.more ? "+" + set.folded.size : oneLine(n.label, 14)}${n.count > 1 ? " ×" + n.count : ""}` + (sc > .05 ? " ✗" : "") + ((a > .25 || picked) && n.what && !n.more && !n.what.startsWith(n.label) ? " " + oneLine(n.what, 22) : ""), picked || hot ? [226, 255, 230] : c, a > .25 || picked || hot, picked || hot ? 1 : Math.max(g * .6, a, .35) * n.v]);
+      if (!compact && lineVis(n.v) > .3 && (picked || hot || a > .25 || busy.has(n.key) || n.more)) labels.push([picked || hot ? 100 : a * 4 + g + Math.log1p(n.count) * .1 + (p[2] > .5 ? .3 : 0), p, `${n.more ? "+" + set.folded.size : oneLine(n.label, 14)}${n.count > 1 ? " ×" + n.count : ""}` + (sc > .05 ? " ✗" : "") + ((a > .25 || picked) && n.what && !n.more && !n.what.startsWith(n.label) ? " " + oneLine(n.what, 22) : ""), picked || hot ? [226, 255, 230] : c, a > .25 || picked || hot, picked || hot ? 1 : Math.max(g * .6, a, .35) * lineVis(n.v)]);
       // satellites: tiny dots hanging on their parent (a name only when just used, on hover or tap; none on a phone)
       for (const s of n.sats) {
         if (s.v <= .02) continue; const sw = worldOf(S, s); if (!sw) continue; const sp = P(sw), sa = nodeAct(s, t), ssc = scarLevel(s, t);
         let sc2 = s.kind === "tc" ? (s.state === "pass" ? GREEN : s.state === "fail" ? RED : LAYER_RGB[2]) : s.kind === "cm" ? hotMix(LAYER_RGB[1], .3) : LAYER_RGB[n.layer];
         sc2 = hotMix(sc2, Math.min(.8, sa * .6)); if (ssc > .05) sc2 = sc2.map((x, q) => Math.round(x + (RED[q] - x) * .65 * ssc));
-        dot(sp, rgba(sc2, (.35 + .5 * sa) * s.v * (.5 + .5 * lit) * (.6 + .4 * sp[2])), (s.kind === "cm" ? 1.5 : .95) + .8 * sa, sa > .08 ? sa * 5 : 0);
+        dot(sp, rgba(sc2, ghost((.35 + .5 * sa) * (.5 + .5 * lit) * (.6 + .4 * sp[2]), s.v)), (s.kind === "cm" ? 1.5 : .95) + .8 * sa, sa > .08 ? sa * 5 : 0);
         const sPick = (sel && sel.key === s.key) || (hov && hov.key === s.key);
         if (!compact && s.v > .3) nodeHits.push([sp[0], sp[1], s]);
         if (sPick) { ctx.strokeStyle = rgba([226, 255, 230], .7); ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(sp[0], sp[1], 4.5, 0, 7); ctx.stroke(); }
-        if (!compact && (sPick || (sa > .25 && !phone))) labels.push([sPick ? 100 : sa * 3, sp, s.label, sPick ? [226, 255, 230] : sc2, sPick, sPick ? 1 : .5 * s.v]);
+        if (!compact && (sPick || (sa > .25 && !phone && lineVis(s.v) > .3))) labels.push([sPick ? 100 : sa * 3, sp, s.label, sPick ? [226, 255, 230] : sc2, sPick, sPick ? 1 : .5 * lineVis(s.v)]);
       }
-      if (!compact && !phone && n.foldedKeys.size && n.v > .3) labels.push([1, [p[0], p[1] - 10, p[2]], "+" + n.foldedKeys.size, LAYER_RGB[l], false, .5]);
+      if (!compact && !phone && n.foldedKeys.size && lineVis(n.v) > .3) labels.push([1, [p[0], p[1] - 10, p[2]], "+" + n.foldedKeys.size, LAYER_RGB[l], false, .5]);
     }
   }
   if (compact) return;
@@ -1510,8 +1521,14 @@ function drawPrism(S, R, o) {
     for (const b of boxes) if (xx < b[0] + b[2] && xx + w > b[0] && y - 6 < b[1] + b[3] && y + 6 > b[1]) return false;
     boxes.push([xx, y - 6, w, 12]); ctx.fillStyle = rgba(col, al); ctx.textBaseline = "middle"; ctx.fillText(s, xx, y); return true;
   };
-  (IS_PHONE ? [[0, "▲ CLAUDE"], [1, "◆ TOOLS · FILES"], [3, "▼ YOU"]] : [[0, "▲ CLAUDE"], [1, "◆ TOOLS"], [2, "◇ FILES"], [3, "▼ YOU"]]).forEach(([l, name]) => { const p = P([1, LAYER_Y[l], 0]); put(name, p[0] - 4, p[1], LAYER_RGB[l], .45, true); });
+  (IS_PHONE ? [[0, "▲ CLAUDE"], [1, "◆ TOOLS · ● FILES"], [3, "▼ YOU"]] : [[0, "▲ CLAUDE"], [1, "◆ TOOLS"], [2, "● FILES"], [3, "▼ YOU"]]).forEach(([l, name]) => { const p = P([1, LAYER_Y[l], 0]); put(name, p[0] - 4, p[1], LAYER_RGB[l], .45, true); });
   if (o.replay) put("replay", R.x - 4, R.y + 14, USER, .55, false);
+  { // legend: the same shapes and colours as the nodes
+    const lx = R.x + 12, ly = R.y + 44; ctx.font = "400 10px ui-monospace, Menlo, monospace"; ctx.textBaseline = "middle"; ctx.fillStyle = rgba([158, 255, 176], .55);
+    diamond([lx, ly], rgba(LAYER_RGB[1], .95), 3.6, 0); ctx.fillStyle = rgba([158, 255, 176], .55); ctx.fillText("tools", lx + 10, ly);
+    softCircle([lx, ly + 14], LAYER_RGB[2], .8, 3.2, 0); ctx.fillStyle = rgba([158, 255, 176], .55); ctx.fillText("files", lx + 10, ly + 14);
+    dot([lx - 1.5, ly + 28], rgba(LAYER_RGB[1], .7), 1, 0); dot([lx + 1.5, ly + 29.5], rgba(LAYER_RGB[2], .7), 1, 0); ctx.fillStyle = rgba([158, 255, 176], .55); ctx.fillText("flags · patterns", lx + 10, ly + 28);
+  }
   labels.sort((a, b) => b[0] - a[0]);
   let shown = 0;
   for (const [, p, text, col, bold, al] of labels) { if (shown >= max) break; if (put(text, p[0], p[1], col, bold ? .9 : .3 + .5 * (al ?? .5), bold)) shown++; }
@@ -1519,16 +1536,28 @@ function drawPrism(S, R, o) {
 }
 
 // Hover (a mouse) or tap a node to see its last five actions.
-let selNode = null, hoverNode = null, nodeHits = [], mouseOver = false, mouseAt = null;
+let selNode = null, hoverNode = null, nodeHits = [], mouseOver = false, mouseAt = null, mouseDirty = false, hitGrid = null, cardSig = "";
+// hover: the mousemove handler only records the pointer; once per animation frame, and only if it moved, one grid lookup finds the node under it
+function hoverStep() {
+  if (!mouseDirty) return; mouseDirty = false;
+  if (!mouseAt || fleetOn || diffOn) { hoverNode = null; return; }
+  if (!hitGrid) hitGrid = buildGrid(nodeHits, 24);
+  const h = gridNearest(hitGrid, mouseAt.x, mouseAt.y, 12), n = h && h[2];
+  if (!n) { hoverNode = null; return; }
+  if (hoverNode && hoverNode.key === n.key) return;     // same node: nothing changes
+  hoverNode = { key: n.key, marker: !!n.marker, label: n.label, hist: n.hist, count: n.count, layer: n.layer, scar: null, v: 1 };
+}
 function nodeCard() {
   const el = $("nodecard"), S = state, pick_ = selNode || hoverNode;
-  const n = pick_ && S ? (pick_.marker ? pick_ : S.layers.by.get(pick_.key)) : null;
-  if (!n || !n.hist.length || fleetOn || diffOn || ambientOn || (!n.marker && !(n.v > .02))) { if (!el.hidden) el.hidden = true; return; }
+  const n = pick_ && S ? (pick_.marker ? pick_ : S.layers.by.get(pick_.key)) : null, show = !!n && n.hist.length > 0 && !fleetOn && !diffOn && !ambientOn && (n.marker || n.v > .02);
+  // the card is rebuilt only when the node under the pointer (or what it shows) changes, never on every frame or every move
+  const sig = show ? [n.key, n.hist.length, n.hist[n.hist.length - 1][0], n.count, n.state, n.label, n.scar ? n.scar[0] : 0].join("|") : "";
+  if (sig === cardSig) return; cardSig = sig;
+  if (!show) { el.hidden = true; return; }
   const nowT = Date.now() / 1000 - LAG, set = n.more ? S.layers.sets[n.layer] : null, err = n.scar && scarLevel(n, nowT) > 0 ? `<div class="r"><span>${esc(new Date(n.scar[0] * 1000).toLocaleTimeString([], { hour12: false }))}</span><span style="color:var(--red)">✗ ${esc(oneLine(n.scar[1], 40))}</span></div>` : "";
   const par = n.sat ? S.layers.by.get(n.parent) : null;
-  const html = `<div class="h">${esc(n.more ? "+" + set.folded.size + " more" : oneLine(n.label, 26))}${n.count > 1 ? " ×" + n.count : ""}${n.state && !n.marker ? ` <span style="color:var(--dim)">· ${esc(n.state)}</span>` : ""}${par ? ` <span style="color:var(--dim)">on ${esc(oneLine(par.label, 14))}</span>` : ""}</div>` + err +
+  el.innerHTML = `<div class="h">${esc(n.more ? "+" + set.folded.size + " more" : oneLine(n.label, 26))}${n.count > 1 ? " ×" + n.count : ""}${n.state && !n.marker ? ` <span style="color:var(--dim)">· ${esc(n.state)}</span>` : ""}${par ? ` <span style="color:var(--dim)">on ${esc(oneLine(par.label, 14))}</span>` : ""}</div>` + err +
     n.hist.slice().reverse().map(([t, what]) => `<div class="r"><span>${esc(new Date(t * 1000).toLocaleTimeString([], { hour12: false }))}</span><span>${esc(oneLine(what, 44))}</span></div>`).join("");
-  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
   el.hidden = false;
   // keep the card on the side of the stage the node isn't on
   const hit = nodeHits.find((h) => h[2] === n || h[2].key === n.key), left = hit && hit[0] > cv.clientWidth / 2;
@@ -1592,10 +1621,11 @@ function ambientFor(sess, dt) {
 let lastFrame = performance.now(), rot = 0;
 function frame() {
   requestAnimationFrame(frame);
+  hoverStep();
   const wall = performance.now(), dt = Math.min(.5, (wall - lastFrame) / 1000); lastFrame = wall;
   animateMoney(dt, wall);
   const live = fleetOn ? [...sessions.values()].filter(isLive).length : 0;
-  const want = fleetOn && !DESKTOP.matches ? Math.max(1, Math.ceil(Math.min(12, live) / (cv.clientWidth < 520 ? 2 : cv.clientWidth < 900 ? 3 : 4))) * (cv.clientWidth < 520 ? 200 : 240) + "px" : "";
+  const want = fleetOn ? Math.max(1, Math.ceil(Math.min(12, live) / (cv.clientWidth < 520 ? 2 : cv.clientWidth < 900 ? 3 : 4))) * (cv.clientWidth < 520 ? 200 : 240) + "px" : "";
   if (cv.style.height !== want) cv.style.height = want;
   const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
@@ -1612,6 +1642,7 @@ function frame() {
   if (ambientOn) { signalDOM(BLANK_SIG, 0); nodeHits = []; stepGravity(a.S, a.clock, dt); drawPrism(a.S, { x: 0, y: 0, w: W, h: H }, { angle, compact: false, lit: .45, t: a.clock, replay: true }); nodeCard(); return; }
   if (S) stepGravity(S, t, dt);
   drawPrism(S || EMPTY, { x: 0, y: 0, w: W, h: H }, { angle, compact: false, lit: 1 });
+  if (!S) { ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textBaseline = "middle"; ctx.textAlign = "center"; ctx.fillStyle = rgba([158, 255, 176], .7); ctx.fillText("waiting for a session…", W / 2, H * .9); ctx.textAlign = "left"; }
   nodeCard();
 }
 
@@ -1671,19 +1702,18 @@ function start() {
   $("fleet").onclick = () => setFleet(!fleetOn);
   // Tap a fleet card to open that session. Hover (mouse) or tap a node to see its last five actions. A tap on empty space opens the fleet (touch only).
   const coarse = window.matchMedia ? window.matchMedia("(pointer: coarse)") : { matches: false };
-  const nearest = (x, y, r) => nodeHits.map((h) => [Math.hypot(h[0] - x, h[1] - y), h]).filter((d) => d[0] < r).sort((a, b) => a[0] - b[0])[0];
   cv.addEventListener("click", (e) => {
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     if (fleetOn) { const h = fleetHits.find((h) => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h); if (h) pick(h.id, true); }
     else if (!diffOn) {
-      const near = nearest(x, y, coarse.matches ? 22 : 12);
-      if (near) { const n = near[1][2]; selNode = selNode && selNode.key === n.key ? null : { key: n.key, marker: !!n.marker, label: n.label, hist: n.hist, count: n.count, layer: n.layer, scar: null, v: 1 }; }
+      const near = gridNearest(hitGrid || (hitGrid = buildGrid(nodeHits, 24)), x, y, coarse.matches ? 22 : 12);
+      if (near) { const n = near[2]; selNode = selNode && selNode.key === n.key ? null : { key: n.key, marker: !!n.marker, label: n.label, hist: n.hist, count: n.count, layer: n.layer, scar: null, v: 1 }; }
       else if (selNode) selNode = null;
       else if (coarse.matches) setFleet(true);
     }
   });
-  cv.addEventListener("mousemove", (e) => { mouseOver = true; const r = cv.getBoundingClientRect(), near = fleetOn || diffOn ? null : nearest(e.clientX - r.left, e.clientY - r.top, 12); const n = near && near[1][2]; hoverNode = n ? { key: n.key, marker: !!n.marker, label: n.label, hist: n.hist, count: n.count, layer: n.layer, scar: null, v: 1 } : null; });
-  cv.addEventListener("mouseleave", () => { mouseOver = false; hoverNode = null; });
+  cv.addEventListener("mousemove", (e) => { mouseOver = true; mouseAt = { x: e.offsetX, y: e.offsetY }; mouseDirty = true; });   // nothing else here: no lookups, no DOM
+  cv.addEventListener("mouseleave", () => { mouseOver = false; mouseAt = null; mouseDirty = true; });
   $("diff").onclick = () => setDiff(!diffOn);
   $("chat").onclick = () => { chatOn = !chatOn; if (state) renderChat(state, Date.now() / 1000 - LAG); };
   $("chatx").onclick = () => { chatOn = false; renderChat(state || { msgs: [] }, 0); };

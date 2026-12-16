@@ -24,7 +24,7 @@ export function load({ phone = false } = {}) {
   vm.runInContext(code, ctx);
   const get = (expr) => vm.runInContext(expr, ctx);
   return { ctx, get, api: get(`({ build, newSession, visOf, hopSchedule, hopSecs, hopLeg, shSplit, shTokens, parseSeg, flagsOf, pkgsOf, serversOf, fnNames, tcNames, testResults, commitOf, placeIn, stepGravity, newLayers,
-    bandOf, groupOf, kindOf, satKey, capFor, get HOP_DELAY() { return HOP_DELAY; }, get HOP_TRAVEL() { return HOP_TRAVEL; }, get VIS_SECS() { return VIS_SECS; }, get VIS_FADE() { return VIS_FADE; }, get SCAR_SECS() { return SCAR_SECS; },
+    bandOf, groupOf, kindOf, satKey, capFor, toolGroup, buildGrid, gridNearest, lineVis, get VIS_GHOST() { return VIS_GHOST; }, get TOOL_R() { return TOOL_R; }, get MIN_SEP_TOOL() { return MIN_SEP_TOOL; }, get HOP_DELAY() { return HOP_DELAY; }, get HOP_TRAVEL() { return HOP_TRAVEL; }, get VIS_SECS() { return VIS_SECS; }, get VIS_FADE() { return VIS_FADE; }, get SCAR_SECS() { return SCAR_SECS; },
     get MIN_SEP() { return MIN_SEP; }, get MAX_SATS() { return MAX_SATS; }, get LAYER_Y() { return LAYER_Y; }, get IS_PHONE() { return IS_PHONE; } })`) };
 }
 
