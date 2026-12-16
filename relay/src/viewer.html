@@ -31,6 +31,7 @@
   #stage.wait::after { content:""; position:absolute; inset:0; pointer-events:none; box-shadow:inset 0 0 28px rgba(255,196,70,.35); animation:breathe 1.6s ease-in-out infinite; }
   @keyframes breathe { 50% { opacity:.25; } }
   #thought { position:absolute; left:10px; right:10px; bottom:6px; font-size:11px; color:var(--hot); opacity:.8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none; }
+  #thought[hidden] { display:none; }
   #thought::before { content:"> "; color:var(--mid); }
   #tag { position:absolute; top:6px; left:10px; right:10px; display:flex; justify-content:space-between; font-size:10px; font-weight:700; letter-spacing:.08em; pointer-events:none; }
   #tag span { padding:0 5px; border-radius:2px; } #loopTag { background:#3a0d08; color:var(--red); } #waitTag { background:#3a2c05; color:var(--amber); margin-left:auto; }
@@ -782,7 +783,13 @@ function drawPrism(S, R, o) {
   const t = Date.now() / 1000 - LAG, L = S.layers, W = R.w, H = R.h, aspect = W / H, lit = o.lit ?? 1, compact = !!o.compact;
   const P = (p) => { const s = project(p, o.angle, aspect); return [R.x + s[0] * W, R.y + (1 - s[1]) * H, s[2]]; };
   const line = (p, q) => { ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); };
-  const k0 = .4 + .6 * lit, [fr, fg, fb] = hsv(phosphor(S.penHue), .75, .95);
+  const k0 = .4 + .6 * lit;
+  let [fr, fg, fb] = hsv(phosphor(S.penHue), .75, .95);
+  if (!compact && S !== EMPTY) { // error flash: the wireframe flickers red; thought line, loop and waiting tags
+    const g = S.sig, age = t - (g.errorAt ?? -9);
+    if (age >= 0 && age < 1) { const w = (1 - age) * (Math.floor(performance.now() / 70) % 2 ? .35 : .8); fr += (255 - fr) * w; fg += (85 - fg) * w; fb += (70 - fb) * w; }
+    signalDOM(g, t);
+  }
   ctx.save(); ctx.lineWidth = .9;
   ctx.shadowColor = `rgb(${fr | 0},${fg | 0},${fb | 0})`; ctx.shadowBlur = compact ? 0 : 6;
   for (const [a, b] of HEX) { const p = P(a), q = P(b); ctx.strokeStyle = rgba([fr, fg, fb], (.2 + .45 * (p[2] + q[2]) / 2) * k0); line(p, q); }
@@ -909,7 +916,8 @@ function frame() {
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
-  if (fleetOn) return drawFleet(W, H, wall);
+  $("thought").hidden = fleetOn;
+  if (fleetOn) { signalDOM(BLANK_SIG, 0); return drawFleet(W, H, wall); }
   const S = state, t = Date.now() / 1000 - LAG, angle = wall / 1000 * .35, aspect = W / H;
   if (S && diffOn) return drawDiff(S, t, angle, aspect, W, H);
   drawPrism(S || EMPTY, { x: 0, y: 0, w: W, h: H }, { angle, compact: false, lit: 1 });
@@ -922,7 +930,7 @@ function drawDiff(S, t, angle, aspect, W, H) {
   // the glowing wireframe
   let [fr, fg, fb] = hsv(phosphor(S ? S.penHue : 200), .75, .95);
   if (S) { const g = S.sig, age = t - (g.errorAt ?? -9);
-    if (age >= 0 && age < 1) { const w = (1 - age) * (Math.floor(wall / 70) % 2 ? .35 : .8); fr += (255 - fr) * w; fg += (85 - fg) * w; fb += (70 - fb) * w; }
+    if (age >= 0 && age < 1) { const w = (1 - age) * (Math.floor(performance.now() / 70) % 2 ? .35 : .8); fr += (255 - fr) * w; fg += (85 - fg) * w; fb += (70 - fb) * w; }
     signalDOM(g, t); }
   ctx.save(); ctx.shadowColor = `rgb(${fr|0},${fg|0},${fb|0})`; ctx.shadowBlur = 8; ctx.lineWidth = 1.1;
   for (const [a, b] of HEX) { const p = P(a), q = P(b), d = (p[2] + q[2]) / 2; ctx.strokeStyle = `rgba(${fr|0},${fg|0},${fb|0},${.3 + .55 * d})`; line(p, q); }
@@ -947,6 +955,7 @@ function drawDiff(S, t, angle, aspect, W, H) {
 }
 
 let notifiedWait = null;
+const BLANK_SIG = { doing: "", errorAt: null, waitAt: null, loop: null };
 function signalDOM(g, t) {
   const set = (id, v) => { const el = $(id); if (el.textContent !== v) el.textContent = v; };
   set("thought", g.doing || "idle");
