@@ -3,7 +3,7 @@
 claude-brain is a read-only live visualizer for Claude Code sessions. The web viewer (relay/src/viewer.html), fed through the relay, is the only view, for desktop browsers and iPhone. The Rust code collects events (hooks, transcript reading, relay) and is changed only for that. The PC terminal view and the Windows exe are frozen: don't change or rebuild them. It never steers Claude.
 
 ## Baseline
-- PR #9's look is the baseline. New features are added on top of it and must not change it: the same prism size and scale on screen, panel widths and font sizes; the same node positions, shapes and movement for PR #9's nodes (files drift as they did, the small ring of user nodes around "you" and the ring of handed-over nodes are as they were); nodes are always visible (no hide-until-signal, no fade-out); tapping a node shows its last five actions and there is no hover handler. Compare with `git show 2b25b19:relay/src/viewer.html` before changing anything visual.
+- PR #9's look is the baseline. New features are added on top of it and must not change it: the same prism size and scale on screen, panel widths and font sizes; the same node positions, shapes and movement for PR #9's nodes (files drift as they did, the small ring of user nodes around "you" and the ring of handed-over nodes are as they were); nodes are always visible (no hide-until-signal, no fade-out; even the oldest, least used node keeps about half its brightness); tapping a node shows its last five actions and there is no hover handler. Compare with `git show 2b25b19:relay/src/viewer.html` before changing anything visual.
 - If a feature can't fit without changing that look, leave it out and tell the user which.
 - The exceptions the user asked for: the middle layer is split into a tools plane (warm diamonds in small clumps by type) above a files plane (larger cool circles, spread as before), with a legend, and the hop delay is 0.4 s.
 
@@ -18,8 +18,8 @@ Three layers as in PR #9, the middle one split into two planes.
 
 1. Claude: neuron cluster, thinking pulse and timer, a glow that deepens with thinking tokens, and the subagent hexagon. No other nodes.
 2. Tools and files (PR #9's "uses" layer, as two planes):
-   - Tools, the upper plane: shell command names, web domains, connectors, skills, repos and git branches. One node per name. Tools are small bright warm diamonds packed tightly into a small clump near the centre of the plane (about a third of its radius), one clump per type (Bash, Grep/Glob, web, MCP and skills). Read/Edit/Write make no tool node: they go straight to the file.
-   - Files, the lower plane: one node per file read, edited, created or named in a command, as larger soft cool circles, scattered and drifting exactly as PR #9's nodes did.
+   - Tools, the upper plane: shell command names, web domains, connectors, skills, repos and git branches. One node per name. Tools are small bright warm diamonds packed tightly into a small clump near the centre of the plane (about a third of its radius), one clump per type, spread evenly up and down the plane with some random variation (Bash, Grep/Glob, web, MCP and skills). Read/Edit/Write make no tool node: they go straight to the file.
+   - Files, the lower plane: one node per file read, edited, created or named in a command, as soft cool circles (core radius a third smaller than first, still larger than a tool diamond with its halo), spread all around the layer with some randomness and drifting as PR #9's nodes did.
    - Up to about 300 nodes each for tools and for files in a desktop browser and 120 on iPhone, folding into "+N" past that. A legend in the view shows the same shapes and colours.
    - Satellites (tiny dots) around their parent, up to 8 each with "+N" for the rest, shown by the same timing as PR #9's search-pattern satellites: each command's flags (as written, never their values), each search tool's patterns, the functions an edit changed and the test cases of a test file around their file (green for pass, red for fail), and each commit made in the session around its git branch (with faint lines to the files it included).
 3. You: PR #9's central "you" node, ring of user nodes and ring of handed-over nodes (artifacts, screenshots, files, plan file, CLAUDE.md, DESIGN.md, PLAN.md, the todo list) exactly as they were, plus new nodes placed among them: each todo item (dim when added, lit when Claude starts it, a laser when ticked), each prompt (its phrase packets rise from it), each permission the user allowed (green) or denied (red), each question Claude asked (ringed while it waits), each PR the session opens (`#12 title`, a laser from Claude, then merged or closed). Caps in a desktop browser: 30 todo items, 20 prompts, 20 approvals, 10 questions, 10 PRs, about half that on iPhone, newest kept, older ones folding into "+N".
@@ -36,7 +36,7 @@ Paths (a light only passes through nodes the action really went through; never i
 
 ## Messages
 - User to Claude: each prompt is split into phrase packets of 2 to 5 words, each a wave from that prompt's node up to Claude, staggered. Words are never shown in the prism.
-- Claude to user: each finished block of reply text is a laser from Claude down to a random user node, brighter for longer text.
+- Claude to user: each finished block of reply text is split into phrase packets of 2 to 5 words, the same way as a prompt but the other way: staggered quick packets from Claude down to a random user node, in their own colour (pink) so they differ from your prompts' blue packets. Longer text, more packets.
 - The transcript side panel is the only place message text is shown.
 - Reading a plan file or CLAUDE.md sends a wave up from its "you" node; writing one sends a laser down to it (as in PR #9).
 

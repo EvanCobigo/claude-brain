@@ -230,6 +230,9 @@ const YOU_CAPS = { todo: 30, prompt: 20, appr: 20, ask: 10, pr: 10 };
 const youCap = (key) => Math.max(3, Math.round((YOU_CAPS[String(key).split(":")[0]] || 24) * (IS_PHONE ? .5 : 1)));
 const isFileNode = (k) => String(k).startsWith("f:");
 const TOOL_RGB = [255, 176, 60], FILE_RGB = [110, 150, 255];   // tools: warm, files: cool (the legend uses the same)
+const REPLY_RGB = [255, 140, 220];   // Claude's reply packets (your prompts' packets are the you-layer blue)
+const FILE_CORE = 1.75;              // a file circle's core radius: a third smaller than before, still larger than a tool diamond with its soft halo
+const TOOL_H = .17;                  // tools spread up and down within this much of their plane's height
 const TOOL_Y = .2, FILE_Y = -.2;      // the tools plane above the files plane, inside PR #9's middle layer
 const TOOL_R = .34, TOOL_SEP = IS_PHONE ? .026 : .03, YOU_SEP = .085;
 const TOOL_GROUPS = { sh: 0, gh: 0, br: 0, find: 1, web: 2, mcp: 3, skill: 3 };   // Bash / Grep+Glob / web / MCP: each type forms its own clump
@@ -772,7 +775,10 @@ function build(sess) {
 
   // ---- the conversation: prompt packets, reply lasers, permission gate, interrupt, waiting (same rules as src/talk.rs) ----
   const T = S.talk = { packets: [], waves: [], lasers: [], gateAt: null, snapAt: null, waitSince: null, lastTyped: null };
-  const laser = (ts, power) => { T.lasers.push({ start: ts, node: Number(fnv(ts + "L") % 6n), power }); if (T.lasers.length > 20) T.lasers.shift(); };
+  // Claude's reply, the way your prompt goes the other way: phrase packets (2 to 5 words each) run from Claude down to a user node, staggered, in their own colour
+  const laser = (ts, power, words) => { const node = Number(fnv(ts + "L") % 6n); let at = ts;
+    phraseSizes(Math.max(1, words || 1), "r" + ts).forEach((_, k) => { T.waves.push({ from: ["c"], to: ["u", node], start: at, rgb: REPLY_RGB, dur: 1, power, tag: "" }); at += .1 + .08 * Number(fnv("r" + ts + "s" + k) % 100n) / 100; });
+    if (T.waves.length > 120) T.waves.splice(0, T.waves.length - 120); };
   const phraseSizes = (words, salt) => {
     const out = []; let rem = Math.max(1, words);
     while (rem > 0 && out.length < 12) {
@@ -787,15 +793,15 @@ function build(sess) {
       T.waitSince = null; T.gateAt = null;
       const words = String(e.prompt || "").trim().split(/\s+/).filter(Boolean).length, salt = String(ts); let at = ts;
       const pi = L.lastPrompt ? L.sets[3].nodes.findIndex((n) => n.key === L.lastPrompt) : -1;
-      phraseSizes(words, salt).forEach((_, k) => { if (pi >= 0) { T.waves.push({ from: ["n", 3, pi], to: ["c"], start: at, rgb: USER, dur: 1, tag: "" }); if (T.waves.length > 80) T.waves.shift(); } else T.packets.push({ start: at, node: Number(fnv(salt + "n" + k) % 6n) }); at += .1 + .08 * Number(fnv(salt + "s" + k) % 100n) / 100; });
+      phraseSizes(words, salt).forEach((_, k) => { if (pi >= 0) { T.waves.push({ from: ["n", 3, pi], to: ["c"], start: at, rgb: USER, dur: 1, tag: "" }); if (T.waves.length > 120) T.waves.shift(); } else T.packets.push({ start: at, node: Number(fnv(salt + "n" + k) % 6n) }); at += .1 + .08 * Number(fnv(salt + "s" + k) % 100n) / 100; });
       if (T.packets.length > 60) T.packets.splice(0, T.packets.length - 60);
     } else if (kind === "Typed") {
       // each block of text Claude writes, when it lands in the transcript
-      T.lastTyped = ts; laser(ts, .3 + .7 * Math.min(1, Math.log1p(e.words || 0) / Math.log1p(250)));
+      T.lastTyped = ts; laser(ts, .3 + .7 * Math.min(1, Math.log1p(e.words || 0) / Math.log1p(250)), e.words);
     } else if (kind === "Stop" && ag === "main") {
       T.waitSince = ts; T.gateAt = null;
       // Claude finished its reply: always a laser to you (faint when its words haven't shown up in the last 2 s)
-      if (T.lastTyped == null || ts - T.lastTyped > 2) laser(ts, .3);
+      if (T.lastTyped == null || ts - T.lastTyped > 2) laser(ts, .3, 3);
     }
     else if (kind === "PermissionRequest") { if (T.gateAt == null) T.gateAt = ts; }
     else if (kind === "Notification") {
@@ -1236,14 +1242,14 @@ const unit = (h, salt) => { let x = (h ^ ((BigInt(salt) * 0x9e3779b97f4a7c15n) &
 function seedNode(S, set, n) {
   if (!isFileNode(n.key)) {   // tools: a tight clump per type near the centre of the layer; they stay put
     let p = S.phys.get(n.key);
-    if (!p) { const others = []; for (const q of S.phys.values()) if (q.tool) others.push(q); const xz = placeTool(n.key, others); p = { x: xz.x, z: xz.z, vx: 0, vz: 0, tool: true }; S.phys.set(n.key, p); }
+    if (!p) { const others = []; for (const q of S.phys.values()) if (q.tool) others.push(q); const xz = placeTool(n.key, others); const idx = S.phys.toolN = (S.phys.toolN || 0) + 1, f = (idx * .6180339887 + (unit(fnv(n.key), 31) - .5) * .4 + 8) % 1; p = { x: xz.x, z: xz.z, vx: 0, vz: 0, tool: true, h: (f * 2 - 1) * TOOL_H }; S.phys.set(n.key, p); }   // heights spread evenly (golden-ratio steps) with a random wobble
     n.pos = p; return;
   }
   let p = S.phys.get(n.key);
   if (!p) {
-    const h = fnv(n.key), kh = fnv(kindOf(n.key)), ka = unit(kh, 1) * 2 * Math.PI; let best = null, gapBest = -1;
+    const h = fnv(n.key), idx = S.phys.fileN = (S.phys.fileN || 0) + 1, ka = idx * 2.399963 + unit(h, 1) * .8; let best = null, gapBest = -1;   // each new file goes a golden angle further round the layer: spread all around, with some randomness
     for (let c = 0; c < 8; c++) {
-      const ang = ka + (unit(h, 2 + c * 2) - .5) * 2.4, r = Math.sqrt(BAND_MIN ** 2 + (BAND_MAX ** 2 - BAND_MIN ** 2) * unit(h, 3 + c * 2)), q = { x: r * Math.cos(ang), z: r * Math.sin(ang), vx: 0, vz: 0 };
+      const ang = ka + (unit(h, 2 + c * 2) - .5) * .9, r = Math.sqrt(BAND_MIN ** 2 + (BAND_MAX ** 2 - BAND_MIN ** 2) * unit(h, 3 + c * 2)), q = { x: r * Math.cos(ang), z: r * Math.sin(ang), vx: 0, vz: 0 };
       const gap = Math.min(9, ...set.nodes.filter((o) => o !== n && o.pos && isFileNode(o.key)).map((o) => Math.hypot(o.pos.x - q.x, o.pos.z - q.z)));
       if (gap > gapBest) { gapBest = gap; best = q; } if (gap >= SEP * 1.4) break;
     }
@@ -1287,7 +1293,7 @@ function stepNodes(S, tNow) {
 const HSPREAD = .15 * .7, hOffMemo = new Map(), hOff = (key) => { let v = hOffMemo.get(key); if (v === undefined) { v = (unit(fnv(key), 77) * 2 - 1) * HSPREAD; hOffMemo.set(key, v); } return v; };   // same value as before, hashed once per name instead of every frame
 const nodePos = (S, l, slot) => {
   const set = S.layers.sets[l], n = slot >= 0 ? set?.nodes[slot] : null, off = n ? hOff(n.key) : 0;
-  if (l === 1 && n && n.pos) return [n.pos.x, (isFileNode(n.key) ? FILE_Y : TOOL_Y) + off, n.pos.z];   // the tools plane above the files plane
+  if (l === 1 && n && n.pos) return [n.pos.x, isFileNode(n.key) ? FILE_Y + off : TOOL_Y + (n.pos.h ?? off), n.pos.z];   // the tools plane above the files plane
   if (l === 3 && n && n.pos) return [n.pos.x, -.7 + off * .6, n.pos.z];
   const p = slotPos(l, slot); return [p[0], p[1] + off, p[2]];
 };
@@ -1324,6 +1330,8 @@ const mmss = (s) => Math.floor(Math.max(0, s) / 60) + ":" + String(Math.floor(Ma
 const sinceStr = (s) => s < 60 ? Math.floor(s) + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h" + String(Math.floor(s / 60) % 60).padStart(2, "0") + "m";
 const subPos = (k) => { k = Math.min(k, 11); const ring = Math.floor(k / 6), i = k % 6, a = (i * 60 + (ring ? 30 : 0) - 90) * Math.PI / 180, r = ring ? .62 : .36; return [r * Math.cos(a), .7, r * Math.sin(a)]; };
 const nodeAct = (n, t) => n.level * Math.pow(.5, Math.max(0, t - n.lt) / 3);
+// how bright a node is: even the oldest, least used one keeps about half its brightness
+const nodeAlpha = (g, a, z, lit, st) => (.7 + .3 * Math.max(g, a)) * (.75 + .25 * z) * (.45 + .55 * lit) * (1 - .1 * st);
 const nodeGlow = (n, t) => { const heavy = Math.min(1, Math.log1p(n.count) / Math.log(21)), idle = Math.pow(.5, Math.max(0, t - n.lastTs) / 90); return Math.min(1, .12 + .55 * heavy * idle + .2 * idle); };
 // a point t of the way along a hop: straight, or (between nodes of a multi-step path) bowed upward
 const along = (a, z, t, curved) => { const p = [a[0] + (z[0] - a[0]) * t, a[1] + (z[1] - a[1]) * t, a[2] + (z[2] - a[2]) * t]; if (curved) p[1] += 4 * t * (1 - t) * (.06 + .25 * Math.hypot(z[0] - a[0], z[1] - a[1], z[2] - a[2])); return p; };
@@ -1486,6 +1494,7 @@ function drawPrism(S, R, o) {
     ctx.strokeStyle = rgba(hotMix(LASER, .15 + .65 * fade), (.3 + .7 * l.power) * fade * (.5 + .5 * lit)); ctx.lineWidth = .7 + .9 * l.power; line(cen, tip);
     if (head >= 1) landed[l.node] = Math.max(landed[l.node], l.power * fade);
   }
+  for (const w of T.waves || []) if (w.to[0] === "u") { const age = t - w.start; if (age >= .9 && age < 1.5) landed[w.to[1]] = Math.max(landed[w.to[1]], (w.power || .5) * (1 - (age - .9) / .6)); }   // the user node a reply packet reaches lights up
   ctx.restore();
   // the permission gate: rings spread from "you" while Claude waits for an approval
   if (T.gateAt != null && t >= T.gateAt) {
@@ -1532,8 +1541,8 @@ function drawPrism(S, R, o) {
     // uses nodes are small; only the busiest few carry a label (tap one to see it)
     const busyAt = l === 1 ? Math.max(3, set.nodes.map((n) => n.count).sort((x, y) => y - x)[2] || 0) : 0;
     for (const [slot, n, isMore] of items) {
-      const p = P(nodePos(S, l, slot)), a = Math.max(nodeAct(n, t), pass.get(l + ":" + slot) || 0), g = nodeGlow(n, t), sc = scarLevel(n, t), c0 = hotMix(baseRGB(l, n), Math.min(.9, a * .7)), c = c0.map((x, q) => Math.round(x + (RED[q] - x) * .65 * sc)), k = (.42 + .58 * Math.max(g, a)) * (.6 + .4 * p[2]) * (.45 + .55 * lit) * (1 - .2 * stale(n, t)) * (l === 3 && n.state === "pending" ? .5 : 1);
-      const rr = (isMore ? 2.2 : l === 1 ? (isFileNode(n.key) ? 2.6 + .7 * g + 1.4 * a : 2 + .8 * g + 1.3 * a) : 1.6 + 1.4 * g + 2 * a) * (.8 + .4 * p[2]) * (W < 520 && l === 1 ? .85 : 1);
+      const p = P(nodePos(S, l, slot)), a = Math.max(nodeAct(n, t), pass.get(l + ":" + slot) || 0), g = nodeGlow(n, t), sc = scarLevel(n, t), c0 = hotMix(baseRGB(l, n), Math.min(.9, a * .7)), c = c0.map((x, q) => Math.round(x + (RED[q] - x) * .65 * sc)), k = nodeAlpha(g, a, p[2], lit, stale(n, t)) * (l === 3 && n.state === "pending" ? .7 : 1);
+      const rr = (isMore ? 2.2 : l === 1 ? (isFileNode(n.key) ? FILE_CORE + .45 * g + .95 * a : 2 + .8 * g + 1.3 * a) : 1.6 + 1.4 * g + 2 * a) * (.8 + .4 * p[2]) * (W < 520 && l === 1 ? .85 : 1);
       if (l === 1 && !isMore) { if (isFileNode(n.key)) softCircle(p, c, k, rr, a * 12); else diamond(p, rgba(c, Math.min(1, k * 1.15)), rr, a * 12); }   // files: larger soft circles, tools: small bright diamonds
       else dot(p, rgba(c, k), rr, a * 12);
       if (l === 3 && (n.state === "waiting" || n.state === "open")) { ctx.strokeStyle = rgba(c, .6); ctx.lineWidth = .8; ctx.beginPath(); ctx.arc(p[0], p[1], rr + 2.5, 0, 7); ctx.stroke(); }   // open questions and PRs stay ringed
@@ -1563,7 +1572,7 @@ function drawPrism(S, R, o) {
   { // legend: the same shapes and colours as the nodes (tools: warm diamonds, files: cool circles)
     const lx = R.x + 12, ly = R.y + 44, lc = rgba([158, 255, 176], .55); ctx.font = "400 10px ui-monospace, Menlo, monospace"; ctx.textBaseline = "middle";
     diamond([lx, ly], rgba(TOOL_RGB, .95), 3.6, 0); ctx.fillStyle = lc; ctx.fillText("tools", lx + 10, ly);
-    softCircle([lx, ly + 14], FILE_RGB, .8, 3.2, 0); ctx.fillStyle = lc; ctx.fillText("files", lx + 10, ly + 14);
+    softCircle([lx, ly + 14], FILE_RGB, .8, FILE_CORE + .4, 0); ctx.fillStyle = lc; ctx.fillText("files", lx + 10, ly + 14);
     dot([lx - 1.5, ly + 28], rgba(TOOL_RGB, .7), 1, 0); dot([lx + 1.5, ly + 29.5], rgba(FILE_RGB, .7), 1, 0); ctx.fillStyle = lc; ctx.fillText("flags · functions · commits", lx + 10, ly + 28);
   }
   if (o.replay) put("replay", R.x - 4, R.y + 14, USER, .55, false);
