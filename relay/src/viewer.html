@@ -1340,11 +1340,23 @@ const nodeAlpha = (g, a, z, lit, st) => (.7 + .3 * Math.max(g, a)) * (.75 + .25 
 const nodeGlow = (n, t) => { const heavy = Math.min(1, Math.log1p(n.count) / Math.log(21)), idle = Math.pow(.5, Math.max(0, t - n.lastTs) / 90); return Math.min(1, .12 + .55 * heavy * idle + .2 * idle); };
 const along = (a, z, t) => [a[0] + (z[0] - a[0]) * t, a[1] + (z[1] - a[1]) * t, a[2] + (z[2] - a[2]) * t];   // a point t of the way along a hop: always a straight line
 const HOP = HOP_TRAVEL + HOP_DELAY, TRAVEL = HOP_TRAVEL / HOP;   // a hop takes HOP_TRAVEL, then the light waits HOP_DELAY at the node
-const pulseNodes = (pl) => [pl.from, ...(pl.via || []), pl.to];
-const pulseSecs = (pl) => pl.via && pl.via.length ? (pl.via.length + 1) * HOP : 1.1;
+// Claude's spires: a small ring of nodes around Claude; no line reaches Claude except through one of them. Every route is expanded once, here.
+const SPIRES = 4, spirePos = (i) => { const a = (45 + 90 * i) * Math.PI / 180; return [.2 * Math.cos(a), .7, .2 * Math.sin(a)]; };
+const isSpire = (r) => r[0] === "p" || r[0] === "s";
+function routeOf(pl) {
+  if (pl._rt) return pl._rt;
+  const h = fnv(String(pl.start) + "|" + pl.to.join(":") + "|" + pl.from.join(":")); let ns = [pl.from, ...(pl.via || []), pl.to];
+  if (ns[0][0] === "c" && ns.length > 1 && !isSpire(ns[1])) ns.splice(1, 0, ["p", Number(h % BigInt(SPIRES))]);
+  if (ns[ns.length - 1][0] === "c" && ns.length > 1 && !isSpire(ns[ns.length - 2])) ns.splice(ns.length - 1, 0, ["p", Number((h >> 8n) % BigInt(SPIRES))]);
+  const y = ns.findIndex((r, k) => r[0] === "y" && k > 0 && ns[k + 1] && isSpire(ns[k + 1])); if (y > 0) ns.splice(y + 1, 0, ["u", Number((h >> 16n) % 6n)]);   // prompt: node -> you -> one of your small nodes -> a spire -> Claude
+  return pl._rt = ns;
+}
+const pulseNodes = routeOf;
+const stepping = (pl) => !pl.laser && routeOf(pl).length > 2;
+const pulseSecs = (pl) => stepping(pl) ? (routeOf(pl).length - 1) * HOP : pl.dur || 1.1;
 // where a pulse's light is now: its current hop, how far along it, and how long it has paused at the node
 function pulseLeg(pl, age) {
-  if (!pl.via || !pl.via.length) return { a: pl.from, z: pl.to, u: age / 1.1, dwell: 0 };
+  if (!stepping(pl)) return { a: pl.from, z: pl.to, u: age / (pl.dur || 1.1), dwell: 0 };
   const ns = pulseNodes(pl), hop = Math.min(ns.length - 2, Math.floor(age / HOP)), local = age / HOP - hop;
   return { a: ns[hop], z: ns[hop + 1], u: Math.min(1, local / TRAVEL), dwell: Math.max(0, Math.min(1, (local - TRAVEL) / (1 - TRAVEL))) };
 }
@@ -1364,14 +1376,15 @@ const BLINK = .15, FADE = 6;
 const edgeGlow = (age) => age < 0 ? 0 : age < BLINK ? 1 : Math.pow(Math.max(0, 1 - (age - BLINK) / FADE), 1.5);
 // every connection a pulse uses, each with the time its light starts along it (a stepping path: one hop after another; a wave or laser: its own start)
 function pulseEdges(pl) {
-  if (!pl.via || !pl.via.length) return [[pl.from, pl.to, pl.start]];
-  const ns = pulseNodes(pl); return ns.slice(1).map((z, k) => [ns[k], z, pl.start + k * HOP]);
+  const ns = pulseNodes(pl); if (!stepping(pl)) return ns.slice(1).map((z, k) => [ns[k], z, pl.start]);
+  return ns.slice(1).map((z, k) => [ns[k], z, pl.start + k * HOP]);
 }
 const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${Math.max(0, Math.min(1, a))})`;
 function ptOf(S, r, t) {
   const L = S.layers;
   if (r[0] === "c") return [0, .7, 0];
   if (r[0] === "y") return [0, -.7, 0];
+  if (r[0] === "p") return spirePos(r[1]);
   if (r[0] === "u") return userPos(r[1]);
   if (r[0] === "t") { const x = L.sats.find((q) => q.key === r[1]); return (x && satPos(S, x)) || [0, 0, 0]; }
   if (r[0] === "s") return subPos(Math.max(0, L.subs.findIndex((s) => s.id === r[1])));
@@ -1379,6 +1392,7 @@ function ptOf(S, r, t) {
 }
 function refRGB(S, r) {
   if (r[0] === "c" || r[0] === "m") return LAYER_RGB[r[0] === "m" ? r[1] : 0];
+  if (r[0] === "p") return LAYER_RGB[0];
   if (r[0] === "y" || r[0] === "u") return USER;
   if (r[0] === "s") return PALETTE[(S.agents.get(r[1])?.color ?? 0) % 8];
   if (r[0] === "t") { const x = S.layers.sats.find((q) => q.key === r[1]); return x ? satRGB(x) : GREY; }
@@ -1409,7 +1423,7 @@ function drawPrism(S, R, o) {
   if (!compact) nodeHits = [];
   // a light that passes through a node makes it pulse (it arrives after each hop's travel time)
   const pass = new Map();
-  for (const pl of L.pulses) if (pl.via && pl.via.length) { const ns = pulseNodes(pl);
+  for (const pl of L.pulses) if (stepping(pl)) { const ns = pulseNodes(pl);
     for (let k = 1; k < ns.length; k++) { const age = t - (pl.start + (k - 1 + TRAVEL) * HOP); if (age >= 0 && age < 6 && ns[k][0] === "n") { const key = ns[k][1] + ":" + ns[k][2]; pass.set(key, Math.max(pass.get(key) || 0, .5 * Math.pow(.5, age / 3))); } } }
   ctx.save(); ctx.lineWidth = .9;
   ctx.shadowColor = `rgb(${fr | 0},${fg | 0},${fb | 0})`; ctx.shadowBlur = compact ? 0 : 6;
@@ -1429,11 +1443,12 @@ function drawPrism(S, R, o) {
   const wAge = warnNow && warnNow.sid === current && !compact && S !== EMPTY ? Date.now() / 1000 - warnNow.at : 99, wOn = wAge >= 0 && wAge < 12 ? (1 - wAge / 12) * (Math.floor(performance.now() / 160) % 2 ? .45 : 1) : 0;
   up.forEach((p, i) => { ctx.strokeStyle = wOn ? rgba(RED, Math.min(1, .14 + .8 * wOn)) : rgba(USER, .14 * k0); line(p, up[(i + 1) % 6]); ctx.strokeStyle = rgba(USER, .1 * k0); line(you, p); });
   const snap = T.snapAt != null && t >= T.snapAt ? Math.max(0, 1 - (t - T.snapAt) / 1.4) : 0;
-  if (snap <= 0) { ctx.strokeStyle = rgba(USER, .12 * k0); line(cen, you); }
+  const sp0 = P(spirePos(1));
+  if (snap <= 0) { ctx.strokeStyle = rgba(USER, .12 * k0); line(sp0, you); }
   else {
-    const gap = .05 + .1 * (1 - snap), a = lerp(cen, you, .5 - gap), b = lerp(cen, you, .5 + gap);
+    const gap = .05 + .1 * (1 - snap), a = lerp(sp0, you, .5 - gap), b = lerp(sp0, you, .5 + gap);
     ctx.strokeStyle = rgba(hotMix(RED, .25 * snap), snap * (Math.floor(performance.now() / 60) % 2 ? .55 : 1)); ctx.lineWidth = 1.1;
-    line(cen, a); line(b, you);
+    line(sp0, a); line(b, you);
     for (const [e, sg] of [[a, -1], [b, 1]]) { line(e, [e[0] + 5 * sg, e[1] + 6]); line(e, [e[0] + 6 * sg, e[1] - 5]); }
     ctx.lineWidth = .9;
   }
@@ -1500,16 +1515,16 @@ function drawPrism(S, R, o) {
   const writes = [], allPulses = [...L.pulses, ...packetWaves], lit2 = .5 + .5 * lit;
   // the connections a signal has passed: bright for a blink, then a slow fade; each runs from one node's colour to the other's
   { const edges = new Map();
-    for (const pl of allPulses) { const age = t - pl.start; if (age < 0 || age > (pl.dur || pulseSecs(pl)) + BLINK + FADE) continue;
+    for (const pl of allPulses) { const age = t - pl.start; if (age < 0 || age > pulseSecs(pl) + BLINK + FADE) continue;
       for (const [a, z, t0] of pulseEdges(pl)) { const g = edgeGlow(t - t0); if (g < .02) continue; const ka = a.join(":"), kz = z.join(":"), key = ka < kz ? ka + ">" + kz : kz + ">" + ka, old = edges.get(key); if (!old || old[0] < g) edges.set(key, [g, a, z]); } }
     for (const [g, a, z] of edges.values()) { const p = P(ptOf(S, a, t)), q = P(ptOf(S, z, t)), c1 = refRGB(S, a), c2 = refRGB(S, z), gr = ctx.createLinearGradient(p[0], p[1], q[0], q[1]);
       for (let k = 0; k <= 4; k++) gr.addColorStop(k / 4, rgba(hotMix(hueMix(c1, c2, k / 4), g > .95 ? .45 : 0), (.12 + .75 * g) * lit2));
       ctx.strokeStyle = gr; ctx.lineWidth = LINE * (1 + (g > .95 ? .6 : 0)); line(p, q); }
     ctx.lineWidth = LINE; }
   for (const pl of allPulses) {
-    const age = t - pl.start; if (age < 0 || age > (pl.dur || pulseSecs(pl))) continue;
+    const age = t - pl.start; if (age < 0 || age > pulseSecs(pl)) continue;
     if (pl.laser) { writes.push(pl); continue; }
-    const leg = pl.dur ? { a: pl.from, z: pl.to, u: age / pl.dur, dwell: 0 } : pulseLeg(pl, age);
+    const leg = pulseLeg(pl, age);
     const u = leg.u, a = ptOf(S, leg.a, t), z = ptOf(S, leg.z, t), c = pl.rgb || hueMix(refRGB(S, leg.a), refRGB(S, leg.z), u), at = (w) => P(along(a, z, w)), tail = .35 * (1 - leg.dwell);
     for (let k = 0; k < 14; k++) { const f = (k + 1) / 14, w0 = u - tail * (1 - k / 14), w1 = u - tail * (1 - f); if (w1 < 0 || w0 > 1) continue;
       ctx.strokeStyle = rgba(hotMix(c, .6 * f * f), (.15 + .8 * f) * (.5 + .5 * lit)); line(at(Math.max(0, w0)), at(Math.min(1, w1))); }
@@ -1518,7 +1533,7 @@ function drawPrism(S, R, o) {
   // Claude writing to something of yours (a plan, CLAUDE.md, a ticked todo): a laser straight down to it
   ctx.lineCap = "round";
   for (const pl of writes) { const age = t - pl.start; if (age > 1.1) continue;
-    const a = P(ptOf(S, pl.from, t)), z = P(ptOf(S, pl.to, t)), head = Math.min(1, age / .07), fade = age < .07 ? 1 : Math.exp(-(age - .07) / .3), tip = lerp(a, z, head);
+    const rt = routeOf(pl), a = P(ptOf(S, pl.from[0] === "c" ? rt[1] : pl.from, t)), z = P(ptOf(S, pl.to, t)), head = Math.min(1, age / .07), fade = age < .07 ? 1 : Math.exp(-(age - .07) / .3), tip = lerp(a, z, head);
     ctx.strokeStyle = rgba(hotMix(LASER, .2 + .5 * fade), (.35 + .5 * fade) * (.5 + .5 * lit)); ctx.lineWidth = .9; line(a, tip);
     if (pl.tag && age < .8) tags.push([tip, pl.tag, LASER, 1 - age / .8]); }
   // replies: a sharp, bright, straight laser from Claude to a user node; it appears at once and fades
@@ -1547,6 +1562,7 @@ function drawPrism(S, R, o) {
     if (!compact) labels.push([9, cen, "Claude ×" + (S.usage.get("main")?.calls || 0), LAYER_RGB[0], true]);
     if (!compact && think) { const secs = Math.max(0, Math.floor(t - S.thinking)); labels.push([20, [cen[0], cen[1] - 13, cen[2]], `> thinking ${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`, LAYER_RGB[0], true, .55 + .4 * beat]); }
   } else dot(cen, rgba(LAYER_RGB[0], .4), 2, 0);
+  for (let i = 0; i < SPIRES; i++) { const p = P(spirePos(i)); ctx.strokeStyle = rgba(LAYER_RGB[0], .16 * k0); line(cen, p); dot(p, rgba(LAYER_RGB[0], .55 * (.5 + .5 * lit)), 1.7 * (.8 + .4 * p[2]), 0); }   // Claude's spires
   for (let k = 0; k < nSub; k++) {
     const s = L.subs[k], p = P(subPos(k)), failed = status(s.id) === "failed", run = runningS(s.id), base = failed ? RED : PALETTE[(S.agents.get(s.id)?.color ?? 0) % 8];
     const pulse = run ? .65 + .35 * Math.sin(Date.now() / 1000 * 6 + k) : 0;

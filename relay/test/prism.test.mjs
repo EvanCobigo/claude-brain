@@ -58,10 +58,16 @@ test("path: search goes Claude -> tool -> pattern -> each matched file that has 
 test("hop delay: the light waits HOP_DELAY (0.1 s, one constant) at every node", () => {
   assert.equal(api.HOP_DELAY, .1);
   assert.ok(Math.abs(api.HOP - api.HOP * api.TRAVEL - api.HOP_DELAY) < 1e-9, "a hop is travel plus delay");
-  const pl = { from: ["c"], via: [["n", 1, 0]], to: ["n", 1, 1] };           // two hops
+  const pl = { from: ["n", 1, 2], via: [["n", 1, 0]], to: ["n", 1, 1] };     // two hops
   const wait = api.pulseLeg(pl, api.HOP * api.TRAVEL + api.HOP_DELAY / 2);   // halfway through the pause at the middle node
   assert.equal(wait.u, 1); assert.ok(Math.abs(wait.dwell - .5) < 1e-9); assert.equal(api.pulseLeg(pl, api.HOP + .01).dwell, 0);
   assert.equal(api.pulseLeg(pl, api.HOP + .01 * api.HOP).a[0], "n");      // then it is on the second hop
+});
+
+test("spires: nothing connects straight into Claude; a prompt goes node -> you -> your small node -> spire -> Claude", () => {
+  const r = api.routeOf({ from: ["c"], via: [["n", 1, 0]], to: ["n", 1, 1], start: 5 }); assert.equal(r.map((x) => x[0]).join(), ["c", "p", "n", "n"].join());
+  const q = api.routeOf({ from: ["n", 3, 0], via: [["y"]], to: ["c"], start: 7 }); assert.equal(q.map((x) => x[0]).join(), ["n", "y", "u", "p", "c"].join());
+  const sub = api.routeOf({ from: ["c"], via: [["s", "a1"]], to: ["n", 1, 1], start: 5 }); assert.equal(sub.map((x) => x[0]).join(), ["c", "s", "n"].join());
 });
 
 test("PR #9's look is kept: nodes never hide or disappear", () => {
