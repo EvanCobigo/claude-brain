@@ -847,6 +847,13 @@ fn now_line(app: &App, w: usize) -> Line<'static> {
         badges.push(Span::styled(t, Style::new().fg(Color::White).bg(Color::Red).add_modifier(Modifier::BOLD)));
         badges.push(Span::raw(" "));
     }
+    if let Some((text, k)) = warn_flash(app) {
+        let t = format!(" ⚠ {text} ");
+        used += t.chars().count() + 1;
+        let st = if (app.clock * 4.0) as i64 % 2 == 0 || k < 0.2 { Style::new().fg(Color::White).bg(Color::Red) } else { Style::new().fg(Color::LightRed) };
+        badges.push(Span::styled(t, st.add_modifier(Modifier::BOLD)));
+        badges.push(Span::raw(" "));
+    }
     if sig.compact_at.is_some_and(|t| app.clock >= t && app.clock - t < 4.0) {
         used += 20;
         badges.push(Span::styled(" CONTEXT COMPACTED ", Style::new().fg(Color::Black).bg(Color::Cyan).add_modifier(Modifier::BOLD)));
@@ -903,11 +910,20 @@ struct LayersView<'a> {
     tint: Option<((u8, u8, u8), f64)>,
     /// The node picked with the keys or the mouse: (layer, slot).
     sel: Option<(crate::layers::Layer, usize)>,
+    /// A limit warning flashing on the "you" layer: its text and how strongly (0..1).
+    warn: Option<(String, f64)>,
+}
+
+/// The limit warning, flashing for 12 seconds after the prompt that triggered it.
+fn warn_flash(app: &App) -> Option<(String, f64)> {
+    let w = app.warn.as_ref()?;
+    let age = app.clock - w.ts;
+    (0.0..12.0).contains(&age).then(|| (w.text(), 1.0 - age / 12.0))
 }
 
 fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widgets::canvas::Context) + 'a> {
     use crate::brain::{End, flash_level, hex_edges, hsv, phosphor, project};
-    use crate::layers::{LAYERS, Layer, Ref, SLOTS, USER_NODES, layer_y, slot_pos, sub_pos, user_pos};
+    use crate::layers::{LAYERS, Layer, MORE, Ref, USER_NODES, layer_y, sub_pos, user_pos};
     use crate::talk::{LASER_SECONDS, PACKET_SECONDS};
     let (m, now) = (v.m, v.now);
     let ly = &m.layers;
@@ -968,10 +984,15 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
         let tk = &m.talk;
         let you = pr(ly.point(&Ref::You));
         let user_pts: Vec<_> = (0..USER_NODES).map(|i| pr(user_pos(i))).collect();
+        let warn_on = v.warn.as_ref().map(|w| w.1 * if (now * 6.0) as i64 % 2 == 0 { 1.0 } else { 0.45 });
         let ring_k = 0.2 * (0.4 + 0.6 * lit);
         for i in 0..USER_NODES {
             let (p, q) = (user_pts[i], user_pts[(i + 1) % USER_NODES]);
-            ctx.draw(&CLine { x1: p.0, y1: p.1, x2: q.0, y2: q.1, color: rgb(USER_RGB, ring_k) });
+            let ring_col = match warn_on {
+                Some(w) => rgb(RED_RGB, (ring_k + 0.8 * w).min(1.0)),
+                None => rgb(USER_RGB, ring_k),
+            };
+            ctx.draw(&CLine { x1: p.0, y1: p.1, x2: q.0, y2: q.1, color: ring_col });
             ctx.draw(&CLine { x1: you.0, y1: you.1, x2: p.0, y2: p.1, color: rgb(USER_RGB, ring_k * 0.7) });
         }
         let snap = tk.snap_level(now);
@@ -1049,13 +1070,24 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
         // travel along these lines, drawn as dots of the same width as the line.
         for l in LAYERS {
             let set = ly.set(l);
-            let items = set.nodes.iter().enumerate().map(|(i, n)| (i, n)).chain((set.folded() > 0).then_some((SLOTS - 1, &set.more)));
+            let items = set.nodes.iter().enumerate().map(|(i, n)| (i, n)).chain((set.folded() > 0).then_some((MORE, &set.more)));
             for (slot, n) in items {
                 let Some(via) = &n.via else { continue };
-                let (a, z) = (pr(ly.point(via)), pr(slot_pos(l, slot)));
+                let (a, z) = (pr(ly.point(via)), pr(ly.node_point(l, slot)));
                 let k = 0.07 + 0.25 * n.glow(now).max(n.act(now));
                 ctx.draw(&CLine { x1: a.0, y1: a.1, x2: z.0, y2: z.1, color: rgb(agent_rgb(n.color), k * (0.4 + 0.6 * lit)) });
             }
+        }
+        // Co-use lines: faint, tying two uses nodes touched by one action; they fade and brighten with joint use.
+        let at_key: std::collections::HashMap<&str, usize> = ly.set(Layer::Mid).nodes.iter().enumerate().map(|(i, n)| (n.key.as_str(), i)).collect();
+        for lk in &ly.links {
+            let (Some(&i), Some(&j)) = (at_key.get(lk.a.as_str()), at_key.get(lk.b.as_str())) else { continue };
+            let k = lk.strength(now);
+            if k < 0.03 {
+                continue;
+            }
+            let (a, z) = (pr(ly.node_point(Layer::Mid, i)), pr(ly.node_point(Layer::Mid, j)));
+            ctx.draw(&CLine { x1: a.0, y1: a.1, x2: z.0, y2: z.1, color: rgb(MID_RGB, (0.1 + 0.4 * k) * (0.4 + 0.6 * lit)) });
         }
         // Transfer waves, and your prompt's phrase packets running from the user nodes up to Claude
         // (just waves: the words are never shown).
@@ -1177,6 +1209,10 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
             } else if let Some(w) = waiting {
                 labels.push((12.0, below, vec![Span::styled(format!("waiting on you {}", crate::talk::since(w)), Style::new().fg(rgb(USER_RGB, 0.4)))]));
             }
+            if let (Some((text, _)), Some(w)) = (&v.warn, warn_on) {
+                let below2 = (you.0, you.1 - 0.12, you.2);
+                labels.push((60.0, below2, vec![Span::styled(format!("⚠ {text}"), Style::new().fg(rgb(RED_RGB, 0.55 + 0.45 * w)).add_modifier(Modifier::BOLD))]));
+            }
             if snap > 0.0 {
                 let mid = ((center.0 + you.0) / 2.0, (center.1 + you.1) / 2.0, 1.0);
                 labels.push((40.0, mid, vec![Span::styled("✗ interrupted", Style::new().fg(rgb(RED_RGB, 0.4 + 0.6 * snap)).add_modifier(Modifier::BOLD))]));
@@ -1225,14 +1261,23 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
             let base = layer_rgb(l);
             let mut items: Vec<(usize, &crate::layers::Node, bool)> = set.nodes.iter().enumerate().map(|(i, n)| (i, n, false)).collect();
             if set.folded() > 0 {
-                items.push((SLOTS - 1, &set.more, true));
+                items.push((MORE, &set.more, true));
             }
+            // Uses nodes are small; only the busiest few carry a label (the others show it on hover).
+            let busy_at = if l == Layer::Mid {
+                let mut c: Vec<usize> = set.nodes.iter().map(|n| n.count).collect();
+                c.sort_unstable_by(|a, b| b.cmp(a));
+                c.get(4).copied().unwrap_or(0).max(3)
+            } else {
+                0
+            };
             for (slot, n, is_more) in items {
-                let p = pr(slot_pos(l, slot));
+                let p = pr(ly.node_point(l, slot));
                 let act = n.act(now);
                 let glow = n.glow(now);
                 let hotter = hot(base, (act * 0.7).min(0.9));
-                let k = (0.3 + 0.7 * glow.max(act)) * (0.55 + 0.45 * p.2) * (0.45 + 0.55 * lit);
+                // Long idle nodes dim very slightly.
+                let k = (0.3 + 0.7 * glow.max(act)) * (0.55 + 0.45 * p.2) * (0.45 + 0.55 * lit) * (1.0 - 0.2 * n.stale(now));
                 let selected = v.sel == Some((l, slot));
                 let glyph = if selected {
                     "◉"
@@ -1240,7 +1285,9 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
                     "+"
                 } else if act > 0.45 {
                     "●"
-                } else if glow > 0.3 || n.count > 3 {
+                } else if l != Layer::Mid && (glow > 0.3 || n.count > 3) {
+                    "•"
+                } else if l == Layer::Mid && glow > 0.55 {
                     "•"
                 } else {
                     "·"
@@ -1251,6 +1298,9 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
                 }
                 ctx.print(p.0, p.1, Span::styled(glyph, st));
                 if v.compact {
+                    continue;
+                }
+                if l == Layer::Mid && !is_more && !selected && act <= 0.45 && n.count < busy_at {
                     continue;
                 }
                 let name = if is_more { format!("+{}", set.folded()) } else { one_line(&n.label, 14) };
@@ -1281,15 +1331,15 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
 /// Active mode: the picked session, full size, with the three layers.
 /// Where each prism node sits on screen this frame, so the mouse can find it.
 fn node_cells(app: &App, canvas: Rect) -> Vec<crate::app::NodeCell> {
-    use crate::layers::{LAYERS, SLOTS, slot_pos};
+    use crate::layers::{LAYERS, MORE};
     let ly = &app.m().layers;
     let (wx, wy) = ((canvas.width as f64 - 1.0).max(1.0), (canvas.height as f64 - 1.0).max(1.0));
     let mut out = vec![];
     for l in LAYERS {
         let set = ly.set(l);
-        let slots = (0..set.nodes.len()).chain((set.folded() > 0).then_some(SLOTS - 1));
+        let slots = (0..set.nodes.len()).chain((set.folded() > 0).then_some(MORE));
         for slot in slots {
-            let p = crate::brain::project(slot_pos(l, slot), app.spin(), app.brain_aspect);
+            let p = crate::brain::project(ly.node_point(l, slot), app.spin(), app.brain_aspect);
             let (col, row) = (canvas.x as f64 + p.0 * wx, canvas.y as f64 + (1.0 - p.1) * wy);
             if p.0 >= 0.0 && p.0 <= 1.0 && p.1 >= 0.0 && p.1 <= 1.0 {
                 out.push(crate::app::NodeCell { col: col as u16, row: row as u16, layer: l, slot });
@@ -1301,14 +1351,14 @@ fn node_cells(app: &App, canvas: Rect) -> Vec<crate::app::NodeCell> {
 
 /// The last five actions of the node under the mouse or picked with the keys.
 fn draw_node_card(f: &mut Frame, app: &App, canvas: Rect, sel: Option<(crate::layers::Layer, usize)>) {
-    use crate::layers::SLOTS;
+    use crate::layers::MORE;
     let Some((l, slot)) = sel else { return };
     let set = app.m().layers.set(l);
-    let node = if slot == SLOTS - 1 && set.folded() > 0 { &set.more } else if let Some(n) = set.nodes.get(slot) { n } else { return };
+    let node = if slot == MORE && set.folded() > 0 { &set.more } else if let Some(n) = set.nodes.get(slot) { n } else { return };
     if node.hist.is_empty() || canvas.width < 24 || canvas.height < 4 {
         return;
     }
-    let title = if slot == SLOTS - 1 && set.folded() > 0 { format!("+{} more ×{}", set.folded(), node.count) } else { format!("{} ×{}", one_line(&node.label, 18), node.count) };
+    let title = if slot == MORE && set.folded() > 0 { format!("+{} more ×{}", set.folded(), node.count) } else { format!("{} ×{}", one_line(&node.label, 18), node.count) };
     let w = 40.min(canvas.width - 2);
     let h = (node.hist.len() as u16 + 2).min(canvas.height);
     // Keep the card off the node: on the side of the canvas it isn't on.
@@ -1358,6 +1408,7 @@ fn draw_layers(f: &mut Frame, app: &mut App, area: Rect, focused: bool) {
         lit: 1.0,
         tint,
         sel,
+        warn: warn_flash(app),
     };
     f.render_widget(layers_canvas(view), canvas_area);
     f.render_widget(Paragraph::new(now_line(app, now_area.width as usize)), now_area);
@@ -1441,6 +1492,7 @@ fn draw_fleet(f: &mut Frame, app: &mut App, area: Rect) {
                 lit: 0.25 + 0.75 * act,
                 sel: None,
                 tint: None,
+                warn: None,
             };
             f.render_widget(layers_canvas(view), ia);
         }
@@ -1767,9 +1819,11 @@ fn context_line(app: &App, width: usize) -> Line<'static> {
     let ratio = if win == 0 { 0.0 } else { (used as f64 / win as f64).clamp(0.0, 1.0) };
     let bar_w = 16;
     let filled = (ratio * bar_w as f64).round() as usize;
-    let color = if ratio > 0.85 {
+    // Warning colours as it nears the point where Claude compacts (about COMPACT_AT of the window).
+    let near = ratio / crate::usage::COMPACT_AT;
+    let color = if near > 0.9 {
         Color::Red
-    } else if ratio > 0.6 {
+    } else if near > 0.7 {
         Color::Yellow
     } else {
         Color::Green
@@ -1810,8 +1864,10 @@ fn context_line(app: &App, width: usize) -> Line<'static> {
     if !u.compactions.is_empty() {
         spans.push(Span::styled(format!(" ⟲{}", u.compactions.len()), Style::new().fg(Color::Yellow)));
     }
-    if ratio > 0.85 {
-        spans.push(Span::styled("  start a fresh session soon", Style::new().fg(Color::Red)));
+    if near > 0.9 {
+        spans.push(Span::styled(format!("  compacts at ~{:.0}%, or start a fresh session", crate::usage::COMPACT_AT * 100.0), Style::new().fg(Color::Red)));
+    } else if near > 0.7 {
+        spans.push(Span::styled("  nearing compaction", Style::new().fg(Color::Yellow)));
     }
     // Latest alert, right-aligned.
     let alerts = &app.m().alerts.list;
@@ -1878,7 +1934,7 @@ fn draw_usage(f: &mut Frame, app: &App, area: Rect) {
             dim,
         )));
     }
-    let table_room = (inner.height as usize).saturating_sub(14).max(2);
+    let table_room = (inner.height as usize).saturating_sub(17).max(2);
     for (id, a) in rows.iter().take(table_room) {
         let label = one_line(&m.agent_label(id), name_w);
         let color = agent_color(m.agents.color(id));
@@ -1936,6 +1992,21 @@ fn draw_usage(f: &mut Frame, app: &App, area: Rect) {
         });
     }
     lines.push(Line::from(gauge));
+    // Filling against the learned ceiling (an estimate), once a limit has been hit.
+    match app.ceiling.estimate() {
+        Some(c) => {
+            let pct = win_total as f64 / c as f64;
+            let fill = ((pct.min(1.0)) * 20.0).round() as usize;
+            let col = if pct >= 1.0 { theme::RED } else if pct >= 0.8 { theme::AMBER } else { theme::MID };
+            lines.push(Line::from(vec![
+                Span::styled("█".repeat(fill), Style::new().fg(col)),
+                Span::styled("░".repeat(20 - fill), Style::new().fg(theme::FAINT)),
+                Span::styled(format!(" ~{:.0}% of est. limit", pct * 100.0), Style::new().fg(col)),
+            ]));
+            lines.push(Line::from(Span::styled(format!("est. limit ~{} tok, from {} hit{}", tokens(c), app.ceiling.hits.len(), if app.ceiling.hits.len() == 1 { "" } else { "s" }), dim)));
+        }
+        None => lines.push(Line::from(Span::styled("limit not learned yet", dim))),
+    }
 
     // ---- cost per prompt: the last five, newest first ----
     lines.push(Line::from(Span::styled("-".repeat(w), Style::new().fg(theme::FAINT))));

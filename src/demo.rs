@@ -70,7 +70,7 @@ impl Sim {
         let out = 200 + (self.rand() * 1500.0) as u64;
         let ctx = if agent.is_none() {
             self.ctx += 15_000 + (self.rand() * 15_000.0) as u64;
-            if self.ctx > 800_000 {
+            if self.ctx > 940_000 {
                 self.send("PreCompact", None, json!({}));
                 self.ctx = 60_000;
             }
@@ -188,6 +188,7 @@ impl Sim {
         // A file Claude creates is a local file like any other, in the middle ring.
         self.tool(None, "Write", json!({"file_path": format!("{ROOT}/src/auth/rotate{round}.rs"), "content": "pub fn rotate() {}\n".repeat(9)}), json!({}));
         self.tool(None, "Bash", json!({"command": format!("cargo new demo-cli{round}")}), json!({"stdout": "Created binary package"}));
+        self.browse(round);
         // GitHub, connectors, skills, the web.
         self.tool(None, "Bash", json!({"command": "git push origin main"}), json!({"stdout": "main -> main"}));
         self.tool(None, "Bash", json!({"command": "gh pr create --title 'Rotate refresh tokens'"}), json!({"stdout": "https://github.com/acme/oauth-api/pull/12"}));
@@ -204,6 +205,27 @@ impl Sim {
         self.tool(None, "SendUserFile", json!({"files": [format!("{ROOT}/docs/auth.md")]}), json!({}));
         self.tool(None, "PushNotification", json!({"message": "tests pass"}), json!({}));
         self.typed();
+    }
+
+    /// Lots of small uses: many files, shell commands, web domains and connector tools, with
+    /// commands that touch a file (co-use lines) and a test run tied to the file just edited.
+    fn browse(&mut self, round: usize) {
+        for f in FILES.iter().cycle().skip(round * 5).take(9) {
+            self.read(None, f);
+        }
+        self.tool(None, "Bash", json!({"command": "cat src/auth/token.rs | head -40"}), json!({"stdout": "pub fn token() {}"}));
+        self.tool(None, "Bash", json!({"command": "rg rotate src/routes/login.rs"}), json!({"stdout": "fn rotate()"}));
+        self.tool(None, "Bash", json!({"command": "ls -la src && wc -l src/db/schema.rs"}), json!({"stdout": "ok"}));
+        self.edit(None, "src/auth/token.rs");
+        self.tool(None, "Bash", json!({"command": "cargo test"}), json!({"stdout": "test result: ok. 14 passed; 0 failed", "exit_code": 0}));
+        self.tool(None, "Bash", json!({"command": "cargo test --test auth_test tests/auth_test.rs"}), json!({"stdout": "test result: ok. 6 passed; 0 failed", "exit_code": 0}));
+        self.tool(None, "Bash", json!({"command": "git status && git diff src/auth/token.rs"}), json!({"stdout": "M src/auth/token.rs"}));
+        for url in ["https://oauth.net/2/", "https://datatracker.ietf.org/doc/html/rfc6749", "https://crates.io/crates/jsonwebtoken", "https://github.com/rust-lang/rust"] {
+            self.tool(None, "WebFetch", json!({"url": url}), json!({"stdout": "page text ".repeat(120)}));
+        }
+        for t in ["mcp__github__list_pull_requests", "mcp__github__get_file_contents", "mcp__Gmail__get_thread", "mcp__linear__get_issue", "mcp__Google_Drive__search_files"] {
+            self.tool(None, t, json!({}), json!({"stdout": "result ".repeat(60)}));
+        }
     }
 
     /// Eight subagents at once: the hexagon grows to a second ring.
@@ -357,7 +379,7 @@ impl Sim {
         self.send("Stop", None, json!({}));
         // You think of something else, send it, and press Esc while Claude works on it.
         self.pause(2.0, 2.5);
-        self.send("UserPromptSubmit", None, json!({"prompt": "Also add rate limiting to the login route, five tries a minute per IP address"}));
+        self.send("UserPromptSubmit", None, json!({"prompt": "Also add rate limiting to the login route, five tries a minute per IP address, and update every test and each doc across the whole repo to match"}));
         self.read(None, "src/routes/login.rs");
         self.edit(None, "src/routes/login.rs");
         self.pause(0.4, 0.6);

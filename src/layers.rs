@@ -6,8 +6,11 @@
 //!   bottom the user: a ring of user nodes around "you", plus small nodes for what is handed over
 //!          (artifacts, screenshots, files sent to you). Prompts and replies travel there: see talk.rs
 //!
-//! Nodes merge repeat uses, each node layer holds at most CAP nodes and folds the
-//! rest into a "+N" node. Subagents become the corners of a hexagon on the top face.
+//! Nodes merge repeat uses: one node per file, per shell command name, per web domain and
+//! per connector tool. The middle layer holds up to CAP_MID of them and folds the rest into
+//! a "+N" node; the user layer holds CAP_BOT. Middle-layer nodes are not on a ring: they are
+//! scattered across the layer's band and drift (see `Layers::step`). Subagents become the
+//! corners of a hexagon on the top face.
 //!
 //! The same classification is written again in relay/src/viewer.html; keep them in step.
 
@@ -26,9 +29,33 @@ pub enum Layer {
 }
 
 pub const LAYERS: [Layer; 3] = [Layer::Top, Layer::Mid, Layer::Bot];
-/// Real nodes per layer; slot 11 is the "+N" node.
-pub const CAP: usize = 11;
+/// Real nodes the user layer holds; its ring has SLOTS slots and the last is the "+N" node.
+pub const CAP_BOT: usize = 11;
 pub const SLOTS: usize = 12;
+/// Real nodes the middle layer holds before the rest fold into "+N".
+pub const CAP_MID: usize = 40;
+/// Slot number of the "+N" node, on any layer.
+pub const MORE: usize = 99;
+
+pub fn cap(l: Layer) -> usize {
+    match l {
+        Layer::Top => 0,
+        Layer::Mid => CAP_MID,
+        Layer::Bot => CAP_BOT,
+    }
+}
+
+/// The middle layer's band, as distance from the axis through Claude: nodes never come
+/// closer to Claude than BAND_MIN and never leave the band at BAND_MAX.
+pub const BAND_MIN: f64 = 0.34;
+pub const BAND_MAX: f64 = 0.80;
+/// Nodes softly keep this far apart, and never closer than SEP_HARD.
+const SEP: f64 = 0.11;
+const SEP_HARD: f64 = 0.075;
+/// Half-life in seconds of a node's pull toward Claude once it stops being used.
+const IDLE_HALF: f64 = 240.0;
+/// Half-life in seconds of a co-use line.
+pub const LINK_HALF: f64 = 150.0;
 pub const PULSE_SECONDS: f64 = 1.1;
 const ACT_HALF_LIFE: f64 = 3.0;
 
@@ -46,6 +73,10 @@ pub struct Node {
     pub via: Option<Ref>,
     /// Its last HIST actions, oldest first, as (time, what).
     pub hist: Vec<(f64, String)>,
+    /// Middle layer: position in the layer's plane (x, z) and the velocity it drifts at.
+    pub pos: (f64, f64),
+    vel: (f64, f64),
+    placed: bool,
 }
 
 pub const HIST: usize = 5;
@@ -66,6 +97,10 @@ impl Node {
         if self.hist.len() > HIST {
             self.hist.remove(0);
         }
+    }
+    /// 0 just used .. 1 long idle: how stale the node is (drives the slow outward drift and a slight dimming).
+    pub fn stale(&self, now: f64) -> f64 {
+        1.0 - 0.5f64.powf((now - self.last_ts).max(0.0) / IDLE_HALF)
     }
     /// Steady glow: heavier use burns brighter, idle time fades it (never fully out).
     pub fn glow(&self, now: f64) -> f64 {
@@ -89,7 +124,7 @@ impl LayerSet {
     }
 
     /// Fire the node for `key`. Returns its index, or None when it was folded into "+N".
-    fn touch(&mut self, key: &str, label: &str, last: String, ts: f64, color: usize, via: &Ref) -> Option<usize> {
+    fn touch(&mut self, key: &str, label: &str, last: String, ts: f64, color: usize, via: &Ref, cap: usize) -> Option<usize> {
         if let Some(i) = self.nodes.iter().position(|n| n.key == key) {
             let n = &mut self.nodes[i];
             n.fire(ts, 0.8);
@@ -110,7 +145,7 @@ impl LayerSet {
         }
         fresh.fire(ts, 0.8);
         fresh.note(ts, &fresh.last.clone());
-        if self.nodes.len() < CAP {
+        if self.nodes.len() < cap {
             self.nodes.push(fresh);
             return Some(self.nodes.len() - 1);
         }
@@ -165,6 +200,27 @@ pub struct Layers {
     pub pulses: Vec<Pulse>,
     /// Subagents that have stopped, so their corners can be reused.
     pub finished: HashSet<String>,
+    /// Faint lines between two uses nodes touched by the same action.
+    pub links: Vec<Link>,
+    /// The file Claude edited last (node key, time), so a test run can be tied to it.
+    recent_edit: Option<(String, f64)>,
+    stepped: Option<f64>,
+}
+
+/// A co-use line between two middle-layer nodes (by key, so it outlives folding and slot changes).
+#[derive(Clone, Debug)]
+pub struct Link {
+    pub a: String,
+    pub b: String,
+    level: f64,
+    lt: f64,
+}
+
+impl Link {
+    /// Brightness right now: a bit more with every joint use, halving every LINK_HALF seconds.
+    pub fn strength(&self, now: f64) -> f64 {
+        self.level * 0.5f64.powf((now - self.lt).max(0.0) / LINK_HALF)
+    }
 }
 
 /// What one tool call touches.
@@ -176,10 +232,12 @@ struct Act {
     tag: String,
     /// Data flows from the node to the agent (reads, fetches) instead of out to it.
     inbound: bool,
+    /// A test run: tied to the file Claude edited last when no file is named.
+    test: bool,
 }
 
 fn act(layer: Layer, key: impl Into<String>, label: impl Into<String>, last: impl Into<String>, tag: impl Into<String>, inbound: bool) -> Act {
-    Act { layer, key: key.into(), label: label.into(), last: last.into(), tag: tag.into(), inbound }
+    Act { layer, key: key.into(), label: label.into(), last: last.into(), tag: tag.into(), inbound, test: false }
 }
 
 pub fn host_of(url: &str) -> String {
@@ -206,9 +264,23 @@ fn repo_of(tokens: &[&str], cwd: &str) -> String {
     if name.is_empty() { "repo".into() } else { name.to_string() }
 }
 
-fn bash_acts(cmd: &str, cwd: &str) -> Vec<Act> {
-    const MULTI: [&str; 14] = ["cargo", "git", "npm", "pnpm", "yarn", "go", "pip", "docker", "kubectl", "make", "uv", "poetry", "dotnet", "bun"];
-    let mut out = vec![];
+/// A command-line word that names a source or text file.
+fn file_arg(t: &str) -> Option<String> {
+    const EXT: [&str; 26] = ["rs", "py", "js", "ts", "tsx", "jsx", "json", "toml", "md", "html", "css", "go", "sh", "yml", "yaml", "txt", "c", "h", "cpp", "java", "rb", "php", "sql", "lock", "cs", "swift"];
+    let t = t.trim_matches(['"', '\'', '`', ',']);
+    if t.is_empty() || t.starts_with('-') || t.contains("://") || t.contains('=') || t.contains('*') || t.contains('$') {
+        return None;
+    }
+    let ext = t.rsplit_once('.')?.1;
+    (EXT.contains(&ext) && !t.ends_with('.')).then(|| t.to_string())
+}
+
+/// Commands that run tests.
+fn is_test_cmd(prog: &str, args: &[&str]) -> bool {
+    matches!(prog, "pytest" | "jest" | "vitest" | "ctest" | "rspec" | "phpunit") || args.iter().take(2).any(|a| matches!(*a, "test" | "nextest" | "t"))
+}
+
+fn bash_acts(cmd: &str, cwd: &str, rel: &dyn Fn(&str) -> String) -> Vec<Act> {    let mut out = vec![];
     let mut shell_seen = HashSet::new();
     let flat = cmd.replace("&&", "\n").replace("||", "\n").replace([';', '|'], "\n");
     for seg in flat.lines().map(str::trim).filter(|s| !s.is_empty()).take(6) {
@@ -244,9 +316,18 @@ fn bash_acts(cmd: &str, cwd: &str) -> Vec<Act> {
             out.push(act(Layer::Mid, format!("gh:{repo}"), repo.rsplit('/').next().unwrap_or(&repo).to_string(), last.clone(), last.trim_start_matches("gh ").to_string(), inbound));
             continue;
         }
-        let key = if MULTI.contains(&prog) && !sub.is_empty() { format!("{prog} {sub}") } else { prog.to_string() };
-        if shell_seen.insert(key.clone()) {
-            out.push(act(Layer::Mid, format!("sh:{key}"), format!("$ {key}"), one_line(seg, 40), one_line(&key, 14), false));
+        // One node per command name (git, cargo, npm ...); the full command is what it last did.
+        if shell_seen.insert(prog.to_string()) {
+            let mut a = act(Layer::Mid, format!("sh:{prog}"), format!("$ {prog}"), one_line(seg, 40), one_line(&format!("{prog} {sub}"), 14), false);
+            a.test = is_test_cmd(prog, &args);
+            out.push(a);
+        }
+        // A file named on the command line is its own node, used by this command.
+        let reads = matches!(prog, "cat" | "head" | "tail" | "less" | "bat" | "grep" | "rg" | "wc" | "sed" | "awk" | "diff" | "nl");
+        for t in toks.iter().skip(1).filter_map(|t| file_arg(t)).take(3) {
+            let path = rel(&t);
+            let name = basename(&path).to_string();
+            out.push(act(Layer::Mid, format!("f:{path}"), name.clone(), format!("{prog} {name}"), name, reads));
         }
     }
     if cmd.to_lowercase().contains("screenshot") {
@@ -275,7 +356,7 @@ fn classify(tool: &str, input: &Value, cwd: &str, rel: &dyn Fn(&str) -> String) 
             }
         }
         "Grep" | "Glob" => out.push(act(Layer::Mid, format!("find:{tool}"), tool.to_lowercase(), format!("{} {}", tool.to_lowercase(), one_line(s("pattern"), 20)), one_line(s("pattern"), 14), true)),
-        "Bash" => out = bash_acts(s("command"), cwd),
+        "Bash" => out = bash_acts(s("command"), cwd, rel),
         "WebFetch" => {
             let h = host_of(s("url"));
             out.push(act(Layer::Mid, format!("web:{h}"), h.clone(), format!("fetch {h}"), h, true));
@@ -304,7 +385,8 @@ fn classify(tool: &str, input: &Value, cwd: &str, rel: &dyn Fn(&str) -> String) 
             let mut parts = t.splitn(3, "__").skip(1);
             let server = parts.next().unwrap_or("mcp");
             let name = parts.next().unwrap_or("");
-            out.push(act(Layer::Mid, format!("mcp:{server}"), one_line(server, 14), name.to_string(), one_line(name, 14), false));
+            // One node per connector tool, not per connector.
+            out.push(act(Layer::Mid, format!("mcp:{server}:{name}"), one_line(name, 18), server.to_string(), one_line(name, 14), false));
             if t.to_lowercase().contains("screenshot") {
                 out.push(act(Layer::Bot, "screenshot", "screenshots", "screenshot", "png", false));
             }
@@ -354,6 +436,35 @@ impl Layers {
 
     pub fn tick(&mut self, now: f64) {
         self.pulses.retain(|p| now - p.start < PULSE_SECONDS && now >= p.start);
+        self.links.retain(|l| l.strength(now) > 0.02 || now < l.lt);
+        let dt = match self.stepped {
+            Some(t) if now >= t => (now - t).min(0.5),
+            _ => 0.0,
+        };
+        self.stepped = Some(now);
+        if dt > 0.0 {
+            self.sets[1].step(dt, now);
+        }
+    }
+
+    /// Two nodes were touched by one action: draw (or brighten) a faint line between them.
+    fn colink(&mut self, a: &str, b: &str, ts: f64) {
+        if a == b {
+            return;
+        }
+        let (a, b) = if a < b { (a, b) } else { (b, a) };
+        match self.links.iter_mut().find(|l| l.a == a && l.b == b) {
+            Some(l) => {
+                l.level = (l.strength(ts) + 0.15).min(1.0);
+                l.lt = ts;
+            }
+            None => {
+                self.links.push(Link { a: a.into(), b: b.into(), level: 0.3, lt: ts });
+                if self.links.len() > 150 {
+                    self.links.remove(0);
+                }
+            }
+        }
     }
 
     fn push(&mut self, p: Pulse) {
@@ -386,6 +497,9 @@ impl Layers {
                 let origin = self.origin(&agent, kind, ts);
                 // Roughly four characters a token.
                 let toks = event::text_of(&ev.data["tool_response"]).len() / 4;
+                // Nodes this one action touches in the middle layer, to tie together.
+                let mut together: Vec<String> = vec![];
+                let mut test_run = false;
                 for a in acts {
                     if post {
                         // What came back: a token count flowing in to the agent.
@@ -397,15 +511,187 @@ impl Layers {
                         self.push(Pulse { from: Ref::Node(a.layer, i), to: origin.clone(), start: ts, tag, color });
                         continue;
                     }
-                    let idx = self.sets[a.layer as usize].touch(&a.key, &a.label, a.last.clone(), ts, color, &origin);
+                    let idx = self.sets[a.layer as usize].touch(&a.key, &a.label, a.last.clone(), ts, color, &origin, cap(a.layer));
+                    if a.layer == Layer::Mid {
+                        together.push(a.key.clone());
+                        test_run |= a.test;
+                        if a.key.starts_with("f:") && !a.inbound && (a.last.starts_with("edit") || a.last.starts_with("write")) {
+                            self.recent_edit = Some((a.key.clone(), ts));
+                        }
+                        if let Some(i) = idx {
+                            self.sets[1].seed(i);
+                        }
+                    }
                     let node = idx.map(|i| Ref::Node(a.layer, i)).unwrap_or(Ref::More(a.layer));
                     let (from, to) = if a.inbound { (node, origin.clone()) } else { (origin.clone(), node) };
                     self.push(Pulse { from, to, start: ts, tag: a.tag, color });
+                }
+                if !post {
+                    // A test run with no file named belongs to the file Claude edited just before.
+                    if test_run && !together.iter().any(|k| k.starts_with("f:")) {
+                        if let Some((k, t)) = &self.recent_edit {
+                            if ts - t < 180.0 {
+                                together.push(k.clone());
+                            }
+                        }
+                    }
+                    together.dedup();
+                    for i in 0..together.len() {
+                        for j in i + 1..together.len() {
+                            self.colink(&together[i], &together[j], ts);
+                        }
+                    }
                 }
             }
             _ => {}
         }
     }
+}
+
+fn fnv(s: &str) -> u64 {
+    let mut h = 0xcbf29ce484222325u64;
+    for b in s.bytes() {
+        h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+/// 0..1 from a hash and a salt.
+fn unit(h: u64, salt: u64) -> f64 {
+    let x = (h ^ salt.wrapping_mul(0x9e3779b97f4a7c15)).wrapping_mul(0xff51afd7ed558ccd);
+    ((x >> 40) & 0xffff) as f64 / 65535.0
+}
+
+/// The kind of a node, from its key: file, shell, web, connector ... Same kind drifts near each other.
+fn kind_of(key: &str) -> &str {
+    key.split(':').next().unwrap_or("")
+}
+
+impl LayerSet {
+    /// Give the node in slot `i` its first spot, seeded from its name: near its kind's
+    /// direction, spread loosely across the band, away from the others.
+    fn seed(&mut self, i: usize) {
+        if self.nodes[i].placed {
+            return;
+        }
+        let key = self.nodes[i].key.clone();
+        let (h, kh) = (fnv(&key), fnv(kind_of(&key)));
+        let kind_angle = unit(kh, 1) * std::f64::consts::TAU;
+        let mut best = ((0.0, 0.0), -1.0);
+        for c in 0..8u64 {
+            let ang = kind_angle + (unit(h, 2 + c * 2) - 0.5) * 2.4;
+            let r = (BAND_MIN * BAND_MIN + (BAND_MAX * BAND_MAX - BAND_MIN * BAND_MIN) * unit(h, 3 + c * 2)).sqrt();
+            let p = (r * ang.cos(), r * ang.sin());
+            let gap = self.nodes.iter().enumerate().filter(|(j, n)| *j != i && n.placed).map(|(_, n)| dist(n.pos, p)).fold(f64::MAX, f64::min);
+            if gap > best.1 {
+                best = (p, gap);
+            }
+            if gap >= SEP * 1.4 {
+                break;
+            }
+        }
+        let n = &mut self.nodes[i];
+        n.pos = best.0;
+        n.vel = (0.0, 0.0);
+        n.placed = true;
+    }
+
+    /// One slow, smooth physics step (dt seconds): frequently and recently used nodes drift in
+    /// toward Claude, idle ones drift out, nodes push apart, same-kind nodes stay loosely near
+    /// each other. Never closer than BAND_MIN, never past BAND_MAX.
+    pub fn step(&mut self, dt: f64, now: f64) {
+        let n = self.nodes.len();
+        if n == 0 {
+            return;
+        }
+        for i in 0..n {
+            self.seed(i);
+        }
+        let maxc = self.nodes.iter().map(|x| x.count).max().unwrap_or(1).max(8) as f64;
+        // Kind centres.
+        let mut cen: std::collections::HashMap<&str, (f64, f64, f64)> = Default::default();
+        for x in &self.nodes {
+            let e = cen.entry(kind_of(&x.key)).or_default();
+            e.0 += x.pos.0;
+            e.1 += x.pos.1;
+            e.2 += 1.0;
+        }
+        let mut want = vec![(0.0, 0.0); n];
+        for i in 0..n {
+            let x = &self.nodes[i];
+            let r = (x.pos.0 * x.pos.0 + x.pos.1 * x.pos.1).sqrt().max(1e-6);
+            let freq = ((x.count as f64).ln_1p() / (1.0 + maxc).ln()).min(1.0);
+            let pull = freq * (1.0 - x.stale(now));
+            let target = BAND_MAX - (BAND_MAX - BAND_MIN - 0.04) * pull;
+            let radial = (target - r) * 0.05;
+            let (mut vx, mut vz) = (x.pos.0 / r * radial, x.pos.1 / r * radial);
+            // Soft push away from close neighbours.
+            for j in 0..n {
+                if j == i {
+                    continue;
+                }
+                let (dx, dz) = (x.pos.0 - self.nodes[j].pos.0, x.pos.1 - self.nodes[j].pos.1);
+                let d = (dx * dx + dz * dz).sqrt();
+                if d < SEP {
+                    let (nx, nz) = if d > 1e-6 { (dx / d, dz / d) } else { (1.0, 0.0) };
+                    let k = 0.12 * (SEP - d) / SEP;
+                    vx += nx * k;
+                    vz += nz * k;
+                }
+            }
+            // Loose cohesion with the same kind, only when far from its centre (so no tight blob).
+            if let Some(c) = cen.get(kind_of(&x.key)).filter(|c| c.2 > 1.0) {
+                let (cx, cz) = (c.0 / c.2, c.1 / c.2);
+                let (dx, dz) = (cx - x.pos.0, cz - x.pos.1);
+                let d = (dx * dx + dz * dz).sqrt();
+                if d > 0.3 {
+                    vx += dx / d * 0.01 * (d - 0.3);
+                    vz += dz / d * 0.01 * (d - 0.3);
+                }
+            }
+            want[i] = (vx, vz);
+        }
+        let blend = 1.0 - (-dt / 1.5).exp();
+        for i in 0..n {
+            let x = &mut self.nodes[i];
+            x.vel.0 += (want[i].0 - x.vel.0) * blend;
+            x.vel.1 += (want[i].1 - x.vel.1) * blend;
+            let sp = (x.vel.0 * x.vel.0 + x.vel.1 * x.vel.1).sqrt();
+            if sp > 0.06 {
+                x.vel = (x.vel.0 / sp * 0.06, x.vel.1 / sp * 0.06);
+            }
+            x.pos.0 += x.vel.0 * dt;
+            x.pos.1 += x.vel.1 * dt;
+        }
+        // Nothing overlaps: nudge close pairs apart a little each step, then keep to the band.
+        for _ in 0..2 {
+            for i in 0..n {
+                for j in i + 1..n {
+                    let (dx, dz) = (self.nodes[i].pos.0 - self.nodes[j].pos.0, self.nodes[i].pos.1 - self.nodes[j].pos.1);
+                    let d = (dx * dx + dz * dz).sqrt();
+                    if d < SEP_HARD {
+                        let (nx, nz) = if d > 1e-6 { (dx / d, dz / d) } else { (1.0, 0.0) };
+                        let m = ((SEP_HARD - d) / 2.0).min(0.01);
+                        self.nodes[i].pos.0 += nx * m;
+                        self.nodes[i].pos.1 += nz * m;
+                        self.nodes[j].pos.0 -= nx * m;
+                        self.nodes[j].pos.1 -= nz * m;
+                    }
+                }
+            }
+            for x in &mut self.nodes {
+                let r = (x.pos.0 * x.pos.0 + x.pos.1 * x.pos.1).sqrt();
+                if r < BAND_MIN || r > BAND_MAX {
+                    let k = r.clamp(BAND_MIN, BAND_MAX) / r.max(1e-6);
+                    x.pos = (x.pos.0 * k, x.pos.1 * k);
+                }
+            }
+        }
+    }
+}
+
+fn dist(a: (f64, f64), b: (f64, f64)) -> f64 {
+    ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt()
 }
 
 /// Position on the prism (x, y up, z) of each layer's slot.
@@ -420,6 +706,11 @@ pub fn layer_y(l: Layer) -> f64 {
 pub fn slot_pos(l: Layer, slot: usize) -> (f64, f64, f64) {
     // The user layer's handed-over nodes sit on an outer ring, turned a little off the middle ring.
     let (r, off) = if l == Layer::Bot { (0.76, 15f64.to_radians()) } else { (0.72, 0.0) };
+    // The middle layer's "+N" node sits at the edge of the band, off to one side.
+    if l == Layer::Mid && slot == MORE {
+        return (0.9, layer_y(l), 0.0);
+    }
+    let slot = if slot == MORE { SLOTS - 1 } else { slot };
     let a = std::f64::consts::TAU * slot as f64 / SLOTS as f64 + off;
     (r * a.cos(), layer_y(l), r * a.sin())
 }
@@ -448,11 +739,21 @@ impl Layers {
         match r {
             Ref::Claude => (0.0, layer_y(Layer::Top), 0.0),
             Ref::Sub(id) => sub_pos(self.subs.iter().position(|s| s.id == *id).unwrap_or(0)),
-            Ref::Node(l, i) => slot_pos(*l, *i),
-            Ref::More(l) => slot_pos(*l, SLOTS - 1),
+            Ref::Node(l, i) => self.node_point(*l, *i),
+            Ref::More(l) => slot_pos(*l, MORE),
             Ref::You => (0.0, layer_y(Layer::Bot), 0.0),
             Ref::User(i) => user_pos(*i),
         }
+    }
+
+    /// Where a node is drawn: middle-layer nodes wherever they have drifted to, the rest on their slot.
+    pub fn node_point(&self, l: Layer, slot: usize) -> (f64, f64, f64) {
+        if l == Layer::Mid {
+            if let Some(n) = self.sets[1].nodes.get(slot).filter(|n| n.placed) {
+                return (n.pos.0, layer_y(l), n.pos.1);
+            }
+        }
+        slot_pos(l, slot)
     }
 
     /// Overall activity 0..1, for lighting a session in the fleet view.
@@ -477,9 +778,11 @@ mod tests {
         assert_eq!(r, vec![(Layer::Mid, "proj".into(), "push main".into())]);
         // A new project is just a shell command now; nothing lands on Claude's layer.
         let r = run("Bash", json!({"command": "cd x && cargo new demo-cli"}));
-        assert_eq!(r, vec![(Layer::Mid, "$ cargo new".into(), "cargo new demo-cli".into())]);
+        assert_eq!(r, vec![(Layer::Mid, "$ cargo".into(), "cargo new demo-cli".into())]);
         assert_eq!(run("WebFetch", json!({"url": "https://docs.rs/ratatui/x"}))[0].1, "docs.rs");
-        assert_eq!(run("mcp__Gmail__search_threads", json!({}))[0].1, "Gmail");
+        assert_eq!(run("mcp__Gmail__search_threads", json!({}))[0].1, "search_threads");
+        let f = run("Bash", json!({"command": "cargo test tests/auth_test.rs"}));
+        assert_eq!(f, vec![(Layer::Mid, "$ cargo".into(), "cargo test tests/auth_test.rs".into()), (Layer::Mid, "auth_test.rs".into(), "cargo auth_test.rs".into())]);
         // A file Claude creates is one local-file node in the middle ring.
         let w = run("Write", json!({"file_path": "a/b.rs", "content": "x\ny\n"}));
         assert_eq!(w, vec![(Layer::Mid, "b.rs".into(), "write +2".into())]);
@@ -494,11 +797,64 @@ mod tests {
     #[test]
     fn caps_and_folds() {
         let mut l = LayerSet::default();
-        for i in 0..20 {
-            l.touch(&format!("k{i}"), "n", "x".into(), i as f64, 0, &Ref::Claude);
+        for i in 0..50 {
+            l.touch(&format!("k{i}"), "n", "x".into(), i as f64, 0, &Ref::Claude, CAP_MID);
         }
-        assert_eq!(l.nodes.len(), CAP);
-        assert_eq!(l.folded(), 9);
-        assert!(l.touch("k0", "n", "x".into(), 30.0, 0, &Ref::Claude).is_none());
+        assert_eq!(l.nodes.len(), CAP_MID);
+        assert_eq!(l.folded(), 10);
+        assert!(l.touch("k0", "n", "x".into(), 60.0, 0, &Ref::Claude, CAP_MID).is_none());
+    }
+
+    #[test]
+    fn nodes_scatter_drift_and_never_overlap() {
+        let mut l = LayerSet::default();
+        for i in 0..40 {
+            l.touch(&format!("f:src/file{i}.rs"), "n", "x".into(), 0.0, 0, &Ref::Claude, CAP_MID);
+            l.seed(i);
+        }
+        // Claude uses one node all the time; the rest sit idle.
+        let mut now = 0.0;
+        while now < 1800.0 {
+            now += 0.25;
+            if (now as i64) % 3 == 0 {
+                l.nodes[0].fire(now, 0.8);
+            }
+            l.step(0.25, now);
+            for n in &l.nodes {
+                let r = (n.pos.0.powi(2) + n.pos.1.powi(2)).sqrt();
+                assert!(r >= BAND_MIN - 1e-9 && r <= BAND_MAX + 1e-9, "left the band: {r}");
+            }
+        }
+        let r = |i: usize| (l.nodes[i].pos.0.powi(2) + l.nodes[i].pos.1.powi(2)).sqrt();
+        assert!(r(0) < r(1) && r(0) < BAND_MIN + 0.12, "busy node should hug Claude: {} vs {}", r(0), r(1));
+        let mut min = f64::MAX;
+        for i in 0..40 {
+            for j in i + 1..40 {
+                min = min.min(dist(l.nodes[i].pos, l.nodes[j].pos));
+            }
+        }
+        assert!(min > 0.05, "nodes overlap: {min}");
+    }
+
+    #[test]
+    fn same_name_seeds_the_same_spot() {
+        let mk = || {
+            let mut l = LayerSet::default();
+            l.touch("f:a.rs", "a", "x".into(), 0.0, 0, &Ref::Claude, CAP_MID);
+            l.seed(0);
+            l.nodes[0].pos
+        };
+        assert_eq!(mk(), mk());
+    }
+
+    #[test]
+    fn co_use_links_grow_and_fade() {
+        let mut ly = Layers::default();
+        ly.colink("f:a.rs", "sh:cargo", 0.0);
+        let first = ly.links[0].strength(0.0);
+        ly.colink("sh:cargo", "f:a.rs", 1.0);
+        assert_eq!(ly.links.len(), 1);
+        assert!(ly.links[0].strength(1.0) > first);
+        assert!(ly.links[0].strength(LINK_HALF + 1.0) < ly.links[0].strength(1.0) * 0.6);
     }
 }

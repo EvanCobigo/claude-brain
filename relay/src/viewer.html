@@ -76,6 +76,8 @@
   #limitTag { margin-left:auto; background:#3a0d08; color:var(--red); font-size:10px; font-weight:700; padding:0 5px; border-radius:2px; letter-spacing:.06em; white-space:nowrap; }
   #limitTag[hidden], #compactTag[hidden] { display:none; }
   #compactTag { position:absolute; top:26px; left:50%; transform:translateX(-50%); font-size:10px; font-weight:700; letter-spacing:.1em; color:#000; background:var(--accent); opacity:.85; padding:0 6px; border-radius:2px; animation: gainfade 4s ease-out forwards; pointer-events:none; }
+  #warnTag { position:absolute; top:24px; left:10px; right:10px; text-align:center; font-size:11px; font-weight:700; color:#fff; background:rgba(255,85,70,.82); padding:2px 6px; border-radius:2px; pointer-events:none; animation:breathe .5s ease-in-out infinite; }
+  #warnTag[hidden] { display:none; }
   .win { margin-top:10px; font-size:11px; color:var(--dim); }
   .winrow { display:flex; align-items:baseline; gap:8px; color:var(--text); }
   #winbar { letter-spacing:1px; color:var(--mid); opacity:.8; }
@@ -112,13 +114,13 @@
     <div class="row meta"><span id="model"></span><span class="grow" id="git"></span></div>
     <div class="row ctx"><span>context</span><div class="bar" id="ctxbar"><i id="ctxfill" style="width:0"></i></div><span id="ctxtext"></span></div>
   </header>
-  <div id="stage"><canvas id="net"></canvas><div id="tag"><span id="loopTag" hidden>LOOP?</span><span id="waitTag" hidden>AWAITING INPUT</span></div><span id="compactTag" hidden>CONTEXT COMPACTED</span><div id="nodecard" hidden></div><div id="thought"></div></div>
+  <div id="stage"><canvas id="net"></canvas><div id="tag"><span id="loopTag" hidden>LOOP?</span><span id="waitTag" hidden>AWAITING INPUT</span></div><span id="compactTag" hidden>CONTEXT COMPACTED</span><div id="warnTag" hidden></div><div id="nodecard" hidden></div><div id="thought"></div></div>
   <main>
     <section class="card">
       <h2>Tokens &amp; cost</h2>
       <div class="row"><span class="grow tokwrap"><span id="cgain"></span><span class="big" id="total">$0.00</span><span class="muted" id="of"></span></span><span class="muted tokwrap"><span id="gain"></span><span id="tokcount"></span></span></div>
       <table id="tokens"></table>
-      <div class="win"><div>seen by claude-brain, 5h</div><div class="winrow"><span id="wintok">0 tok</span><span id="winbar"></span></div></div>
+      <div class="win"><div>seen by claude-brain, 5h</div><div class="winrow"><span id="wintok">0 tok</span><span id="winbar"></span></div><div id="winlimit" style="color:var(--text)"></div></div>
       <div class="prompts" id="prompts"></div>
       <div class="row" style="margin-top:8px"><span class="muted">5h budget $</span><input id="budget" type="number" min="0" step="1" style="width:80px"></div>
     </section>
@@ -132,6 +134,7 @@
 <script>
 "use strict";
 // ---------- settings ----------
+const COMPACT_AT = .95;  // roughly where Claude Code compacts, as a share of the window (an estimate)
 const LAG = 4;            // seconds behind live, so late events slot in
 const POLL_MS = 2000;
 const PALETTE = [[120,255,140],[90,255,215],[205,255,90],[255,200,80],[130,210,255],[255,150,120],[175,255,205],[235,255,160]];
@@ -208,7 +211,7 @@ function summary(tool, input) {
 // ---------- the model of one session ----------
 const TEST_CMD = /cargo (test|nextest)|npm (run )?test|npm t\b|yarn test|pnpm test|bun test|pytest|unittest|go test|jest|vitest|mvn test|gradle test|dotnet test|rspec|phpunit|ctest/i;
 function newSession(id) {
-  return { id, root: null, events: [], dirty: true };
+  return { id, root: null, events: [], dirty: true, phys: new Map() };
 }
 function rel(root, p) {
   p = String(p).replace(/\\/g, "/");
@@ -321,18 +324,20 @@ function build(sess) {
   // 0 Claude (no nodes), 1 everything Claude uses, 2 the user: what is handed over. ----
   const newNode = (key, label, ts) => ({ key, label, count: 0, what: "", lastTs: ts, level: 0, lt: 0, color: 0, hist: [] });
   const note = (n, ts, what) => { n.hist.push([ts, what]); if (n.hist.length > 5) n.hist.shift(); };
-  const L = S.layers = { sets: [0, 1, 2].map(() => ({ nodes: [], folded: new Set(), more: newNode("+", "+", 0) })), subs: [], pulses: [] };
+  const L = S.layers = { sets: [0, 1, 2].map(() => ({ nodes: [], folded: new Set(), more: newNode("+", "+", 0) })), subs: [], pulses: [], links: new Map(), recentEdit: null };
+  S.phys = sess.phys;
   const nAct = (n, t) => n.level * Math.pow(.5, Math.max(0, t - n.lt) / 3);
   const fire = (n, ts, amt) => { n.level = Math.min(1, nAct(n, ts) + amt); n.lt = ts; n.lastTs = ts; n.count++; };
   const touch = (l, key, label, what, ts, color, via) => {
+    const cap = l === 1 ? CAP_MID : CAP_BOT;
     const set = L.sets[l]; let n = set.nodes.find((x) => x.key === key);
     if (n) { fire(n, ts, .8); note(n, ts, what); n.what = what; n.color = color; n.via = via; return set.nodes.indexOf(n); }
     n = newNode(key, label, ts); n.what = what; n.color = color; n.via = via;
     if (set.folded.has(key)) { fire(set.more, ts, .8); set.more.via = via; set.more.what = label + " " + what; note(set.more, ts, set.more.what); return -1; }
     fire(n, ts, .8); note(n, ts, what);
-    if (set.nodes.length < 11) { set.nodes.push(n); return set.nodes.length - 1; }
+    if (set.nodes.length < cap) { set.nodes.push(n); if (l === 1) seedNode(S, set, n); return set.nodes.length - 1; }
     let v = 0; set.nodes.forEach((x, i) => { const y = set.nodes[v]; if (x.count < y.count || (x.count === y.count && x.lastTs < y.lastTs)) v = i; });
-    const old = set.nodes[v]; set.nodes[v] = n; set.more.count += old.count; set.more.lastTs = Math.max(set.more.lastTs, old.lastTs); set.folded.add(old.key);
+    const old = set.nodes[v]; set.nodes[v] = n; if (l === 1) seedNode(S, set, n); set.more.count += old.count; set.more.lastTs = Math.max(set.more.lastTs, old.lastTs); set.folded.add(old.key);
     return v;
   };
   const finished = (id) => ["done", "failed"].includes(S.agents.get(id)?.status);
@@ -346,7 +351,7 @@ function build(sess) {
     L.subs.push(fresh); return L.subs.length - 1;
   };
   const lpush = (p) => { L.pulses.push(p); if (L.pulses.length > 160) L.pulses.splice(0, L.pulses.length - 160); };
-  const act_ = (l, key, label, what, tag, inbound) => ({ l, key, label, what, tag, inbound: !!inbound });
+  const act_ = (l, key, label, what, tag, inbound, test) => ({ l, key, label, what, tag, inbound: !!inbound, test: !!test });
   const hostOf = (u) => String(u || "").replace(/^[a-z]+:\/\//i, "").split(/[\/?#]/)[0].replace(/^www\./, "");
   const repoOf = (toks, cwd) => {
     for (let i = 0; i < toks.length; i++) {
@@ -355,8 +360,10 @@ function build(sess) {
     }
     return base(String(cwd || "").replace(/[\/\\]+$/, "")) || "repo";
   };
-  const MULTI = new Set(["cargo","git","npm","pnpm","yarn","go","pip","docker","kubectl","make","uv","poetry","dotnet","bun"]);
-  const bashActs = (cmd, cwd) => {
+  const FILE_EXT = new Set(["rs","py","js","ts","tsx","jsx","json","toml","md","html","css","go","sh","yml","yaml","txt","c","h","cpp","java","rb","php","sql","lock","cs","swift"]);
+  const fileArg = (t) => { t = t.replace(/^["'`,]+|["'`,]+$/g, ""); if (!t || t.startsWith("-") || /:\/\/|[=*$]/.test(t)) return null; const e = t.includes(".") ? t.slice(t.lastIndexOf(".") + 1) : ""; return FILE_EXT.has(e) ? t : null; };
+  const isTestCmd = (prog, args) => ["pytest","jest","vitest","ctest","rspec","phpunit"].includes(prog) || args.slice(0, 2).some((a) => ["test","nextest","t"].includes(a));
+  const bashActs = (cmd, cwd, R) => {
     const out = [], seen = new Set();
     const segs = String(cmd || "").replace(/&&|\|\||;|\|/g, "\n").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 6);
     for (const seg of segs) {
@@ -373,8 +380,11 @@ function build(sess) {
         const repo = repoOf(toks, cwd), what = "gh " + args.slice(0, 2).join(" ");
         out.push(act_(1, "gh:" + repo, repo.split("/").pop(), what, what.slice(3), ["list","view","status","diff","checks"].includes(args[1]))); continue;
       }
-      const key = MULTI.has(prog) && sub ? prog + " " + sub : prog;
-      if (!seen.has(key)) { seen.add(key); out.push(act_(1, "sh:" + key, "$ " + key, oneLine(seg, 40), oneLine(key, 14), false)); }
+      // one node per command name; the full command is what it last did
+      if (!seen.has(prog)) { seen.add(prog); out.push(act_(1, "sh:" + prog, "$ " + prog, oneLine(seg, 40), oneLine(prog + " " + sub, 14), false, isTestCmd(prog, args))); }
+      // a file named on the command line is its own node, used by this command
+      const reads = ["cat","head","tail","less","bat","grep","rg","wc","sed","awk","diff","nl"].includes(prog);
+      for (const t of toks.slice(1).map(fileArg).filter(Boolean).slice(0, 3)) { const path = R(t), name = base(path); out.push(act_(1, "f:" + path, name, prog + " " + name, name, reads)); }
     }
     if (/screenshot/i.test(cmd || "")) out.push(act_(2, "screenshot", "screenshots", "screenshot", "png", false));
     return out;
@@ -393,7 +403,7 @@ function build(sess) {
         out.push(act_(1, "f:" + path, name, tool === "Write" ? "write +" + p : `edit +${p} −${m}`, `+${p} −${m}`, false));
       }
     } else if (tool === "Grep" || tool === "Glob") out.push(act_(1, "find:" + tool, tool.toLowerCase(), tool.toLowerCase() + " " + oneLine(s("pattern"), 20), oneLine(s("pattern"), 14), true));
-    else if (tool === "Bash") return bashActs(s("command"), cwd);
+    else if (tool === "Bash") return bashActs(s("command"), cwd, R);
     else if (tool === "WebFetch") { const h = hostOf(s("url")); out.push(act_(1, "web:" + h, h, "fetch " + h, h, true)); }
     else if (tool === "WebSearch") out.push(act_(1, "web:search", "search", `search “${oneLine(s("query"), 24)}”`, oneLine(s("query"), 14), true));
     else if (tool === "Skill") { const n = s("skill") || s("name"); out.push(act_(1, "skill:" + n, n, "load", n, true)); }
@@ -402,7 +412,7 @@ function build(sess) {
     else if (tool.startsWith("Artifact")) out.push(act_(2, "artifact", "artifacts", "artifact", "artifact", false));
     else if (tool.startsWith("mcp__")) {
       const parts = tool.split("__"), server = parts[1] || "mcp", name = parts.slice(2).join("__");
-      out.push(act_(1, "mcp:" + server, oneLine(server, 14), name, oneLine(name, 14), false));
+      out.push(act_(1, "mcp:" + server + ":" + name, oneLine(name, 18), server, oneLine(name, 14), false)); // one node per connector tool
       if (/screenshot/i.test(tool)) out.push(act_(2, "screenshot", "screenshots", "screenshot", "png", false));
       if (/artifact/.test(server) && ["publish_version", "publish_files", "edit_version", "create_from_type"].includes(name)) { const ti = s("title") || "artifact"; out.push(act_(2, "artifact:" + ti, oneLine(ti, 14), "published", oneLine(ti, 14), false)); }
     }
@@ -418,7 +428,7 @@ function build(sess) {
       const post = kind === "PostToolUse", acts = classify(e.tool_name || "", e.tool_input, e.cwd || "", R, post);
       if (!acts.length) return;
       if (ag !== "main") subIndex(ag, e.agent_type, ts);
-      const origin = ag === "main" ? ["c"] : ["s", ag], toks = Math.floor(respText(e.tool_response).length / 4);
+      const origin = ag === "main" ? ["c"] : ["s", ag], toks = Math.floor(respText(e.tool_response).length / 4), together = []; let testRun = false;
       for (const a of acts) {
         if (post) {
           if (toks < 25 || (!a.inbound && a.l === 2)) continue;
@@ -426,7 +436,16 @@ function build(sess) {
           lpush({ from: ["n", a.l, i], to: origin, start: ts, tag: toks >= 1000 ? `~${(toks / 1000).toFixed(1)}k tok` : `~${toks} tok`, color }); continue;
         }
         const i = touch(a.l, a.key, a.label, a.what, ts, color, origin), node = i >= 0 ? ["n", a.l, i] : ["m", a.l];
+        if (a.l === 1) { together.push(a.key); testRun = testRun || a.test; if (a.key.startsWith("f:") && !a.inbound && /^(edit|write)/.test(a.what)) L.recentEdit = [a.key, ts]; }
         lpush(a.inbound ? { from: node, to: origin, start: ts, tag: a.tag, color } : { from: origin, to: node, start: ts, tag: a.tag, color });
+      }
+      if (post) return;
+      // a test run with no file named belongs to the file edited just before
+      if (testRun && !together.some((k) => k.startsWith("f:")) && L.recentEdit && ts - L.recentEdit[1] < 180) together.push(L.recentEdit[0]);
+      for (let i = 0; i < together.length; i++) for (let j = i + 1; j < together.length; j++) {
+        if (together[i] === together[j]) continue;
+        const [a, b] = together[i] < together[j] ? [together[i], together[j]] : [together[j], together[i]], k = a + "|" + b, old = L.links.get(k);
+        L.links.set(k, old ? { a, b, level: Math.min(1, linkStrength(old, ts) + .15), lt: ts } : { a, b, level: .3, lt: ts });
       }
     }
   };
@@ -628,6 +647,42 @@ async function poll() {
   setTimeout(poll, POLL_MS);
 }
 
+// ---------- learned 5-hour ceiling and the limit warning (estimates, same method as src/ceiling.rs) ----------
+// Each limit-reached message records the tokens counted in the rolling 5 hours at that moment; the median is the
+// estimated ceiling. Kept in this device's local storage, and re-learned from every limit the relay still holds.
+const ceilHits = () => { try { return JSON.parse(localStorage.getItem("cbCeil") || "[]"); } catch (e) { return []; } };
+const median = (a) => { if (!a.length) return null; const v = a.slice().sort((x, y) => x - y), m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+const ceiling = () => median(ceilHits().map((h) => h[1]));
+function windowAt(t) { let n = 0; for (const s of sessions.values()) for (const [ts, k] of usageSamples(s)) if (ts > t - 18000 && ts <= t) n += k; return n; }
+function learnCeiling() {
+  const hits = ceilHits(); let changed = false;
+  for (const s of sessions.values()) for (const { ts, event: e } of s.events) {
+    if (e.hook_event_name !== "Limit" || hits.some((h) => Math.abs(h[0] - ts) < 60)) continue;
+    const n = windowAt(ts); if (n > 0) { hits.push([ts, n]); changed = true; }
+  }
+  if (changed) localStorage.setItem("cbCeil", JSON.stringify(hits.slice(-50)));
+}
+const promptWeight = (text) => { const len = Math.min(1, Math.max(0, text.length - 200) / 1000) * .5, broad = text.toLowerCase().split(/[^a-z0-9]+/).some((w) => ["all","every","everything","whole","entire","each","across","throughout","codebase"].includes(w)); return (1 + len) * (broad ? 1.5 : 1); };
+let warnNow = null;
+function buzz() {
+  try { if (navigator.vibrate) navigator.vibrate([250, 100, 250, 100, 250]); } catch (e) {}
+  // iPhone Safari has no vibration API; toggling a switch input gives a haptic tick (iOS 17.4+)
+  try { const l = document.createElement("label"); l.style.cssText = "position:fixed;left:-99px;top:0;opacity:0"; l.innerHTML = '<input type="checkbox" switch>'; document.body.appendChild(l); let n = 0; const iv = setInterval(() => { l.click(); if (++n >= 3) { clearInterval(iv); l.remove(); } }, 180); } catch (e) {}
+}
+// A prompt was just sent: would it push the window past the ceiling? Only warns, never blocks.
+function checkPrompts() {
+  const c = ceiling(); if (!c) return;
+  for (const s of sessions.values()) {
+    const S = s.state, p = S && S.prompts[S.prompts.length - 1];
+    if (!p || s.warnTs >= p.ts || Date.now() / 1000 - p.ts > 30) continue;
+    s.warnTs = p.ts;
+    const hist = S.prompts.slice(0, -1).map((x) => x.tokens).filter((x) => x > 0).slice(-10), m = median(hist); if (m === null) continue;
+    const est = m * promptWeight(p.text), used = windowAt(p.ts); if (used + est <= c) continue;
+    warnNow = { sid: s.id, at: Date.now() / 1000, text: `this ask may hit the 5-hour limit (~${Math.round(used / c * 100)}% → ~${Math.round((used + est) / c * 100)}%)` };
+    buzz();
+  }
+}
+
 let pickLive = false;
 function stateOf(s) {
   if (s.dirty || !s.state) {
@@ -651,6 +706,7 @@ function refreshSessions() {
   if (sel.dataset.html !== html) { sel.innerHTML = html; sel.dataset.html = html; }
   // Fleet cards need every running session's model, not just the picked one.
   for (const s of list) if (isLive(s) || s.id === current) stateOf(s);
+  learnCeiling(); checkPrompts();
   const s = sessions.get(current);
   if (s && s.state) {
     state = s.state;
@@ -691,10 +747,12 @@ function renderPanels() {
   $("todos").textContent = todos.length ? `${done}/${todos.length} todos` : "";
   // context meter with compaction marks
   const win = Math.max(/\[1m\]/.test(S.mainModel) || !/haiku-4-5|opus-4-[015]|sonnet-4-[05]|claude-3/.test(S.mainModel) ? 1e6 : 2e5, ...S.context.map((c) => c[1]));
-  const used = S.context.length ? S.context[S.context.length - 1][1] : 0, ratio = Math.min(1, used / win);
+  // after a compaction the meter starts again; the next model call shows the new size
+  const lastCtx = S.context.length ? S.context[S.context.length - 1] : null, lastCmp = S.compactions.length ? S.compactions[S.compactions.length - 1] : -1;
+  const used = lastCtx && !(lastCmp > lastCtx[0]) ? lastCtx[1] : 0, ratio = Math.min(1, used / win), near = ratio / COMPACT_AT;
   $("ctxfill").style.width = (ratio * 100).toFixed(1) + "%";
-  $("ctxfill").style.background = ratio > .85 ? "var(--red)" : ratio > .6 ? "var(--yellow)" : "var(--green)";
-  $("ctxtext").textContent = `${Math.round(ratio * 100)}% ${toks(used)}/${toks(win)}` + (S.compactions.length ? ` ⟲${S.compactions.length}` : "");
+  $("ctxfill").style.background = near > .9 ? "var(--red)" : near > .7 ? "var(--amber)" : "var(--mid)"; // warning colours as Claude nears compacting
+  $("ctxtext").textContent = `${Math.round(ratio * 100)}% ${toks(used)}/${toks(win)}` + (S.compactions.length ? ` ⟲${S.compactions.length}` : "") + (near > .9 ? ` · compacts ~${COMPACT_AT * 100}%` : "");
   const bar = $("ctxbar"); bar.querySelectorAll(".mark").forEach((m) => m.remove());
   if (S.context.length > 1) { const t0 = S.context[0][0], t1 = S.context[S.context.length - 1][0]; for (const c of S.compactions) if (c >= t0 && c <= t1) { const m = document.createElement("span"); m.className = "mark"; m.style.left = ((c - t0) / Math.max(1, t1 - t0) * 100) + "%"; bar.appendChild(m); } }
   // tokens and cost: the plain counters beside each other, "of $40" when a budget is set
@@ -707,6 +765,10 @@ function renderPanels() {
   for (const s of sessions.values()) for (const [t, n] of usageSamples(s)) if (t > now - 18000 && t <= now) { winTok += n; buckets[Math.min(BUCKETS - 1, Math.floor((t - (now - 18000)) / 18000 * BUCKETS))] += n; }
   const top = Math.max(1, ...buckets);
   $("wintok").textContent = toks(winTok) + " tok";
+  { const c = ceiling(), el = $("winlimit");
+    if (c) { const pct = winTok / c, fill = Math.round(Math.min(1, pct) * 20), col = pct >= 1 ? "var(--red)" : pct >= .8 ? "var(--amber)" : "var(--mid)";
+      el.innerHTML = `<span style="color:${col}">${"█".repeat(fill)}<span style="color:var(--faint)">${"░".repeat(20 - fill)}</span> ~${Math.round(pct * 100)}% of est. limit</span> <span class="muted">(~${toks(c)} tok, ${ceilHits().length} hit${ceilHits().length === 1 ? "" : "s"})</span>`; }
+    else el.innerHTML = '<span class="muted">limit not learned yet</span>'; }
   $("winbar").textContent = buckets.map((b) => b ? "▁▂▃▄▅▆▇█"[Math.min(7, Math.round(b / top * 7))] : "·").join("");
   // cost per prompt: the last five, newest first
   $("prompts").innerHTML = '<div class="pr hd"><span class="mk"></span><span class="t">prompt</span><span class="n">tok</span><span class="c">usd</span><span class="tm">time</span></div>' +
@@ -807,11 +869,60 @@ function neuronRGB(S, n, t) {
   return [r, g, b].map((c) => Math.round(c + (top - c) * white));
 }
 
+// ---------- uses nodes: scattered across the middle layer's band, drifting slowly ----------
+const CAP_MID = 20, CAP_BOT = 11;           // nodes before "+N" (the PC view holds 40 in the middle layer)
+const BAND_MIN = .34, BAND_MAX = .80, SEP = .11, SEP_HARD = .075, IDLE_HALF = 240, LINK_HALF = 150;
+const linkStrength = (l, t) => l.level * Math.pow(.5, Math.max(0, t - l.lt) / LINK_HALF);
+const kindOf = (key) => key.split(":")[0];
+const M64 = (1n << 64n) - 1n;
+const unit = (h, salt) => { let x = (h ^ ((BigInt(salt) * 0x9e3779b97f4a7c15n) & M64)) & M64; x = (x * 0xff51afd7ed558ccdn) & M64; return Number((x >> 40n) & 0xffffn) / 65535; };
+// first spot, seeded from the node's name: near its kind's direction, loosely spread, away from the others
+function seedNode(S, set, n) {
+  let p = S.phys.get(n.key);
+  if (!p) {
+    const h = fnv(n.key), kh = fnv(kindOf(n.key)), ka = unit(kh, 1) * 2 * Math.PI; let best = null, gapBest = -1;
+    for (let c = 0; c < 8; c++) {
+      const ang = ka + (unit(h, 2 + c * 2) - .5) * 2.4, r = Math.sqrt(BAND_MIN ** 2 + (BAND_MAX ** 2 - BAND_MIN ** 2) * unit(h, 3 + c * 2)), q = { x: r * Math.cos(ang), z: r * Math.sin(ang), vx: 0, vz: 0 };
+      const gap = Math.min(9, ...set.nodes.filter((o) => o !== n && o.pos).map((o) => Math.hypot(o.pos.x - q.x, o.pos.z - q.z)));
+      if (gap > gapBest) { gapBest = gap; best = q; } if (gap >= SEP * 1.4) break;
+    }
+    p = best; S.phys.set(n.key, p);
+  }
+  n.pos = p;
+}
+// one slow, smooth step: busy+recent nodes drift toward Claude (never inside BAND_MIN), idle ones drift out and dim,
+// nodes push apart so none overlap, same-kind nodes stay loosely near each other (same rules as src/layers.rs)
+function stepNodes(S, tNow) {
+  const ph = S.phys, wall = Date.now() / 1000, dt = ph.t ? Math.min(.5, Math.max(0, wall - ph.t)) : 0; ph.t = wall;
+  const nodes = S.layers.sets[1].nodes, n = nodes.length; if (!n || dt <= 0) return;
+  const maxc = Math.max(8, ...nodes.map((x) => x.count)), cen = new Map();
+  for (const x of nodes) { const c = cen.get(kindOf(x.key)) || [0, 0, 0]; c[0] += x.pos.x; c[1] += x.pos.z; c[2]++; cen.set(kindOf(x.key), c); }
+  const want = nodes.map((x, i) => {
+    const r = Math.max(1e-6, Math.hypot(x.pos.x, x.pos.z)), freq = Math.min(1, Math.log1p(x.count) / Math.log(1 + maxc)), pull = freq * Math.pow(.5, Math.max(0, tNow - x.lastTs) / IDLE_HALF);
+    const target = BAND_MAX - (BAND_MAX - BAND_MIN - .04) * pull, rad = (target - r) * .05; let vx = x.pos.x / r * rad, vz = x.pos.z / r * rad;
+    for (let j = 0; j < n; j++) { if (j === i) continue; const dx = x.pos.x - nodes[j].pos.x, dz = x.pos.z - nodes[j].pos.z, d = Math.hypot(dx, dz);
+      if (d < SEP) { const k = .12 * (SEP - d) / SEP; vx += (d > 1e-6 ? dx / d : 1) * k; vz += (d > 1e-6 ? dz / d : 0) * k; } }
+    const c = cen.get(kindOf(x.key));
+    if (c[2] > 1) { const dx = c[0] / c[2] - x.pos.x, dz = c[1] / c[2] - x.pos.z, d = Math.hypot(dx, dz); if (d > .3) { vx += dx / d * .01 * (d - .3); vz += dz / d * .01 * (d - .3); } }
+    return [vx, vz];
+  });
+  const blend = 1 - Math.exp(-dt / 1.5);
+  nodes.forEach((x, i) => { const p = x.pos; p.vx += (want[i][0] - p.vx) * blend; p.vz += (want[i][1] - p.vz) * blend; const sp = Math.hypot(p.vx, p.vz); if (sp > .06) { p.vx *= .06 / sp; p.vz *= .06 / sp; } p.x += p.vx * dt; p.z += p.vz * dt; });
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const a = nodes[i].pos, b = nodes[j].pos, dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz);
+      if (d < SEP_HARD) { const nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0, m = Math.min(.01, (SEP_HARD - d) / 2); a.x += nx * m; a.z += nz * m; b.x -= nx * m; b.z -= nz * m; } }
+    for (const x of nodes) { const p = x.pos, r = Math.hypot(p.x, p.z); if (r < BAND_MIN || r > BAND_MAX) { const k = Math.min(BAND_MAX, Math.max(BAND_MIN, r)) / Math.max(1e-6, r); p.x *= k; p.z *= k; } }
+  }
+}
+// where a node is drawn: middle-layer nodes wherever they have drifted to, the rest on their ring slot
+const nodePos = (S, l, slot) => { const n = l === 1 && slot !== 11 ? S.layers.sets[1].nodes[slot] : null; return n && n.pos ? [n.pos.x, 0, n.pos.z] : slotPos(l, slot); };
+const stale = (n, t) => 1 - Math.pow(.5, Math.max(0, t - n.lastTs) / IDLE_HALF);
+
 // ---------- the three-layer prism ----------
 const LAYER_RGB = [[90, 255, 215], [255, 196, 70], [130, 210, 255]], RED = [255, 85, 70], USER = LAYER_RGB[2], AMBER = LAYER_RGB[1], LASER = [150, 255, 235];
 const layerY = (l) => [.7, 0, -.7][l];
 // the user layer: handed-over nodes on an outer ring, the user nodes on a small ring around "you"
-const slotPos = (l, s) => { const a = 2 * Math.PI * s / 12 + (l === 2 ? 15 * Math.PI / 180 : 0), r = l === 2 ? .76 : .72; return [r * Math.cos(a), layerY(l), r * Math.sin(a)]; };
+const slotPos = (l, s) => { if (l === 1 && s === 11) return [.9, 0, 0]; const a = 2 * Math.PI * s / 12 + (l === 2 ? 15 * Math.PI / 180 : 0), r = l === 2 ? .76 : .72; return [r * Math.cos(a), layerY(l), r * Math.sin(a)]; };
 const userPos = (i) => { const a = 2 * Math.PI * (i % 6) / 6 + .3; return [.3 * Math.cos(a), -.7, .3 * Math.sin(a)]; };
 const mmss = (s) => Math.floor(Math.max(0, s) / 60) + ":" + String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0");
 const sinceStr = (s) => s < 60 ? Math.floor(s) + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h" + String(Math.floor(s / 60) % 60).padStart(2, "0") + "m";
@@ -825,14 +936,14 @@ function ptOf(S, r, t) {
   if (r[0] === "y") return [0, -.7, 0];
   if (r[0] === "u") return userPos(r[1]);
   if (r[0] === "s") return subPos(Math.max(0, L.subs.findIndex((s) => s.id === r[1])));
-  return slotPos(r[1], r[0] === "m" ? 11 : r[2]);
+  return nodePos(S, r[1], r[0] === "m" ? 11 : r[2]);
 }
 function sessionActivity(S, t) {
   let s = S.thinking && t - S.thinking < 600 ? .5 : 0; for (const set of S.layers.sets) for (const n of [...set.nodes, set.more]) s += nodeAct(n, t);
   const main = S.clusters.find((c) => c.agent === "main");
   return Math.min(1, s / 3 * 1.6 + (main ? S.act(main, t) * .6 : 0));
 }
-const EMPTY = { layers: { sets: [0, 1, 2].map(() => ({ nodes: [], folded: new Set(), more: { count: 0, lastTs: 0, level: 0, lt: 0 } })), subs: [], pulses: [] }, agents: new Map(), clusters: [], flashes: [], penHue: 200, act: () => 0 };
+const EMPTY = { layers: { sets: [0, 1, 2].map(() => ({ nodes: [], folded: new Set(), more: { count: 0, lastTs: 0, level: 0, lt: 0 } })), subs: [], pulses: [], links: new Map() }, agents: new Map(), clusters: [], flashes: [], penHue: 200, act: () => 0 };
 
 // One session's prism inside rectangle R. Subtler than the PC view: thin lines, few labels.
 function drawPrism(S, R, o) {
@@ -864,7 +975,8 @@ function drawPrism(S, R, o) {
   // the user layer: a ring of user nodes around "you"; the line between you and Claude snaps red on an interrupt
   const T = S.talk || { packets: [], lasers: [], gateAt: null, snapAt: null, waitSince: null };
   const you = P([0, -.7, 0]), up = [0, 1, 2, 3, 4, 5].map((i) => P(userPos(i))), landed = [0, 0, 0, 0, 0, 0], bt = .5 + .5 * Math.sin(Date.now() / 1000 * 5);
-  up.forEach((p, i) => { ctx.strokeStyle = rgba(USER, .14 * k0); line(p, up[(i + 1) % 6]); ctx.strokeStyle = rgba(USER, .1 * k0); line(you, p); });
+  const wAge = warnNow && warnNow.sid === current && !compact && S !== EMPTY ? Date.now() / 1000 - warnNow.at : 99, wOn = wAge >= 0 && wAge < 12 ? (1 - wAge / 12) * (Math.floor(performance.now() / 160) % 2 ? .45 : 1) : 0;
+  up.forEach((p, i) => { ctx.strokeStyle = wOn ? rgba(RED, Math.min(1, .14 + .8 * wOn)) : rgba(USER, .14 * k0); line(p, up[(i + 1) % 6]); ctx.strokeStyle = rgba(USER, .1 * k0); line(you, p); });
   const snap = T.snapAt != null && t >= T.snapAt ? Math.max(0, 1 - (t - T.snapAt) / 1.4) : 0;
   if (snap <= 0) { ctx.strokeStyle = rgba(USER, .12 * k0); line(cen, you); }
   else {
@@ -898,7 +1010,12 @@ function drawPrism(S, R, o) {
   ctx.lineWidth = LINE;
   for (let l = 0; l < 3; l++) {
     const set = L.sets[l], items = set.nodes.map((n, i) => [i, n]); if (set.folded.size) items.push([11, set.more]);
-    for (const [slot, n] of items) { if (!n.via) continue; ctx.strokeStyle = rgba(PALETTE[(n.color || 0) % 8], (.07 + .25 * Math.max(nodeGlow(n, t), nodeAct(n, t))) * k0); line(P(ptOf(S, n.via, t)), P(slotPos(l, slot))); }
+    for (const [slot, n] of items) { if (!n.via) continue; ctx.strokeStyle = rgba(PALETTE[(n.color || 0) % 8], (.07 + .25 * Math.max(nodeGlow(n, t), nodeAct(n, t))) * k0); line(P(ptOf(S, n.via, t)), P(nodePos(S, l, slot))); }
+  }
+  // co-use lines: faint, between two uses nodes touched by one action; they fade, and brighten with joint use
+  {
+    const idx = new Map(L.sets[1].nodes.map((n, i) => [n.key, i]));
+    for (const lk of L.links.values()) { const i = idx.get(lk.a), j = idx.get(lk.b), k = linkStrength(lk, t); if (i === undefined || j === undefined || k < .03) continue; ctx.strokeStyle = rgba(LAYER_RGB[1], (.07 + .3 * k) * k0); line(P(nodePos(S, 1, i)), P(nodePos(S, 1, j))); }
   }
   ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineWidth = LINE; ctx.lineCap = "butt";
   // your prompt's phrase packets run from the user nodes up to Claude: just waves, the words are never shown
@@ -956,17 +1073,20 @@ function drawPrism(S, R, o) {
     const below = [you[0], you[1] + 13, you[2]];
     if (T.gateAt != null && t >= T.gateAt) labels.push([30, below, "approve? " + mmss(t - T.gateAt), AMBER, true]);
     else if (T.waitSince != null && t >= T.waitSince) labels.push([12, below, "waiting on you " + sinceStr(t - T.waitSince), USER, false, .5]);
+    if (wOn) labels.push([60, [below[0], below[1] + 12, below[2]], "⚠ " + warnNow.text, RED, true, .5 + .5 * wOn]);
     if (snap > 0) labels.push([40, [(cen[0] + you[0]) / 2, (cen[1] + you[1]) / 2, 1], "✗ interrupted", RED, true]);
   }
   for (let l = 0; l < 3; l++) {
     const set = L.sets[l], items = set.nodes.map((n, i) => [i, n, false]); if (set.folded.size) items.push([11, set.more, true]);
+    // uses nodes are small; only the busiest few carry a label (tap one to see it)
+    const busyAt = l === 1 ? Math.max(3, set.nodes.map((n) => n.count).sort((x, y) => y - x)[2] || 0) : 0;
     for (const [slot, n, isMore] of items) {
-      const p = P(slotPos(l, slot)), a = nodeAct(n, t), g = nodeGlow(n, t), c = hotMix(LAYER_RGB[l], Math.min(.9, a * .7)), k = (.3 + .7 * Math.max(g, a)) * (.55 + .45 * p[2]) * (.45 + .55 * lit);
-      dot(p, rgba(c, k), (isMore ? 2.2 : 1.6 + 1.4 * g + 2 * a) * (.8 + .4 * p[2]), a * 12);
+      const p = P(nodePos(S, l, slot)), a = nodeAct(n, t), g = nodeGlow(n, t), c = hotMix(LAYER_RGB[l], Math.min(.9, a * .7)), k = (.42 + .58 * Math.max(g, a)) * (.6 + .4 * p[2]) * (.45 + .55 * lit) * (1 - .2 * stale(n, t));
+      dot(p, rgba(c, k), (isMore ? 2.2 : l === 1 ? 1.25 + 1.1 * g + 1.6 * a : 1.6 + 1.4 * g + 2 * a) * (.8 + .4 * p[2]), a * 12);
       const picked = !compact && selNode && selNode.l === l && selNode.key === n.key;
       if (!compact) nodeHits.push([p[0], p[1], l, n]);
       if (picked) { ctx.strokeStyle = rgba([226, 255, 230], .7); ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(p[0], p[1], 6.5, 0, 7); ctx.stroke(); }
-      if (!compact) labels.push([picked ? 100 : a * 4 + g + Math.log1p(n.count) * .1 + (p[2] > .5 ? .3 : 0), p, `${isMore ? "+" + set.folded.size : oneLine(n.label, 14)} ×${n.count}` + ((a > .25 || picked) && n.what ? " " + oneLine(n.what, 22) : ""), picked ? [226, 255, 230] : c, a > .25 || picked, picked ? 1 : Math.max(g * .6, a)]);
+      if (!compact && (l !== 1 || isMore || picked || a > .25 || n.count >= busyAt)) labels.push([picked ? 100 : a * 4 + g + Math.log1p(n.count) * .1 + (p[2] > .5 ? .3 : 0), p, `${isMore ? "+" + set.folded.size : oneLine(n.label, 14)} ×${n.count}` + ((a > .25 || picked) && n.what ? " " + oneLine(n.what, 22) : ""), picked ? [226, 255, 230] : c, a > .25 || picked, picked ? 1 : Math.max(g * .6, a)]);
     }
   }
   if (compact) return;
@@ -1022,7 +1142,8 @@ function drawFleet(W, H, wall) {
     ctx.fillText(head, x + 10, y + 9);
     ctx.fillStyle = "#3a8a52"; ctx.font = "10px ui-monospace, Menlo, monospace";
     ctx.save(); ctx.beginPath(); ctx.rect(x + 8, y + 20, cw - 16, 12); ctx.clip(); ctx.fillText(S?.goals.length ? oneLine(S.goals[S.goals.length - 1].prompt, 60) : "no prompt yet", x + 10, y + 21); ctx.restore();
-    if (S) drawPrism(S, { x: x + (cw - pw) / 2, y: y + 30 + (ch - 36 - ph) / 2, w: pw, h: ph }, { compact: true, lit: .25 + .75 * act, angle: wall / 1000 * .35 + i * .7 });
+    if (S && S.phys) stepNodes(S, t);
+    if (S) drawPrism(S, { x: x + (cw - pw) / 2, y: y + 30 + (ch - 36 - ph) / 2, w: pw, h: ph }, { compact: true, lit: .25 + .75 * act, angle: wall / 1000 * .175 + i * .7 });
     fleetHits.push({ x, y, w: cw, h: ch, id: s.id });
   });
 }
@@ -1041,8 +1162,9 @@ function frame() {
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
   $("thought").hidden = fleetOn;
   if (fleetOn) { signalDOM(BLANK_SIG, 0); nodeCard(); return drawFleet(W, H, wall); }
-  const S = state, t = Date.now() / 1000 - LAG, angle = wall / 1000 * .35, aspect = W / H;
+  const S = state, t = Date.now() / 1000 - LAG, angle = wall / 1000 * .175, aspect = W / H;
   if (S && diffOn) { nodeCard(); return drawDiff(S, t, angle, aspect, W, H); }
+  if (S && S.phys) stepNodes(S, t);
   drawPrism(S || EMPTY, { x: 0, y: 0, w: W, h: H }, { angle, compact: false, lit: 1 });
   nodeCard();
 }
@@ -1084,6 +1206,7 @@ function signalDOM(g, t) {
   const set = (id, v) => { const el = $(id); if (el.textContent !== v) el.textContent = v; };
   set("thought", g.doing || "idle");
   $("loopTag").hidden = !g.loop; set("loopTag", g.loop ? "LOOP? " + g.loop : "LOOP?");
+  { const wt = $("warnTag"), a = warnNow && warnNow.sid === current && g !== BLANK_SIG ? Date.now() / 1000 - warnNow.at : 99; wt.hidden = !(a >= 0 && a < 12); if (!wt.hidden) set("warnTag", "⚠ " + warnNow.text); }
   $("waitTag").hidden = !g.waitAt; $("stage").classList.toggle("wait", !!g.waitAt);
   // CONTEXT COMPACTED for a few seconds after a compaction
   const ct = $("compactTag"), fresh = g.compactAt != null && t - g.compactAt >= 0 && t - g.compactAt < 4;
@@ -1105,7 +1228,7 @@ function start() {
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     if (fleetOn) { const h = fleetHits.find((h) => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h); if (h) pick(h.id, true); }
     else if (!diffOn) {
-      const near = nodeHits.map((h) => [Math.hypot(h[0] - x, h[1] - y), h]).filter((d) => d[0] < 26).sort((a, b) => a[0] - b[0])[0];
+      const near = nodeHits.map((h) => [Math.hypot(h[0] - x, h[1] - y), h]).filter((d) => d[0] < 20).sort((a, b) => a[0] - b[0])[0];
       if (near) { const [, , l, n] = near[1]; selNode = selNode && selNode.l === l && selNode.key === n.key ? null : { l, key: n.key }; }
       else if (selNode) selNode = null;
       else setFleet(true);

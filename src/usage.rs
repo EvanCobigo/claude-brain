@@ -253,10 +253,17 @@ impl Usage {
     }
 
     pub fn context_now(&self) -> u64 {
-        // After a compaction, the next model call shows the new size.
-        self.context.last().map(|c| c.1).unwrap_or(0)
+        // After a compaction the meter starts again; the next model call shows the new size.
+        match (self.context.last(), self.compactions.last()) {
+            (Some(c), Some(k)) if k > &c.0 => 0,
+            (Some(c), _) => c.1,
+            _ => 0,
+        }
     }
 }
+
+/// Roughly where Claude Code compacts, as a share of the context window (an estimate).
+pub const COMPACT_AT: f64 = 0.95;
 
 pub const WINDOW: f64 = 5.0 * 3600.0;
 pub const BUCKETS: usize = 20;
