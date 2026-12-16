@@ -11,7 +11,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use crate::event::{Event, MAIN, now};
 use crate::knowledge::Row;
 use crate::model::{Model, rel_path};
-use crate::layers::{LAYERS, Layer, SLOTS};
+use crate::layers::{LAYERS, Layer, MORE};
 use crate::usage;
 use crate::{reel, transcript};
 
@@ -96,6 +96,9 @@ pub struct App {
     pub node_cells: Vec<NodeCell>,
     pub prism_area: ratatui::layout::Rect,
     status_rx: Option<Receiver<String>>,
+    /// The learned 5-hour ceiling (an estimate), and the latest "this ask may hit the limit" warning.
+    pub ceiling: crate::ceiling::Ceiling,
+    pub warn: Option<crate::ceiling::LimitWarn>,
 }
 
 impl App {
@@ -155,6 +158,8 @@ impl App {
             node_cells: Vec::new(),
             prism_area: Default::default(),
             status_rx: None,
+            ceiling: if mode == Mode::Demo { crate::ceiling::Ceiling::demo() } else { crate::ceiling::Ceiling::load() },
+            warn: None,
         }
     }
 
@@ -204,7 +209,7 @@ impl App {
             let set = ly.set(l);
             out.extend((0..set.nodes.len()).map(|i| (l, i)));
             if set.folded() > 0 {
-                out.push((l, SLOTS - 1));
+                out.push((l, MORE));
             }
         }
         out
@@ -249,6 +254,34 @@ impl App {
     fn route(&mut self, ev: &Event) {
         let i = self.session_index(ev);
         self.sessions[i].apply(ev);
+        // Only things that just happened teach or warn; replays and rebuilds apply old events again.
+        let fresh = matches!(self.mode, Mode::Live | Mode::Demo | Mode::Relay) && now() - ev.ts < 120.0;
+        if !fresh {
+            return;
+        }
+        match ev.kind() {
+            // A limit was hit: remember how many tokens the window held at that moment.
+            "Limit" => {
+                let (total, _) = self.window_tokens_at(ev.ts);
+                self.ceiling.record(ev.ts, total);
+            }
+            // A prompt was sent: would it push the window past the ceiling?
+            "UserPromptSubmit" if ev.agent() == crate::event::MAIN => {
+                let Some(ceiling) = self.ceiling.estimate() else { return };
+                let u = &self.sessions[i].usage;
+                // The prompt just added is last, with nothing counted yet.
+                let hist: Vec<u64> = u.prompts.iter().rev().skip(1).rev().map(|p| p.tokens).collect();
+                let Some(est) = crate::ceiling::estimate_prompt(&hist, ev.str("prompt").unwrap_or("")) else { return };
+                let (used, _) = self.window_tokens_at(ev.ts);
+                self.warn = crate::ceiling::check(used, est, ceiling, ev.ts);
+            }
+            _ => {}
+        }
+    }
+
+    fn window_tokens_at(&self, t: f64) -> (u64, Vec<u64>) {
+        let samples: Vec<(f64, f64, u64)> = self.sessions.iter().flat_map(|m| m.usage.samples.iter().copied()).collect();
+        usage::window_tokens(&samples, t)
     }
 
     /// Tokens of every session seen in the last rolling 5 hours, and the same by 15-minute bucket.
@@ -457,7 +490,7 @@ impl App {
         self.last_cost = Some(cost);
         self.cost_gains.retain(|(t, _)| t.elapsed().as_secs_f64() < 1.0);
         if self.hover.is_none() {
-            self.spin_angle += wall * 0.35;
+            self.spin_angle += wall * 0.175;
         }
         if let Some(rx) = &self.status_rx {
             if let Some(msg) = rx.try_iter().last() {

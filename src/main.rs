@@ -4,6 +4,7 @@ mod agents;
 mod alerts;
 mod app;
 mod brain;
+mod ceiling;
 mod collector;
 mod demo;
 mod event;
