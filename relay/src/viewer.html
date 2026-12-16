@@ -90,6 +90,16 @@
   #nodecard { position:absolute; top:44px; width:min(260px, 62%); background:rgba(0,8,3,.88); border:1px solid var(--line); border-radius:4px; padding:6px 8px; font-size:11px; z-index:3; }
   #nodecard[hidden] { display:none; }
   #nodecard .h { color:var(--mid); font-weight:700; margin-bottom:3px; } #nodecard .r { display:flex; gap:8px; color:var(--dim); } #nodecard .r span:last-child { color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #chatsheet { position:fixed; left:0; right:0; bottom:0; height:62vh; z-index:20; background:rgba(0,6,2,.97); border-top:1px solid var(--mid); display:flex; flex-direction:column; padding-bottom:env(safe-area-inset-bottom); }
+  #chatsheet[hidden] { display:none; }
+  #chathead { display:flex; align-items:center; gap:8px; padding:8px 12px; border-bottom:1px solid var(--line); font-size:11px; color:var(--dim); }
+  #chathead b { color:var(--mid); letter-spacing:.1em; } #chathead .grow { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #chatlist { flex:1; overflow-y:auto; padding:6px 12px 12px; -webkit-overflow-scrolling:touch; }
+  #chatlist .m { padding:5px 0 5px 8px; border-left:2px solid transparent; }
+  #chatlist .h { font-size:10.5px; color:var(--dim); } #chatlist .b { white-space:pre-wrap; overflow-wrap:anywhere; color:var(--text); }
+  #chatlist .m.u .h, #chatlist .m.u .b { opacity:.55; } #chatlist .m.u { color:var(--accent); }
+  #chatlist .m.fresh { border-left-color:var(--accent); background:rgba(90,255,215,.07); } #chatlist .m.fresh .h { color:var(--accent); }
+  #cache { font-size:11px; margin-left:8px; } #cache.drop { color:var(--red); font-weight:700; }
   .gate { max-width:420px; margin:18vh auto; padding:20px; }
   .gate input { width:100%; margin:10px 0; }
 </style>
@@ -102,12 +112,14 @@
   <button id="go">Watch</button>
   <p id="gateErr" style="color:var(--red)"></p>
 </div>
+<div id="chatsheet" hidden><div id="chathead"><b>CONVERSATION</b><span class="grow" id="chatname"></span><button id="chatx" aria-label="close">×</button></div><div id="chatlist"></div></div>
 <div id="app" hidden>
   <header>
     <div class="row">
       <select id="session" class="grow"></select>
       <button id="fleet" title="Every running session, or the one you picked">Fleet</button>
       <button id="diff" title="Show only what changed">Diff</button>
+      <button id="chat" title="The conversation: your prompts and Claude's replies">Chat</button>
     </div>
     <div class="goal" id="goal">Waiting for a session…</div>
     <div class="row"><div class="now grow" id="now"></div><span class="muted" id="todos"></span><span id="limitTag" hidden></span></div>
@@ -118,7 +130,7 @@
   <main>
     <section class="card">
       <h2>Tokens &amp; cost</h2>
-      <div class="row"><span class="grow tokwrap"><span id="cgain"></span><span class="big" id="total">$0.00</span><span class="muted" id="of"></span></span><span class="muted tokwrap"><span id="gain"></span><span id="tokcount"></span></span></div>
+      <div class="row"><span class="grow tokwrap"><span id="cgain"></span><span class="big" id="total">$0.00</span><span class="muted" id="of"></span></span><span class="muted tokwrap"><span id="gain"></span><span id="tokcount"></span><span id="cache"></span></span></div>
       <table id="tokens"></table>
       <div class="win"><div>seen by claude-brain, 5h</div><div class="winrow"><span id="wintok">0 tok</span><span id="winbar"></span></div><div id="winlimit" style="color:var(--text)"></div></div>
       <div class="prompts" id="prompts"></div>
@@ -230,6 +242,7 @@ function build(sess) {
     sig: { doing: "", errorAt: null, waitAt: null, loop: null, compactAt: null, edit: ["", 0], fail: ["", 0] },
     prompts: [], git: null, effort: null, limit: null,
     heat: new Map(), tests: [], testPend: new Map(),
+    msgs: [], think: [], cache: [],
   };
   const agent = (id, kind, parent, task, ts, status) => {
     if (!S.agents.has(id)) S.agents.set(id, { id, kind, parent, children: [], status, task: task || "", started: ts, tools: new Map(), inflight: [], last: "", color: S.nextColor++, spawn: null, msg: "" });
@@ -324,14 +337,14 @@ function build(sess) {
   // 0 Claude (no nodes), 1 everything Claude uses, 2 the user: what is handed over. ----
   const newNode = (key, label, ts) => ({ key, label, count: 0, what: "", lastTs: ts, level: 0, lt: 0, color: 0, hist: [] });
   const note = (n, ts, what) => { n.hist.push([ts, what]); if (n.hist.length > 5) n.hist.shift(); };
-  const L = S.layers = { sets: [0, 1, 2].map(() => ({ nodes: [], folded: new Set(), more: newNode("+", "+", 0) })), subs: [], pulses: [], links: new Map(), recentEdit: null };
+  const L = S.layers = { sets: [0, 1, 2].map(() => ({ nodes: [], folded: new Set(), more: newNode("+", "+", 0) })), subs: [], pulses: [], links: new Map(), recentEdit: null, leads: [], trail: [] };
   S.phys = sess.phys;
   const nAct = (n, t) => n.level * Math.pow(.5, Math.max(0, t - n.lt) / 3);
   const fire = (n, ts, amt) => { n.level = Math.min(1, nAct(n, ts) + amt); n.lt = ts; n.lastTs = ts; n.count++; };
   const touch = (l, key, label, what, ts, color, via) => {
     const cap = l === 1 ? CAP_MID : CAP_BOT;
     const set = L.sets[l]; let n = set.nodes.find((x) => x.key === key);
-    if (n) { fire(n, ts, .8); note(n, ts, what); n.what = what; n.color = color; n.via = via; return set.nodes.indexOf(n); }
+    if (n) { fire(n, ts, .8); note(n, ts, what); n.what = what; n.label = label; n.color = color; n.via = via; return set.nodes.indexOf(n); }
     n = newNode(key, label, ts); n.what = what; n.color = color; n.via = via;
     if (set.folded.has(key)) { fire(set.more, ts, .8); set.more.via = via; set.more.what = label + " " + what; note(set.more, ts, set.more.what); return -1; }
     fire(n, ts, .8); note(n, ts, what);
@@ -351,7 +364,17 @@ function build(sess) {
     L.subs.push(fresh); return L.subs.length - 1;
   };
   const lpush = (p) => { L.pulses.push(p); if (L.pulses.length > 160) L.pulses.splice(0, L.pulses.length - 160); };
-  const act_ = (l, key, label, what, tag, inbound, test) => ({ l, key, label, what, tag, inbound: !!inbound, test: !!test });
+  const act_ = (l, key, label, what, tag, inbound, test) => ({ l, key, label, what, tag, inbound: !!inbound, test: !!test, after: null, laser: false });
+  // things that carry what you want live on the you layer: CLAUDE.md, DESIGN.md, PLAN.md and plan-mode files
+  const intentOf = (path) => { const p = String(path).replace(/\\/g, "/"), name = base(p); if (p.includes("/.claude/plans/") || p.startsWith(".claude/plans/")) return ["intent:plan:" + name, name];
+    const m = { "claude.md": "CLAUDE.md", "design.md": "DESIGN.md", "plan.md": "PLAN.md" }[name.toLowerCase()]; return m ? ["intent:" + m, m] : null; };
+  const fileAct = (path, what, tag, inbound, write) => { const it = intentOf(path); if (it) { const a = act_(2, it[0], it[1], what, tag, inbound); a.laser = !!write; return a; } return act_(1, "f:" + path, base(path), what, tag, inbound); };
+  // the repo and page a connector call names in its input (and nothing it merely might touch)
+  const mcpTargets = (input, name) => { const s = (k) => (typeof input[k] === "string" ? input[k] : ""), out = []; let repo = "";
+    if (s("owner") && s("repo") && !s("repo").includes("/")) repo = s("owner") + "/" + s("repo"); else repo = ["repo", "repository", "full_name"].map(s).find((r) => r.length > 2 && r.split("/").length === 2 && !/\s/.test(r)) || "";
+    if (repo) out.push(act_(1, "gh:" + repo, repo.split("/").pop(), oneLine(name, 22), oneLine(name, 14), false));
+    const url = ["url", "uri", "page_url", "link"].map(s).find((u) => /^https?:\/\//.test(u)); if (url) { const h = hostOf(url); out.push(act_(1, "web:" + h, h, oneLine(name, 22), h, false)); }
+    return out; };
   const hostOf = (u) => String(u || "").replace(/^[a-z]+:\/\//i, "").split(/[\/?#]/)[0].replace(/^www\./, "");
   const repoOf = (toks, cwd) => {
     for (let i = 0; i < toks.length; i++) {
@@ -365,6 +388,8 @@ function build(sess) {
   const isTestCmd = (prog, args) => ["pytest","jest","vitest","ctest","rspec","phpunit"].includes(prog) || args.slice(0, 2).some((a) => ["test","nextest","t"].includes(a));
   const bashActs = (cmd, cwd, R) => {
     const out = [], seen = new Set();
+    // a heredoc's body is data, not commands: keep only the line that starts it
+    { const i = String(cmd || "").indexOf("<<"); if (i >= 0) { const nl = cmd.indexOf("\n", i); cmd = nl >= 0 ? cmd.slice(0, nl) : cmd; } }
     const segs = String(cmd || "").replace(/&&|\|\||;|\|/g, "\n").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 6);
     for (const seg of segs) {
       const toks = seg.split(/\s+/);
@@ -384,7 +409,8 @@ function build(sess) {
       if (!seen.has(prog)) { seen.add(prog); out.push(act_(1, "sh:" + prog, "$ " + prog, oneLine(seg, 40), oneLine(prog + " " + sub, 14), false, isTestCmd(prog, args))); }
       // a file named on the command line is its own node, used by this command
       const reads = ["cat","head","tail","less","bat","grep","rg","wc","sed","awk","diff","nl"].includes(prog);
-      for (const t of toks.slice(1).map(fileArg).filter(Boolean).slice(0, 3)) { const path = R(t), name = base(path); out.push(act_(1, "f:" + path, name, prog + " " + name, name, reads)); }
+      const carrier = out.findIndex((x) => x.key === "sh:" + prog);
+      for (const t of toks.slice(1).map(fileArg).filter(Boolean).slice(0, 3)) { const path = R(t), name = base(path), a = fileAct(path, prog + " " + name, name, reads, false); a.after = carrier >= 0 ? carrier : null; out.push(a); }
     }
     if (/screenshot/i.test(cmd || "")) out.push(act_(2, "screenshot", "screenshots", "screenshot", "png", false));
     return out;
@@ -395,14 +421,16 @@ function build(sess) {
     if (["Read", "NotebookRead", "Edit", "MultiEdit", "NotebookEdit", "Write"].includes(tool)) {
       const f = fileOf(tool, input); if (!f) return out;
       const path = R(f), name = base(path);
-      if (tool === "Read" || tool === "NotebookRead") out.push(act_(1, "f:" + path, name, "read", name, true));
+      if (tool === "Read" || tool === "NotebookRead") out.push(fileAct(path, "read", name, true, false));
       else {
         let p = 0, m = 0;
         if (tool === "Write") p = lines(input.content); else if (tool === "MultiEdit") for (const x of input.edits || []) { p += lines(x.new_string); m += lines(x.old_string); }
         else if (tool === "NotebookEdit") p = lines(input.new_source); else { p = lines(input.new_string); m = lines(input.old_string); }
-        out.push(act_(1, "f:" + path, name, tool === "Write" ? "write +" + p : `edit +${p} −${m}`, `+${p} −${m}`, false));
+        out.push(fileAct(path, tool === "Write" ? "write +" + p : `edit +${p} −${m}`, `+${p} −${m}`, false, true));
       }
-    } else if (tool === "Grep" || tool === "Glob") out.push(act_(1, "find:" + tool, tool.toLowerCase(), tool.toLowerCase() + " " + oneLine(s("pattern"), 20), oneLine(s("pattern"), 14), true));
+    } else if (tool === "TodoWrite") { const td = (Array.isArray(input.todos) ? input.todos : []).filter((x) => x.status !== "deleted"), d = td.filter((x) => x.status === "completed").length, lab = `todo ${d}/${td.length}`; const a = act_(2, "intent:todo", lab, lab, `${d}/${td.length}`, false); a.laser = true; out.push(a); }
+    else if (tool === "ExitPlanMode") { const a = act_(2, "intent:plan", "plan", "plan submitted", "plan", false); a.laser = true; out.push(a); }
+    else if (tool === "Grep" || tool === "Glob") out.push(act_(1, "find:" + tool, tool.toLowerCase(), tool.toLowerCase() + " " + oneLine(s("pattern"), 20), oneLine(s("pattern"), 14), true));
     else if (tool === "Bash") return bashActs(s("command"), cwd, R);
     else if (tool === "WebFetch") { const h = hostOf(s("url")); out.push(act_(1, "web:" + h, h, "fetch " + h, h, true)); }
     else if (tool === "WebSearch") out.push(act_(1, "web:search", "search", `search “${oneLine(s("query"), 24)}”`, oneLine(s("query"), 14), true));
@@ -413,6 +441,7 @@ function build(sess) {
     else if (tool.startsWith("mcp__")) {
       const parts = tool.split("__"), server = parts[1] || "mcp", name = parts.slice(2).join("__");
       out.push(act_(1, "mcp:" + server + ":" + name, oneLine(name, 18), server, oneLine(name, 14), false)); // one node per connector tool
+      { const at = out.length - 1; for (const t of mcpTargets(input, name)) { t.after = at; out.push(t); } }
       if (/screenshot/i.test(tool)) out.push(act_(2, "screenshot", "screenshots", "screenshot", "png", false));
       if (/artifact/.test(server) && ["publish_version", "publish_files", "edit_version", "create_from_type"].includes(name)) { const ti = s("title") || "artifact"; out.push(act_(2, "artifact:" + ti, oneLine(ti, 14), "published", oneLine(ti, 14), false)); }
     }
@@ -420,26 +449,77 @@ function build(sess) {
     return out;
   };
   const respText = (v) => typeof v === "string" ? v : Array.isArray(v) ? v.map(respText).join("\n") : v && typeof v === "object" ? respText(v.text ?? v.content ?? v.result ?? v.message ?? v.output ?? v.stdout ?? "") : "";
+  // ---- multi-step paths: a light only travels through a node when the action really passed through it ----
+  // a command and the file it names; a connector tool and the repo/page in its input; a page reached from a search
+  // result or from another page (same rules as build_paths in src/layers.rs)
+  const buildPaths = (agent, acts, lead) => {
+    const carriers = new Set(acts.filter((a) => a.after != null).map((a) => a.after)), sub = agent !== "main", out = [];
+    acts.forEach((a, i) => {
+      if (carriers.has(i)) return;
+      const mid = []; if (a.after != null) mid.push(["a", a.after]);
+      if (a.key.startsWith("web:") && a.key !== "web:search") for (const k of lead) if (k !== a.key) mid.push(["k", k]);
+      const path = mid.length ? (sub ? [["c"], ["s", agent]] : [["c"]]) : [sub ? ["s", agent] : ["c"]], head = path.length;
+      path.push(...mid, ["a", i]);
+      while (path.length > 4 && path.length > head + 1) path.splice(head, 1);
+      out.push([i, path]);
+    });
+    return out;
+  };
+  const normUrl = (u) => String(u).split("#")[0].replace(/\/+$/, "");
+  const urlsIn = (v, out) => { if (typeof v === "string") { for (const w of v.split(/[\s"'<>()\[\]\\]/)) if (/^https?:\/\//.test(w)) out.push(w.replace(/[.,;:!?]+$/, "")); } else if (Array.isArray(v)) v.forEach((x) => urlsIn(x, out)); else if (v && typeof v === "object") Object.values(v).forEach((x) => urlsIn(x, out)); };
+  const leadFor = (tool, input) => { if (tool !== "WebFetch" || typeof input.url !== "string") return []; const u = normUrl(input.url); for (let i = L.leads.length - 1; i >= 0; i--) if (L.leads[i][0] === u) return L.leads[i][1].slice(); return []; };
+  // a finished search or fetch: every address in its result was reached through the nodes so far
+  const learnLeads = (e) => {
+    const input = e.tool_input || {}; let chain, own = "";
+    if (e.tool_name === "WebSearch") chain = ["web:search"]; else if (e.tool_name === "WebFetch") { own = hostOf(input.url); chain = leadFor("WebFetch", input); chain.push("web:" + own); } else return;
+    chain = chain.slice(-3); const urls = []; urlsIn(e.tool_response, urls);
+    for (const u of urls.filter((x) => hostOf(x) !== own).slice(0, 12)) { const n = normUrl(u); L.leads = L.leads.filter((x) => x[0] !== n); L.leads.push([n, chain]); }
+    if (L.leads.length > 80) L.leads.splice(0, L.leads.length - 80);
+  };
+  const mkPulse = (path, start, tag, color) => ({ from: path[0], to: path[path.length - 1], via: path.slice(1, -1), start, tag, color, laser: false });
   const layerEvent = (kind, e, ag, ts, R, color) => {
     if (kind === "SubagentStart") {
       const i = subIndex(ag, e.agent_type, ts); if (e.agent_type) L.subs[i].kind = e.agent_type;
-      lpush({ from: ["c"], to: ["s", ag], start: ts, tag: oneLine(L.subs[i].kind, 12), color });
+      lpush(mkPulse([["c"], ["s", ag]], ts, oneLine(L.subs[i].kind, 12), color));
+    } else if (kind === "PostToolUseFailure") {
+      // a failed command or edit leaves a scar on its node (the command, not the files it named)
+      if (e.is_interrupt === true) return;
+      const text = typeof e.error === "string" ? e.error : typeof e.tool_response?.error === "string" ? e.tool_response.error : respText(e.tool_response);
+      const first = oneLine(String(text).split("\n").map((x) => x.trim()).find(Boolean) || "failed", 80);
+      for (const a of classify(e.tool_name || "", e.tool_input, e.cwd || "", R, true)) if (a.l === 1 && a.after == null) { const n = L.sets[1].nodes.find((x) => x.key === a.key); if (n) n.scar = [ts, first]; }
     } else if (kind === "PreToolUse" || kind === "PostToolUse") {
-      const post = kind === "PostToolUse", acts = classify(e.tool_name || "", e.tool_input, e.cwd || "", R, post);
+      const post = kind === "PostToolUse", tool = e.tool_name || "", acts = classify(tool, e.tool_input, e.cwd || "", R, post);
       if (!acts.length) return;
       if (ag !== "main") subIndex(ag, e.agent_type, ts);
-      const origin = ag === "main" ? ["c"] : ["s", ag], toks = Math.floor(respText(e.tool_response).length / 4), together = []; let testRun = false;
+      const origin = ag === "main" ? ["c"] : ["s", ag], toks = Math.floor(respText(e.tool_response).length / 4), together = [], at = []; let testRun = false;
+      const lead = leadFor(tool, e.tool_input || {});
       for (const a of acts) {
-        if (post) {
-          if (toks < 25 || (!a.inbound && a.l === 2)) continue;
-          const i = L.sets[a.l].nodes.findIndex((n) => n.key === a.key); if (i < 0) continue;
-          lpush({ from: ["n", a.l, i], to: origin, start: ts, tag: toks >= 1000 ? `~${(toks / 1000).toFixed(1)}k tok` : `~${toks} tok`, color }); continue;
+        if (post) { const i = L.sets[a.l].nodes.findIndex((n) => n.key === a.key); at.push(i >= 0 ? ["n", a.l, i] : null); continue; }
+        const i = touch(a.l, a.key, a.label, a.what, ts, color, origin);
+        if (a.l === 1) {
+          together.push(a.key); testRun = testRun || a.test;
+          if (a.key.startsWith("f:") && !a.inbound && /^(edit|write)/.test(a.what)) L.recentEdit = [a.key, ts];
+          if (a.key.startsWith("web:") && a.key !== "web:search" && L.trail[L.trail.length - 1] !== a.key) { L.trail.push(a.key); if (L.trail.length > 40) L.trail.shift(); } // the search trail
         }
-        const i = touch(a.l, a.key, a.label, a.what, ts, color, origin), node = i >= 0 ? ["n", a.l, i] : ["m", a.l];
-        if (a.l === 1) { together.push(a.key); testRun = testRun || a.test; if (a.key.startsWith("f:") && !a.inbound && /^(edit|write)/.test(a.what)) L.recentEdit = [a.key, ts]; }
-        lpush(a.inbound ? { from: node, to: origin, start: ts, tag: a.tag, color } : { from: origin, to: node, start: ts, tag: a.tag, color });
+        at.push(i >= 0 ? ["n", a.l, i] : ["m", a.l]);
       }
-      if (post) return;
+      for (const [i, steps] of buildPaths(ag, acts, lead)) {
+        const a = acts[i], path = [];
+        for (const st of steps) {
+          if (st[0] === "a") { if (at[st[1]]) path.push(at[st[1]]); }
+          else if (st[0] === "k") { const j = L.sets[1].nodes.findIndex((n) => n.key === st[1]); if (j >= 0) path.push(["n", 1, j]); }
+          else path.push(st);
+        }
+        if (path.length < 2 || !at[i]) continue;
+        if (post) {
+          // what came back: a token count flowing in to the agent, the way it went out
+          if (toks < 25 || (!a.inbound && a.l === 2)) continue;
+          lpush(mkPulse(path.reverse(), ts, toks >= 1000 ? `~${(toks / 1000).toFixed(1)}k tok` : `~${toks} tok`, color));
+        } else {
+          const p = mkPulse(a.inbound ? path.reverse() : path, ts, a.tag, color); p.laser = a.laser; lpush(p);
+        }
+      }
+      if (post) { learnLeads(e); return; }
       // a test run with no file named belongs to the file edited just before
       if (testRun && !together.some((k) => k.startsWith("f:")) && L.recentEdit && ts - L.recentEdit[1] < 180) together.push(L.recentEdit[0]);
       for (let i = 0; i < together.length; i++) for (let j = i + 1; j < together.length; j++) {
@@ -451,7 +531,8 @@ function build(sess) {
   };
 
   // ---- the conversation: prompt packets, reply lasers, permission gate, interrupt, waiting (same rules as src/talk.rs) ----
-  const T = S.talk = { packets: [], lasers: [], gateAt: null, snapAt: null, waitSince: null };
+  const T = S.talk = { packets: [], lasers: [], gateAt: null, snapAt: null, waitSince: null, lastTyped: null };
+  const laser = (ts, power) => { T.lasers.push({ start: ts, node: Number(fnv(ts + "L") % 6n), power }); if (T.lasers.length > 20) T.lasers.shift(); };
   const phraseSizes = (words, salt) => {
     const out = []; let rem = Math.max(1, words);
     while (rem > 0 && out.length < 12) {
@@ -468,8 +549,13 @@ function build(sess) {
       phraseSizes(words, salt).forEach((_, k) => { T.packets.push({ start: at, node: Number(fnv(salt + "n" + k) % 6n) }); at += .1 + .08 * Number(fnv(salt + "s" + k) % 100n) / 100; });
       if (T.packets.length > 60) T.packets.splice(0, T.packets.length - 60);
     } else if (kind === "Typed") {
-      T.lasers.push({ start: ts, node: Number(fnv(ts + "L") % 6n), power: .3 + .7 * Math.min(1, Math.log1p(e.words || 0) / Math.log1p(250)) }); if (T.lasers.length > 20) T.lasers.shift();
-    } else if (kind === "Stop" && ag === "main") { T.waitSince = ts; T.gateAt = null; }
+      // each block of text Claude writes, when it lands in the transcript
+      T.lastTyped = ts; laser(ts, .3 + .7 * Math.min(1, Math.log1p(e.words || 0) / Math.log1p(250)));
+    } else if (kind === "Stop" && ag === "main") {
+      T.waitSince = ts; T.gateAt = null;
+      // Claude finished its reply: always a laser to you (faint when its words haven't shown up in the last 2 s)
+      if (T.lastTyped == null || ts - T.lastTyped > 2) laser(ts, .3);
+    }
     else if (kind === "PermissionRequest") { if (T.gateAt == null) T.gateAt = ts; }
     else if (kind === "Notification") {
       // an idle_prompt only says Claude has waited a while: that's the waiting counter, not a gate
@@ -500,7 +586,12 @@ function build(sess) {
       S.samples.push([ts, cost, tk]);
       const pc = S.prompts[S.prompts.length - 1]; if (pc) { pc.tokens += tk; pc.cost += cost; }
       if (S.limit && ts > S.limit.ts + 1) S.limit = null; // Claude answered again: the limit is over
-      if (ag === "main") { S.context.push([ts, (e.input || 0) + w5 + w1 + (e.cache_read || 0)]); if (e.model) S.mainModel = e.model; }
+      if (ag === "main") { S.context.push([ts, (e.input || 0) + w5 + w1 + (e.cache_read || 0)]); if (e.model) S.mainModel = e.model; S.think.push([ts, e.think || 0]); if (S.think.length > 50) S.think.shift(); }
+      { // cache meter: the share of this step's input that came from the cache, flagged when it falls off a cliff
+        const rd = e.cache_read || 0, tot = (e.input || 0) + w5 + w1 + rd;
+        if (tot > 0) { const share = rd / tot, before = S.cache.filter((c) => c.ag === ag).map((c) => c.share), n = Math.min(3, before.length), avg = n ? before.slice(-n).reduce((x, y) => x + y, 0) / n : 0;
+          S.cache.push({ ts, ag, share, was: avg, drop: n > 0 && avg >= .5 && avg - share >= .3 }); if (S.cache.length > 200) S.cache.shift(); }
+      }
       think(ag, ts);
       continue;
     }
@@ -587,6 +678,9 @@ function build(sess) {
     if (kind === "PostToolUse" && (tool === "Grep" || tool === "Glob") && Array.isArray(e.tool_response?.filenames)) for (const f of e.tool_response.filenames.slice(0, 20)) spike(R(f), false, ag, ts);
     if (kind === "PostToolUse") S.fails.set(ag, 0);
     if (kind === "PostToolUseFailure") { const c = (S.fails.get(ag) || 0) + 1; S.fails.set(ag, c); if (c >= 3) raise(ts, ag, "stuck", "fails", `${c} tool calls failed in a row`); }
+    if (kind === "UserPromptSubmit" && ag === "main" && String(e.prompt || "").trim()) S.msgs.push({ ts, user: true, text: String(e.prompt).trim() });
+    if (kind === "Typed" && String(e.text || e.preview || "").trim()) S.msgs.push({ ts, user: false, text: String(e.text || e.preview).trim() });
+    if (S.msgs.length > 200) S.msgs.shift();
     layerEvent(kind, e, ag, ts, R, S.agents.get(ag)?.color ?? 0);
     talkEvent(kind, e, ag, ts);
     // signals: current thought, error flash, waiting, loop
@@ -640,6 +734,7 @@ async function poll() {
         const k = ev.event?.hook_event_name; if (k === "SessionEnd") s.ended = ev.ts; else if (k === "SessionStart" || k === "UserPromptSubmit") s.ended = null;
       }
       since = data.next;
+      if (data.events.length) amb = null;   // any live event ends the replay at once
       if (!data.more) break;
     }
     refreshSessions();
@@ -732,6 +827,18 @@ function usageSamples(s) {
   return s.samp;
 }
 
+// ---------- the conversation sheet: your prompts (dimmer) and each block of text Claude wrote, newest at the bottom ----------
+let chatOn = false;
+function renderChat(S, now) {
+  const sheet = $("chatsheet"); sheet.hidden = !chatOn; $("chat").classList.toggle("on", chatOn); if (!chatOn) return;
+  const sess = sessions.get(current), name = (sess?.root ? base(String(sess.root).replace(/[\\/]+$/, "")) + "·" : "") + String(current || "").slice(-6);
+  $("chatname").textContent = name;
+  const list = S.msgs.slice(-200), newest = list.length - 1;
+  const html = list.map((m, i) => `<div class="m ${m.user ? "u" : ""} ${i === newest && now - m.ts < 5 ? "fresh" : ""}"><div class="h">${esc(new Date(m.ts * 1000).toLocaleTimeString([], { hour12: false }))} ${m.user ? "you" : esc(name)}</div><div class="b">${esc(m.text)}</div></div>`).join("") || '<div class="muted">no messages yet</div>';
+  const el = $("chatlist");
+  if (el.dataset.html !== html) { const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 60 || !el.dataset.html; el.innerHTML = html; el.dataset.html = html; if (atEnd) el.scrollTop = el.scrollHeight; }
+}
+
 // ---------- panels ----------
 function setDiff(on) { diffOn = on; diffSince = performance.now(); $("diff").classList.toggle("on", on); }
 
@@ -746,7 +853,9 @@ function renderPanels() {
   const todos = S.todos.filter((t) => t.status !== "deleted"), done = todos.filter((t) => t.status === "completed").length;
   $("todos").textContent = todos.length ? `${done}/${todos.length} todos` : "";
   // context meter with compaction marks
-  const win = Math.max(/\[1m\]/.test(S.mainModel) || !/haiku-4-5|opus-4-[015]|sonnet-4-[05]|claude-3/.test(S.mainModel) ? 1e6 : 2e5, ...S.context.map((c) => c[1]));
+  // 1M for ids ending [1m], 200k otherwise; a session that has already held more than 200k is on the 1M window
+  const seenCtx = Math.max(0, ...S.context.map((c) => c[1]));
+  let win = /\[1m\]\s*$/i.test(S.mainModel) ? 1e6 : 2e5; if (win === 2e5 && seenCtx > win) win = 1e6; win = Math.max(win, seenCtx);
   // after a compaction the meter starts again; the next model call shows the new size
   const lastCtx = S.context.length ? S.context[S.context.length - 1] : null, lastCmp = S.compactions.length ? S.compactions[S.compactions.length - 1] : -1;
   const used = lastCtx && !(lastCmp > lastCtx[0]) ? lastCtx[1] : 0, ratio = Math.min(1, used / win), near = ratio / COMPACT_AT;
@@ -760,6 +869,11 @@ function renderPanels() {
   const budget = parseFloat($("budget").value);
   money_.target = total; money_.tokens = [...S.usage.values()].reduce((x, u) => x + u.tokens, 0);
   $("of").textContent = budget > 0 ? " of $" + Math.round(budget) : "";
+  { // cache meter beside the token counter: the share of the last step's input that came from the cache, flagged on a sudden drop
+    const c = S.cache[S.cache.length - 1], el = $("cache"), drop = c && c.drop && now - c.ts < 90;
+    el.className = drop ? "drop" : "muted"; el.textContent = !c ? "" : drop ? `▼${Math.round(c.share * 100)}%←${Math.round(c.was * 100)}%` : `cache ${Math.round(c.share * 100)}%`;
+    el.title = "share of the last step's input that came from the prompt cache (cache reads out of all input)"; }
+  renderChat(S, now);
   // everything the relay received in the last rolling 5 hours, all sessions
   const BUCKETS = 20, buckets = new Array(BUCKETS).fill(0); let winTok = 0;
   for (const s of sessions.values()) for (const [t, n] of usageSamples(s)) if (t > now - 18000 && t <= now) { winTok += n; buckets[Math.min(BUCKETS - 1, Math.floor((t - (now - 18000)) / 18000 * BUCKETS))] += n; }
@@ -915,7 +1029,15 @@ function stepNodes(S, tNow) {
   }
 }
 // where a node is drawn: middle-layer nodes wherever they have drifted to, the rest on their ring slot
-const nodePos = (S, l, slot) => { const n = l === 1 && slot !== 11 ? S.layers.sets[1].nodes[slot] : null; return n && n.pos ? [n.pos.x, 0, n.pos.z] : slotPos(l, slot); };
+// each node sits a little above or below its layer's plane (at most 15% of the layer gap), seeded from its name so it never jumps
+const HSPREAD = .15 * .7, hOff = (key) => (unit(fnv(key), 77) * 2 - 1) * HSPREAD;
+const nodePos = (S, l, slot) => {
+  const set = S.layers.sets[l], n = slot !== 11 ? set?.nodes[slot] : null, off = n ? hOff(n.key) : 0;
+  if (l === 1 && n && n.pos) return [n.pos.x, off, n.pos.z];
+  const p = slotPos(l, slot); return [p[0], p[1] + off, p[2]];
+};
+const scarLevel = (n, t) => n.scar ? Math.max(0, 1 - (t - n.scar[0]) / 600) : 0;   // a failed command or edit: red mark, gone in ten minutes
+const depthOf = (S, t) => { const l = S.think && S.think[S.think.length - 1]; return l ? Math.min(1, Math.log1p(l[1]) / Math.log1p(8000)) * Math.pow(.5, Math.max(0, t - l[0]) / 90) : 0; };
 const stale = (n, t) => 1 - Math.pow(.5, Math.max(0, t - n.lastTs) / IDLE_HALF);
 
 // ---------- the three-layer prism ----------
@@ -923,12 +1045,23 @@ const LAYER_RGB = [[90, 255, 215], [255, 196, 70], [130, 210, 255]], RED = [255,
 const layerY = (l) => [.7, 0, -.7][l];
 // the user layer: handed-over nodes on an outer ring, the user nodes on a small ring around "you"
 const slotPos = (l, s) => { if (l === 1 && s === 11) return [.9, 0, 0]; const a = 2 * Math.PI * s / 12 + (l === 2 ? 15 * Math.PI / 180 : 0), r = l === 2 ? .76 : .72; return [r * Math.cos(a), layerY(l), r * Math.sin(a)]; };
-const userPos = (i) => { const a = 2 * Math.PI * (i % 6) / 6 + .3; return [.3 * Math.cos(a), -.7, .3 * Math.sin(a)]; };
+const userPos = (i) => { const a = 2 * Math.PI * (i % 6) / 6 + .3; return [.3 * Math.cos(a), -.7 + hOff("user" + i), .3 * Math.sin(a)]; };
 const mmss = (s) => Math.floor(Math.max(0, s) / 60) + ":" + String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0");
 const sinceStr = (s) => s < 60 ? Math.floor(s) + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h" + String(Math.floor(s / 60) % 60).padStart(2, "0") + "m";
 const subPos = (k) => { k = Math.min(k, 11); const ring = Math.floor(k / 6), i = k % 6, a = (i * 60 + (ring ? 30 : 0) - 90) * Math.PI / 180, r = ring ? .62 : .36; return [r * Math.cos(a), .7, r * Math.sin(a)]; };
 const nodeAct = (n, t) => n.level * Math.pow(.5, Math.max(0, t - n.lt) / 3);
 const nodeGlow = (n, t) => { const heavy = Math.min(1, Math.log1p(n.count) / Math.log(21)), idle = Math.pow(.5, Math.max(0, t - n.lastTs) / 90); return Math.min(1, .12 + .55 * heavy * idle + .2 * idle); };
+// a point t of the way along a hop: straight, or (between nodes of a multi-step path) bowed upward
+const along = (a, z, t, curved) => { const p = [a[0] + (z[0] - a[0]) * t, a[1] + (z[1] - a[1]) * t, a[2] + (z[2] - a[2]) * t]; if (curved) p[1] += 4 * t * (1 - t) * (.06 + .25 * Math.hypot(z[0] - a[0], z[1] - a[1], z[2] - a[2])); return p; };
+const HOP = .7, TRAVEL = .72;
+const pulseNodes = (pl) => [pl.from, ...(pl.via || []), pl.to];
+const pulseSecs = (pl) => pl.via && pl.via.length ? (pl.via.length + 1) * HOP : 1.1;
+// where a pulse's light is now: its current hop, how far along it, and how long it has paused at the node
+function pulseLeg(pl, age) {
+  if (!pl.via || !pl.via.length) return { a: pl.from, z: pl.to, u: age / 1.1, dwell: 0, curved: false };
+  const ns = pulseNodes(pl), hop = Math.min(ns.length - 2, Math.floor(age / HOP)), local = age / HOP - hop;
+  return { a: ns[hop], z: ns[hop + 1], u: Math.min(1, local / TRAVEL), dwell: Math.max(0, Math.min(1, (local - TRAVEL) / (1 - TRAVEL))), curved: true };
+}
 const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${Math.max(0, Math.min(1, a))})`;
 function ptOf(S, r, t) {
   const L = S.layers;
@@ -943,16 +1076,16 @@ function sessionActivity(S, t) {
   const main = S.clusters.find((c) => c.agent === "main");
   return Math.min(1, s / 3 * 1.6 + (main ? S.act(main, t) * .6 : 0));
 }
-const EMPTY = { layers: { sets: [0, 1, 2].map(() => ({ nodes: [], folded: new Set(), more: { count: 0, lastTs: 0, level: 0, lt: 0 } })), subs: [], pulses: [], links: new Map() }, agents: new Map(), clusters: [], flashes: [], penHue: 200, act: () => 0 };
+const EMPTY = { layers: { sets: [0, 1, 2].map(() => ({ nodes: [], folded: new Set(), more: { count: 0, lastTs: 0, level: 0, lt: 0 } })), subs: [], pulses: [], links: new Map(), trail: [], leads: [] }, agents: new Map(), clusters: [], flashes: [], penHue: 200, act: () => 0, think: [], cache: [], msgs: [] };
 
 // One session's prism inside rectangle R. Subtler than the PC view: thin lines, few labels.
 function drawPrism(S, R, o) {
-  const t = Date.now() / 1000 - LAG, L = S.layers, W = R.w, H = R.h, aspect = W / H, lit = o.lit ?? 1, compact = !!o.compact;
+  const t = o.t ?? Date.now() / 1000 - LAG, L = S.layers, W = R.w, H = R.h, aspect = W / H, lit = o.lit ?? 1, compact = !!o.compact;
   const P = (p) => { const s = project(p, o.angle, aspect); return [R.x + s[0] * W, R.y + (1 - s[1]) * H, s[2]]; };
   const line = (p, q) => { ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); };
   const k0 = .4 + .6 * lit;
   let [fr, fg, fb] = hsv(phosphor(S.penHue), .75, .95);
-  if (!compact && S !== EMPTY) { // error flash: the wireframe flickers red; thought line, loop and waiting tags
+  if (!compact && S !== EMPTY && !o.replay) { // error flash: the wireframe flickers red; thought line, loop and waiting tags
     const g = S.sig, age = t - (g.errorAt ?? -9);
     if (age >= 0 && age < 1) { const w = (1 - age) * (Math.floor(performance.now() / 70) % 2 ? .35 : .8); fr += (255 - fr) * w; fg += (85 - fg) * w; fb += (70 - fb) * w; }
     // context compaction: the wireframe flashes white-cyan and settles (gentler than on the PC)
@@ -961,6 +1094,10 @@ function drawPrism(S, R, o) {
     signalDOM(g, t);
   }
   if (!compact) nodeHits = [];
+  // a light that passes through a node makes it pulse (it arrives after each hop's travel time)
+  const pass = new Map();
+  for (const pl of L.pulses) if (pl.via && pl.via.length) { const ns = pulseNodes(pl);
+    for (let k = 1; k < ns.length; k++) { const age = t - (pl.start + (k - 1 + TRAVEL) * HOP); if (age >= 0 && age < 6 && ns[k][0] === "n") { const key = ns[k][1] + ":" + ns[k][2]; pass.set(key, Math.max(pass.get(key) || 0, .5 * Math.pow(.5, age / 3))); } } }
   ctx.save(); ctx.lineWidth = .9;
   ctx.shadowColor = `rgb(${fr | 0},${fg | 0},${fb | 0})`; ctx.shadowBlur = compact ? 0 : 6;
   for (const [a, b] of HEX) { const p = P(a), q = P(b); ctx.strokeStyle = rgba([fr, fg, fb], (.2 + .45 * (p[2] + q[2]) / 2) * k0); line(p, q); }
@@ -1004,6 +1141,9 @@ function drawPrism(S, R, o) {
       const [r, g, b] = hsv(phosphor(f.hue), .7 - .55 * lv, 1); ctx.strokeStyle = `rgba(${r | 0},${g | 0},${b | 0},${.7 * lv})`; ctx.lineWidth = .8 + 1.4 * lv; line(P(endPoint(S, f.a)), P(endPoint(S, f.b))); }
     ctx.restore();
   }
+  // thinking depth: the more thinking tokens the last step used, the deeper the glow around Claude (slow, easing out)
+  { const depth = depthOf(S, t); if (!compact && depth > .03) { const br = .5 + .5 * Math.sin(Date.now() / 1000 * 2 * Math.PI / 6), r0 = Math.min(W, H) * .045;
+      for (let g = 0; g < 2; g++) { ctx.strokeStyle = rgba(hotMix(LAYER_RGB[0], .2 * depth), depth * (.4 - .15 * g) * (.7 + .3 * br) * k0); ctx.lineWidth = 1.4 - .4 * g; ctx.beginPath(); ctx.arc(cen[0], cen[1], r0 * (1 + .55 * g + .1 * br), 0, 7); ctx.stroke(); } ctx.lineWidth = .9; } }
   // Each node hangs on a line to whoever last used it; transfers are waves that travel
   // along these lines, drawn with the same stroke width as the line.
   const LINE = .9, tags = [];
@@ -1017,16 +1157,32 @@ function drawPrism(S, R, o) {
     const idx = new Map(L.sets[1].nodes.map((n, i) => [n.key, i]));
     for (const lk of L.links.values()) { const i = idx.get(lk.a), j = idx.get(lk.b), k = linkStrength(lk, t); if (i === undefined || j === undefined || k < .03) continue; ctx.strokeStyle = rgba(LAYER_RGB[1], (.07 + .3 * k) * k0); line(P(nodePos(S, 1, i)), P(nodePos(S, 1, j))); }
   }
+  // the search trail: the pages visited, joined in the order they were visited, dim
+  { const idx = new Map(L.sets[1].nodes.map((n, i) => [n.key, i])), tr = L.trail.map((k) => idx.get(k)).filter((i) => i !== undefined);
+    tr.slice(1).forEach((j, n) => { const i = tr[n]; if (i === j) return; ctx.strokeStyle = rgba(hotMix(LAYER_RGB[1], .15), (.06 + .15 * (n + 1) / tr.length) * k0); line(P(nodePos(S, 1, i)), P(nodePos(S, 1, j))); }); }
+  // a faint curve along the whole way of a light that hops through several nodes, while it travels
+  for (const pl of L.pulses) { const age = t - pl.start; if (!pl.via || !pl.via.length || pl.laser || age < 0 || age > pulseSecs(pl)) continue;
+    ctx.strokeStyle = rgba(PALETTE[pl.color % 8], .11 * k0); const ns = pulseNodes(pl).map((r) => ptOf(S, r, t));
+    for (let k = 0; k + 1 < ns.length; k++) { ctx.beginPath(); for (let q = 0; q <= 10; q++) { const p = P(along(ns[k], ns[k + 1], q / 10, true)); q ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); } ctx.stroke(); } }
   ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineWidth = LINE; ctx.lineCap = "butt";
   // your prompt's phrase packets run from the user nodes up to Claude: just waves, the words are never shown
   const packetWaves = T.packets.map((k) => ({ from: ["u", k.node], to: ["c"], start: k.start, rgb: USER, dur: 1, tag: "" }));
+  const writes = [];
   for (const pl of [...L.pulses, ...packetWaves]) {
-    const dur = pl.dur || 1.1, age = t - pl.start; if (age < 0 || age > dur) continue;
-    const u = age / dur, a = ptOf(S, pl.from, t), z = ptOf(S, pl.to, t), c = pl.rgb || PALETTE[pl.color % 8], at = (w) => P([a[0] + (z[0] - a[0]) * w, a[1] + (z[1] - a[1]) * w, a[2] + (z[2] - a[2]) * w]);
-    for (let k = 0; k < 14; k++) { const f = (k + 1) / 14, w0 = u - .35 * (1 - k / 14), w1 = u - .35 * (1 - f); if (w1 < 0 || w0 > 1) continue;
+    const age = t - pl.start; if (age < 0 || age > (pl.dur || pulseSecs(pl))) continue;
+    if (pl.laser) { writes.push(pl); continue; }
+    const leg = pl.dur ? { a: pl.from, z: pl.to, u: age / pl.dur, dwell: 0, curved: false } : pulseLeg(pl, age);
+    const u = leg.u, a = ptOf(S, leg.a, t), z = ptOf(S, leg.z, t), c = pl.rgb || PALETTE[pl.color % 8], at = (w) => P(along(a, z, w, leg.curved)), tail = .35 * (1 - leg.dwell);
+    for (let k = 0; k < 14; k++) { const f = (k + 1) / 14, w0 = u - tail * (1 - k / 14), w1 = u - tail * (1 - f); if (w1 < 0 || w0 > 1) continue;
       ctx.strokeStyle = rgba(hotMix(c, .6 * f * f), (.15 + .8 * f) * (.5 + .5 * lit)); line(at(Math.max(0, w0)), at(Math.min(1, w1))); }
-    if (pl.tag && u < .95) tags.push([at(u), pl.tag, c, 1 - u]);
+    if (pl.tag && u < .95) tags.push([at(Math.min(1, u)), pl.tag, c, 1 - u]);
   }
+  // Claude writing to something of yours (a plan, CLAUDE.md, a ticked todo): a laser straight down to it
+  ctx.lineCap = "round";
+  for (const pl of writes) { const age = t - pl.start; if (age > 1.1) continue;
+    const a = P(ptOf(S, pl.from, t)), z = P(ptOf(S, pl.to, t)), head = Math.min(1, age / .07), fade = age < .07 ? 1 : Math.exp(-(age - .07) / .3), tip = lerp(a, z, head);
+    ctx.strokeStyle = rgba(hotMix(LASER, .2 + .5 * fade), (.35 + .5 * fade) * (.5 + .5 * lit)); ctx.lineWidth = .9; line(a, tip);
+    if (pl.tag && age < .8) tags.push([tip, pl.tag, LASER, 1 - age / .8]); }
   // replies: a sharp, bright, straight laser from Claude to a user node; it appears at once and fades
   ctx.lineCap = "round";
   for (const l of T.lasers) {
@@ -1081,12 +1237,12 @@ function drawPrism(S, R, o) {
     // uses nodes are small; only the busiest few carry a label (tap one to see it)
     const busyAt = l === 1 ? Math.max(3, set.nodes.map((n) => n.count).sort((x, y) => y - x)[2] || 0) : 0;
     for (const [slot, n, isMore] of items) {
-      const p = P(nodePos(S, l, slot)), a = nodeAct(n, t), g = nodeGlow(n, t), c = hotMix(LAYER_RGB[l], Math.min(.9, a * .7)), k = (.42 + .58 * Math.max(g, a)) * (.6 + .4 * p[2]) * (.45 + .55 * lit) * (1 - .2 * stale(n, t));
+      const p = P(nodePos(S, l, slot)), a = Math.max(nodeAct(n, t), pass.get(l + ":" + slot) || 0), g = nodeGlow(n, t), sc = scarLevel(n, t), c0 = hotMix(LAYER_RGB[l], Math.min(.9, a * .7)), c = c0.map((x, q) => Math.round(x + (RED[q] - x) * .65 * sc)), k = (.42 + .58 * Math.max(g, a)) * (.6 + .4 * p[2]) * (.45 + .55 * lit) * (1 - .2 * stale(n, t));
       dot(p, rgba(c, k), (isMore ? 2.2 : l === 1 ? 1.25 + 1.1 * g + 1.6 * a : 1.6 + 1.4 * g + 2 * a) * (.8 + .4 * p[2]), a * 12);
       const picked = !compact && selNode && selNode.l === l && selNode.key === n.key;
       if (!compact) nodeHits.push([p[0], p[1], l, n]);
       if (picked) { ctx.strokeStyle = rgba([226, 255, 230], .7); ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(p[0], p[1], 6.5, 0, 7); ctx.stroke(); }
-      if (!compact && (l !== 1 || isMore || picked || a > .25 || n.count >= busyAt)) labels.push([picked ? 100 : a * 4 + g + Math.log1p(n.count) * .1 + (p[2] > .5 ? .3 : 0), p, `${isMore ? "+" + set.folded.size : oneLine(n.label, 14)} ×${n.count}` + ((a > .25 || picked) && n.what ? " " + oneLine(n.what, 22) : ""), picked ? [226, 255, 230] : c, a > .25 || picked, picked ? 1 : Math.max(g * .6, a)]);
+      if (!compact && (l !== 1 || isMore || picked || a > .25 || n.count >= busyAt)) labels.push([picked ? 100 : a * 4 + g + Math.log1p(n.count) * .1 + (p[2] > .5 ? .3 : 0), p, `${isMore ? "+" + set.folded.size : oneLine(n.label, 14)} ×${n.count}` + (sc > .05 ? " ✗" : "") + ((a > .25 || picked) && n.what ? " " + oneLine(n.what, 22) : ""), picked ? [226, 255, 230] : c, a > .25 || picked, picked ? 1 : Math.max(g * .6, a)]);
     }
   }
   if (compact) return;
@@ -1100,6 +1256,7 @@ function drawPrism(S, R, o) {
     boxes.push([xx, y - 6, w, 12]); ctx.fillStyle = rgba(col, al); ctx.textBaseline = "middle"; ctx.fillText(s, xx, y); return true;
   };
   [[0, "▲ CLAUDE"], [1, "◆ USES"], [2, "▼ YOU"]].forEach(([l, name]) => { const p = P([1, layerY(l), 0]); put(name, p[0] - 4, p[1], LAYER_RGB[l], .45, true); });
+  if (o.replay) put("replay", R.x - 4, R.y + 14, USER, .55, false);
   labels.sort((a, b) => b[0] - a[0]);
   let shown = 0;
   const calm = W < 520 ? .7 : 1; // the phone view is the quieter one
@@ -1113,8 +1270,9 @@ function nodeCard() {
   const el = $("nodecard"), S = state;
   const set = selNode && S ? S.layers.sets[selNode.l] : null;
   const n = set ? (selNode.key === "+" ? set.more : set.nodes.find((x) => x.key === selNode.key)) : null;
-  if (!n || !n.hist.length || fleetOn || diffOn) { if (!el.hidden) el.hidden = true; return; }
-  const html = `<div class="h">${esc(selNode.key === "+" ? "+" + set.folded.size + " more" : oneLine(n.label, 22))} ×${n.count}</div>` +
+  if (!n || !n.hist.length || fleetOn || diffOn || ambientOn) { if (!el.hidden) el.hidden = true; return; }
+  const nowT = Date.now() / 1000 - LAG, err = n.scar && scarLevel(n, nowT) > 0 ? `<div class="r"><span>${esc(new Date(n.scar[0] * 1000).toLocaleTimeString([], { hour12: false }))}</span><span style="color:var(--red)">✗ ${esc(oneLine(n.scar[1], 40))}</span></div>` : "";
+  const html = `<div class="h">${esc(selNode.key === "+" ? "+" + set.folded.size + " more" : oneLine(n.label, 22))} ×${n.count}</div>` + err +
     n.hist.slice().reverse().map(([t, what]) => `<div class="r"><span>${esc(new Date(t * 1000).toLocaleTimeString([], { hour12: false }))}</span><span>${esc(oneLine(what, 40))}</span></div>`).join("");
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
   el.hidden = false;
@@ -1132,6 +1290,9 @@ function drawFleet(W, H, wall) {
   if (!list.length) { ctx.fillStyle = "#3a8a52"; ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textBaseline = "top"; ctx.fillText("No session has sent an event in the last 10 minutes.", 14, 14); return; }
   const cols = W < 520 ? 2 : W < 900 ? 3 : 4, rows = Math.ceil(list.length / cols), cw = W / cols, ch = H / rows;
   const maxCost = Math.max(.0001, ...list.map((s) => s.state?.total || 0));
+  { // the only place the sessions are added together on screen (besides the 5-hour gauge)
+    const usd = list.reduce((x, s) => x + (s.state?.total || 0), 0), tk = list.reduce((x, s) => x + [...(s.state?.usage.values() || [])].reduce((y, u) => y + u.tokens, 0), 0);
+    ctx.font = "10px ui-monospace, Menlo, monospace"; ctx.textBaseline = "top"; ctx.textAlign = "right"; ctx.fillStyle = rgba([158, 255, 176], .55); ctx.fillText(`all sessions ${money(usd)} · ${toks(tk)} tok`, W - 8, H - 14); ctx.textAlign = "left"; }
   list.forEach((s, i) => {
     const S = s.state, x = (i % cols) * cw, y = Math.floor(i / cols) * ch, act = S ? sessionActivity(S, t) : 0, sel = s.id === current;
     // Sized by spend: the prism grows with the square root of what the session cost.
@@ -1146,6 +1307,32 @@ function drawFleet(W, H, wall) {
     if (S) drawPrism(S, { x: x + (cw - pw) / 2, y: y + 30 + (ch - 36 - ph) / 2, w: pw, h: ph }, { compact: true, lit: .25 + .75 * act, angle: wall / 1000 * .175 + i * .7 });
     fleetHits.push({ x, y, w: cw, h: ch, id: s.id });
   });
+}
+
+// ---------- ambient: while nothing is running, the prism replays the day's busiest moments, dimmed ----------
+let amb = null, ambientOn = false;
+const AMB_SPAN = 45;
+// the n busiest windows of `span` seconds among event times (most events first, none overlapping): same rule as busiest_windows in src/app.rs
+function busiest(times, span, n) {
+  const t = times.slice().sort((a, b) => a - b), lb = (x) => { let lo = 0, hi = t.length; while (lo < hi) { const m = (lo + hi) >> 1; if (t[m] < x) lo = m + 1; else hi = m; } return lo; };
+  const count = (from) => lb(from + span) - lb(from), order = t.map((_, i) => i).sort((a, b) => count(t[b]) - count(t[a]) || t[a] - t[b]), out = [];
+  for (const i of order) { if (out.length === n) break; if (count(t[i]) >= 3 && out.every(([a, b]) => t[i] + span <= a || t[i] >= b)) out.push([t[i], t[i] + span]); }
+  return out;
+}
+function ambientFor(sess, dt) {
+  if (!sess || !sess.events.length) return null;
+  if (!amb || amb.sid !== sess.id) {
+    const day = Date.now() / 1000 - 86400, wins = busiest(sess.events.filter((x) => x.ts > day).map((x) => x.ts), AMB_SPAN, 3);
+    if (!wins.length) return null;
+    amb = { sid: sess.id, wins, w: 0, clock: wins[0][0] - 1, gap: 0, built: -1, S: null, phys: new Map() };
+  }
+  const a = amb;
+  if (a.gap > 0) { a.gap -= dt; if (a.gap <= 0) { a.w = (a.w + 1) % a.wins.length; a.clock = a.wins[a.w][0] - 1; a.built = -1; a.phys = new Map(); } return a.S && a.gap > 0 ? a : (a.S = null, a); }
+  a.clock += dt;
+  const [from, to] = a.wins[a.w];
+  if (a.clock > to + 3) a.gap = 4;
+  if (a.built < 0 || a.clock - a.built > .25) { a.built = a.clock; a.S = build({ id: sess.id, root: sess.root, phys: a.phys, events: sess.events.filter((x) => x.ts >= from && x.ts < to && x.ts <= a.clock) }); }
+  return a;
 }
 
 let lastFrame = performance.now();
@@ -1163,7 +1350,11 @@ function frame() {
   $("thought").hidden = fleetOn;
   if (fleetOn) { signalDOM(BLANK_SIG, 0); nodeCard(); return drawFleet(W, H, wall); }
   const S = state, t = Date.now() / 1000 - LAG, angle = wall / 1000 * .175, aspect = W / H;
-  if (S && diffOn) { nodeCard(); return drawDiff(S, t, angle, aspect, W, H); }
+  if (S && diffOn) { ambientOn = false; nodeCard(); return drawDiff(S, t, angle, aspect, W, H); }
+  // nothing running: replay the day's busiest moments, dimmed (any live event ends it at once)
+  const idle = S && ![...sessions.values()].some(isLive), a = idle ? ambientFor(sessions.get(current), dt) : (amb = null);
+  ambientOn = !!(a && a.S);
+  if (ambientOn) { signalDOM(BLANK_SIG, 0); nodeHits = []; stepNodes(a.S, a.clock); drawPrism(a.S, { x: 0, y: 0, w: W, h: H }, { angle, compact: false, lit: .45, t: a.clock, replay: true }); nodeCard(); return; }
   if (S && S.phys) stepNodes(S, t);
   drawPrism(S || EMPTY, { x: 0, y: 0, w: W, h: H }, { angle, compact: false, lit: 1 });
   nodeCard();
@@ -1235,6 +1426,8 @@ function start() {
     }
   });
   $("diff").onclick = () => setDiff(!diffOn);
+  $("chat").onclick = () => { chatOn = !chatOn; if (state) renderChat(state, Date.now() / 1000 - LAG); };
+  $("chatx").onclick = () => { chatOn = false; renderChat(state || { msgs: [] }, 0); };
   $("budget").value = localStorage.getItem("cbBudget") || "";
   $("budget").oninput = (e) => { localStorage.setItem("cbBudget", e.target.value); renderPanels(); };
   setInterval(() => { refreshSessions(); renderPanels(); }, 2000);

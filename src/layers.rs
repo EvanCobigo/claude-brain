@@ -12,6 +12,11 @@
 //! scattered across the layer's band and drift (see `Layers::step`). Subagents become the
 //! corners of a hexagon on the top face.
 //!
+//! A tool call that really passed through an intermediate node travels hop by hop along it:
+//! a command and the file it names, a connector tool and the repo or page it acted on, a
+//! subagent's command, a web page reached from a search result or from another page (see
+//! `build_paths`). Anything else stays a single line.
+//!
 //! The same classification is written again in relay/src/viewer.html; keep them in step.
 
 use std::collections::HashSet;
@@ -73,6 +78,8 @@ pub struct Node {
     pub via: Option<Ref>,
     /// Its last HIST actions, oldest first, as (time, what).
     pub hist: Vec<(f64, String)>,
+    /// A failed command or edit: when, and the first line of the error. Fades over SCAR_SECONDS.
+    pub scar: Option<(f64, String)>,
     /// Middle layer: position in the layer's plane (x, z) and the velocity it drifts at.
     pub pos: (f64, f64),
     vel: (f64, f64),
@@ -80,6 +87,8 @@ pub struct Node {
 }
 
 pub const HIST: usize = 5;
+/// How long an error scar takes to fade out.
+pub const SCAR_SECONDS: f64 = 600.0;
 
 impl Node {
     /// Activation right now: jumps on use, halves every 3 s.
@@ -91,6 +100,15 @@ impl Node {
         self.lt = ts;
         self.last_ts = ts;
         self.count += 1;
+    }
+    /// A light passing through: lights the node without counting as a use.
+    fn pass(&mut self, ts: f64) {
+        self.level = (self.act(ts) + 0.5).min(1.0);
+        self.lt = ts;
+    }
+    /// How strong the error scar is, 1 just failed .. 0 gone (fades in a straight line).
+    pub fn scar_level(&self, now: f64) -> f64 {
+        self.scar.as_ref().map_or(0.0, |(t, _)| (1.0 - (now - t).max(0.0) / SCAR_SECONDS).clamp(0.0, 1.0))
     }
     fn note(&mut self, ts: f64, what: &str) {
         self.hist.push((ts, what.to_string()));
@@ -129,6 +147,7 @@ impl LayerSet {
             let n = &mut self.nodes[i];
             n.fire(ts, 0.8);
             n.note(ts, &last);
+            n.label = label.to_string();
             n.last = last;
             n.color = color;
             n.via = Some(via.clone());
@@ -181,9 +200,88 @@ pub enum Ref {
 pub struct Pulse {
     pub from: Ref,
     pub to: Ref,
+    /// Nodes it passes through between `from` and `to`, in order. Empty: one straight line.
+    pub via: Vec<Ref>,
     pub start: f64,
     pub tag: String,
     pub color: usize,
+    /// A laser (Claude writing to a node) instead of a wave of dots.
+    pub laser: bool,
+    /// How many of the nodes on the way (`via` and `to`) it has reached and lit.
+    reached: usize,
+}
+
+/// Seconds a multi-hop light spends on each hop, and the share of that it moves (the rest it pauses at the node).
+pub const HOP_SECONDS: f64 = 0.7;
+const TRAVEL: f64 = 0.72;
+
+/// Where a pulse's light is: on the line from `from` to `to`, `t` of the way (0..1), after `dwell` (0..1) of a pause at `to`.
+pub struct Leg<'a> {
+    pub from: &'a Ref,
+    pub to: &'a Ref,
+    pub t: f64,
+    pub dwell: f64,
+    /// A hop of a multi-step path, drawn along a curve.
+    pub curved: bool,
+}
+
+impl Pulse {
+    pub fn direct(from: Ref, to: Ref, start: f64, tag: impl Into<String>, color: usize) -> Self {
+        Self { from, to, via: vec![], start, tag: tag.into(), color, laser: false, reached: 0 }
+    }
+
+    /// A light along `path` (at least two nodes): the first is where it starts, the last where it ends.
+    pub fn along(mut path: Vec<Ref>, start: f64, tag: impl Into<String>, color: usize) -> Self {
+        let to = path.pop().unwrap_or(Ref::Claude);
+        let from = if path.is_empty() { Ref::Claude } else { path.remove(0) };
+        Self { from, to, via: path, start, tag: tag.into(), color, laser: false, reached: 0 }
+    }
+
+    pub fn laser(mut self) -> Self {
+        self.laser = true;
+        self
+    }
+
+    /// Every node on the way, in order.
+    pub fn nodes(&self) -> Vec<&Ref> {
+        std::iter::once(&self.from).chain(self.via.iter()).chain(std::iter::once(&self.to)).collect()
+    }
+
+    pub fn hops(&self) -> usize {
+        self.via.len() + 1
+    }
+
+    pub fn seconds(&self) -> f64 {
+        if self.via.is_empty() { PULSE_SECONDS } else { self.hops() as f64 * HOP_SECONDS }
+    }
+
+    fn node(&self, k: usize) -> &Ref {
+        // 0 is `from`, 1..=via.len() the stops on the way, the last is `to`.
+        match k {
+            0 => &self.from,
+            k if k <= self.via.len() => &self.via[k - 1],
+            _ => &self.to,
+        }
+    }
+
+    pub fn leg(&self, now: f64) -> Option<Leg<'_>> {
+        let age = now - self.start;
+        if age < 0.0 || age >= self.seconds() {
+            return None;
+        }
+        if self.via.is_empty() {
+            return Some(Leg { from: &self.from, to: &self.to, t: (age / PULSE_SECONDS).clamp(0.0, 1.0), dwell: 0.0, curved: false });
+        }
+        let hop = ((age / HOP_SECONDS) as usize).min(self.hops() - 1);
+        let local = age / HOP_SECONDS - hop as f64;
+        Some(Leg {
+            from: self.node(hop),
+            to: self.node(hop + 1),
+            t: (local / TRAVEL).min(1.0),
+            dwell: ((local - TRAVEL) / (1.0 - TRAVEL)).clamp(0.0, 1.0),
+            curved: true,
+        })
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -205,6 +303,10 @@ pub struct Layers {
     /// The file Claude edited last (node key, time), so a test run can be tied to it.
     recent_edit: Option<(String, f64)>,
     stepped: Option<f64>,
+    /// Pages a web lookup led to: the page's address and the web nodes (by key) it was reached through.
+    leads: Vec<(String, Vec<String>)>,
+    /// Web domains in the order they were fetched (node keys), for the search trail.
+    pub trail: Vec<String>,
 }
 
 /// A co-use line between two middle-layer nodes (by key, so it outlives folding and slot changes).
@@ -234,10 +336,15 @@ struct Act {
     inbound: bool,
     /// A test run: tied to the file Claude edited last when no file is named.
     test: bool,
+    /// The act (an index into the same call's acts) this one was reached through: the command
+    /// that names a file, the connector tool that acted on a repo or page.
+    after: Option<usize>,
+    /// Claude writes to it (an edit, a ticked todo): drawn as a laser down to the node, not a wave.
+    laser: bool,
 }
 
 fn act(layer: Layer, key: impl Into<String>, label: impl Into<String>, last: impl Into<String>, tag: impl Into<String>, inbound: bool) -> Act {
-    Act { layer, key: key.into(), label: label.into(), last: last.into(), tag: tag.into(), inbound, test: false }
+    Act { layer, key: key.into(), label: label.into(), last: last.into(), tag: tag.into(), inbound, test: false, after: None, laser: false }
 }
 
 pub fn host_of(url: &str) -> String {
@@ -264,6 +371,42 @@ fn repo_of(tokens: &[&str], cwd: &str) -> String {
     if name.is_empty() { "repo".into() } else { name.to_string() }
 }
 
+/// The things that carry what you want, kept on the "you" layer instead of among what Claude uses:
+/// CLAUDE.md, DESIGN.md, PLAN.md and the plan file written in plan mode. (key, label)
+fn intent_of(path: &str) -> Option<(String, String)> {
+    let p = path.replace('\\', "/");
+    let name = basename(&p).to_string();
+    if p.contains("/.claude/plans/") || p.starts_with(".claude/plans/") {
+        return Some((format!("intent:plan:{name}"), name));
+    }
+    match name.to_lowercase().as_str() {
+        "claude.md" => Some(("intent:CLAUDE.md".into(), "CLAUDE.md".into())),
+        "design.md" => Some(("intent:DESIGN.md".into(), "DESIGN.md".into())),
+        "plan.md" => Some(("intent:PLAN.md".into(), "PLAN.md".into())),
+        _ => None,
+    }
+}
+
+/// The act for a local file Claude read or wrote: a node among what it uses, or on the "you"
+/// layer when the file carries your intent. Writes to it are lasers.
+fn file_act(path: &str, what: &str, tag: String, inbound: bool, write: bool) -> Act {
+    let name = basename(path).to_string();
+    match intent_of(path) {
+        Some((key, label)) => {
+            let mut a = act(Layer::Bot, key, label, what, tag, inbound);
+            a.laser = write;
+            a
+        }
+        None => act(Layer::Mid, format!("f:{path}"), name, what, tag, inbound),
+    }
+}
+
+/// Done and total todos of a TodoWrite input.
+fn todo_progress(input: &Value) -> (usize, usize) {
+    let all: Vec<&Value> = input["todos"].as_array().map(|a| a.iter().filter(|t| t["status"] != "deleted").collect()).unwrap_or_default();
+    (all.iter().filter(|t| t["status"] == "completed").count(), all.len())
+}
+
 /// A command-line word that names a source or text file.
 fn file_arg(t: &str) -> Option<String> {
     const EXT: [&str; 26] = ["rs", "py", "js", "ts", "tsx", "jsx", "json", "toml", "md", "html", "css", "go", "sh", "yml", "yaml", "txt", "c", "h", "cpp", "java", "rb", "php", "sql", "lock", "cs", "swift"];
@@ -280,7 +423,13 @@ fn is_test_cmd(prog: &str, args: &[&str]) -> bool {
     matches!(prog, "pytest" | "jest" | "vitest" | "ctest" | "rspec" | "phpunit") || args.iter().take(2).any(|a| matches!(*a, "test" | "nextest" | "t"))
 }
 
-fn bash_acts(cmd: &str, cwd: &str, rel: &dyn Fn(&str) -> String) -> Vec<Act> {    let mut out = vec![];
+fn bash_acts(cmd: &str, cwd: &str, rel: &dyn Fn(&str) -> String) -> Vec<Act> {
+    // A heredoc's body is data, not commands: keep only the line that starts it.
+    let cmd = match cmd.find("<<") {
+        Some(i) => &cmd[..i + cmd[i..].find('\n').unwrap_or(cmd.len() - i)],
+        None => cmd,
+    };
+    let mut out = vec![];
     let mut shell_seen = HashSet::new();
     let flat = cmd.replace("&&", "\n").replace("||", "\n").replace([';', '|'], "\n");
     for seg in flat.lines().map(str::trim).filter(|s| !s.is_empty()).take(6) {
@@ -324,16 +473,116 @@ fn bash_acts(cmd: &str, cwd: &str, rel: &dyn Fn(&str) -> String) -> Vec<Act> {  
         }
         // A file named on the command line is its own node, used by this command.
         let reads = matches!(prog, "cat" | "head" | "tail" | "less" | "bat" | "grep" | "rg" | "wc" | "sed" | "awk" | "diff" | "nl");
+        let carrier = out.iter().position(|a| a.key == format!("sh:{prog}"));
         for t in toks.iter().skip(1).filter_map(|t| file_arg(t)).take(3) {
             let path = rel(&t);
             let name = basename(&path).to_string();
-            out.push(act(Layer::Mid, format!("f:{path}"), name.clone(), format!("{prog} {name}"), name, reads));
+            let mut a = file_act(&path, &format!("{prog} {name}"), name, reads, false);
+            a.after = carrier;
+            out.push(a);
         }
     }
     if cmd.to_lowercase().contains("screenshot") {
         out.push(act(Layer::Bot, "screenshot", "screenshots", "screenshot", "png", false));
     }
     out
+}
+
+/// The repo and the page a connector call names in its input (and nothing it merely might touch).
+fn mcp_targets(input: &Value, tool: &str) -> Vec<Act> {
+    let s = |k: &str| input.get(k).and_then(Value::as_str).unwrap_or("");
+    let mut out = vec![];
+    let repo = match (s("owner"), s("repo")) {
+        (o, r) if !o.is_empty() && !r.is_empty() && !r.contains('/') => format!("{o}/{r}"),
+        _ => ["repo", "repository", "full_name"].iter().map(|k| s(k)).find(|r| r.matches('/').count() == 1 && !r.contains(' ')).unwrap_or("").to_string(),
+    };
+    if !repo.is_empty() {
+        let short = repo.rsplit('/').next().unwrap_or(&repo).to_string();
+        out.push(act(Layer::Mid, format!("gh:{repo}"), short, one_line(tool, 22), one_line(tool, 14), false));
+    }
+    if let Some(url) = ["url", "uri", "page_url", "link"].iter().map(|k| s(k)).find(|u| u.starts_with("http://") || u.starts_with("https://")) {
+        let h = host_of(url);
+        out.push(act(Layer::Mid, format!("web:{h}"), h.clone(), one_line(tool, 22), h, false));
+    }
+    out
+}
+
+/// A step on the way of a light: Claude, a subagent's corner, one of the call's acts, or a
+/// node known only by its key (a page the search led through).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Step {
+    Claude,
+    Sub(String),
+    Act(usize),
+    Key(String),
+}
+
+/// Most nodes a path shows.
+pub const MAX_STEPS: usize = 4;
+
+/// The hops each result of one tool call really took, as (index of the act it ends on, path).
+///
+/// A path is only longer than "who → node" when the call passed through something:
+///  * a command and the file it names: Claude → command → file
+///  * a connector tool and the repo or page named in its input: Claude → tool → repo
+///  * a page that a search result or an earlier page linked to (`lead`: the web nodes that led
+///    to it): Claude → search → page → page
+/// A subagent's path starts at Claude and goes through its corner, but only when it is longer
+/// than one hop: a subagent just reading a file stays corner → file. Paths are cut to
+/// MAX_STEPS nodes, dropping the oldest intermediate ones first.
+fn build_paths(agent: &str, acts: &[Act], lead: &[String]) -> Vec<(usize, Vec<Step>)> {
+    let carriers: HashSet<usize> = acts.iter().filter_map(|a| a.after).collect();
+    let sub = agent != MAIN;
+    let mut out = vec![];
+    for (i, a) in acts.iter().enumerate() {
+        // A command that carries a file, or a tool that carries a repo, is a stop on that path.
+        if carriers.contains(&i) {
+            continue;
+        }
+        let mut mid: Vec<Step> = vec![];
+        if let Some(c) = a.after {
+            mid.push(Step::Act(c));
+        }
+        if a.key.starts_with("web:") && a.key != "web:search" {
+            mid.extend(lead.iter().filter(|k| **k != a.key).cloned().map(Step::Key));
+        }
+        let mut path = if mid.is_empty() {
+            vec![if sub { Step::Sub(agent.to_string()) } else { Step::Claude }]
+        } else if sub {
+            vec![Step::Claude, Step::Sub(agent.to_string())]
+        } else {
+            vec![Step::Claude]
+        };
+        let head = path.len();
+        path.extend(mid);
+        path.push(Step::Act(i));
+        while path.len() > MAX_STEPS && path.len() > head + 1 {
+            path.remove(head);
+        }
+        out.push((i, path));
+    }
+    out
+}
+
+/// Web addresses in a tool response (any strings, at any depth), without trailing punctuation.
+fn urls_in(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::String(s) => {
+            for w in s.split(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | '(' | ')' | '[' | ']')) {
+                if w.starts_with("http://") || w.starts_with("https://") {
+                    out.push(w.trim_end_matches(['.', ',', ';', ':', '!', '?']).to_string());
+                }
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| urls_in(x, out)),
+        Value::Object(o) => o.values().for_each(|x| urls_in(x, out)),
+        _ => {}
+    }
+}
+
+/// An address as a key: without a fragment or trailing slash.
+fn norm_url(u: &str) -> &str {
+    u.split('#').next().unwrap_or(u).trim_end_matches('/')
 }
 
 /// Classify one tool call from the hook data alone: what Claude uses (middle) and
@@ -347,13 +596,25 @@ fn classify(tool: &str, input: &Value, cwd: &str, rel: &dyn Fn(&str) -> String) 
             let path = rel(&f);
             let name = basename(&path).to_string();
             if matches!(tool, "Read" | "NotebookRead") {
-                out.push(act(Layer::Mid, format!("f:{path}"), name.clone(), "read", name, true));
+                out.push(file_act(&path, "read", name, true, false));
             } else {
                 // Files Claude creates are local files like any other: one node.
                 let (p, m) = knowledge::diff_counts(tool, input);
                 let last = if tool == "Write" { format!("write +{p}") } else { format!("edit +{p} −{m}") };
-                out.push(act(Layer::Mid, format!("f:{path}"), name.clone(), last, format!("+{p} −{m}"), false));
+                out.push(file_act(&path, &last, format!("+{p} −{m}"), false, true));
             }
+        }
+        // The todo list is yours too: ticking an item writes to it.
+        "TodoWrite" => {
+            let (done, total) = todo_progress(input);
+            let mut a = act(Layer::Bot, "intent:todo", format!("todo {done}/{total}"), format!("todo {done}/{total}"), format!("{done}/{total}"), false);
+            a.laser = true;
+            out.push(a);
+        }
+        "ExitPlanMode" => {
+            let mut a = act(Layer::Bot, "intent:plan", "plan", "plan submitted", "plan", false);
+            a.laser = true;
+            out.push(a);
         }
         "Grep" | "Glob" => out.push(act(Layer::Mid, format!("find:{tool}"), tool.to_lowercase(), format!("{} {}", tool.to_lowercase(), one_line(s("pattern"), 20)), one_line(s("pattern"), 14), true)),
         "Bash" => out = bash_acts(s("command"), cwd, rel),
@@ -387,6 +648,12 @@ fn classify(tool: &str, input: &Value, cwd: &str, rel: &dyn Fn(&str) -> String) 
             let name = parts.next().unwrap_or("");
             // One node per connector tool, not per connector.
             out.push(act(Layer::Mid, format!("mcp:{server}:{name}"), one_line(name, 18), server.to_string(), one_line(name, 14), false));
+            let tool_at = out.len() - 1;
+            // What the call acted on, only when its input names it: a repo, or a page by its address.
+            for mut target in mcp_targets(input, name) {
+                target.after = Some(tool_at);
+                out.push(target);
+            }
             if t.to_lowercase().contains("screenshot") {
                 out.push(act(Layer::Bot, "screenshot", "screenshots", "screenshot", "png", false));
             }
@@ -435,7 +702,20 @@ impl Layers {
     }
 
     pub fn tick(&mut self, now: f64) {
-        self.pulses.retain(|p| now - p.start < PULSE_SECONDS && now >= p.start);
+        // A light that reaches a node on a multi-hop path makes it pulse.
+        for i in 0..self.pulses.len() {
+            loop {
+                let p = &self.pulses[i];
+                let k = p.reached;
+                if p.via.is_empty() || k >= p.hops() || now < p.start + (k as f64 + TRAVEL) * HOP_SECONDS {
+                    break;
+                }
+                let at = p.node(k + 1).clone();
+                self.pulses[i].reached += 1;
+                self.pass(&at, now);
+            }
+        }
+        self.pulses.retain(|p| now - p.start < p.seconds() && now >= p.start);
         self.links.retain(|l| l.strength(now) > 0.02 || now < l.lt);
         let dt = match self.stepped {
             Some(t) if now >= t => (now - t).min(0.5),
@@ -444,6 +724,69 @@ impl Layers {
         self.stepped = Some(now);
         if dt > 0.0 {
             self.sets[1].step(dt, now);
+        }
+    }
+
+    fn pass(&mut self, at: &Ref, ts: f64) {
+        match at {
+            Ref::Node(l, i) => {
+                if let Some(n) = self.sets[*l as usize].nodes.get_mut(*i) {
+                    n.pass(ts);
+                }
+            }
+            Ref::More(l) => self.sets[*l as usize].more.pass(ts),
+            _ => {}
+        }
+    }
+
+    /// The web nodes that led to the page about to be fetched, if its address was in an earlier result.
+    fn lead_for(&self, tool: &str, input: &Value) -> Vec<String> {
+        let Some(url) = input.get("url").and_then(Value::as_str).filter(|_| tool == "WebFetch") else { return vec![] };
+        self.leads.iter().rev().find(|(u, _)| u == norm_url(url)).map(|(_, c)| c.clone()).unwrap_or_default()
+    }
+
+    /// A finished search or fetch: every address in its result was reached through the nodes so far.
+    fn learn_leads(&mut self, ev: &Event) {
+        let input = ev.input();
+        let (mut chain, own) = match ev.tool() {
+            "WebSearch" => (vec!["web:search".to_string()], String::new()),
+            "WebFetch" => {
+                let url = input.get("url").and_then(Value::as_str).unwrap_or("");
+                let mut c = self.lead_for("WebFetch", input);
+                let h = host_of(url);
+                c.push(format!("web:{h}"));
+                (c, h)
+            }
+            _ => return,
+        };
+        // Keep the last three: a path shows at most four nodes with Claude.
+        let skip = chain.len().saturating_sub(3);
+        chain.drain(..skip);
+        let mut urls = vec![];
+        urls_in(&ev.data["tool_response"], &mut urls);
+        for u in urls.iter().filter(|u| host_of(u) != own).take(12) {
+            let u = norm_url(u).to_string();
+            self.leads.retain(|(x, _)| *x != u);
+            self.leads.push((u, chain.clone()));
+        }
+        if self.leads.len() > 80 {
+            self.leads.drain(..self.leads.len() - 80);
+        }
+    }
+
+    /// A failed command or edit leaves a scar on its node: the command, not the files it named.
+    fn scar(&mut self, ev: &Event, rel: &dyn Fn(&str) -> String) {
+        if ev.data["is_interrupt"].as_bool() == Some(true) {
+            return;
+        }
+        let text = ev.str("error").map(str::to_string).or_else(|| ev.data["tool_response"]["error"].as_str().map(str::to_string)).unwrap_or_else(|| event::text_of(&ev.data["tool_response"]));
+        let first = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("failed");
+        let first = one_line(first, 80);
+        let cwd = ev.str("cwd").unwrap_or("");
+        for a in classify(ev.tool(), ev.input(), cwd, rel).iter().filter(|a| a.layer == Layer::Mid && a.after.is_none()) {
+            if let Some(n) = self.sets[1].nodes.iter_mut().find(|n| n.key == a.key) {
+                n.scar = Some((ev.ts, first.clone()));
+            }
         }
     }
 
@@ -485,7 +828,8 @@ impl Layers {
                     self.subs[i].kind = k.to_string();
                 }
                 // A line leaves Claude and draws the new corner.
-                self.push(Pulse { from: Ref::Claude, to: Ref::Sub(agent.clone()), start: ts, tag: one_line(&self.subs[i].kind.clone(), 12), color });
+                let tag = one_line(&self.subs[i].kind.clone(), 12);
+                self.push(Pulse::direct(Ref::Claude, Ref::Sub(agent.clone()), ts, tag, color));
             }
             k @ ("PreToolUse" | "PostToolUse") => {
                 let post = k == "PostToolUse";
@@ -497,18 +841,15 @@ impl Layers {
                 let origin = self.origin(&agent, kind, ts);
                 // Roughly four characters a token.
                 let toks = event::text_of(&ev.data["tool_response"]).len() / 4;
+                let lead = self.lead_for(ev.tool(), ev.input());
                 // Nodes this one action touches in the middle layer, to tie together.
                 let mut together: Vec<String> = vec![];
                 let mut test_run = false;
-                for a in acts {
+                // The node each act landed on (None: not on screen).
+                let mut at: Vec<Option<Ref>> = vec![];
+                for a in &acts {
                     if post {
-                        // What came back: a token count flowing in to the agent.
-                        if toks < 25 || !a.inbound && a.layer == Layer::Bot {
-                            continue;
-                        }
-                        let Some(i) = self.sets[a.layer as usize].nodes.iter().position(|n| n.key == a.key) else { continue };
-                        let tag = if toks >= 1000 { format!("~{:.1}k tok", toks as f64 / 1000.0) } else { format!("~{toks} tok") };
-                        self.push(Pulse { from: Ref::Node(a.layer, i), to: origin.clone(), start: ts, tag, color });
+                        at.push(self.sets[a.layer as usize].nodes.iter().position(|n| n.key == a.key).map(|i| Ref::Node(a.layer, i)));
                         continue;
                     }
                     let idx = self.sets[a.layer as usize].touch(&a.key, &a.label, a.last.clone(), ts, color, &origin, cap(a.layer));
@@ -521,10 +862,48 @@ impl Layers {
                         if let Some(i) = idx {
                             self.sets[1].seed(i);
                         }
+                        // The search trail: web pages in the order they were visited.
+                        if a.key.starts_with("web:") && a.key != "web:search" && self.trail.last() != Some(&a.key) {
+                            self.trail.push(a.key.clone());
+                            if self.trail.len() > 40 {
+                                self.trail.remove(0);
+                            }
+                        }
                     }
-                    let node = idx.map(|i| Ref::Node(a.layer, i)).unwrap_or(Ref::More(a.layer));
-                    let (from, to) = if a.inbound { (node, origin.clone()) } else { (origin.clone(), node) };
-                    self.push(Pulse { from, to, start: ts, tag: a.tag, color });
+                    at.push(Some(idx.map(|i| Ref::Node(a.layer, i)).unwrap_or(Ref::More(a.layer))));
+                }
+                for (i, steps) in build_paths(&agent, &acts, &lead) {
+                    let a = &acts[i];
+                    let mut path: Vec<Ref> = vec![];
+                    for st in &steps {
+                        match st {
+                            Step::Claude => path.push(Ref::Claude),
+                            Step::Sub(id) => path.push(Ref::Sub(id.clone())),
+                            Step::Act(j) => path.extend(at[*j].clone()),
+                            Step::Key(k) => path.extend(self.sets[1].nodes.iter().position(|n| n.key == *k).map(|i| Ref::Node(Layer::Mid, i))),
+                        }
+                    }
+                    if path.len() < 2 || at[i].is_none() {
+                        continue;
+                    }
+                    if post {
+                        // What came back: a token count flowing in to the agent, the way it went out.
+                        if toks < 25 || !a.inbound && a.layer == Layer::Bot {
+                            continue;
+                        }
+                        let tag = if toks >= 1000 { format!("~{:.1}k tok", toks as f64 / 1000.0) } else { format!("~{toks} tok") };
+                        path.reverse();
+                        self.push(Pulse::along(path, ts, tag, color));
+                    } else {
+                        if a.inbound {
+                            path.reverse();
+                        }
+                        let p = Pulse::along(path, ts, a.tag.clone(), color);
+                        self.push(if a.laser { p.laser() } else { p });
+                    }
+                }
+                if post {
+                    self.learn_leads(ev);
                 }
                 if !post {
                     // A test run with no file named belongs to the file Claude edited just before.
@@ -543,6 +922,7 @@ impl Layers {
                     }
                 }
             }
+            "PostToolUseFailure" => self.scar(ev, rel),
             _ => {}
         }
     }
@@ -721,7 +1101,17 @@ pub const USER_NODES: usize = 6;
 /// The user ring: small nodes around "you", where prompts start and replies land.
 pub fn user_pos(i: usize) -> (f64, f64, f64) {
     let a = std::f64::consts::TAU * (i % USER_NODES) as f64 / USER_NODES as f64 + 0.3;
-    (0.3 * a.cos(), layer_y(Layer::Bot), 0.3 * a.sin())
+    (0.3 * a.cos(), layer_y(Layer::Bot) + height_offset(&format!("user{i}")), 0.3 * a.sin())
+}
+
+/// Distance between two layers, and how far a node may sit above or below its layer's plane
+/// (15% of that gap), so the layers stay distinct but the nodes aren't all on one flat sheet.
+pub const LAYER_GAP: f64 = 0.7;
+pub const HEIGHT_SPREAD: f64 = 0.15 * LAYER_GAP;
+
+/// A node's fixed height offset, seeded from its name so it never jumps.
+pub fn height_offset(key: &str) -> f64 {
+    (unit(fnv(key), 77) * 2.0 - 1.0) * HEIGHT_SPREAD
 }
 
 /// Where subagent number `k` (in start order) sits on the top face: the first
@@ -748,12 +1138,14 @@ impl Layers {
 
     /// Where a node is drawn: middle-layer nodes wherever they have drifted to, the rest on their slot.
     pub fn node_point(&self, l: Layer, slot: usize) -> (f64, f64, f64) {
+        let off = self.sets[l as usize].nodes.get(slot).map_or(0.0, |n| height_offset(&n.key));
         if l == Layer::Mid {
             if let Some(n) = self.sets[1].nodes.get(slot).filter(|n| n.placed) {
-                return (n.pos.0, layer_y(l), n.pos.1);
+                return (n.pos.0, layer_y(l) + off, n.pos.1);
             }
         }
-        slot_pos(l, slot)
+        let (x, y, z) = slot_pos(l, slot);
+        (x, y + off, z)
     }
 
     /// Overall activity 0..1, for lighting a session in the fleet view.
@@ -779,6 +1171,9 @@ mod tests {
         // A new project is just a shell command now; nothing lands on Claude's layer.
         let r = run("Bash", json!({"command": "cd x && cargo new demo-cli"}));
         assert_eq!(r, vec![(Layer::Mid, "$ cargo".into(), "cargo new demo-cli".into())]);
+        // The body of a heredoc is not a list of commands.
+        let h = run("Bash", json!({"command": "python3 - <<'EOF'\ndef f():\n    global x\nsed -i s/a/b/ y.rs\nEOF"}));
+        assert_eq!(h, vec![(Layer::Mid, "$ python3".into(), "python3 - <<'EOF'".into())]);
         assert_eq!(run("WebFetch", json!({"url": "https://docs.rs/ratatui/x"}))[0].1, "docs.rs");
         assert_eq!(run("mcp__Gmail__search_threads", json!({}))[0].1, "search_threads");
         let f = run("Bash", json!({"command": "cargo test tests/auth_test.rs"}));
@@ -845,6 +1240,203 @@ mod tests {
             l.nodes[0].pos
         };
         assert_eq!(mk(), mk());
+    }
+
+    fn acts(tool: &str, input: Value) -> Vec<Act> {
+        classify(tool, &input, "/w/proj", &|p| p.to_string())
+    }
+
+    /// The paths of a call as readable names: "Claude > $ cargo > auth_test.rs".
+    fn named(agent: &str, tool: &str, input: Value, lead: &[&str]) -> Vec<String> {
+        let a = acts(tool, input);
+        let lead: Vec<String> = lead.iter().map(|s| s.to_string()).collect();
+        build_paths(agent, &a, &lead)
+            .into_iter()
+            .map(|(_, p)| {
+                p.iter()
+                    .map(|s| match s {
+                        Step::Claude => "Claude".to_string(),
+                        Step::Sub(id) => format!("sub:{id}"),
+                        Step::Act(j) => a[*j].label.clone(),
+                        Step::Key(k) => k.clone(),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" > ")
+            })
+            .collect()
+    }
+
+    #[test]
+    fn paths_follow_only_what_the_action_passed_through() {
+        // A command that names a file: Claude, the command, the file.
+        assert_eq!(named(MAIN, "Bash", json!({"command": "cargo test tests/auth_test.rs"}), &[]), ["Claude > $ cargo > auth_test.rs"]);
+        // Two commands, each with its own file: each file hangs off its own command.
+        assert_eq!(
+            named(MAIN, "Bash", json!({"command": "cat a.rs && cargo build b.rs"}), &[]),
+            ["Claude > $ cat > a.rs", "Claude > $ cargo > b.rs"]
+        );
+        // The same inside a subagent goes through its corner.
+        assert_eq!(named("ag1", "Bash", json!({"command": "cargo test x.rs"}), &[]), ["Claude > sub:ag1 > $ cargo > x.rs"]);
+        // No invented hops: a bare command, a plain read, a push, a search stay single steps.
+        assert_eq!(named(MAIN, "Bash", json!({"command": "cargo build"}), &[]), ["Claude > $ cargo"]);
+        assert_eq!(named("ag1", "Read", json!({"file_path": "a.rs"}), &[]), ["sub:ag1 > a.rs"]);
+        assert_eq!(named(MAIN, "Bash", json!({"command": "git push origin main"}), &[]), ["Claude > proj"]);
+        assert_eq!(named(MAIN, "mcp__Gmail__search_threads", json!({"query": "x"}), &[]), ["Claude > search_threads"]);
+        // A connector tool that names a repo or a page in its input.
+        assert_eq!(
+            named(MAIN, "mcp__github__get_file_contents", json!({"owner": "acme", "repo": "api", "path": "a.rs"}), &[]),
+            ["Claude > get_file_contents > api"]
+        );
+        assert_eq!(named(MAIN, "mcp__notion__fetch", json!({"url": "https://www.notion.so/x"}), &[]), ["Claude > fetch > notion.so"]);
+        assert_eq!(
+            named("ag1", "mcp__github__list_pull_requests", json!({"repo": "acme/api"}), &[]),
+            ["Claude > sub:ag1 > list_pull_requests > api"]
+        );
+        // A page reached from a search result, then from that page.
+        let url = json!({"url": "https://b.com/p"});
+        assert_eq!(named(MAIN, "WebFetch", url.clone(), &[]), ["Claude > b.com"]);
+        assert_eq!(named(MAIN, "WebFetch", url.clone(), &["web:search"]), ["Claude > web:search > b.com"]);
+        assert_eq!(named(MAIN, "WebFetch", url.clone(), &["web:search", "web:a.com"]), ["Claude > web:search > web:a.com > b.com"]);
+        // Never more than four nodes: the oldest stop on the way goes first.
+        assert_eq!(named("ag1", "WebFetch", url, &["web:search", "web:a.com"]), ["Claude > sub:ag1 > web:a.com > b.com"]);
+    }
+
+    fn ev(ts: f64, kind: &str, agent: Option<&str>, tool: &str, input: Value, resp: Value) -> Event {
+        let mut d = json!({"hook_event_name": kind, "tool_name": tool, "tool_input": input, "tool_response": resp, "cwd": "/w/proj"});
+        if let Some(a) = agent {
+            d["agent_id"] = json!(a);
+        }
+        Event::new(ts, d)
+    }
+
+    fn hops(ly: &Layers, tag: &str) -> Vec<usize> {
+        ly.pulses.iter().filter(|p| p.tag == tag).map(|p| p.via.len()).collect()
+    }
+
+    #[test]
+    fn lights_hop_one_node_at_a_time_and_light_the_nodes() {
+        let rel = |p: &str| p.to_string();
+        let mut ly = Layers::default();
+        let call = |ly: &mut Layers, t: f64, tool: &str, input: Value, resp: Value| {
+            ly.apply(&ev(t, "PreToolUse", None, tool, input.clone(), json!(null)), &rel, 0);
+            ly.apply(&ev(t + 0.1, "PostToolUse", None, tool, input, resp), &rel, 0);
+        };
+        call(&mut ly, 1.0, "Bash", json!({"command": "cargo test tests/a.rs"}), json!("ok ".repeat(100)));
+        // Out: Claude > cargo > a.rs (one via). Back: the same way in reverse.
+        let out = ly.pulses.iter().find(|p| p.tag == "a.rs").unwrap();
+        assert_eq!((out.from.clone(), out.via.len()), (Ref::Claude, 1));
+        let back = ly.pulses.iter().find(|p| p.tag.ends_with("tok")).unwrap();
+        assert_eq!(back.to, Ref::Claude);
+        assert_eq!(back.from, out.to);
+        // The light moves along one hop at a time, pausing at the node.
+        let (start, hop) = (out.start, HOP_SECONDS);
+        let l = out.leg(start + 0.2).unwrap();
+        assert!((l.from, l.to, l.curved) == (&Ref::Claude, &out.via[0], true) && l.t < 1.0 && l.dwell == 0.0);
+        let l = out.leg(start + hop * 0.9).unwrap();
+        assert!(l.t == 1.0 && l.dwell > 0.0 && l.to == &out.via[0]);
+        let l = out.leg(start + hop * 1.2).unwrap();
+        assert_eq!((l.from, l.to), (&out.via[0], &out.to));
+        assert!(out.leg(start + out.seconds() + 0.01).is_none());
+        // The node it passes through pulses without counting a use.
+        let (cargo_uses, before) = (ly.sets[1].nodes[0].count, ly.sets[1].nodes[0].act(start + 0.2));
+        ly.tick(start + hop * 0.8);
+        assert_eq!(ly.sets[1].nodes[0].count, cargo_uses);
+        assert!(ly.sets[1].nodes[0].act(start + hop * 0.8) > before);
+        // A one-step call stays one straight line.
+        call(&mut ly, 5.0, "Read", json!({"file_path": "z.rs"}), json!("x".repeat(400)));
+        assert_eq!(hops(&ly, "z.rs"), [0]);
+        assert!(ly.pulses.iter().find(|p| p.tag == "z.rs").unwrap().leg(5.3).is_some_and(|l| !l.curved));
+    }
+
+    #[test]
+    fn a_page_only_follows_a_search_when_its_address_was_in_the_results() {
+        let rel = |p: &str| p.to_string();
+        let mut ly = Layers::default();
+        let call = |ly: &mut Layers, t: f64, tool: &str, input: Value, resp: Value| {
+            ly.apply(&ev(t, "PreToolUse", None, tool, input.clone(), json!(null)), &rel, 0);
+            ly.apply(&ev(t + 0.1, "PostToolUse", None, tool, input, resp), &rel, 0);
+        };
+        call(&mut ly, 1.0, "WebSearch", json!({"query": "jwt"}), json!({"results": [{"content": [{"title": "A", "url": "https://a.com/x"}]}]}));
+        // A page the search did not list: a plain one-step fetch.
+        call(&mut ly, 2.0, "WebFetch", json!({"url": "https://z.org/"}), json!("nothing"));
+        assert_eq!(hops(&ly, "z.org"), [0]);
+        // A listed page goes through the search node.
+        call(&mut ly, 3.0, "WebFetch", json!({"url": "https://a.com/x"}), json!("see (https://c.dev/doc), and https://a.com/y"));
+        let p = ly.pulses.iter().rev().find(|p| p.tag == "a.com").unwrap();
+        assert_eq!(p.via.len(), 1);
+        // A link inside that page goes search > a.com > c.dev (a link to its own site doesn't count).
+        call(&mut ly, 4.0, "WebFetch", json!({"url": "https://c.dev/doc"}), json!("x"));
+        assert_eq!(ly.pulses.iter().rev().find(|p| p.tag == "c.dev").unwrap().via.len(), 2);
+        call(&mut ly, 5.0, "WebFetch", json!({"url": "https://a.com/y"}), json!("x"));
+        assert_eq!(ly.pulses.iter().rev().find(|p| p.tag == "a.com").unwrap().via.len(), 0);
+        // The trail lists the pages in the order they were fetched, once each in a row.
+        assert_eq!(ly.trail, ["web:z.org", "web:a.com", "web:c.dev", "web:a.com"]);
+    }
+
+    #[test]
+    fn failures_scar_the_command_and_fade() {
+        let rel = |p: &str| p.to_string();
+        let mut ly = Layers::default();
+        let input = json!({"command": "cargo test tests/a.rs"});
+        ly.apply(&ev(1.0, "PreToolUse", None, "Bash", input.clone(), json!(null)), &rel, 0);
+        let mut fail = ev(2.0, "PostToolUseFailure", None, "Bash", input, json!(null));
+        fail.data["error"] = json!("\nerror[E0308]: mismatched types\n  --> src/a.rs");
+        ly.apply(&fail, &rel, 0);
+        let cargo = &ly.sets[1].nodes[0];
+        assert_eq!(cargo.scar.as_ref().map(|s| s.1.as_str()), Some("error[E0308]: mismatched types"));
+        // The file it named isn't the thing that failed.
+        assert!(ly.sets[1].nodes[1].scar.is_none());
+        assert!((cargo.scar_level(2.0) - 1.0).abs() < 1e-9);
+        assert!((cargo.scar_level(2.0 + SCAR_SECONDS / 2.0) - 0.5).abs() < 1e-9);
+        assert_eq!(cargo.scar_level(2.0 + SCAR_SECONDS + 1.0), 0.0);
+        // An edit that fails scars its file. An interrupt scars nothing.
+        let e = json!({"file_path": "b.rs", "old_string": "a", "new_string": "b"});
+        ly.apply(&ev(3.0, "PreToolUse", None, "Edit", e.clone(), json!(null)), &rel, 0);
+        ly.apply(&ev(4.0, "PostToolUseFailure", None, "Edit", e.clone(), json!("String to replace not found")), &rel, 0);
+        assert!(ly.sets[1].nodes[2].scar.as_ref().is_some_and(|s| s.1.starts_with("String to replace")));
+        let mut brk = ev(5.0, "PostToolUseFailure", None, "Bash", json!({"command": "cargo build"}), json!(null));
+        brk.data["is_interrupt"] = json!(true);
+        ly.apply(&ev(4.9, "PreToolUse", None, "Bash", json!({"command": "cargo build"}), json!(null)), &rel, 0);
+        ly.apply(&brk, &rel, 0);
+        assert!(ly.sets[1].nodes[0].scar.as_ref().is_some_and(|s| s.0 == 2.0));
+    }
+
+    #[test]
+    fn your_intent_lives_on_the_you_layer() {
+        let rel = |p: &str| p.to_string();
+        // CLAUDE.md, DESIGN.md, PLAN.md and plan-mode files are not among what Claude uses.
+        for f in ["CLAUDE.md", "docs/design.md", "/w/proj/PLAN.md", "/root/.claude/plans/fizzy-owl.md"] {
+            let a = run("Read", json!({"file_path": f}));
+            assert_eq!(a[0].0, Layer::Bot, "{f}");
+        }
+        assert_eq!(run("Read", json!({"file_path": "README.md"}))[0].0, Layer::Mid);
+        // Named on a command line, still yours.
+        assert_eq!(run("Bash", json!({"command": "cat CLAUDE.md"})).iter().filter(|a| a.0 == Layer::Bot).count(), 1);
+        let mut ly = Layers::default();
+        let go = |ly: &mut Layers, t: f64, tool: &str, input: Value| ly.apply(&ev(t, "PreToolUse", None, tool, input, json!(null)), &rel, 0);
+        // Reading it sends a wave up to Claude; editing it sends a laser down.
+        go(&mut ly, 1.0, "Read", json!({"file_path": "CLAUDE.md"}));
+        go(&mut ly, 2.0, "Edit", json!({"file_path": "CLAUDE.md", "old_string": "a", "new_string": "b\nc"}));
+        let (read, edit) = (&ly.pulses[0], &ly.pulses[1]);
+        assert!(!read.laser && read.from == Ref::Node(Layer::Bot, 0) && read.to == Ref::Claude);
+        assert!(edit.laser && edit.from == Ref::Claude && edit.to == Ref::Node(Layer::Bot, 0));
+        assert!(ly.sets[1].nodes.is_empty());
+        assert_eq!(ly.sets[2].nodes[0].label, "CLAUDE.md");
+        assert_eq!(ly.sets[2].nodes[0].hist.len(), 2);
+        // The todo list: one node whose label shows progress, a laser each time it is written.
+        let todos = |done: usize| json!({"todos": (0..7).map(|i| json!({"content": "x", "status": if i < done { "completed" } else { "pending" }})).collect::<Vec<_>>()});
+        go(&mut ly, 3.0, "TodoWrite", todos(3));
+        go(&mut ly, 4.0, "TodoWrite", todos(4));
+        let todo = ly.sets[2].nodes.iter().find(|n| n.key == "intent:todo").unwrap();
+        assert_eq!((todo.label.as_str(), todo.count), ("todo 4/7", 2));
+        assert!(ly.pulses.iter().rev().take(2).all(|p| p.laser));
+        go(&mut ly, 5.0, "ExitPlanMode", json!({"plan": "1. do it"}));
+        assert!(ly.sets[2].nodes.iter().any(|n| n.key == "intent:plan"));
+        // Heights: a small seeded offset (at most 15% of the layer gap), the same every time.
+        let ys: Vec<f64> = (0..ly.sets[2].nodes.len()).map(|i| ly.node_point(Layer::Bot, i).1 - layer_y(Layer::Bot)).collect();
+        assert!(ys.iter().all(|y| y.abs() <= HEIGHT_SPREAD + 1e-9) && ys.iter().any(|y| y.abs() > 0.01));
+        assert_eq!(height_offset("a.rs"), height_offset("a.rs"));
+        assert!((0..USER_NODES).all(|i| (user_pos(i).1 - layer_y(Layer::Bot)).abs() <= HEIGHT_SPREAD + 1e-9));
     }
 
     #[test]

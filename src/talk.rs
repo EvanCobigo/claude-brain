@@ -47,12 +47,14 @@ pub struct Talk {
     pub snap_at: Option<f64>,
     /// Since when Claude has been done with its turn, with nothing from you yet.
     pub waiting_since: Option<f64>,
+    /// When the last block of Claude's text landed, so a Stop right after one adds no second laser.
+    last_typed: Option<f64>,
     rng: u64,
 }
 
 impl Default for Talk {
     fn default() -> Self {
-        Self { packets: vec![], lasers: vec![], gate_at: None, snap_at: None, waiting_since: None, rng: 0x2545_f491_4f6c_dd1d }
+        Self { packets: vec![], lasers: vec![], gate_at: None, snap_at: None, waiting_since: None, last_typed: None, rng: 0x2545_f491_4f6c_dd1d }
     }
 }
 
@@ -126,17 +128,19 @@ impl Talk {
                     self.packets.drain(..self.packets.len() - 60);
                 }
             }
+            // Each block of text Claude writes, at the moment it lands in the transcript.
             "Typed" => {
-                let words = ev.data["words"].as_u64().unwrap_or(0);
-                let node = (self.rand(ts.to_bits()) % USER_NODES as u64) as usize;
-                self.lasers.push(Laser { start: ts, node, power: power(words) });
-                if self.lasers.len() > 20 {
-                    self.lasers.remove(0);
-                }
+                self.last_typed = Some(ts);
+                self.laser(ts, power(ev.data["words"].as_u64().unwrap_or(0)));
             }
             "Stop" if ev.agent() == MAIN => {
                 self.waiting_since = Some(ts);
                 self.gate_at = None;
+                // Claude finished its reply: always a laser to you. Its words follow as `Typed` when
+                // the transcript shows them; if none landed in the last 2 s, this is a faint one.
+                if self.last_typed.is_none_or(|t| ts - t > 2.0) {
+                    self.laser(ts, power(0));
+                }
             }
             "PermissionRequest" => {
                 self.gate_at.get_or_insert(ts);
@@ -161,6 +165,14 @@ impl Talk {
             "PreToolUse" | "PostToolUse" => self.gate_at = None,
             "SessionEnd" => *self = Self::default(),
             _ => {}
+        }
+    }
+
+    fn laser(&mut self, ts: f64, power: f64) {
+        let node = (self.rand(ts.to_bits()) % USER_NODES as u64) as usize;
+        self.lasers.push(Laser { start: ts, node, power });
+        if self.lasers.len() > 20 {
+            self.lasers.remove(0);
         }
     }
 
@@ -227,6 +239,31 @@ mod tests {
         t.apply(&ev(20.0, json!({"hook_event_name": "Typed", "words": 5})));
         t.apply(&ev(21.0, json!({"hook_event_name": "Typed", "words": 400})));
         assert!(t.lasers[1].power > t.lasers[0].power && t.lasers[1].power <= 1.0);
+    }
+
+    #[test]
+    fn a_finished_reply_always_lands_a_laser_on_a_you_node() {
+        let mut t = Talk::default();
+        // Stop with no text seen: a faint laser to one of the user ring's nodes (the "you" layer).
+        t.apply(&ev(5.0, json!({"hook_event_name": "Stop"})));
+        assert_eq!(t.lasers.len(), 1);
+        assert!(t.lasers[0].node < USER_NODES && t.lasers[0].power < 0.35);
+        let (x, y, z) = crate::layers::user_pos(t.lasers[0].node);
+        assert!((y - crate::layers::layer_y(crate::layers::Layer::Bot)).abs() <= crate::layers::HEIGHT_SPREAD + 1e-9);
+        assert!((x * x + z * z).sqrt() > 0.0);
+        // Text between tool calls fires its own laser when it lands; a Stop right after adds none.
+        t.apply(&ev(10.0, json!({"hook_event_name": "Typed", "words": 200, "text": "…"})));
+        t.apply(&ev(10.5, json!({"hook_event_name": "Stop"})));
+        assert_eq!(t.lasers.len(), 2);
+        assert!(t.lasers[1].power > 0.8);
+        // A subagent's Stop is not Claude's reply.
+        t.apply(&ev(30.0, json!({"hook_event_name": "Stop", "agent_id": "a1"})));
+        assert_eq!(t.lasers.len(), 2);
+        // The laser is alive while it is drawn, then gone.
+        t.tick(10.5);
+        assert_eq!(t.lasers.len(), 1);
+        t.tick(30.0);
+        assert!(t.lasers.is_empty());
     }
 
     #[test]

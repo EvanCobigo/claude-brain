@@ -322,48 +322,20 @@ pub fn is_interrupt_line(v: &Value) -> bool {
 
 /// The payload of a `Typed` event: how much Claude wrote in one text block.
 pub fn typed(text: &str) -> Value {
-    json!({"words": text.split_whitespace().count(), "chars": text.chars().count(), "preview": event::one_line(text, 60)})
+    let full: String = text.trim().chars().take(MAX_TYPED_CHARS).collect();
+    json!({"words": text.split_whitespace().count(), "chars": text.chars().count(), "preview": event::one_line(text, 60), "text": full})
 }
 
-/// What Claude typed in the turn that just ended, read from the transcript's
-/// tail at Stop (hooks don't carry it). None if nothing was written.
-pub fn typed_this_turn(path: &Path) -> Option<Value> {
-    use std::io::{Read, Seek, SeekFrom};
-    let mut f = fs::File::open(path).ok()?;
-    let len = f.metadata().ok()?.len();
-    let start = len.saturating_sub(600_000);
-    f.seek(SeekFrom::Start(start)).ok()?;
-    let mut buf = String::new();
-    let mut raw = vec![];
-    f.read_to_end(&mut raw).ok()?;
-    buf.push_str(&String::from_utf8_lossy(&raw));
-    let mut texts = vec![];
-    for line in buf.lines().rev() {
-        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
-        if v["isSidechain"].as_bool() == Some(true) {
-            continue;
-        }
-        match v["type"].as_str() {
-            Some("assistant") => {
-                if let Value::Array(blocks) = &v["message"]["content"] {
-                    for b in blocks.iter().filter(|b| b["type"] == "text") {
-                        texts.push(b["text"].as_str().unwrap_or("").to_string());
-                    }
-                }
-            }
-            // A real prompt (not a tool result) starts the turn.
-            Some("user") => {
-                let c = &v["message"]["content"];
-                let tool_result = matches!(c, Value::Array(bs) if bs.iter().any(|b| b["type"] == "tool_result"));
-                if !tool_result && v["isMeta"].as_bool() != Some(true) {
-                    break;
-                }
-            }
-            _ => {}
-        }
+/// Longest reply text kept in a `Typed` event (the relay drops events over 64 KB).
+pub const MAX_TYPED_CHARS: usize = 16_000;
+
+/// Claude's own text blocks of one main-transcript line, one `Typed` payload each.
+pub fn typed_blocks(v: &Value) -> Vec<Value> {
+    if v["type"] != "assistant" || v["isSidechain"].as_bool() == Some(true) {
+        return vec![];
     }
-    let all = texts.into_iter().rev().collect::<Vec<_>>().join("\n");
-    (!all.trim().is_empty()).then(|| typed(&all))
+    let Value::Array(blocks) = &v["message"]["content"] else { return vec![] };
+    blocks.iter().filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).filter(|t| !t.trim().is_empty()).map(typed).collect()
 }
 
 #[cfg(test)]

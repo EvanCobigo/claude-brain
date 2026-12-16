@@ -33,6 +33,10 @@ struct Sim {
     ctx: u64,
     /// This session runs the 8-subagent swarm.
     many: bool,
+    /// The next model call finds the prompt cache cold (a sudden cache drop).
+    cold: bool,
+    /// Stop sending after the first episode and end the session, so the prism's replay can be seen.
+    idle_after: bool,
 }
 
 impl Sim {
@@ -68,6 +72,8 @@ impl Sim {
             Some(_) => "claude-sonnet-5-5",
         };
         let out = 200 + (self.rand() * 1500.0) as u64;
+        // Some steps think hard (the Claude node glows deeper), most only a little.
+        let think = if self.rand() < 0.22 { 2500 + (self.rand() * 5000.0) as u64 } else { 60 + (self.rand() * 500.0) as u64 };
         let ctx = if agent.is_none() {
             self.ctx += 15_000 + (self.rand() * 15_000.0) as u64;
             if self.ctx > 940_000 {
@@ -80,10 +86,12 @@ impl Sim {
         };
         self.n += 1;
         let id = format!("msg_{}_{}", self.sid, self.n);
+        // A cold cache: the prompt is written again instead of read, so the cache share collapses.
+        let (write, read) = if std::mem::take(&mut self.cold) { (ctx, 2_000) } else { (3000, ctx) };
         self.send(
             "Usage",
             agent,
-            json!({"model": model, "message_id": id, "input": 40, "output": out, "cache_write_5m": 3000, "cache_write_1h": 0, "cache_read": ctx}),
+            json!({"model": model, "message_id": id, "input": 40, "output": out, "think": think.min(out + 4000), "cache_write_5m": write, "cache_write_1h": 0, "cache_read": read}),
         );
     }
 
@@ -179,7 +187,12 @@ impl Sim {
     }
 
     fn typed_words(&mut self, words: u64) {
-        self.send("Typed", None, json!({"words": words, "chars": words * 6, "preview": "Done: refresh tokens now rotate on every use."}));
+        self.say(words, "Done: refresh tokens now rotate on every use, and a reused token revokes the whole family.\n\nI changed `src/auth/token.rs` and added tests in `tests/auth_test.rs`; all 14 pass.");
+    }
+
+    /// One block of Claude's text, as the transcript would show it.
+    fn say(&mut self, words: u64, text: &str) {
+        self.send("Typed", None, json!({"words": words, "chars": text.len(), "preview": text, "text": text}));
     }
 
     /// One of everything: what Claude uses (services, files, shell) and what it hands to you.
@@ -196,9 +209,21 @@ impl Sim {
         self.tool(None, "mcp__Gmail__search_threads", json!({"query": "oauth"}), json!({"stdout": big}));
         self.tool(None, "mcp__linear__list_issues", json!({}), json!({"stdout": big}));
         self.tool(None, "Skill", json!({"skill": "simplify"}), json!({}));
-        self.tool(None, "WebSearch", json!({"query": "rust jwt refresh rotation"}), json!({}));
-        self.tool(None, "WebFetch", json!({"url": "https://docs.rs/jsonwebtoken/latest"}), json!({"stdout": big}));
+        // A web lookup that follows links: search, a page from its results, then a page that page links to.
+        self.tool(None, "WebSearch", json!({"query": "rust jwt refresh rotation"}), json!({"results": [{"title": "jsonwebtoken", "url": "https://docs.rs/jsonwebtoken/latest"}, {"title": "RFC 9700", "url": "https://datatracker.ietf.org/doc/html/rfc9700"}]}));
+        self.say(14, "Two good sources came back. I'll read the jsonwebtoken docs first.");
+        self.tool(None, "WebFetch", json!({"url": "https://docs.rs/jsonwebtoken/latest"}), json!({"stdout": format!("{big} see https://github.com/Keats/jsonwebtoken for the source")}));
+        self.tool(None, "WebFetch", json!({"url": "https://github.com/Keats/jsonwebtoken"}), json!({"stdout": "README ".repeat(80)}));
+        // Connector calls that name a repo or a page: connector tool, then what it acted on.
+        self.tool(None, "mcp__github__get_file_contents", json!({"owner": "acme", "repo": "oauth-api", "path": "src/auth/token.rs"}), json!({"stdout": big}));
+        self.tool(None, "mcp__notion__fetch", json!({"url": "https://www.notion.so/acme/Auth-design-9f3"}), json!({"stdout": big}));
         self.tool(None, "Bash", json!({"command": "cargo test --all"}), json!({"stdout": big, "exit_code": 0}));
+        // Things of yours on the you layer: read CLAUDE.md, plan, tick todos, write the plan file.
+        self.tool(None, "Read", json!({"file_path": format!("{ROOT}/CLAUDE.md")}), json!({"stdout": big}));
+        self.tool(None, "Write", json!({"file_path": "/root/.claude/plans/rotate-tokens.md", "content": "# Plan\n1. rotate\n2. test\n"}), json!({}));
+        self.tool(None, "ExitPlanMode", json!({"plan": "1. rotate\n2. test"}), json!({}));
+        self.edit(None, "PLAN.md");
+        self.cold = true;
         // Handed to you: a screenshot, an artifact, a file, a message.
         self.tool(None, "mcp__playwright__browser_take_screenshot", json!({"filename": "login.png"}), json!({}));
         self.tool(None, "mcp__claude-artifacts__publish_version", json!({"title": "Auth flow"}), json!({"stdout": "published"}));
@@ -325,6 +350,7 @@ impl Sim {
         self.send("SubagentStop", pl_a, json!({"last_assistant_message": "Plan: add rotate() in token.rs, wire it into login.rs, persist in db/users.rs."}));
         self.finish_spawn(&t2, "Plan", "Design token refresh", "Plan ready.");
         self.todos(&plan, 2);
+        self.say(17, "The plan is clear: rotate the refresh token on every use, then wire it into the login route.");
 
         // Main agent edits.
         for f in ["src/auth/token.rs", "src/auth/oauth.rs", "src/routes/login.rs", "src/db/users.rs", "src/auth/token.rs"] {
@@ -360,6 +386,8 @@ impl Sim {
         self.read(tr_a, "src/auth/token.rs");
         self.edit(tr_a, "src/auth/token.rs");
         self.tool(tr_a, "Bash", json!({"command": "cargo test auth"}), json!({"stdout": "test result: ok. 14 passed; 0 failed; 0 ignored", "exit_code": 0}));
+        // A subagent's command that names a file: Claude, its corner, the command, the file.
+        self.tool(tr_a, "Bash", json!({"command": "cargo test --test auth_test tests/auth_test.rs"}), json!({"stdout": "test result: ok. 6 passed; 0 failed", "exit_code": 0}));
         self.send("SubagentStop", tr_a, json!({"last_assistant_message": "All 14 auth tests pass."}));
         self.finish_spawn(&t4, "test-runner", "Write and run refresh tests", "All tests pass.");
         self.todos(&plan, 4);
@@ -404,9 +432,14 @@ impl Sim {
 }
 
 pub fn spawn(tx: Sender<Event>, speed: f64, k: usize) {
+    spawn_with(tx, speed, k, false);
+}
+
+/// `idle`: end the session after its first episode and go quiet (to see the prism replay the day).
+pub fn spawn_with(tx: Sender<Event>, speed: f64, k: usize, idle: bool) {
     thread::spawn(move || {
         let sid = format!("demo{}", k + 1);
-        let mut sim = Sim { tx, rng: 0x9e3779b97f4a7c15 ^ (k as u64 * 0x51ed27), n: 0, speed, sid, ctx: 30_000, many: k == 0 };
+        let mut sim = Sim { tx, rng: 0x9e3779b97f4a7c15 ^ (k as u64 * 0x51ed27), n: 0, speed, sid, ctx: 30_000, many: k == 0, cold: false, idle_after: idle };
         // Stagger the sessions so they don't move in lockstep.
         thread::sleep(Duration::from_secs_f64(k as f64 * 2.5 / speed));
         sim.send("SessionStart", None, json!({}));
@@ -417,6 +450,10 @@ pub fn spawn(tx: Sender<Event>, speed: f64, k: usize) {
         let mut round = 0;
         while sim.episode(round) {
             round += 1;
+            if sim.idle_after {
+                sim.send("SessionEnd", None, json!({}));
+                return;
+            }
         }
     });
 }

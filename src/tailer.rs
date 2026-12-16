@@ -55,6 +55,8 @@ pub fn spawn(paths: Receiver<(String, PathBuf)>, tx: Sender<Event>) {
                         }
                     }
                     for (f, forced) in files {
+                        // What was already in the file when we first looked is history (the backfill reads it).
+                        let history = !offsets.contains_key(&f);
                         let off = offsets.entry(f.clone()).or_insert(0);
                         for line in read_new_lines(&f, off) {
                             let Ok(v) = serde_json::from_str::<Value>(&line) else {
@@ -68,6 +70,16 @@ pub fn spawn(paths: Receiver<(String, PathBuf)>, tx: Sender<Event>) {
                                     let e = json!({"hook_event_name": "Interrupt", "session_id": sid});
                                     if tx.send(Event::new(ts, e)).is_err() {
                                         return;
+                                    }
+                                }
+                                // Each block of text Claude writes, the moment it lands in the transcript.
+                                if !history && now() - ts < 120.0 {
+                                    for mut t in crate::transcript::typed_blocks(&v) {
+                                        t["hook_event_name"] = json!("Typed");
+                                        t["session_id"] = json!(sid);
+                                        if tx.send(Event::new(ts, t)).is_err() {
+                                            return;
+                                        }
                                     }
                                 }
                                 for mut extra in [limit_from_line(&v), effort_from_line(&v)].into_iter().flatten() {
@@ -158,6 +170,36 @@ mod tests {
         ptx.send(("s1".into(), path.clone())).unwrap();
         let second = erx.recv_timeout(Duration::from_millis(600)).expect("second usage, long before the next poll");
         assert_eq!(second.data["message_id"], "m2");
+        let _ = std::fs::remove_file(path);
+    }
+
+    /// Claude's text reaches the screen the moment it lands in the transcript, not at Stop.
+    #[test]
+    fn text_blocks_become_typed_events_as_they_land() {
+        let path = std::env::temp_dir().join(format!("cb-typed-{}.jsonl", std::process::id()));
+        let ts = chrono::Utc::now().to_rfc3339();
+        let text = |t: &str, id: &str| {
+            format!("{{\"type\":\"assistant\",\"timestamp\":\"{ts}\",\"message\":{{\"id\":\"{id}\",\"model\":\"claude-opus-5-5\",\"content\":[{{\"type\":\"text\",\"text\":\"{t}\"}}],\"usage\":{{\"input_tokens\":5,\"output_tokens\":7}}}}}}\n")
+        };
+        // Already there when the tailer first looks: history, not news.
+        std::fs::write(&path, text("old words", "m0")).unwrap();
+        let (ptx, prx) = mpsc::channel();
+        let (etx, erx) = mpsc::channel();
+        spawn(prx, etx);
+        ptx.send(("s1".into(), path.clone())).unwrap();
+        let first = erx.recv_timeout(Duration::from_millis(600)).expect("usage of the old line");
+        assert_eq!(first.kind(), "Usage");
+        std::fs::OpenOptions::new().append(true).open(&path).unwrap().write_all(text("Fixed it. All tests pass.", "m1").as_bytes()).unwrap();
+        ptx.send(("s1".into(), path.clone())).unwrap();
+        let mut typed = None;
+        while let Ok(e) = erx.recv_timeout(Duration::from_millis(600)) {
+            if e.kind() == "Typed" {
+                typed = Some(e);
+                break;
+            }
+        }
+        let typed = typed.expect("a Typed event for the new text");
+        assert_eq!((typed.str("text"), typed.str("session_id"), typed.data["words"].as_u64()), (Some("Fixed it. All tests pass."), Some("s1"), Some(5)));
         let _ = std::fs::remove_file(path);
     }
 }
