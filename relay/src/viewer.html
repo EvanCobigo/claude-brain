@@ -248,7 +248,7 @@ const REPLY_RGB = [255, 140, 220];   // Claude's reply packets (your prompts' pa
 const FILE_CORE = 1.75;              // a file circle's core radius: a third smaller than before, still larger than a tool diamond with its soft halo
 const TOOL_H = .17;                  // tools spread up and down within this much of their plane's height
 const TOOL_Y = .2, FILE_Y = -.2;      // the tools plane above the files plane, inside PR #9's middle layer
-const TOOL_R = .36, TOOL_SEP = IS_PHONE ? .026 : .03, YOU_SEP = .085;
+const TOOL_R = .42, TOOL_SEP = IS_PHONE ? .026 : .03, YOU_SEP = .085;
 const TOOL_GROUPS = { bg: 2.5, sh: 0, find: 1, web: 2, mcp: 3, skill: 4, gh: 5, br: 5 };   // Bash / Grep+Glob / web / MCP / skills / git: each type has its own area of the tools plane
 const YOU_AREA = { prompt: 0, todo: 1, appr: 2, ask: 3, pr: 4 };
 const toolGroup = (key) => TOOL_GROUPS[String(key).split(":")[0]] ?? 0;
@@ -257,7 +257,7 @@ const gauss = (h, salt) => Math.sqrt(-2 * Math.log(Math.max(1e-6, unit(h, salt))
 function placeTool(key, others) {
   const h = fnv(key), ca = toolGroup(key) * Math.PI / 3 + .4; let best = null, roomBest = -1;
   for (let k = 0; k < 48; k++) {
-    let x = .21 * Math.cos(ca) + gauss(h, 3 + 2 * k) * (.04 + .005 * k), z = .21 * Math.sin(ca) + gauss(h, 4 + 2 * k) * (.04 + .005 * k); const r = Math.hypot(x, z); if (r > TOOL_R) { x *= TOOL_R / r; z *= TOOL_R / r; }
+    let x = .24 * Math.cos(ca) + gauss(h, 3 + 2 * k) * (.05 + .006 * k), z = .24 * Math.sin(ca) + gauss(h, 4 + 2 * k) * (.05 + .006 * k); const r = Math.hypot(x, z); if (r > TOOL_R) { x *= TOOL_R / r; z *= TOOL_R / r; }
     let room = 9; for (const o of others) { const d = Math.hypot(o.x - x, o.z - z) - TOOL_SEP; if (d < room) { room = d; if (room < 0) break; } }
     if (room >= 0) return { x, z }; if (room > roomBest) { roomBest = room; best = { x, z }; }
   }
@@ -1454,7 +1454,7 @@ const nodePos = (S, l, slot) => {
   if (l === 3 && n && n.pos) return [n.pos.x, -.7 + off * .6, n.pos.z];
   const p = slotPos(l, slot); return [p[0], p[1] + off, p[2]];
 };
-const READ_WIN = 120, TRACE_SECS = 24, TRACE_TRAVEL = 4, FIX_OPEN = 300, FIX_GREEN = 1.5, FIX_FADE = 4, SAT_MAX = 8, SAT_SECS = 60, SAT_R = .17, SAT_SPIN = .015;
+const READ_WIN = 120, TRACE_SECS = 24, TRACE_TRAVEL = 4, FIX_OPEN = 300, FIX_GREEN = 1.5, FIX_FADE = 4, SAT_MAX = 8, SAT_SECS = 60, SAT_R = .14, SAT_SPIN = .015;
 const traceStrength = (tr, t) => { const age = Math.max(0, t - tr.start); return tr.kind === "fix" ? (tr.resolved != null ? Math.max(0, 1 - Math.max(0, t - tr.resolved) / FIX_FADE) : Math.max(0, 1 - age / FIX_OPEN)) : Math.max(0, 1 - age / TRACE_SECS); };
 const traceGreen = (tr, t) => tr.resolved != null ? Math.max(0, 1 - Math.max(0, t - tr.resolved) / FIX_GREEN) : 0;
 const satPhaseMemo = new Map(), satPhase = (tool) => { let v = satPhaseMemo.get(tool); if (v === undefined) { v = unit(fnv(tool), 9); satPhaseMemo.set(tool, v); } return v; };
@@ -1666,7 +1666,7 @@ function drawPrism(S, R, o) {
   }
   // search pattern satellites: small nodes around their tool's node, on a thread to it
   for (const x of L.sats) { const f = satFade(x, t), sp = x.slot != null && f > 0 ? satPos(S, x) : null, ti = loc.get(x.tool); if (!sp || !ti) continue;
-    const act = satAct(x, t), pn = L.sets[1].nodes[ti[1]], pa = pn ? Math.max(nodeAct(pn, t), pass.get("1:" + ti[1]) || 0) : 0; ctx.strokeStyle = rgba(satRGB(x), (.22 + .2 * act + .5 * pa) * f * k0);   // every connector lights up with its main node line(P(nodePos(S, 1, ti[1])), P(sp));
+    const act = satAct(x, t), pn = L.sets[1].nodes[ti[1]], pa = pn ? Math.max(nodeAct(pn, t), pass.get("1:" + ti[1]) || 0) : 0; ctx.strokeStyle = rgba(satRGB(x), (.22 + .2 * act + .5 * pa) * f * k0); line(P(nodePos(S, 1, ti[1])), P(sp));   // every connector lights up with its main node
     for (const fk of x.files) { const fl = loc.get(fk); if (fl && (act > .05 || x.kind === "cm")) { ctx.strokeStyle = rgba(TOOL_RGB, (x.kind === "cm" ? .1 : .1 * Math.min(1, act)) * f * k0); line(P(sp), P(nodePos(S, fl[0], fl[1]))); } } }
   // folder hubs: a thin line to everything inside (files and sub-folder hubs); packages: to each file that imports them; build outputs: to the command that made them
   for (const n of L.sets[1].nodes) { if (!n.kind || !["d", "pk", "bo"].includes(n.kind)) continue; const hi = loc.get(n.key); if (!hi) continue; const na = nodeAct(n, t), bf = n.kind === "bo" ? boFade(n, t) : 1; if (bf < .02) continue;
