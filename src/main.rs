@@ -8,6 +8,7 @@ mod collector;
 mod demo;
 mod event;
 mod goal;
+mod insights;
 mod install;
 mod knowledge;
 mod layers;

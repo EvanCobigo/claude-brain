@@ -308,14 +308,14 @@ impl Sim {
         self.send("SubagentStart", tr_a, json!({}));
         self.read(tr_a, "tests/common/mod.rs");
         self.edit(tr_a, "tests/auth_test.rs");
-        self.tool(tr_a, "Bash", json!({"command": "cargo test auth"}), json!({"error": "1 test failed", "exit_code": 101}));
+        self.tool(tr_a, "Bash", json!({"command": "cargo test auth"}), json!({"error": "test result: FAILED. 13 passed; 1 failed; 0 ignored", "exit_code": 101}));
         self.read(tr_a, "src/auth/token.rs");
-        self.tool(tr_a, "Bash", json!({"command": "cargo test auth"}), json!({"error": "1 test failed", "exit_code": 101}));
+        self.tool(tr_a, "Bash", json!({"command": "cargo test auth"}), json!({"error": "test result: FAILED. 13 passed; 1 failed; 0 ignored", "exit_code": 101}));
         self.read(tr_a, "src/auth/token.rs");
         self.tool(tr_a, "Bash", json!({"command": "cargo test auth"}), json!({"error": "1 test failed", "exit_code": 101}));
         self.read(tr_a, "src/auth/token.rs");
         self.edit(tr_a, "src/auth/token.rs");
-        self.tool(tr_a, "Bash", json!({"command": "cargo test auth"}), json!({"stdout": "ok", "exit_code": 0}));
+        self.tool(tr_a, "Bash", json!({"command": "cargo test auth"}), json!({"stdout": "test result: ok. 14 passed; 0 failed; 0 ignored", "exit_code": 0}));
         self.send("SubagentStop", tr_a, json!({"last_assistant_message": "All 14 auth tests pass."}));
         self.finish_spawn(&t4, "test-runner", "Write and run refresh tests", "All tests pass.");
         self.todos(&plan, 4);
@@ -327,6 +327,7 @@ impl Sim {
         self.edit(None, "docs/auth.md");
         self.todos(&plan, 5);
         self.tool(None, "Bash", json!({"command": "cargo clippy -- -D warnings"}), json!({"exit_code": 0}));
+        self.tool(None, "Bash", json!({"command": "npm test"}), json!({"stdout": "Tests: 6 passed, 6 total", "exit_code": 0}));
         self.send("Stop", None, json!({}));
         self.pause(3.0, 4.0);
         true

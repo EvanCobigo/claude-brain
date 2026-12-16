@@ -158,7 +158,14 @@ pub fn draw(f: &mut Frame, app: &mut App) {
             Constraint::Percentage(28),
         ])
         .areas(body);
-        draw_agents(f, app, a);
+        let ins_h = insights_height(app).min(a.height / 2);
+        if ins_h >= 5 {
+            let [ag, ins] = Layout::vertical([Constraint::Min(5), Constraint::Length(ins_h)]).areas(a);
+            draw_agents(f, app, ag);
+            draw_insights(f, app, ins);
+        } else {
+            draw_agents(f, app, a);
+        }
         draw_brain(f, app, b);
         let n_ag = app.m().usage.per_agent.len().min(6) as u16;
         let usage_h = (n_ag * 2 + 12).clamp(14, 26).min(k.height * 2 / 3);
@@ -1271,6 +1278,74 @@ fn draw_knowledge(f: &mut Frame, app: &App, area: Rect) {
     let _ = CATEGORIES;
 }
 
+const HEAT_ROWS: usize = 8;
+
+/// Rows the heat map and test feed want, borders included.
+fn insights_height(app: &App) -> u16 {
+    let ins = &app.m().insights;
+    if ins.files.is_empty() && ins.tests.is_empty() {
+        return 0;
+    }
+    let heat = ins.files.len().min(HEAT_ROWS) + usize::from(ins.files.len() > HEAT_ROWS);
+    let tests = if ins.tests.is_empty() { 0 } else { ins.tests.len() + 1 };
+    (heat + tests + 2) as u16
+}
+
+/// Dim to white-hot as `k` goes 0 to 1.
+fn heat_color(k: f64) -> Color {
+    let k = k.clamp(0.0, 1.0);
+    let (a, b) = ((22.0, 70.0, 35.0), (225.0, 255.0, 230.0));
+    let m = |x: f64, y: f64| (x + (y - x) * k) as u8;
+    Color::Rgb(m(a.0, b.0), m(a.1, b.1), m(a.2, b.2))
+}
+
+fn draw_insights(f: &mut Frame, app: &App, area: Rect) {
+    let block = pane("HEAT · TESTS", false);
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    let ins = &app.m().insights;
+    let w = inner.width as usize;
+    let hottest = ins.hottest();
+    let max = hottest.first().map(|h| h.1.touches()).unwrap_or(1).max(1) as f64;
+    let mut lines: Vec<Line> = vec![];
+    for (path, h) in hottest.iter().take(HEAT_ROWS) {
+        let n = format!(" {}{}", if h.edits > 0 { "◆" } else { " " }, h.touches());
+        let color = heat_color(0.15 + 0.85 * h.touches() as f64 / max);
+        let name = one_line(path, w.saturating_sub(n.chars().count()));
+        let pad = w.saturating_sub(name.chars().count() + n.chars().count());
+        lines.push(Line::from(vec![
+            Span::styled(name, Style::new().fg(color)),
+            Span::raw(" ".repeat(pad)),
+            Span::styled(n, Style::new().fg(color)),
+        ]));
+    }
+    if hottest.len() > HEAT_ROWS {
+        lines.push(Line::from(Span::styled(format!("+{} more", hottest.len() - HEAT_ROWS), Style::new().fg(theme::DIM))));
+    }
+    if !ins.tests.is_empty() {
+        lines.push(Line::from(Span::styled("tests", Style::new().fg(theme::DIM).add_modifier(Modifier::UNDERLINED))));
+        for t in ins.tests.iter().rev() {
+            let (mark, color) = match t.ok {
+                Some(true) => ("✓", theme::MID),
+                Some(false) => ("✗", theme::RED),
+                None => ("…", theme::AMBER),
+            };
+            let counts = match (t.passed, t.failed) {
+                (Some(p), Some(f)) if f > 0 => format!(" {p}✓ {f}✗"),
+                (Some(p), _) => format!(" {p}✓"),
+                _ => String::new(),
+            };
+            let cmd = one_line(&t.cmd, w.saturating_sub(2 + counts.chars().count()));
+            lines.push(Line::from(vec![
+                Span::styled(format!("{mark} "), Style::new().fg(color).add_modifier(Modifier::BOLD)),
+                Span::styled(cmd, Style::new().fg(theme::TEXT)),
+                Span::styled(counts, Style::new().fg(color)),
+            ]));
+        }
+    }
+    f.render_widget(Paragraph::new(lines), inner);
+}
+
 fn draw_ticker(f: &mut Frame, app: &App, area: Rect) {
     let keys = " [Tab] focus [z] zoom [space] pause [←→] scrub [d] diff [m] sessions [a] alerts [R] reel [?] help [q] quit ";
     let mut block = Block::bordered()
@@ -1511,18 +1586,6 @@ fn context_line(app: &App, width: usize) -> Line<'static> {
     Line::from(spans)
 }
 
-/// Streaming digits: the total as it rolls toward the real figure, with the
-/// digits still moving drawn white-hot.
-fn rolling(shown: &str, target: &str, style: Style) -> Vec<Span<'static>> {
-    let (a, b): (Vec<char>, Vec<char>) = (shown.chars().collect(), target.chars().collect());
-    let first_diff = a.iter().zip(b.iter()).position(|(x, y)| x != y).unwrap_or(a.len().min(b.len()));
-    let mut out = vec![Span::styled(a[..first_diff].iter().collect::<String>(), style)];
-    if first_diff < a.len() {
-        out.push(Span::styled(a[first_diff..].iter().collect::<String>(), style.fg(Color::White).add_modifier(Modifier::BOLD)));
-    }
-    out
-}
-
 fn grouped(n: u64) -> String {
     let s = n.to_string();
     let mut out = String::new();
@@ -1568,7 +1631,7 @@ fn draw_usage(f: &mut Frame, app: &App, area: Rect) {
             dim,
         )));
     }
-    let table_room = (inner.height as usize).saturating_sub(12).max(2);
+    let table_room = (inner.height as usize).saturating_sub(13).max(2);
     for (id, a) in rows.iter().take(table_room) {
         let label = one_line(&m.agent_label(id), name_w);
         let color = agent_color(m.agents.color(id));
@@ -1580,16 +1643,24 @@ fn draw_usage(f: &mut Frame, app: &App, area: Rect) {
     }
     let (ti, to, tc) = u.per_agent.values().fold((0, 0, 0), |(i, o, c), a| (i + a.input + a.cache_write, o + a.output, c + a.cache_read));
     let total_t = row("TOTAL".into(), tokens(ti), tokens(to), tokens(tc), String::new());
-    let shown = format!("{:>7}", format!("${:.2}", app.shown_cost));
-    let target = format!("{:>7}", format!("${:.2}", u.total_cost()));
-    let mut tl = vec![Span::styled(total_t[..total_t.len() - 7].to_string(), Style::new().fg(theme::HOT).add_modifier(Modifier::BOLD))];
-    tl.extend(rolling(&shown, &target, Style::new().fg(theme::HOT).add_modifier(Modifier::BOLD)));
-    lines.push(Line::from(tl));
-    let shown_tok = format!("{:>12}", grouped(app.shown_tokens as u64));
-    let target_tok = format!("{:>12}", grouped(u.total_tokens()));
-    let mut tk = vec![Span::styled(format!("{:<w2$}", "tokens", w2 = w.saturating_sub(12)), dim)];
-    tk.extend(rolling(&shown_tok, &target_tok, Style::new().fg(theme::MID)));
-    lines.push(Line::from(tk));
+    let bold = Style::new().fg(theme::HOT).add_modifier(Modifier::BOLD);
+    lines.push(Line::from(vec![
+        Span::styled(total_t[..total_t.len() - 7].to_string(), bold),
+        Span::styled(format!("{:>7}", format!("${:.2}", u.total_cost())), bold),
+    ]));
+    // "+N" just above the token count, fading out over a second.
+    let gain: u64 = app.token_gains.iter().map(|g| g.1).sum();
+    let age = app.token_gains.last().map(|g| g.0.elapsed().as_secs_f64()).unwrap_or(1.0);
+    let fade = (1.0 - age).clamp(0.0, 1.0);
+    let plus = if gain > 0 && fade > 0.0 { format!("+{}", grouped(gain)) } else { String::new() };
+    lines.push(Line::from(Span::styled(
+        format!("{plus:>w$}", w = w),
+        Style::new().fg(rgb((225, 255, 230), 0.15 + 0.85 * fade)),
+    )));
+    lines.push(Line::from(vec![
+        Span::styled(format!("{:<w2$}", "tokens", w2 = w.saturating_sub(12)), dim),
+        Span::styled(format!("{:>12}", grouped(u.total_tokens())), Style::new().fg(theme::MID)),
+    ]));
 
     // ---- money flow: $ travel down each agent's pipe into the burn meter ----
     lines.push(Line::from(Span::styled("-".repeat(w), Style::new().fg(theme::FAINT))));
@@ -1634,10 +1705,10 @@ fn draw_usage(f: &mut Frame, app: &App, area: Rect) {
             let label = one_line(&m.agent_label(id), lab_w);
             spans.push(Span::styled(format!("{label:<lab_w$} "), Style::new().fg(color)));
             spans.push(Span::styled("o", Style::new().fg(color).add_modifier(Modifier::BOLD)));
-            // Busier agents send more coins: spacing shrinks as the rate grows.
+            // A few sparse coins per pipe: busier agents get a few more, never more than 3.
             let rate = a.rate_per_min(app.clock);
             let phase = app.flow_phase.get(*id).copied().unwrap_or(0.0);
-            let gap = if rate > 0.0 { (9.0 / (1.0 + rate * 25.0).sqrt()).clamp(2.0, 9.0) } else { f64::INFINITY };
+            let gap = if rate > 0.0 { (pipe_w as f64 / (1.0 + (rate * 25.0).sqrt()).min(3.0)).max(10.0).max(pipe_w as f64 / 3.0 + 0.5) } else { f64::INFINITY };
             for x in 0..pipe_w {
                 let coin = gap.is_finite() && ((x as f64 - phase).rem_euclid(gap)) < 1.0;
                 if coin {
@@ -1665,7 +1736,7 @@ fn draw_usage(f: &mut Frame, app: &App, area: Rect) {
         } else if r == 0 {
             // No budget: the pipes pour into the running total.
             let st = Style::new().fg(if pulse { theme::HOT } else { theme::TEXT }).add_modifier(Modifier::BOLD);
-            spans.push(Span::styled(format!("${:<4}", money(app.shown_cost)).chars().take(meter_w + 1).collect::<String>(), st));
+            spans.push(Span::styled(format!("${:<4}", money(u.total_cost())).chars().take(meter_w + 1).collect::<String>(), st));
         } else {
             spans.push(Span::raw(" ".repeat(meter_w + 1)));
         }
