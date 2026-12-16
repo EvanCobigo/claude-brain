@@ -83,6 +83,7 @@
   .prompts .pr { display:flex; gap:8px; padding:1px 0; color:var(--text); }
   .prompts .pr .t { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .prompts .pr .n { color:var(--dim); font-variant-numeric:tabular-nums; } .prompts .pr .c { color:var(--mid); min-width:4.5em; text-align:right; font-variant-numeric:tabular-nums; }
+  .prompts .tm { color:var(--accent,#5affd7); min-width:3em; text-align:right; font-variant-numeric:tabular-nums; } .prompts .tm.run { color:var(--dim); } .prompts .tm.bad { color:var(--red); }
   .prompts .hd { color:var(--dim); font-size:10.5px; } .prompts .mk { color:var(--amber); width:1em; }
   #nodecard { position:absolute; top:44px; width:min(260px, 62%); background:rgba(0,8,3,.88); border:1px solid var(--line); border-radius:4px; padding:6px 8px; font-size:11px; z-index:3; }
   #nodecard[hidden] { display:none; }
@@ -316,10 +317,11 @@ function build(sess) {
     if (S.flashes.length > 200) S.flashes.splice(0, S.flashes.length - 200);
   };
 
-  // ---- the three layers: classified from hook data only (same rules as src/layers.rs) ----
+  // ---- the three layers: classified from hook data only (same rules as src/layers.rs).
+  // 0 Claude (no nodes), 1 everything Claude uses, 2 the user: what is handed over. ----
   const newNode = (key, label, ts) => ({ key, label, count: 0, what: "", lastTs: ts, level: 0, lt: 0, color: 0, hist: [] });
   const note = (n, ts, what) => { n.hist.push([ts, what]); if (n.hist.length > 5) n.hist.shift(); };
-  const L = S.layers = { sets: [0, 1, 2].map(() => ({ nodes: [], folded: new Set(), more: newNode("+", "+", 0) })), subs: [], pulses: [], known: new Set() };
+  const L = S.layers = { sets: [0, 1, 2].map(() => ({ nodes: [], folded: new Set(), more: newNode("+", "+", 0) })), subs: [], pulses: [] };
   const nAct = (n, t) => n.level * Math.pow(.5, Math.max(0, t - n.lt) / 3);
   const fire = (n, ts, amt) => { n.level = Math.min(1, nAct(n, ts) + amt); n.lt = ts; n.lastTs = ts; n.count++; };
   const touch = (l, key, label, what, ts, color, via) => {
@@ -363,8 +365,6 @@ function build(sess) {
       const prog = toks[0]; if (!prog || ["cd", "echo", "export"].includes(prog)) continue;
       let rest = toks.slice(1); if (prog === "git" && rest[0] === "-C" && rest.length > 2) rest = rest.slice(2);
       const args = rest.filter((x) => !x.startsWith("-")), sub = args[0] || "";
-      const proj = ["cargo new","cargo init","npm init","npm create","pnpm create","yarn create","git init","rails new","poetry new","uv init","django-admin startproject"].includes(prog + " " + sub) || (prog === "npx" && sub.startsWith("create-"));
-      if (proj) { let name = args.length > 1 ? args[args.length - 1] : "."; if (name === ".") name = base(String(cwd || "").replace(/[\/\\]+$/, "")); out.push(act_(0, "proj:" + name, name, "new project", oneLine(name, 14), false)); }
       if (prog === "git" && ["push","pull","fetch","clone","ls-remote"].includes(sub)) {
         const repo = repoOf(toks, cwd), what = sub === "push" && args[2] ? "push " + args[2] : sub;
         out.push(act_(1, "gh:" + repo, repo.split("/").pop(), what, sub === "push" ? (args[2] || "push") : sub, sub !== "push")); continue;
@@ -374,9 +374,9 @@ function build(sess) {
         out.push(act_(1, "gh:" + repo, repo.split("/").pop(), what, what.slice(3), ["list","view","status","diff","checks"].includes(args[1]))); continue;
       }
       const key = MULTI.has(prog) && sub ? prog + " " + sub : prog;
-      if (!seen.has(key)) { seen.add(key); out.push(act_(2, "sh:" + key, "$ " + key, oneLine(seg, 40), oneLine(key, 14), false)); }
+      if (!seen.has(key)) { seen.add(key); out.push(act_(1, "sh:" + key, "$ " + key, oneLine(seg, 40), oneLine(key, 14), false)); }
     }
-    if (/screenshot/i.test(cmd || "")) out.push(act_(0, "screenshot", "screenshots", "screenshot", "png", false));
+    if (/screenshot/i.test(cmd || "")) out.push(act_(2, "screenshot", "screenshots", "screenshot", "png", false));
     return out;
   };
   const classify = (tool, input, cwd, R, post) => {
@@ -385,30 +385,28 @@ function build(sess) {
     if (["Read", "NotebookRead", "Edit", "MultiEdit", "NotebookEdit", "Write"].includes(tool)) {
       const f = fileOf(tool, input); if (!f) return out;
       const path = R(f), name = base(path);
-      if (tool === "Read" || tool === "NotebookRead") { if (!post) L.known.add(path); out.push(act_(2, "f:" + path, name, "read", name, true)); }
+      if (tool === "Read" || tool === "NotebookRead") out.push(act_(1, "f:" + path, name, "read", name, true));
       else {
         let p = 0, m = 0;
         if (tool === "Write") p = lines(input.content); else if (tool === "MultiEdit") for (const x of input.edits || []) { p += lines(x.new_string); m += lines(x.old_string); }
         else if (tool === "NotebookEdit") p = lines(input.new_source); else { p = lines(input.new_string); m = lines(input.old_string); }
-        const fresh = tool === "Write" && !L.known.has(path); if (!post) L.known.add(path);
-        out.push(act_(2, "f:" + path, name, tool === "Write" ? "write +" + p : `edit +${p} −${m}`, `+${p} −${m}`, false));
-        if (fresh && !post) out.push(act_(0, "new:" + path, name, "created", name, false));
+        out.push(act_(1, "f:" + path, name, tool === "Write" ? "write +" + p : `edit +${p} −${m}`, `+${p} −${m}`, false));
       }
-    } else if (tool === "Grep" || tool === "Glob") out.push(act_(2, "find:" + tool, tool.toLowerCase(), tool.toLowerCase() + " " + oneLine(s("pattern"), 20), oneLine(s("pattern"), 14), true));
+    } else if (tool === "Grep" || tool === "Glob") out.push(act_(1, "find:" + tool, tool.toLowerCase(), tool.toLowerCase() + " " + oneLine(s("pattern"), 20), oneLine(s("pattern"), 14), true));
     else if (tool === "Bash") return bashActs(s("command"), cwd);
     else if (tool === "WebFetch") { const h = hostOf(s("url")); out.push(act_(1, "web:" + h, h, "fetch " + h, h, true)); }
     else if (tool === "WebSearch") out.push(act_(1, "web:search", "search", `search “${oneLine(s("query"), 24)}”`, oneLine(s("query"), 14), true));
     else if (tool === "Skill") { const n = s("skill") || s("name"); out.push(act_(1, "skill:" + n, n, "load", n, true)); }
     else if (tool === "SendUserFile") { const fs = Array.isArray(input.files) ? input.files.filter((x) => typeof x === "string") : []; for (const f of fs.slice(0, 3)) out.push(act_(2, "send:" + base(f), base(f), "file sent to you", base(f), false)); if (!fs.length) out.push(act_(2, "send:file", "file", "file sent to you", "file", false)); }
     else if (tool === "PushNotification" || tool === "AskUserQuestion") out.push(act_(2, "send:msg", "to you", tool === "AskUserQuestion" ? "asked you" : "notified you", "msg", false));
-    else if (tool.startsWith("Artifact")) out.push(act_(0, "artifact", "artifacts", "artifact", "artifact", false));
+    else if (tool.startsWith("Artifact")) out.push(act_(2, "artifact", "artifacts", "artifact", "artifact", false));
     else if (tool.startsWith("mcp__")) {
       const parts = tool.split("__"), server = parts[1] || "mcp", name = parts.slice(2).join("__");
       out.push(act_(1, "mcp:" + server, oneLine(server, 14), name, oneLine(name, 14), false));
-      if (/screenshot/i.test(tool)) out.push(act_(0, "screenshot", "screenshots", "screenshot", "png", false));
-      if (/artifact/.test(server) && ["publish_version", "publish_files", "edit_version", "create_from_type"].includes(name)) { const ti = s("title") || "artifact"; out.push(act_(0, "artifact:" + ti, oneLine(ti, 14), "published", oneLine(ti, 14), false)); }
+      if (/screenshot/i.test(tool)) out.push(act_(2, "screenshot", "screenshots", "screenshot", "png", false));
+      if (/artifact/.test(server) && ["publish_version", "publish_files", "edit_version", "create_from_type"].includes(name)) { const ti = s("title") || "artifact"; out.push(act_(2, "artifact:" + ti, oneLine(ti, 14), "published", oneLine(ti, 14), false)); }
     }
-    if (/screenshot/i.test(tool) && !tool.startsWith("mcp__")) out.push(act_(0, "screenshot", "screenshots", "screenshot", "png", false));
+    if (/screenshot/i.test(tool) && !tool.startsWith("mcp__")) out.push(act_(2, "screenshot", "screenshots", "screenshot", "png", false));
     return out;
   };
   const respText = (v) => typeof v === "string" ? v : Array.isArray(v) ? v.map(respText).join("\n") : v && typeof v === "object" ? respText(v.text ?? v.content ?? v.result ?? v.message ?? v.output ?? v.stdout ?? "") : "";
@@ -416,9 +414,6 @@ function build(sess) {
     if (kind === "SubagentStart") {
       const i = subIndex(ag, e.agent_type, ts); if (e.agent_type) L.subs[i].kind = e.agent_type;
       lpush({ from: ["c"], to: ["s", ag], start: ts, tag: oneLine(L.subs[i].kind, 12), color });
-    } else if (kind === "Typed") {
-      const w = e.words || 0, i = touch(0, "text", "text", `wrote ${w} words`, ts, color, ["c"]);
-      lpush({ from: ["c"], to: i >= 0 ? ["n", 0, i] : ["m", 0], start: ts, tag: w + "w", color });
     } else if (kind === "PreToolUse" || kind === "PostToolUse") {
       const post = kind === "PostToolUse", acts = classify(e.tool_name || "", e.tool_input, e.cwd || "", R, post);
       if (!acts.length) return;
@@ -426,7 +421,7 @@ function build(sess) {
       const origin = ag === "main" ? ["c"] : ["s", ag], toks = Math.floor(respText(e.tool_response).length / 4);
       for (const a of acts) {
         if (post) {
-          if (toks < 25 || (!a.inbound && a.l === 0)) continue;
+          if (toks < 25 || (!a.inbound && a.l === 2)) continue;
           const i = L.sets[a.l].nodes.findIndex((n) => n.key === a.key); if (i < 0) continue;
           lpush({ from: ["n", a.l, i], to: origin, start: ts, tag: toks >= 1000 ? `~${(toks / 1000).toFixed(1)}k tok` : `~${toks} tok`, color }); continue;
         }
@@ -434,6 +429,36 @@ function build(sess) {
         lpush(a.inbound ? { from: node, to: origin, start: ts, tag: a.tag, color } : { from: origin, to: node, start: ts, tag: a.tag, color });
       }
     }
+  };
+
+  // ---- the conversation: prompt packets, reply lasers, permission gate, interrupt, waiting (same rules as src/talk.rs) ----
+  const T = S.talk = { packets: [], lasers: [], gateAt: null, snapAt: null, waitSince: null };
+  const phraseSizes = (words, salt) => {
+    const out = []; let rem = Math.max(1, words);
+    while (rem > 0 && out.length < 12) {
+      if (rem <= 5) { out.push(rem); break; }
+      let n = 2 + Number(fnv(salt + ":" + out.length) % 4n); if (rem - n === 1) n = n < 5 ? n + 1 : n - 1;
+      out.push(n); rem -= n;
+    }
+    return out;
+  };
+  const talkEvent = (kind, e, ag, ts) => {
+    if (kind === "UserPromptSubmit" && ag === "main") {
+      T.waitSince = null; T.gateAt = null;
+      const words = String(e.prompt || "").trim().split(/\s+/).filter(Boolean).length, salt = String(ts); let at = ts;
+      phraseSizes(words, salt).forEach((_, k) => { T.packets.push({ start: at, node: Number(fnv(salt + "n" + k) % 6n) }); at += .1 + .08 * Number(fnv(salt + "s" + k) % 100n) / 100; });
+      if (T.packets.length > 60) T.packets.splice(0, T.packets.length - 60);
+    } else if (kind === "Typed") {
+      T.lasers.push({ start: ts, node: Number(fnv(ts + "L") % 6n), power: .3 + .7 * Math.min(1, Math.log1p(e.words || 0) / Math.log1p(250)) }); if (T.lasers.length > 20) T.lasers.shift();
+    } else if (kind === "Stop" && ag === "main") { T.waitSince = ts; T.gateAt = null; }
+    else if (kind === "PermissionRequest") { if (T.gateAt == null) T.gateAt = ts; }
+    else if (kind === "Notification") {
+      // an idle_prompt only says Claude has waited a while: that's the waiting counter, not a gate
+      const nt = e.notification_type || "";
+      if ((nt === "permission_prompt" || nt === "elicitation_dialog" || (!nt && /permission/i.test(e.message || ""))) && T.gateAt == null) T.gateAt = ts;
+    } else if (kind === "Interrupt" || (kind === "PostToolUseFailure" && e.is_interrupt === true)) { T.gateAt = null; if (T.snapAt == null || ts - T.snapAt > 3) T.snapAt = ts; }
+    else if (kind === "PreToolUse" || kind === "PostToolUse" || kind === "PostToolUseFailure") T.gateAt = null;
+    else if (kind === "SessionEnd") { T.gateAt = T.snapAt = T.waitSince = null; T.packets = []; T.lasers = []; }
   };
 
   const evs = sess.events.slice().sort((a, b) => a.ts - b.ts);
@@ -465,11 +490,14 @@ function build(sess) {
     if (kind === "Limit") { S.limit = { ts, reset: typeof e.reset === "number" ? e.reset : parseReset(e.text, ts) }; continue; }
     if (kind === "SessionEnd") S.endedAt = ts;
     if (kind === "PreCompact") { S.compactions.push(ts); S.sig.compactAt = ts; const pc = S.prompts[S.prompts.length - 1]; if (pc) pc.compactions++; }
-    if (kind === "UserPromptSubmit" && ag === "main" && String(e.prompt || "").trim()) S.prompts.push({ ts, text: String(e.prompt).trim(), tokens: 0, cost: 0, compactions: 0 });
+    if (kind === "UserPromptSubmit" && ag === "main" && String(e.prompt || "").trim()) S.prompts.push({ ts, text: String(e.prompt).trim(), tokens: 0, cost: 0, compactions: 0, done: null, interrupted: false });
+    // Prompt to final reply (Stop), or to the interrupt.
+    if ((kind === "Stop" && ag === "main") || kind === "Interrupt" || (kind === "PostToolUseFailure" && e.is_interrupt === true)) { for (let i = S.prompts.length - 1; i >= 0; i--) if (S.prompts[i].ts <= ts && S.prompts[i].done == null) { S.prompts[i].done = ts; S.prompts[i].interrupted = kind !== "Stop"; break; } }
     const A = S.agents.get(ag) || agent(ag, e.agent_type || "subagent", "main", "", ts, "working");
     // goal
     if (kind === "UserPromptSubmit" && e.prompt) { S.goals.push({ prompt: e.prompt, start: ts }); S.stoppedAt = null; A.status = "working"; A.task = oneLine(e.prompt, 80); think(ag, ts); }
     if (kind === "Stop") { S.stoppedAt = ts; A.status = "idle"; A.inflight = []; }
+    if (kind === "Interrupt" && ag === "main") { A.status = "idle"; A.inflight = []; }
     if (kind === "PreToolUse" && ag === "main") {
       if (tool === "TodoWrite" && Array.isArray(input.todos)) S.todos = input.todos.map((t, i) => ({ id: String(t.id ?? i + 1), content: t.content || "", active: t.activeForm || "", status: t.status || "pending" }));
       if (tool === "TaskCreate") S.todos.push({ id: String(S.todos.length + 1), content: input.subject || "", active: input.activeForm || "", status: "pending" });
@@ -541,6 +569,7 @@ function build(sess) {
     if (kind === "PostToolUse") S.fails.set(ag, 0);
     if (kind === "PostToolUseFailure") { const c = (S.fails.get(ag) || 0) + 1; S.fails.set(ag, c); if (c >= 3) raise(ts, ag, "stuck", "fails", `${c} tool calls failed in a row`); }
     layerEvent(kind, e, ag, ts, R, S.agents.get(ag)?.color ?? 0);
+    talkEvent(kind, e, ag, ts);
     // signals: current thought, error flash, waiting, loop
     { const g = S.sig;
       if (kind === "Notification" || kind === "PermissionRequest") g.waitAt = ts;
@@ -680,9 +709,9 @@ function renderPanels() {
   $("wintok").textContent = toks(winTok) + " tok";
   $("winbar").textContent = buckets.map((b) => b ? "▁▂▃▄▅▆▇█"[Math.min(7, Math.round(b / top * 7))] : "·").join("");
   // cost per prompt: the last five, newest first
-  $("prompts").innerHTML = '<div class="pr hd"><span class="mk"></span><span class="t">prompt</span><span class="n">tok</span><span class="c">usd</span></div>' +
+  $("prompts").innerHTML = '<div class="pr hd"><span class="mk"></span><span class="t">prompt</span><span class="n">tok</span><span class="c">usd</span><span class="tm">time</span></div>' +
     (S.prompts.slice(-5).reverse().map((p) => { const w = p.text.split(/\s+/), head = w.slice(0, 5).join(" ") + (w.length > 5 ? "…" : "");
-      return `<div class="pr"><span class="mk">${p.compactions ? "⟲" : ""}</span><span class="t">${esc(head)}</span><span class="n">${toks(p.tokens)}</span><span class="c">${money(p.cost)}</span></div>`; }).join("") || '<div class="muted">no prompts yet</div>');
+      return `<div class="pr"><span class="mk">${p.compactions ? "⟲" : ""}</span><span class="t">${esc(head)}</span><span class="n">${toks(p.tokens)}</span><span class="c">${money(p.cost)}</span><span class="tm ${p.interrupted ? "bad" : p.done == null ? "run" : ""}">${mmss(p.done == null ? now - p.ts : p.done - p.ts)}</span></div>`; }).join("") || '<div class="muted">no prompts yet</div>');
   // model, effort and git
   $("model").innerHTML = S.mainModel ? `<b>${esc(shortModel(S.mainModel))}${S.effort ? " · " + esc(S.effort) : ""}</b>&nbsp; ` : "";
   $("git").textContent = S.git ? `⎇ ${S.git.branch} · ${S.git.dirty ? S.git.dirty + " uncommitted" : "clean"}${S.git.pr ? " · PR #" + S.git.pr : ""}` : "";
@@ -779,9 +808,13 @@ function neuronRGB(S, n, t) {
 }
 
 // ---------- the three-layer prism ----------
-const LAYER_RGB = [[90, 255, 215], [255, 196, 70], [120, 255, 140]], RED = [255, 85, 70];
+const LAYER_RGB = [[90, 255, 215], [255, 196, 70], [130, 210, 255]], RED = [255, 85, 70], USER = LAYER_RGB[2], AMBER = LAYER_RGB[1], LASER = [150, 255, 235];
 const layerY = (l) => [.7, 0, -.7][l];
-const slotPos = (l, s) => { const a = 2 * Math.PI * s / 12 + (l === 0 ? 15 * Math.PI / 180 : 0), r = l === 0 ? .84 : .72; return [r * Math.cos(a), layerY(l), r * Math.sin(a)]; };
+// the user layer: handed-over nodes on an outer ring, the user nodes on a small ring around "you"
+const slotPos = (l, s) => { const a = 2 * Math.PI * s / 12 + (l === 2 ? 15 * Math.PI / 180 : 0), r = l === 2 ? .76 : .72; return [r * Math.cos(a), layerY(l), r * Math.sin(a)]; };
+const userPos = (i) => { const a = 2 * Math.PI * (i % 6) / 6 + .3; return [.3 * Math.cos(a), -.7, .3 * Math.sin(a)]; };
+const mmss = (s) => Math.floor(Math.max(0, s) / 60) + ":" + String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0");
+const sinceStr = (s) => s < 60 ? Math.floor(s) + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h" + String(Math.floor(s / 60) % 60).padStart(2, "0") + "m";
 const subPos = (k) => { k = Math.min(k, 11); const ring = Math.floor(k / 6), i = k % 6, a = (i * 60 + (ring ? 30 : 0) - 90) * Math.PI / 180, r = ring ? .62 : .36; return [r * Math.cos(a), .7, r * Math.sin(a)]; };
 const nodeAct = (n, t) => n.level * Math.pow(.5, Math.max(0, t - n.lt) / 3);
 const nodeGlow = (n, t) => { const heavy = Math.min(1, Math.log1p(n.count) / Math.log(21)), idle = Math.pow(.5, Math.max(0, t - n.lastTs) / 90); return Math.min(1, .12 + .55 * heavy * idle + .2 * idle); };
@@ -789,6 +822,8 @@ const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${Math.max(0, M
 function ptOf(S, r, t) {
   const L = S.layers;
   if (r[0] === "c") return [0, .7, 0];
+  if (r[0] === "y") return [0, -.7, 0];
+  if (r[0] === "u") return userPos(r[1]);
   if (r[0] === "s") return subPos(Math.max(0, L.subs.findIndex((s) => s.id === r[1])));
   return slotPos(r[1], r[0] === "m" ? 11 : r[2]);
 }
@@ -826,6 +861,19 @@ function drawPrism(S, R, o) {
   // subagent hexagons, growing corner by corner
   ctx.lineWidth = .9;
   const lerp = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+  // the user layer: a ring of user nodes around "you"; the line between you and Claude snaps red on an interrupt
+  const T = S.talk || { packets: [], lasers: [], gateAt: null, snapAt: null, waitSince: null };
+  const you = P([0, -.7, 0]), up = [0, 1, 2, 3, 4, 5].map((i) => P(userPos(i))), landed = [0, 0, 0, 0, 0, 0], bt = .5 + .5 * Math.sin(Date.now() / 1000 * 5);
+  up.forEach((p, i) => { ctx.strokeStyle = rgba(USER, .14 * k0); line(p, up[(i + 1) % 6]); ctx.strokeStyle = rgba(USER, .1 * k0); line(you, p); });
+  const snap = T.snapAt != null && t >= T.snapAt ? Math.max(0, 1 - (t - T.snapAt) / 1.4) : 0;
+  if (snap <= 0) { ctx.strokeStyle = rgba(USER, .12 * k0); line(cen, you); }
+  else {
+    const gap = .05 + .1 * (1 - snap), a = lerp(cen, you, .5 - gap), b = lerp(cen, you, .5 + gap);
+    ctx.strokeStyle = rgba(hotMix(RED, .25 * snap), snap * (Math.floor(performance.now() / 60) % 2 ? .55 : 1)); ctx.lineWidth = 1.1;
+    line(cen, a); line(b, you);
+    for (const [e, sg] of [[a, -1], [b, 1]]) { line(e, [e[0] + 5 * sg, e[1] + 6]); line(e, [e[0] + 6 * sg, e[1] - 5]); }
+    ctx.lineWidth = .9;
+  }
   for (let k = 0; k < nSub; k++) {
     const s = L.subs[k], age = t - s.started, failed = status(s.id) === "failed", base = failed ? RED : PALETTE[(S.agents.get(s.id)?.color ?? 0) % 8], dim = runningS(s.id) ? 1 : .4, p = P(subPos(k));
     const seg = (a, b, u, al) => { const q = lerp(a, b, Math.max(0, Math.min(1, u))); ctx.strokeStyle = rgba(base, al * dim * k0); line(a, q); };
@@ -853,14 +901,31 @@ function drawPrism(S, R, o) {
     for (const [slot, n] of items) { if (!n.via) continue; ctx.strokeStyle = rgba(PALETTE[(n.color || 0) % 8], (.07 + .25 * Math.max(nodeGlow(n, t), nodeAct(n, t))) * k0); line(P(ptOf(S, n.via, t)), P(slotPos(l, slot))); }
   }
   ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineWidth = LINE; ctx.lineCap = "butt";
-  for (const pl of L.pulses) {
-    const age = t - pl.start; if (age < 0 || age > 1.1) continue;
-    const u = age / 1.1, a = ptOf(S, pl.from, t), z = ptOf(S, pl.to, t), c = PALETTE[pl.color % 8], at = (w) => P([a[0] + (z[0] - a[0]) * w, a[1] + (z[1] - a[1]) * w, a[2] + (z[2] - a[2]) * w]);
+  // your prompt's phrase packets run from the user nodes up to Claude: just waves, the words are never shown
+  const packetWaves = T.packets.map((k) => ({ from: ["u", k.node], to: ["c"], start: k.start, rgb: USER, dur: 1, tag: "" }));
+  for (const pl of [...L.pulses, ...packetWaves]) {
+    const dur = pl.dur || 1.1, age = t - pl.start; if (age < 0 || age > dur) continue;
+    const u = age / dur, a = ptOf(S, pl.from, t), z = ptOf(S, pl.to, t), c = pl.rgb || PALETTE[pl.color % 8], at = (w) => P([a[0] + (z[0] - a[0]) * w, a[1] + (z[1] - a[1]) * w, a[2] + (z[2] - a[2]) * w]);
     for (let k = 0; k < 14; k++) { const f = (k + 1) / 14, w0 = u - .35 * (1 - k / 14), w1 = u - .35 * (1 - f); if (w1 < 0 || w0 > 1) continue;
       ctx.strokeStyle = rgba(hotMix(c, .6 * f * f), (.15 + .8 * f) * (.5 + .5 * lit)); line(at(Math.max(0, w0)), at(Math.min(1, w1))); }
     if (pl.tag && u < .95) tags.push([at(u), pl.tag, c, 1 - u]);
   }
+  // replies: a sharp, bright, straight laser from Claude to a user node; it appears at once and fades
+  ctx.lineCap = "round";
+  for (const l of T.lasers) {
+    const age = t - l.start; if (age < 0 || age > 1.1) continue;
+    const head = Math.min(1, age / .07), fade = age < .07 ? 1 : Math.exp(-(age - .07) / .3), tip = lerp(cen, up[l.node], head);
+    ctx.strokeStyle = rgba(hotMix(LASER, .15 + .65 * fade), (.3 + .7 * l.power) * fade * (.5 + .5 * lit)); ctx.lineWidth = .7 + .9 * l.power; line(cen, tip);
+    if (head >= 1) landed[l.node] = Math.max(landed[l.node], l.power * fade);
+  }
   ctx.restore();
+  // the permission gate: rings spread from "you" while Claude waits for an approval
+  if (T.gateAt != null && t >= T.gateAt) {
+    ctx.save(); ctx.lineWidth = .9;
+    for (const ph of [0, .5]) { const u = ((t - T.gateAt) * .9 + ph) % 1, r = .1 + .34 * u; ctx.strokeStyle = rgba(AMBER, (1 - u) * .7 * k0); ctx.beginPath();
+      for (let i = 0; i <= 24; i++) { const p = P([r * Math.cos(i * Math.PI / 12), -.7, r * Math.sin(i * Math.PI / 12)]); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); } ctx.stroke(); }
+    ctx.restore();
+  }
   // nodes
   const labels = [];
   const dot = (p, col, r, glow) => { r *= W < 520 ? .8 : 1; glow *= .7; ctx.fillStyle = col; if (glow) { ctx.shadowColor = col; ctx.shadowBlur = glow; } ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fill(); ctx.shadowBlur = 0; };
@@ -879,6 +944,20 @@ function drawPrism(S, R, o) {
       labels.push([run ? 6 : 2, p, `${oneLine(s.kind, 14)} ×${tools}` + (run && a?.last ? " " + oneLine(a.last, 18) : ""), base, run]); }
   }
   if (L.subs.length > 12 && !compact) labels.push([5, P(subPos(11)), `+${L.subs.length - 12} more`, RED, false]);
+  // the user: nodes that light when a prompt leaves or a reply lands, and "you" in the middle
+  up.forEach((p, i) => {
+    const sent = T.packets.reduce((m, k) => k.node === i && t - k.start >= 0 && t - k.start < .5 ? Math.max(m, 1 - (t - k.start) / .5) : m, 0), a = Math.max(sent, landed[i]);
+    dot(p, rgba(hotMix(USER, a * .7), (.4 + .6 * a) * (.55 + .45 * p[2]) * (.5 + .5 * lit)), (1.5 + 1.6 * a) * (.8 + .4 * p[2]), a * 10);
+  });
+  dot(you, rgba(hotMix(USER, .3), (.65 + .35 * (T.gateAt != null ? bt : 0)) * (.5 + .5 * lit)), 2.8, 6);
+  ctx.strokeStyle = rgba(USER, .5 * (.5 + .5 * lit)); ctx.lineWidth = .9; ctx.beginPath(); ctx.arc(you[0], you[1], 5.5, 0, 7); ctx.stroke();
+  if (!compact) {
+    labels.push([9, you, "you", USER, true]);
+    const below = [you[0], you[1] + 13, you[2]];
+    if (T.gateAt != null && t >= T.gateAt) labels.push([30, below, "approve? " + mmss(t - T.gateAt), AMBER, true]);
+    else if (T.waitSince != null && t >= T.waitSince) labels.push([12, below, "waiting on you " + sinceStr(t - T.waitSince), USER, false, .5]);
+    if (snap > 0) labels.push([40, [(cen[0] + you[0]) / 2, (cen[1] + you[1]) / 2, 1], "✗ interrupted", RED, true]);
+  }
   for (let l = 0; l < 3; l++) {
     const set = L.sets[l], items = set.nodes.map((n, i) => [i, n, false]); if (set.folded.size) items.push([11, set.more, true]);
     for (const [slot, n, isMore] of items) {
@@ -900,7 +979,7 @@ function drawPrism(S, R, o) {
     for (const b of boxes) if (xx < b[0] + b[2] && xx + w > b[0] && y - 6 < b[1] + b[3] && y + 6 > b[1]) return false;
     boxes.push([xx, y - 6, w, 12]); ctx.fillStyle = rgba(col, al); ctx.textBaseline = "middle"; ctx.fillText(s, xx, y); return true;
   };
-  [[0, "▲ CLAUDE"], [1, "◆ SERVICES"], [2, "▼ LOCAL"]].forEach(([l, name]) => { const p = P([1, layerY(l), 0]); put(name, p[0] - 4, p[1], LAYER_RGB[l], .45, true); });
+  [[0, "▲ CLAUDE"], [1, "◆ USES"], [2, "▼ YOU"]].forEach(([l, name]) => { const p = P([1, layerY(l), 0]); put(name, p[0] - 4, p[1], LAYER_RGB[l], .45, true); });
   labels.sort((a, b) => b[0] - a[0]);
   let shown = 0;
   const calm = W < 520 ? .7 : 1; // the phone view is the quieter one

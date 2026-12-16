@@ -332,7 +332,7 @@ impl App {
                     t["session_id"] = ev.data["session_id"].clone();
                     Event::new(ev.ts, t)
                 });
-            if matches!(ev.kind(), "Usage" | "Effort" | "Limit") || self.mode == Mode::Relay {
+            if matches!(ev.kind(), "Usage" | "Effort" | "Limit" | "Interrupt") || self.mode == Mode::Relay {
                 // Usage arrives late from the transcript, and relayed hooks run in
                 // the background; keep their real time.
                 let pos = self.events.partition_point(|e| e.ts <= ev.ts);
@@ -380,7 +380,7 @@ impl App {
         let Some(path) = ev.str("transcript_path") else { return };
         let Ok(old) = transcript::load(Path::new(path)) else { return };
         // Usage comes from the transcript tailer instead.
-        let old: Vec<Event> = old.into_iter().filter(|e| e.ts < ev.ts - 0.5 && !matches!(e.kind(), "Usage" | "Effort" | "Limit")).collect();
+        let old: Vec<Event> = old.into_iter().filter(|e| e.ts < ev.ts - 0.5 && !matches!(e.kind(), "Usage" | "Effort" | "Limit" | "Interrupt")).collect();
         if old.is_empty() {
             return;
         }

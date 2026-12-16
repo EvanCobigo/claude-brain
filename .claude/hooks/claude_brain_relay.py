@@ -19,6 +19,9 @@ Any failure is silent: watching must never get in Claude's way.
 import glob
 import json
 import os
+import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -78,6 +81,105 @@ def usage_event(line, session, agent):
     return {"ts": parse_ts(line.get("timestamp", "")), "event": ev}
 
 
+def line_text(line):
+    content = (line.get("message") or {}).get("content")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and isinstance(b.get("text"), str))
+    return ""
+
+
+def limit_event(line, session):
+    """A usage-limit message ("5-hour limit reached ∙ resets 4:20 PM"): a synthetic assistant line."""
+    if line.get("type") != "assistant" or line.get("isSidechain"):
+        return None
+    msg = line.get("message") or {}
+    text = line_text(line)
+    low = text.lower()
+    if not (line.get("isApiErrorMessage") or msg.get("model") == "<synthetic>"):
+        return None
+    if "limit" not in low or not any(w in low for w in ("reached", "hit", "resets")):
+        return None
+    ts = parse_ts(line.get("timestamp", ""))
+    if time.time() - ts > 6 * 3600:
+        return None
+    # The viewer reads the reset time out of the text, in the viewer's local time.
+    return {"ts": ts, "event": {"hook_event_name": "Limit", "session_id": session, "text": " ".join(text.split())[:200]}}
+
+
+def interrupt_event(line, session):
+    """You pressed Esc while Claude was writing: Claude Code logs "[Request interrupted by user]".
+
+    No hook fires for that, so it is only seen when the next hook runs (an interrupt during
+    a running tool is caught at once by PostToolUseFailure's is_interrupt instead)."""
+    if line.get("type") != "user" or line.get("isSidechain"):
+        return None
+    if not line_text(line).lstrip().startswith("[Request interrupted by user"):
+        return None
+    ts = parse_ts(line.get("timestamp", ""))
+    if time.time() - ts > 600:
+        return None
+    return {"ts": ts, "event": {"hook_event_name": "Interrupt", "session_id": session}}
+
+
+def effort_event(line, session):
+    """The level from a /effort command or its reply, e.g. <command-args>high</command-args>."""
+    if line.get("type") != "user":
+        return None
+    text = line_text(line)
+    if not text.lstrip().startswith(("<command-name>", "<local-command-stdout>")):
+        return None
+    low = text.lower()
+    at = low.find("effort")
+    if at < 0:
+        return None
+    hits = [(m.start(), m.group()) for m in re.finditer(r"xhigh|medium|high|low|max|auto", low[at : at + 120])]
+    if not hits:
+        return None
+    ev = {"hook_event_name": "Effort", "session_id": session, "effort": min(hits)[1]}
+    return {"ts": parse_ts(line.get("timestamp", "")), "event": ev}
+
+
+def git_event(cwd, session):
+    """Branch, uncommitted files and open PR (if `gh` is installed), at most every 20 s."""
+    state_path = os.path.join(tempfile.gettempdir(), "claude-brain-git-%s.json" % (session or "x"))
+    try:
+        with open(state_path) as f:
+            last = json.load(f)
+    except Exception:
+        last = {}
+    if time.time() - last.get("t", 0) < 20 or not cwd:
+        return None
+
+    def run(*cmd):
+        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=6, env=dict(os.environ, GH_PROMPT_DISABLED="1", GIT_OPTIONAL_LOCKS="0"))
+        return r.stdout.strip() if r.returncode == 0 else None
+
+    ev = {"hook_event_name": "Git", "session_id": session}
+    try:
+        branch = run("git", "rev-parse", "--abbrev-ref", "HEAD")
+        if branch is None:
+            return None
+        ev["branch"] = branch if branch != "HEAD" else "detached " + (run("git", "rev-parse", "--short", "HEAD") or "")
+        ev["dirty"] = len((run("git", "status", "--porcelain") or "").splitlines())
+        if shutil.which("gh") and time.time() - last.get("pr_t", 0) > 120:
+            num = run("gh", "pr", "view", "--json", "number,state", "-q", 'select(.state=="OPEN") | .number')
+            last["pr"] = int(num) if num and num.isdigit() else None
+            last["pr_t"] = time.time()
+        if last.get("pr"):
+            ev["pr"] = last["pr"]
+    except Exception:
+        return None
+    last["t"] = time.time()
+    try:
+        with open(state_path, "w") as f:
+            json.dump(last, f)
+    except Exception:
+        pass
+    return {"ts": time.time(), "event": ev}
+
+
 def new_usage(transcript, session):
     """Usage lines appended to the transcript and its subagent transcripts since last time."""
     out = []
@@ -129,6 +231,10 @@ def new_usage(transcript, session):
                 ev = usage_event(line, session, agent)
                 if ev:
                     out.append(ev)
+                if agent is None:
+                    for extra in (limit_event(line, session), effort_event(line, session), interrupt_event(line, session)):
+                        if extra:
+                            out.append(extra)
         with open(state_path, "w") as f:
             json.dump(offsets, f)
     finally:
@@ -188,6 +294,9 @@ def main():
             items.append({"ts": time.time(), "event": typed})
     if transcript:
         items += new_usage(transcript, event.get("session_id", ""))
+    git = git_event(event.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR"), event.get("session_id", ""))
+    if git:
+        items.append(git)
     headers = {"Content-Type": "application/json", "User-Agent": "claude-brain-hook"}
     key = os.environ.get("CLAUDE_BRAIN_KEY")
     if key:

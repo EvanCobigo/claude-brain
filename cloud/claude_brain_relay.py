@@ -108,6 +108,21 @@ def limit_event(line, session):
     return {"ts": ts, "event": {"hook_event_name": "Limit", "session_id": session, "text": " ".join(text.split())[:200]}}
 
 
+def interrupt_event(line, session):
+    """You pressed Esc while Claude was writing: Claude Code logs "[Request interrupted by user]".
+
+    No hook fires for that, so it is only seen when the next hook runs (an interrupt during
+    a running tool is caught at once by PostToolUseFailure's is_interrupt instead)."""
+    if line.get("type") != "user" or line.get("isSidechain"):
+        return None
+    if not line_text(line).lstrip().startswith("[Request interrupted by user"):
+        return None
+    ts = parse_ts(line.get("timestamp", ""))
+    if time.time() - ts > 600:
+        return None
+    return {"ts": ts, "event": {"hook_event_name": "Interrupt", "session_id": session}}
+
+
 def effort_event(line, session):
     """The level from a /effort command or its reply, e.g. <command-args>high</command-args>."""
     if line.get("type") != "user":
@@ -217,7 +232,7 @@ def new_usage(transcript, session):
                 if ev:
                     out.append(ev)
                 if agent is None:
-                    for extra in (limit_event(line, session), effort_event(line, session)):
+                    for extra in (limit_event(line, session), effort_event(line, session), interrupt_event(line, session)):
                         if extra:
                             out.append(extra)
         with open(state_path, "w") as f:
