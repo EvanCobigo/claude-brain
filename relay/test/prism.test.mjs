@@ -1,0 +1,151 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { load, init, session } from "./harness.mjs";
+
+const D = load(), P = load({ phone: true }), api = D.api;
+init(api);
+const pre = (ts, tool, input, id = "t" + ts) => [ts, { hook_event_name: "PreToolUse", tool_name: tool, tool_input: input, tool_use_id: id }];
+const post = (ts, tool, input, id, resp = {}) => [ts, { hook_event_name: "PostToolUse", tool_name: tool, tool_input: input, tool_use_id: id, tool_response: resp }];
+const fail = (ts, tool, input, id, error) => [ts, { hook_event_name: "PostToolUseFailure", tool_name: tool, tool_input: input, tool_use_id: id, error }];
+const ev = (ts, kind, extra = {}) => [ts, { hook_event_name: kind, ...extra }];
+const run = (pairs) => api.build(session(pairs));
+const same = (a, b) => assert.equal(JSON.stringify(a), JSON.stringify(b));   // values from the viewer's vm have other prototypes
+// a pulse as the nodes it passes through: C = Claude, S:id = a subagent, key = a node, sat:key = a satellite
+const name = (S, r) => r[0] === "c" ? "C" : r[0] === "s" ? "S:" + r[1] : r[0] === "t" ? "sat:" + r[1] : r[0] === "y" ? "Y" : r[0] === "m" ? "+" + r[1] : S.layers.sets[r[1]].nodes[r[2]]?.key;
+const routes = (S, o = {}) => S.layers.pulses.filter((p) => o.laser === undefined || !!p.laser === o.laser).map((p) => [p.from, ...p.via, p.to].map((r) => name(S, r)));
+const node = (S, key) => { for (const set of S.layers.sets) { const n = set.nodes.find((x) => x.key === key); if (n) return n; } };
+const sat = (S, key) => S.layers.sats.find((x) => x.key === key);
+
+test("flag parsing: flags as written, never their values", () => {
+  const p = api.parseSeg("python -abc x.py");
+  same(p.flags, ["-abc"]); same(p.files, ["x.py"]); assert.equal(p.prog, "python");
+  same(api.parseSeg("cargo test --release --test=auth -j4").flags, ["--release", "--test", "-j4"]);
+  same(api.parseSeg("git commit -m 'fix: a -b thing' --amend").flags, ["-m", "--amend"]);
+  same(api.parseSeg("head -1 f.txt").flags, []);       // a bare number is not a flag
+  same(api.parseSeg("ls -la -la").flags, ["-la"]);
+  assert.equal(api.shSplit("a && b | c; d 2>&1").length, 4);
+  assert.equal(api.shSplit("echo 'a && b'").length, 1);
+});
+
+test("path: Claude -> command -> flag -> file, and the result returns the same way", () => {
+  const c = { command: "python -abc x.py" };
+  const S = run([pre(100, "Bash", c, "a"), post(101, "Bash", c, "a", { stdout: "x".repeat(400) })]);
+  same(routes(S)[0], ["C", "sh:python", "sat:sh:python|-abc", "f:x.py"]);
+  same(routes(S)[1], ["f:x.py", "sat:sh:python|-abc", "sh:python", "C"]);
+  assert.equal(sat(S, "sh:python|-abc").kind, "fl"); assert.equal(sat(S, "sh:python|-abc").tool, "sh:python");
+});
+test("path: a command with flags but no file goes there and back; one light per flag; a command alone is unchanged", () => {
+  const S = run([pre(100, "Bash", { command: "ls -la -h" }, "a"), post(101, "Bash", { command: "ls -la -h" }, "a", {}), pre(110, "Bash", { command: "make" }, "b")]);
+  same(routes(S).slice(0, 2), [["C", "sh:ls", "sat:sh:ls|-la"], ["C", "sh:ls", "sat:sh:ls|-h"]]);
+  same(routes(S).slice(2), [["sat:sh:ls|-la", "sh:ls", "C"], ["sat:sh:ls|-h", "sh:ls", "C"], ["C", "sh:make"]]);
+});
+test("path: a direct Read, Edit or Write goes straight from Claude to the file", () => {
+  const S = run([pre(100, "Read", { file_path: "/r/src/a.rs" }), pre(110, "Edit", { file_path: "/r/src/a.rs", old_string: "a", new_string: "b" })]);
+  same(routes(S)[0], ["f:src/a.rs", "C"]);   // as in PR #9 a read flows from the file to Claude; an edit goes from Claude to the file
+  same(routes(S)[1], ["C", "f:src/a.rs"]);
+});
+test("path: a subagent's command goes Claude -> hexagon -> command -> flag -> file", () => {
+  const S = run([[100, { hook_event_name: "PreToolUse", agent_id: "ag1", agent_type: "Plan", tool_name: "Bash", tool_input: { command: "cat -n a.rs" }, tool_use_id: "q" }]]);
+  same(routes(S)[0], ["C", "S:ag1", "sh:cat", "sat:sh:cat|-n", "f:a.rs"]);
+});
+test("path: search goes Claude -> tool -> pattern -> each matched file that has a node (as in PR #9)", () => {
+  const g = { pattern: "fn rotate" }, resp = { filenames: ["/r/src/a.rs", "/r/src/none.rs"] };
+  const S = run([pre(90, "Read", { file_path: "/r/src/a.rs" }), pre(100, "Grep", g, "g"), post(101, "Grep", g, "g", resp)]), rs = routes(S).map((r) => r.join());
+  assert.ok(rs.includes("C,find:Grep,sat:find:Grep|fn rotate")); assert.ok(rs.includes("C,find:Grep,sat:find:Grep|fn rotate,f:src/a.rs"));
+  assert.ok(!rs.some((r) => r.includes("none.rs")));
+});
+
+test("hop delay: the light waits HOP_DELAY (0.4 s, one constant) at every node", () => {
+  assert.equal(api.HOP_DELAY, .4);
+  assert.ok(Math.abs(api.HOP - api.HOP * api.TRAVEL - api.HOP_DELAY) < 1e-9, "a hop is travel plus delay");
+  const pl = { from: ["c"], via: [["n", 1, 0]], to: ["n", 1, 1] };           // two hops
+  const wait = api.pulseLeg(pl, api.HOP * api.TRAVEL + api.HOP_DELAY / 2);   // halfway through the pause at the middle node
+  assert.equal(wait.u, 1); assert.ok(Math.abs(wait.dwell - .5) < 1e-9); assert.equal(api.pulseLeg(pl, api.HOP + .01).dwell, 0);
+  assert.equal(api.pulseLeg(pl, api.HOP + .01 * api.HOP).a[0], "n");      // then it is on the second hop
+});
+
+test("PR #9's look is kept: files are seeded at the same spots as before, and nothing hides or fades out of existence", () => {
+  const want = { "f:src/auth/token.rs": [-0.5025285442570956, 0.1275465409755687], "f:src/routes/login.rs": [-0.22011325885541275, 0.7667837577309201], "f:Cargo.toml": [-0.3049722526751288, -0.17027445482032683], "f:tests/auth_test.rs": [-0.6757413060838078, 0.09102538839892417] };
+  for (const [k, [x, z]] of Object.entries(want)) { const S = { phys: new Map() }, n = { key: k, pos: null }; api.seedNode(S, { nodes: [n] }, n); assert.ok(Math.abs(n.pos.x - x) < 1e-12 && Math.abs(n.pos.z - z) < 1e-12, k); }
+  const S = run([pre(100, "Read", { file_path: "/r/a.rs" }, "a"), pre(100 + 7200, "Read", { file_path: "/r/b.rs" }, "b")]);
+  assert.ok(node(S, "f:a.rs") && node(S, "f:b.rs"), "a node used two hours ago is still there");
+});
+test("tools and files are separate layers: tools clump by type near the centre, files spread wide", () => {
+  const kinds = ["sh", "find", "web", "mcp"], pairs = [];
+  for (let i = 0; i < 30; i++) for (const k of kinds) { const key = k === "sh" ? `sh:t${i}` : k === "find" ? `find:t${i}` : k === "web" ? `web:t${i}.com` : `mcp:s:t${i}`; const tool = k === "sh" ? ["Bash", { command: `t${i}` }] : k === "web" ? ["WebFetch", { url: `https://t${i}.com` }] : k === "mcp" ? ["mcp__s__t" + i, {}] : ["Grep", { pattern: "p" + i }]; pairs.push(pre(100 + pairs.length, tool[0], tool[1], "x" + pairs.length)); }
+  for (let i = 0; i < 100; i++) pairs.push(pre(500 + i, "Read", { file_path: `/r/src/d${i % 9}/f${i}.rs` }, "r" + i));
+  const sess = session(pairs), S = api.build(sess), set = S.layers.sets[1].nodes;
+  const tools = set.filter((n) => !api.isFileNode(n.key)), files = set.filter((n) => api.isFileNode(n.key));
+  assert.ok(tools.length >= 85 && files.length === 100);
+  assert.ok(tools.every((n) => Math.hypot(n.pos.x, n.pos.z) <= api.TOOL_R + 1e-9), "every tool is within about a third of the layer's radius");
+  let min = 9; for (let i = 0; i < tools.length; i++) for (let j = i + 1; j < tools.length; j++) min = Math.min(min, Math.hypot(tools[i].pos.x - tools[j].pos.x, tools[i].pos.z - tools[j].pos.z));
+  assert.ok(min >= api.TOOL_SEP * .999, "no overlap " + min);
+  const g = (n) => api.toolGroup(n.key), cen = {}; for (const k of [0, 1, 2, 3]) { const m = tools.filter((n) => g(n) === k); cen[k] = [m.reduce((a, n) => a + n.pos.x, 0) / m.length, m.reduce((a, n) => a + n.pos.z, 0) / m.length]; }
+  for (const k of [0, 1, 2, 3]) for (const o of [0, 1, 2, 3]) if (o !== k) { const m = tools.filter((n) => g(n) === k), d = (c) => m.reduce((a, n) => a + Math.hypot(n.pos.x - cen[c][0], n.pos.z - cen[c][1]), 0) / m.length; assert.ok(d(k) < d(o), `clump ${k} sits nearer its own centre than ${o}'s`); }
+  assert.ok(Math.max(...files.map((n) => Math.hypot(n.pos.x, n.pos.z))) > .6, "files spread wide");
+  assert.ok(api.nodePos(S, 1, set.indexOf(tools[0]))[1] > api.nodePos(S, 1, set.indexOf(files[0]))[1], "the tools plane is above the files plane");
+  const before = new Map(tools.map((n) => [n.key, [n.pos.x, n.pos.z]]));
+  for (let i = 0; i < 50; i++) { S.phys.t = Date.now() / 1000 - .5; api.stepNodes(S, 600); }
+  for (const n of tools) same([n.pos.x, n.pos.z], before.get(n.key));            // a tool stays in its clump
+});
+test("caps: 300 tools and 300 files on a desktop, 120 on an iPhone, the rest fold into +N", () => {
+  assert.equal(api.CAP_KIND, 300); assert.equal(P.api.CAP_KIND, 120);
+  const mk = (n) => [...Array.from({ length: n }, (_, i) => pre(100 + i, "Read", { file_path: `/r/f${i}.rs` }, "r" + i)), ...Array.from({ length: n }, (_, i) => pre(100 + n + i, "Bash", { command: `tool${i}` }, "b" + i))];
+  const S = run(mk(310)), set = S.layers.sets[1]; assert.equal(set.nodes.filter((n) => api.isFileNode(n.key)).length, 300); assert.equal(set.nodes.filter((n) => !api.isFileNode(n.key)).length, 300); assert.equal(set.folded.size, 20);
+  init(P.api); const S2 = P.api.build(session(mk(130))); init(api); const set2 = S2.layers.sets[1];
+  assert.equal(set2.nodes.filter((n) => P.api.isFileNode(n.key)).length, 120); assert.equal(set2.folded.size, 20);
+});
+
+test("satellites: flags (up to 8 per command), functions of an edit, test cases of a test file", () => {
+  const S = run([pre(100, "Bash", { command: "tool -a -b -c -d -e -f -g -h -i -j" }, "a")]);
+  assert.equal(S.layers.sats.filter((x) => x.tool === "sh:tool").length, 8);
+  const code = "#[test]\nfn refresh_rotates() {}\nfn rotate_token() {}\n";
+  const S2 = run([pre(100, "Write", { file_path: "/r/tests/auth_test.rs", content: code }, "w"), pre(110, "Edit", { file_path: "/r/src/t.rs", old_string: "", new_string: "fn issue_pair() {}\n" }, "e")]);
+  assert.equal(sat(S2, "f:tests/auth_test.rs|refresh_rotates").kind, "tc"); assert.equal(sat(S2, "f:tests/auth_test.rs|rotate_token").kind, "fn"); assert.equal(sat(S2, "f:src/t.rs|issue_pair").kind, "fn");
+  assert.ok(routes(S2).some((r) => r.join() === "C,f:src/t.rs,sat:f:src/t.rs|issue_pair"));
+  same(api.fnNames("def a():\n const b = (x) => 1\n function c() {}"), ["a", "c", "b"]);
+  same(api.tcNames("it('adds', () => {})\ndef test_x(): pass"), ["test_x", "adds"]);
+});
+test("test cases turn green or red from a test run", () => {
+  const w = { file_path: "/r/tests/a_test.rs", content: "#[test]\nfn good() {}\n#[test]\nfn bad() {}\n" }, c = { command: "cargo test" };
+  const S = run([pre(100, "Write", w, "w"), pre(110, "Bash", c, "b"), post(111, "Bash", c, "b", { stdout: "test good ... ok\ntest bad ... FAILED\n" })]);
+  assert.equal(sat(S, "f:tests/a_test.rs|good").state, "pass"); assert.equal(sat(S, "f:tests/a_test.rs|bad").state, "fail");
+  assert.ok(routes(S).some((r) => r.join() === "sat:f:tests/a_test.rs|bad,f:tests/a_test.rs,sh:cargo,C"), "the result returns test case -> file -> command -> Claude");
+  same(api.testResults("test a::b ... ok\n--- FAIL: TestX\n  ✓ works (3 ms)").sort((a, b) => a.name < b.name ? -1 : 1), [{ name: "b", ok: true }, { name: "TestX", ok: false }, { name: "works", ok: true }].sort((a, b) => a.name < b.name ? -1 : 1));
+});
+test("git: a branch node and each commit a satellite of it, with the files it included", () => {
+  const add = { command: "git add src/a.rs" }, cm = { command: "git commit -m 'Add a thing'" };
+  const S = run([pre(100, "Edit", { file_path: "/r/src/a.rs", old_string: "", new_string: "x" }, "e"), pre(105, "Bash", { command: "git checkout -b feat/x" }, "b"), pre(110, "Bash", add, "a"),
+    pre(120, "Bash", cm, "c"), post(121, "Bash", cm, "c", { stdout: "[feat/x abc1234] Add a thing\n 1 file changed" })]);
+  assert.ok(node(S, "br:feat/x")); const c = sat(S, "br:feat/x|abc1234");
+  assert.equal(c.kind, "cm"); same(c.files, ["f:src/a.rs"]); assert.match(c.label, /^abc1234 Add a thing/);
+  assert.ok(routes(S).some((r) => r.join() === "C,sh:git,br:feat/x,sat:br:feat/x|abc1234"));
+  same(api.commitOf("[main (root-commit) 1a2b3c4] first"), { branch: "main", hash: "1a2b3c4", msg: "first" });
+});
+test("the new you nodes: todo items, prompts (their packets rise from the node), approvals, questions, PRs", () => {
+  const td = (st) => ({ todos: [{ content: "Write tests", activeForm: "Writing tests", status: st }, { content: "Ship", activeForm: "Shipping", status: "pending" }] });
+  const q = { questions: [{ question: "?" }] }, pr = { command: "gh pr create --title 'Rotate tokens'" }, mg = { command: "gh pr merge 12 --squash" };
+  const S = run([pre(100, "TodoWrite", td("pending"), "t1"), pre(110, "TodoWrite", td("in_progress"), "t2"), pre(120, "TodoWrite", td("completed"), "t3"),
+    ev(130, "UserPromptSubmit", { prompt: "please add refresh token rotation to the login route and update every test" }),
+    pre(140, "Bash", { command: "ls" }, "a"), ev(141, "PermissionRequest", { tool_name: "Bash", tool_use_id: "a" }), post(145, "Bash", { command: "ls" }, "a", {}),
+    pre(150, "Write", { file_path: "/r/.env", content: "x" }, "w"), ev(151, "PermissionRequest", { tool_name: "Write", tool_use_id: "w" }), ev(153, "PermissionDenied", { tool_name: "Write", tool_use_id: "w" }), fail(153, "Write", { file_path: "/r/.env" }, "w", "The user doesn't want to proceed"),
+    pre(160, "AskUserQuestion", q, "q"), pre(170, "Bash", pr, "p"), post(171, "Bash", pr, "p", { stdout: "https://github.com/acme/api/pull/12" })]);
+  assert.equal(node(S, "todo:1").state, "done"); assert.equal(node(S, "todo:2").state, "pending");
+  assert.ok(S.layers.pulses.some((p) => p.laser && name(S, p.to) === "todo:1"), "a laser down to a todo item when Claude ticks it");
+  const pn = node(S, "prompt:130"); assert.ok(pn && !JSON.stringify([pn.label, pn.what, pn.hist]).includes("refresh"), "the words are never shown");
+  const i = S.layers.sets[3].nodes.indexOf(pn); assert.ok(S.talk.waves.filter((w) => w.from[1] === 3 && w.from[2] === i).length >= 2 && S.talk.packets.length === 0, "packets rise from the prompt's node, not from a random user node");
+  assert.equal(node(S, "appr:141").state, "allowed"); assert.equal(node(S, "appr:151").state, "denied");
+  assert.ok(!node(S, "f:.env").scar, "a refused tool is not a failure of the tool");
+  assert.equal(node(S, "ask:160").state, "waiting");
+  assert.match(node(S, "pr:acme/api#12").label, /^#12 Rotate tokens/); assert.equal(node(S, "pr:acme/api#12").state, "open");
+  const S2 = run([pre(160, "AskUserQuestion", q, "q"), post(170, "AskUserQuestion", q, "q", {}), pre(180, "Bash", pr, "p"), post(181, "Bash", pr, "p", { stdout: "https://github.com/acme/api/pull/12" }), pre(200, "Bash", mg, "m"), post(201, "Bash", mg, "m", {})]);
+  assert.equal(node(S2, "ask:160").state, "answered"); assert.equal(node(S2, "pr:acme/api#12").state, "merged"); assert.match(node(S2, "pr:acme/api#12").label, /merged/);
+});
+test("the you ring, screenshots, read -> edit and error -> fix lines are still as in PR #9", () => {
+  const b = { command: "cargo build" };
+  const S = run([pre(100, "Read", { file_path: "/r/a.rs" }, "r"), pre(105, "Bash", b, "b"), fail(106, "Bash", b, "b", "error"), pre(110, "Edit", { file_path: "/r/b.rs", old_string: "", new_string: "x" }, "e"),
+    pre(120, "Bash", b, "b2"), post(121, "Bash", b, "b2", {}), pre(130, "mcp__playwright__browser_take_screenshot", { filename: "a.png" }, "s"), pre(140, "Read", { file_path: "/r/CLAUDE.md" }, "c")]);
+  assert.ok(S.layers.traces.some((t) => t.kind === "read" && t.from === "f:a.rs" && t.to === "f:b.rs"));
+  const fix = S.layers.traces.find((t) => t.kind === "fix"); assert.equal(fix.from, "sh:cargo"); assert.equal(fix.to, "f:b.rs"); assert.equal(fix.resolved, 121);
+  assert.equal(S.layers.sets[2].nodes.map((n) => n.key).join(), "screenshot,intent:CLAUDE.md");
+});

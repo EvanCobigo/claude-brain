@@ -1,5 +1,34 @@
 # claude-brain
 
+**The web viewer is the only view going forward.** `relay/src/viewer.html`, fed through the relay, works in a desktop browser and on an iPhone. The PC terminal view and `claude-brain.exe` are frozen: not changed or rebuilt, and the sections below that describe them are the old design. The Rust code is changed only where it collects data for the web viewer (hooks, transcript reading, relay, the demo).
+
+**PR #9's look is the baseline** (same size, panel widths, fonts, node positions, shapes and movement; nodes always visible; the ring of user nodes around `you` as it was; tap a node for its last five actions, no hover). The features below were added on top of it.
+
+Try it without Claude or Cloudflare:
+
+```
+cd relay && node dev-relay.mjs 8787                       # a local relay; open http://127.0.0.1:8787/#key=x
+claude-brain demo-feed http://127.0.0.1:8787 --key x --speed 6   # the scripted demo with every node type below
+cd relay && npm test                                      # tests of the viewer's logic (Node 20+, no dependencies)
+```
+`node dev-relay.mjs 8787 old=path/to/other-viewer.html` also serves another viewer file at `/old`, to compare versions on the same events.
+
+## Added on top of PR #9
+
+- **Tools and files as separate layers.** PR #9's middle layer is now two planes: **tools** above (shell command names, web domains, connectors, skills, repos, git branches) as small bright warm **diamonds** packed into small clumps near the centre, one clump per type (Bash, Grep/Glob, web, MCP and skills); **files** below as larger soft cool **circles**, scattered and drifting exactly as before. A legend in the view shows the same shapes. Up to 300 nodes each on a desktop and 120 on an iPhone, then `+N`. Read/Edit/Write make no tool node (they go straight to the file), so they have no clump of their own.
+- **Flag satellites.** Each shell command's flags are tiny satellites around its node, as written (`-abc` is one, `--name=value` gives `--name`, never the value). `python -abc x.py` lights Claude → `python` → `-abc` → `x.py` and back through the same nodes; one light per flag; a command with flags but no file goes Claude → command → flag and back.
+- **Function, test case and commit satellites.** The functions an edit changed (found from `fn`, `def`, `function`, `func` and arrow functions in the edit) and, in a test file, its test cases (`#[test]`, `def test_`, `it("…")`, `func TestX`) hang on their file; test cases turn green or red from the next test run's output (cargo, pytest, jest, go) and the result returns test case → file → command → Claude. Each `git commit` adds the branch as a tool node and the commit (short hash and the first words of its message) as a satellite of it, with faint lines to the files it included (those staged with `git add`, or edited since the last commit for `-a` or when nothing is staged: a best guess). The path is Claude → `git` → branch → commit. Satellites use PR #9's timing for search-pattern satellites (hidden until used, gone after a minute), up to 8 per parent and `+N` for the rest.
+- **Hop delay.** A light waits 0.4 s at every node (one constant, `HOP_DELAY`), which pulses as it arrives.
+- **New you nodes**, among PR #9's ring and handed-over nodes without moving them: each **todo item** (dim when added, lit when Claude starts it, a laser when it ticks it; PR #9's single `todo 4/5` node is still there), each **prompt** (its phrase packets of 2 to 5 words rise from its node; the words are never shown), each **permission** you answered (green allowed, red denied, a wave up to Claude), each **question** Claude asked (ringed while it waits, a laser down when asked and a wave up when answered), each **PR** the session opens (`#12 title`, a laser from Claude, then `· merged` or `· closed`), and the plan file, `CLAUDE.md`, `DESIGN.md`, `PLAN.md` as before. Caps (desktop; about half on iPhone): 30 todos, 20 prompts, 20 approvals, 10 questions, 10 PRs, newest kept.
+- **Denied permissions.** `claude-brain install` now also hooks `PermissionDenied` (re-run it). An approval is a `PermissionRequest`; it is *allowed* when that tool's `PostToolUse` arrives and *denied* on a `PermissionDenied` event, a failure saying the user declined, or an interrupt or new prompt while it was open. A question is an `AskUserQuestion` call, answered when its result arrives. A PR comes from `gh pr create` output (or a GitHub connector's `create_pull_request`), merged or closed by `gh pr merge|close` or the connector.
+- **Local dev relay** (`relay/dev-relay.mjs`) and tests (`relay/test`).
+
+Not included (they would not fit PR #9's look, or were not asked for this time): packages and local servers as tool nodes, compaction and model-switch markers around the Claude node, nodes hidden until used, fixed seeded positions and vertical-only gravity, and the hover tooltip.
+
+---
+
+# claude-brain (the PC terminal view, frozen)
+
 A terminal dashboard that runs beside Claude Code and shows, live, what Claude is doing:
 
 - **Goal bar**: the latest prompt, the todo item in progress, todo progress and elapsed time. `g` shows goal history.

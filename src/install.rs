@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
-pub const EVENTS: [&str; 15] = [
+pub const EVENTS: [&str; 16] = [
     "SessionStart",
     "SessionEnd",
     "UserPromptSubmit",
@@ -22,6 +22,7 @@ pub const EVENTS: [&str; 15] = [
     "PostCompact",
     "Notification",
     "PermissionRequest",
+    "PermissionDenied",
 ];
 
 pub fn settings_path(project: &Path, user: bool) -> Result<PathBuf> {

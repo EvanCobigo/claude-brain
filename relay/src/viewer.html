@@ -220,6 +220,113 @@ function summary(tool, input) {
   return oneLine(tool + (d ? " " + d : ""), 60);
 }
 
+// ==== CORE: logic added on top of PR #9's look (loaded by relay/test/prism.test.mjs, so it touches no DOM) ====
+const IS_PHONE = (() => { const f = globalThis.__CB_PHONE; if (f !== undefined) return !!f; try { return /iPhone|iPod/.test(navigator.userAgent) || innerWidth < 600; } catch (e) { return false; } })();
+const HOP_DELAY = .4;        // seconds a light waits at every node on its way (the one tunable for the pause)
+const HOP_TRAVEL = .5;       // seconds a light takes to cross one hop
+const MAX_SATS = 8;          // satellites one parent shows; the rest are counted as "+N"
+const CAP_KIND = IS_PHONE ? 120 : 300;   // tools and files each hold this many nodes before folding into "+N"
+const YOU_CAPS = { todo: 30, prompt: 20, appr: 20, ask: 10, pr: 10 };
+const youCap = (key) => Math.max(3, Math.round((YOU_CAPS[String(key).split(":")[0]] || 24) * (IS_PHONE ? .5 : 1)));
+const isFileNode = (k) => String(k).startsWith("f:");
+const TOOL_RGB = [255, 176, 60], FILE_RGB = [110, 150, 255];   // tools: warm, files: cool (the legend uses the same)
+const TOOL_Y = .2, FILE_Y = -.2;      // the tools plane above the files plane, inside PR #9's middle layer
+const TOOL_R = .34, TOOL_SEP = IS_PHONE ? .026 : .03, YOU_SEP = .085;
+const TOOL_GROUPS = { sh: 0, gh: 0, br: 0, find: 1, web: 2, mcp: 3, skill: 3 };   // Bash / Grep+Glob / web / MCP: each type forms its own clump
+const toolGroup = (key) => TOOL_GROUPS[String(key).split(":")[0]] ?? 0;
+const gauss = (h, salt) => Math.sqrt(-2 * Math.log(Math.max(1e-6, unit(h, salt)))) * Math.cos(2 * Math.PI * unit(h, salt + 1));
+// tools: packed tightly into a small cluster near the centre of their layer, one clump per type; the spot is chosen from the name
+function placeTool(key, others) {
+  const h = fnv(key), ca = (toolGroup(key) + .5) * Math.PI / 2 + .4; let best = null, roomBest = -1;
+  for (let k = 0; k < 48; k++) {
+    let x = .15 * Math.cos(ca) + gauss(h, 3 + 2 * k) * (.05 + .007 * k), z = .15 * Math.sin(ca) + gauss(h, 4 + 2 * k) * (.05 + .007 * k); const r = Math.hypot(x, z); if (r > TOOL_R) { x *= TOOL_R / r; z *= TOOL_R / r; }
+    let room = 9; for (const o of others) { const d = Math.hypot(o.x - x, o.z - z) - TOOL_SEP; if (d < room) { room = d; if (room < 0) break; } }
+    if (room >= 0) return { x, z }; if (room > roomBest) { roomBest = room; best = { x, z }; }
+  }
+  return best;
+}
+// new nodes on the you layer (todos, prompts, approvals, questions, PRs): they sit among PR #9's ring slots without touching them
+function placeYou(key, others) {
+  const h = fnv(key), kh = fnv("you:" + String(key).split(":")[0]), ca = unit(kh, 1) * 2 * Math.PI; let best = null, roomBest = -1;
+  for (let k = 0; k < 48; k++) {
+    let x = .55 * Math.cos(ca) + gauss(h, 3 + 2 * k) * (.16 + .012 * k), z = .55 * Math.sin(ca) + gauss(h, 4 + 2 * k) * (.16 + .012 * k); const r = Math.hypot(x, z);
+    if (r > .9) { x *= .9 / r; z *= .9 / r; } else if (r < .14) { x = x / Math.max(r, 1e-6) * .14; z = z / Math.max(r, 1e-6) * .14; }
+    let room = 9; for (const o of others) { const d = Math.hypot(o.x - x, o.z - z) - YOU_SEP; if (d < room) { room = d; if (room < 0) break; } }
+    if (room >= 0) return { x, z }; if (room > roomBest) { roomBest = room; best = { x, z }; }
+  }
+  return best;
+}
+// ---- reading a shell command: segments, a command's name, its flags (as written, never their values), files, packages, servers ----
+function shSplit(cmd) {
+  cmd = String(cmd || ""); { const i = cmd.indexOf("<<"); if (i >= 0) { const nl = cmd.indexOf("\n", i); cmd = nl >= 0 ? cmd.slice(0, nl) : cmd; } }  // a heredoc's body is data
+  const segs = []; let cur = "", q = "";
+  for (let i = 0; i < cmd.length; i++) {
+    const c = cmd[i];
+    if (q) { cur += c; if (c === "\\" && q === '"' && i + 1 < cmd.length) cur += cmd[++i]; else if (c === q) q = ""; continue; }
+    if (c === '"' || c === "'" || c === "`") { q = c; cur += c; continue; }
+    if (c === "\\" && i + 1 < cmd.length) { cur += c + cmd[++i]; continue; }
+    if (c === "&" && (cur.endsWith(">") || cmd[i + 1] === ">")) { cur += c; continue; }   // 2>&1, &>
+    if (c === ";" || c === "\n" || c === "|" || c === "&") { if ((c === "|" || c === "&") && cmd[i + 1] === c) i++; if (cur.trim()) segs.push(cur.trim()); cur = ""; continue; }
+    cur += c;
+  }
+  if (cur.trim()) segs.push(cur.trim());
+  return segs;
+}
+const shTokens = (seg) => String(seg).match(/"(?:[^"\\]|\\.)*"|'[^']*'|`[^`]*`|(?:\\.|[^\s"'`\\])+/g) || [];
+const FILE_EXT = new Set(["rs","py","js","ts","tsx","jsx","json","toml","md","html","css","go","sh","yml","yaml","txt","c","h","cpp","java","rb","php","sql","lock","cs","swift","mjs","cjs","kt","vue","svelte"]);
+const fileArg = (t) => { t = String(t).replace(/^["'`,]+|["'`,]+$/g, ""); if (!t || /\s/.test(t) || t.startsWith("-") || /:\/\/|[=*$]/.test(t)) return null; const e = t.includes(".") ? t.slice(t.lastIndexOf(".") + 1) : ""; return FILE_EXT.has(e) ? t : null; };
+const FLAG_RE = /^--?[A-Za-z][\w.-]*(=|$)/;
+// the flags of one command: each as written (-abc stays one flag), a --name=value gives --name, no values
+const flagsOf = (toks) => { const out = []; for (const t of toks) if (FLAG_RE.test(t)) { const f = t.split("=")[0]; if (!out.includes(f)) out.push(f); } return out; };
+const WRAP = new Set(["sudo", "time", "nohup", "env", "exec", "command", "nice"]);
+function parseSeg(seg) {
+  const toks = shTokens(seg);
+  while (toks.length && ((/^[A-Za-z_]\w*=/.test(toks[0])) || WRAP.has(toks[0]))) toks.shift();
+  if (!toks.length) return null;
+  const prog = toks[0].replace(/^["'`]+|["'`]+$/g, "").split(/[\\/]/).pop(); if (!prog) return null;
+  let rest = toks.slice(1); if (prog === "git" && rest[0] === "-C" && rest.length > 2) rest = rest.slice(2);
+  const args = rest.filter((x) => !x.startsWith("-")), plain = args.filter((x) => !/^["'`]/.test(x));
+  return { prog, toks: rest, flags: flagsOf(rest), args, sub: plain[0] || "", files: [...new Set(args.map(fileArg).filter(Boolean))].slice(0, 3), seg };
+}
+const isTestCmd = (prog, args) => ["pytest", "jest", "vitest", "ctest", "rspec", "phpunit"].includes(prog) || args.slice(0, 2).some((a) => ["test", "nextest", "t"].includes(a));
+
+// ---- code in an edit or a file: the functions it defines and, in a test file, its test cases ----
+const isTestPath = (p) => /(^|\/)(tests?|__tests__|specs?)\//i.test(p) || /[._-](test|spec)\.[a-z]+$/i.test(p) || /(^|\/)test_[^/]+\.py$/.test(p) || /_test\.(go|rs|py)$/.test(p);
+function tcNames(code) {
+  code = String(code || ""); const out = [];
+  for (const m of code.matchAll(/#\[(?:\w+::)?test[^\]]*\]\s*(?:#\[[^\]]*\]\s*)*(?:pub\s+)?(?:async\s+)?fn\s+([A-Za-z_]\w*)/g)) out.push(m[1]);
+  for (const m of code.matchAll(/^\s*(?:async\s+)?def\s+(test\w*)\s*\(/gm)) out.push(m[1]);
+  for (const m of code.matchAll(/\b(?:it|test)(?:\.\w+)?\s*\(\s*(["'`])(.{1,60}?)\1/g)) out.push(m[2]);
+  for (const m of code.matchAll(/\bfunc\s+(Test\w*)\s*\(/g)) out.push(m[1]);
+  return [...new Set(out)].slice(0, 12);
+}
+function fnNames(code, skip) {
+  code = String(code || ""); const out = [], res = [/\bfn\s+([A-Za-z_]\w*)/g, /\bdef\s+([A-Za-z_]\w*)/g, /\bfunction\s*\*?\s+([A-Za-z_$][\w$]*)/g, /\bfunc\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)/g,
+    /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/g];
+  for (const re of res) for (const m of code.matchAll(re)) out.push(m[1]);
+  const drop = new Set(skip || []);
+  return [...new Set(out)].filter((n) => !drop.has(n)).slice(0, 6);
+}
+// test results in a command's output: [{name, ok}] (cargo, pytest -v, jest, go test)
+function testResults(text) {
+  const out = []; text = String(text || "");
+  for (const m of text.matchAll(/^test\s+(\S+)\s+\.\.\.\s+(ok|FAILED)\b/gm)) out.push({ name: m[1].split("::").pop(), ok: m[2] === "ok" });
+  for (const m of text.matchAll(/^(\S+?)::(?:\w+::)*(\w+)\s+(PASSED|FAILED|ERROR)\b/gm)) out.push({ name: m[2], ok: m[3] === "PASSED" });
+  for (const m of text.matchAll(/^\s*(?:FAILED|ERROR)\s+\S+?::(?:\w+::)*(\w+)/gm)) out.push({ name: m[1], ok: false });
+  for (const m of text.matchAll(/^\s*([✓√✔✕×✗])\s+(.+?)(?:\s+\(\d+\s*ms\))?\s*$/gm)) out.push({ name: m[2], ok: /[✓√✔]/.test(m[1]) });
+  for (const m of text.matchAll(/^\s*--- (PASS|FAIL): (\w+)/gm)) out.push({ name: m[2], ok: m[1] === "PASS" });
+  return out;
+}
+// `[main abc1234] message` after a git commit
+function commitOf(text) { const m = String(text || "").match(/^\[([^\]\s]+)(?: \([^)]*\))? ([0-9a-f]{7,40})\]\s*(.*)$/m); return m ? { branch: m[1], hash: m[2].slice(0, 7), msg: m[3].trim() } : null; }
+// the title a `gh pr create` was given
+const prTitleOf = (cmd) => { const m = String(cmd || "").match(/(?:--title|-t)(?:=|\s+)("(?:[^"\\]|\\.)*"|'[^']*'|[^\s"']+)/); return m ? m[1].replace(/^["']|["']$/g, "") : ""; };
+const prRefOf = (text) => { const m = String(text || "").match(/github\.com\/([^\s/]+)\/([^\s/]+)\/pull\/(\d+)/); return m ? { repo: m[1] + "/" + m[2], n: +m[3] } : null; };
+
+// ==== END CORE ====
+
+const newLayers = (newNode) => ({ sets: [0, 1, 2, 3].map(() => ({ nodes: [], folded: new Set(), more: newNode("+", "+", 0) })), subs: [], pulses: [], links: new Map(), recentEdit: null, leads: [], trail: [], traces: [], reads: [], openFail: [], reruns: new Map(), sats: [],
+  pending: [], todos: new Map(), asks: new Map(), staged: new Set(), edited: new Set(), tcOwner: new Map(), gitOps: new Map() });
 // ---------- the model of one session ----------
 const TEST_CMD = /cargo (test|nextest)|npm (run )?test|npm t\b|yarn test|pnpm test|bun test|pytest|unittest|go test|jest|vitest|mvn test|gradle test|dotnet test|rspec|phpunit|ctest/i;
 function newSession(id) {
@@ -337,20 +444,23 @@ function build(sess) {
   // 0 Claude (no nodes), 1 everything Claude uses, 2 the user: what is handed over. ----
   const newNode = (key, label, ts) => ({ key, label, count: 0, what: "", lastTs: ts, level: 0, lt: 0, color: 0, hist: [] });
   const note = (n, ts, what) => { n.hist.push([ts, what]); if (n.hist.length > 5) n.hist.shift(); };
-  const L = S.layers = { sets: [0, 1, 2].map(() => ({ nodes: [], folded: new Set(), more: newNode("+", "+", 0) })), subs: [], pulses: [], links: new Map(), recentEdit: null, leads: [], trail: [], traces: [], reads: [], openFail: [], reruns: new Map(), sats: [] };
+  const L = S.layers = newLayers(newNode);
   S.phys = sess.phys;
   const nAct = (n, t) => n.level * Math.pow(.5, Math.max(0, t - n.lt) / 3);
   const fire = (n, ts, amt) => { n.level = Math.min(1, nAct(n, ts) + amt); n.lt = ts; n.lastTs = ts; n.count++; };
+  // tools and files each hold up to CAP_KIND nodes (300, or 120 on a phone); the you ring is as in PR #9; the new you nodes have a cap per kind. Past a cap the least used (the oldest, for you nodes) fold into "+N".
+  const kindOfKey = (k) => String(k).split(":")[0];
+  const placeNew = (set, l, n) => { if (l === 1) seedNode(S, set, n); else if (l === 3) seedYou(S, n); };
   const touch = (l, key, label, what, ts, color, via) => {
-    const cap = l === 1 ? CAP_MID : CAP_BOT;
     const set = L.sets[l]; let n = set.nodes.find((x) => x.key === key);
     if (n) { fire(n, ts, .8); note(n, ts, what); n.what = what; n.label = label; n.color = color; n.via = via; return set.nodes.indexOf(n); }
-    n = newNode(key, label, ts); n.what = what; n.color = color; n.via = via;
+    n = newNode(key, label, ts); n.what = what; n.color = color; n.via = via; n.kind = kindOfKey(key);
     if (set.folded.has(key)) { fire(set.more, ts, .8); set.more.via = via; set.more.what = label + " " + what; note(set.more, ts, set.more.what); return -1; }
     fire(n, ts, .8); note(n, ts, what);
-    if (set.nodes.length < cap) { set.nodes.push(n); if (l === 1) seedNode(S, set, n); return set.nodes.length - 1; }
-    let v = 0; set.nodes.forEach((x, i) => { const y = set.nodes[v]; if (x.count < y.count || (x.count === y.count && x.lastTs < y.lastTs)) v = i; });
-    const old = set.nodes[v]; set.nodes[v] = n; if (l === 1) seedNode(S, set, n); set.more.count += old.count; set.more.lastTs = Math.max(set.more.lastTs, old.lastTs); set.folded.add(old.key);
+    const pool = l === 1 ? set.nodes.filter((x) => isFileNode(x.key) === isFileNode(key)) : l === 3 ? set.nodes.filter((x) => x.kind === n.kind) : set.nodes, cap = l === 1 ? CAP_KIND : l === 3 ? youCap(key) : CAP_BOT;
+    if (pool.length < cap) { set.nodes.push(n); placeNew(set, l, n); return set.nodes.length - 1; }
+    let victim = pool[0]; for (const x of pool) { if (l === 3 ? x.lastTs < victim.lastTs : (x.count < victim.count || (x.count === victim.count && x.lastTs < victim.lastTs))) victim = x; }
+    const v = set.nodes.indexOf(victim), old = victim; set.nodes[v] = n; placeNew(set, l, n); set.more.count += old.count; set.more.lastTs = Math.max(set.more.lastTs, old.lastTs); set.folded.add(old.key);
     return v;
   };
   const finished = (id) => ["done", "failed"].includes(S.agents.get(id)?.status);
@@ -388,46 +498,52 @@ function build(sess) {
   const isTestCmd = (prog, args) => ["pytest","jest","vitest","ctest","rspec","phpunit"].includes(prog) || args.slice(0, 2).some((a) => ["test","nextest","t"].includes(a));
   const bashActs = (cmd, cwd, R) => {
     const out = [], seen = new Set();
-    // a heredoc's body is data, not commands: keep only the line that starts it
-    { const i = String(cmd || "").indexOf("<<"); if (i >= 0) { const nl = cmd.indexOf("\n", i); cmd = nl >= 0 ? cmd.slice(0, nl) : cmd; } }
-    const segs = String(cmd || "").replace(/&&|\|\||;|\|/g, "\n").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 6);
-    for (const seg of segs) {
-      const toks = seg.split(/\s+/);
-      while (toks.length && ((/=/.test(toks[0]) && !toks[0].startsWith("-")) || ["sudo", "time"].includes(toks[0]))) toks.shift();
-      const prog = toks[0]; if (!prog || ["cd", "echo", "export"].includes(prog)) continue;
-      let rest = toks.slice(1); if (prog === "git" && rest[0] === "-C" && rest.length > 2) rest = rest.slice(2);
-      const args = rest.filter((x) => !x.startsWith("-")), sub = args[0] || "";
-      if (prog === "git" && ["push","pull","fetch","clone","ls-remote"].includes(sub)) {
+    for (const seg of shSplit(cmd).slice(0, 6)) {
+      const p = parseSeg(seg); if (!p || ["cd", "echo", "export"].includes(p.prog)) continue;
+      const prog = p.prog, args = p.args, sub = args[0] || "", toks = [prog, ...p.toks];
+      if (prog === "git" && ["push", "pull", "fetch", "clone", "ls-remote"].includes(sub)) {
         const repo = repoOf(toks, cwd), what = sub === "push" && args[2] ? "push " + args[2] : sub;
         out.push(act_(1, "gh:" + repo, repo.split("/").pop(), what, sub === "push" ? (args[2] || "push") : sub, sub !== "push")); continue;
       }
       if (prog === "gh") {
         const repo = repoOf(toks, cwd), what = "gh " + args.slice(0, 2).join(" ");
-        out.push(act_(1, "gh:" + repo, repo.split("/").pop(), what, what.slice(3), ["list","view","status","diff","checks"].includes(args[1]))); continue;
+        out.push(act_(1, "gh:" + repo, repo.split("/").pop(), what, what.slice(3), ["list", "view", "status", "diff", "checks"].includes(args[1]))); continue;
       }
-      // one node per command name; the full command is what it last did
-      if (!seen.has(prog)) { seen.add(prog); out.push(act_(1, "sh:" + prog, "$ " + prog, oneLine(seg, 40), oneLine(prog + " " + sub, 14), false, isTestCmd(prog, args))); }
+      // one node per command name; the full command is what it last did; its flags are satellites around it (as written, never their values)
+      if (!seen.has(prog)) { seen.add(prog); const a = act_(1, "sh:" + prog, "$ " + prog, oneLine(seg, 40), oneLine(prog + " " + p.sub, 14), false, isTestCmd(prog, p.args)); a.flags = p.flags.slice(0, MAX_SATS); out.push(a); }
+      else { const c = out.find((x) => x.key === "sh:" + prog); for (const f of p.flags) if (c.flags && c.flags.length < MAX_SATS && !c.flags.includes(f)) c.flags.push(f); }
+      const carrier = out.findIndex((x) => x.key === "sh:" + prog), cAct = out[carrier];
       // a file named on the command line is its own node, used by this command
-      const reads = ["cat","head","tail","less","bat","grep","rg","wc","sed","awk","diff","nl"].includes(prog);
-      const carrier = out.findIndex((x) => x.key === "sh:" + prog);
-      for (const t of toks.slice(1).map(fileArg).filter(Boolean).slice(0, 3)) { const path = R(t), name = base(path), a = fileAct(path, prog + " " + name, name, reads, false); a.after = carrier >= 0 ? carrier : null; out.push(a); }
+      const reads = ["cat", "head", "tail", "less", "bat", "grep", "rg", "wc", "sed", "awk", "diff", "nl"].includes(prog), keys = [];
+      for (const t of p.files) { const path = R(t), name = base(path), a = fileAct(path, prog + " " + name, name, reads, false); a.after = carrier >= 0 ? carrier : null; out.push(a); keys.push(a.key); }
+      if (prog === "git") {   // branches, and what a commit will include
+        const plain = args.filter((x) => !/^["'`]/.test(x)), nw = p.flags.some((f) => ["-b", "-B", "-c", "-C"].includes(f));
+        if (p.sub === "add") cAct.git = { op: "add", files: keys, all: plain.includes(".") || p.flags.some((f) => f === "-A" || f === "--all") };
+        else if (p.sub === "commit") cAct.git = { op: "commit", all: p.flags.some((f) => /^-[a-z]*a[a-z]*$/.test(f) || f === "--all") };
+        else if (["checkout", "switch", "branch"].includes(p.sub) && plain[1] && !/^[./~]|\.\w+$/.test(plain[1]) && (nw || p.sub !== "branch" || !p.flags.some((f) => ["-d", "-D", "-m", "-M", "--delete"].includes(f)))) {
+          const b = act_(1, "br:" + plain[1], plain[1], p.sub === "branch" || nw ? "created" : "switched to", plain[1], false); b.after = carrier; out.push(b); L.branch = plain[1];
+        }
+      }
     }
     if (/screenshot/i.test(cmd || "")) out.push(act_(2, "screenshot", "screenshots", "screenshot", "png", false));
     return out;
   };
-  const classify = (tool, input, cwd, R, post) => {
+  const classify = (tool, input, cwd, R, post, resp) => {
     input = input || {}; const out = [];
     const s = (k) => (typeof input[k] === "string" ? input[k] : "");
     if (["Read", "NotebookRead", "Edit", "MultiEdit", "NotebookEdit", "Write"].includes(tool)) {
       const f = fileOf(tool, input); if (!f) return out;
       const path = R(f), name = base(path);
-      if (tool === "Read" || tool === "NotebookRead") out.push(fileAct(path, "read", name, true, false));
+      const isRead = tool === "Read" || tool === "NotebookRead";
+      if (isRead) out.push(fileAct(path, "read", name, true, false));
       else {
         let p = 0, m = 0;
         if (tool === "Write") p = lines(input.content); else if (tool === "MultiEdit") for (const x of input.edits || []) { p += lines(x.new_string); m += lines(x.old_string); }
         else if (tool === "NotebookEdit") p = lines(input.new_source); else { p = lines(input.new_string); m = lines(input.old_string); }
         out.push(fileAct(path, tool === "Write" ? "write +" + p : `edit +${p} −${m}`, `+${p} −${m}`, false, true));
       }
+      { const a = out[out.length - 1]; if (a && a.l === 1) { const text = isRead ? "" : tool === "Write" ? input.content : tool === "NotebookEdit" ? input.new_source : tool === "MultiEdit" ? (input.edits || []).map((x) => x.new_string).join("\n") : input.new_string;
+          const tcs = isTestPath(path) ? tcNames(isRead ? respText(resp) : text) : []; a.tcs = tcs.slice(0, 8); a.fns = isRead ? [] : fnNames(text, tcs).slice(0, 3); } }
     } else if (tool === "TodoWrite") { const td = (Array.isArray(input.todos) ? input.todos : []).filter((x) => x.status !== "deleted"), d = td.filter((x) => x.status === "completed").length, lab = `todo ${d}/${td.length}`; const a = act_(2, "intent:todo", lab, lab, `${d}/${td.length}`, false); a.laser = true; out.push(a); }
     else if (tool === "ExitPlanMode") { const a = act_(2, "intent:plan", "plan", "plan submitted", "plan", false); a.laser = true; out.push(a); }
     else if (tool === "Grep" || tool === "Glob") { const a = act_(1, "find:" + tool, tool.toLowerCase(), tool.toLowerCase() + " " + oneLine(s("pattern"), 20), oneLine(s("pattern"), 14), true); a.pattern = s("pattern").trim() || null; out.push(a); }
@@ -436,7 +552,7 @@ function build(sess) {
     else if (tool === "WebSearch") out.push(act_(1, "web:search", "search", `search “${oneLine(s("query"), 24)}”`, oneLine(s("query"), 14), true));
     else if (tool === "Skill") { const n = s("skill") || s("name"); out.push(act_(1, "skill:" + n, n, "load", n, true)); }
     else if (tool === "SendUserFile") { const fs = Array.isArray(input.files) ? input.files.filter((x) => typeof x === "string") : []; for (const f of fs.slice(0, 3)) out.push(act_(2, "send:" + base(f), base(f), "file sent to you", base(f), false)); if (!fs.length) out.push(act_(2, "send:file", "file", "file sent to you", "file", false)); }
-    else if (tool === "PushNotification" || tool === "AskUserQuestion") out.push(act_(2, "send:msg", "to you", tool === "AskUserQuestion" ? "asked you" : "notified you", "msg", false));
+    else if (tool === "PushNotification") out.push(act_(2, "send:msg", "to you", "notified you", "msg", false));
     else if (tool.startsWith("Artifact")) out.push(act_(2, "artifact", "artifacts", "artifact", "artifact", false));
     else if (tool.startsWith("mcp__")) {
       const parts = tool.split("__"), server = parts[1] || "mcp", name = parts.slice(2).join("__");
@@ -487,14 +603,65 @@ function build(sess) {
     for (const [cmd, node] of L.openFail.slice()) addTrace("fix", node, key, cmd, ts); };
   const noteRead = (key, ts) => { L.reads = L.reads.filter(([k]) => k !== key); L.reads.push([key, ts]); if (L.reads.length > 40) L.reads.shift(); };
   // a pattern was used: its satellite appears (hidden until used) or is refreshed
-  const touchSat = (tool, pattern, ts) => {
+  const touchSat = (tool, pattern, ts, kind, label) => {
     L.sats = L.sats.filter((x) => ts - x.last < SAT_SECS);
     const key = tool + "|" + pattern, used = L.sats.filter((x) => x.tool === tool && x.slot != null).map((x) => x.slot); let free = null; for (let k = 0; k < SAT_MAX; k++) if (!used.includes(k)) { free = k; break; }
     const sat = L.sats.find((x) => x.key === key);
     if (sat) { sat.count++; sat.last = ts; sat.level = Math.min(1, satAct(sat, ts) + .8); sat.lt = ts; if (sat.slot == null) sat.slot = free; }
-    else { L.sats.push({ key, tool, pattern, label: oneLine(pattern, 16), count: 1, last: ts, level: .8, lt: ts, slot: free, files: [] }); if (L.sats.length > 60) L.sats.shift(); }
+    else { L.sats.push({ key, tool, pattern, kind: kind || "pt", label: label || oneLine(pattern, 16), count: 1, last: ts, level: .8, lt: ts, slot: free, files: [], state: null }); if (L.sats.length > 120) L.sats.shift(); }
     return key; };
   const mkPulse = (path, start, tag, color) => ({ from: path[0], to: path[path.length - 1], via: path.slice(1, -1), start, tag, color, laser: false });
+  // ---- the new you-layer nodes (set 3): todo items, your prompts, permissions you answered, questions, PRs ----
+  const hm = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  const you3 = (key, label, what, ts, color) => { const i = touch(3, key, label, what, ts, color, /^(prompt|appr):/.test(key) ? ["y"] : ["c"]); return i < 0 ? null : [i, L.sets[3].nodes[i]]; };
+  const wave = (i, ts, color, tag) => { if (i != null) T.waves.push({ from: ["n", 3, i], to: ["c"], start: ts, rgb: color, dur: 1, tag: tag || "" }); };
+  const laserTo = (i, ts, color, tag) => { const p = mkPulse([["c"], ["n", 3, i]], ts, tag || "", color); p.laser = true; lpush(p); };
+  const syncTodos = (ts, color) => {
+    for (const t of S.todos) {
+      const key = "todo:" + t.id, st = t.status === "deleted" ? "completed" : t.status, old = L.todos.get(key); if (old === st) continue;
+      const r = you3(key, oneLine(t.content, 20), (old === undefined ? "added: " : st === "in_progress" ? "started: " : st === "completed" ? "ticked: " : "") + oneLine(t.content, 30), ts, color); L.todos.set(key, st); if (!r) continue;
+      const [i, n] = r; n.state = st === "pending" ? "pending" : st === "in_progress" ? "active" : "done";
+      if (st === "pending") n.level = .1; else laserTo(i, ts, color, st === "completed" ? "✓" : "");   // a new item appears dim; Claude starting or ticking it is a laser down to it
+    }
+  };
+  const settleApproval = (ts, how, tool, id, ag, color) => {
+    const k = L.pending.findIndex((p) => (id && p.id ? p.id === id : tool ? p.tool === tool : true)); if (k < 0) return;
+    const p = L.pending.splice(k, 1)[0], ok = how === "allowed", short = String(p.tool || "tool").replace(/^mcp__/, "").split("__").pop();
+    const r = you3("appr:" + p.ts, short, `${ok ? "allowed" : "denied"} ${p.tool || "a tool"}`, ts, color); if (!r) return; r[1].state = ok ? "allowed" : "denied"; wave(r[0], ts, ok ? [90, 255, 140] : RED, ok ? "allowed" : "denied");
+  };
+  const settleAll = (ts, color) => { while (L.pending.length) settleApproval(ts, "denied", null, null, "main", color);
+    for (const [id, key] of [...L.asks]) { L.asks.delete(id); const i = L.sets[3].nodes.findIndex((n) => n.key === key); if (i >= 0 && L.sets[3].nodes[i].state === "waiting") { L.sets[3].nodes[i].state = "answered"; wave(i, ts, color); } } };
+  const askEvent = (post, e, ag, ts, color) => {
+    if (!post) { const r = you3("ask:" + ts, "question", "asked you", ts, color); if (r) { r[1].state = "waiting"; L.asks.set(e.tool_use_id || "ask:" + ts, "ask:" + ts); laserTo(r[0], ts, color, "?"); } return; }
+    const key = L.asks.get(e.tool_use_id) || [...L.asks.values()].pop(), i = L.sets[3].nodes.findIndex((n) => n.key === key); L.asks.delete(e.tool_use_id);
+    if (i >= 0) { const n = L.sets[3].nodes[i]; n.state = "answered"; fire(n, ts, .5); note(n, ts, "answered"); wave(i, ts, color); }
+  };
+  const prNode = (r, title, ts, color) => { const x = you3(`pr:${r.repo}#${r.n}`, `#${r.n} ${oneLine(title || "pull request", 18)}`, `opened #${r.n} ${oneLine(title, 30)}`, ts, color); if (x) { x[1].state = "open"; x[1].title = title; laserTo(x[0], ts, color, "#" + r.n); } };
+  const prEnd = (num, how, ts) => { for (const n of L.sets[3].nodes) if (n.kind === "pr" && n.key.endsWith("#" + num) && n.state === "open") { n.state = how; n.label = `#${num} ${oneLine(n.title || "pull request", 14)} · ${how}`; fire(n, ts, 1); note(n, ts, how + " #" + num); } };
+  // what only the result shows: a commit (branch and satellite), a pull request opened or ended, test cases passing or failing
+  const postExtras = (e, acts, at, head, ts, color) => {
+    const tool = e.tool_name || "", input = e.tool_input || {}, out = respText(e.tool_response), segs = tool === "Bash" ? shSplit(input.command).map(parseSeg).filter(Boolean) : [], nodes = L.sets[1].nodes;
+    if (segs.some((p) => p.prog === "git" && p.sub === "commit")) { const c = commitOf(out); if (c) {
+      const ops = L.gitOps.get(e.tool_use_id) || {}, bi = touch(1, "br:" + c.branch, c.branch, "commit " + c.hash, ts, color, ["c"]), gi = nodes.findIndex((n) => n.key === "sh:git");
+      if (bi >= 0) { const sk = touchSat("br:" + c.branch, c.hash, ts, "cm", `${c.hash} ${c.msg.split(/\s+/).slice(0, 4).join(" ")}`), so = L.sats.find((x) => x.key === sk), inc = new Set(L.staged);
+        if (ops.all || !inc.size) for (const k of L.edited) inc.add(k);
+        so.files = [...inc].filter((k) => nodes.some((n) => n.key === k)); so.msg = c.msg; if (gi >= 0) lpush(mkPulse([...head, ["n", 1, gi], ["n", 1, bi], ["t", sk]], ts, c.hash, color));
+        L.staged.clear(); L.edited.clear(); L.branch = c.branch; } } }
+    { const pr = segs.find((p) => p.prog === "gh" && p.args[0] === "pr"), mn = tool.startsWith("mcp__") ? tool.split("__").slice(2).join("__") : "";
+      if (pr && pr.args[1] === "create") { const r = prRefOf(out); if (r) prNode(r, prTitleOf(input.command), ts, color); }
+      else if (pr && ["merge", "close"].includes(pr.args[1])) { const n = +(pr.args.find((x) => /^\d+$/.test(x)) || (prRefOf(out) || {}).n || (prRefOf(pr.seg) || {}).n); if (n) prEnd(n, pr.args[1] === "merge" ? "merged" : "closed", ts); }
+      else if (/create_pull_request/.test(mn)) { let o = e.tool_response; if (typeof o === "string") { try { o = JSON.parse(o); } catch (x) { o = {}; } } const r = prRefOf(out) || (o && o.number ? { repo: [input.owner, input.repo].filter(Boolean).join("/") || "repo", n: +o.number } : null); if (r) prNode(r, input.title || (o && o.title), ts, color); }
+      else if (/merge_pull_request/.test(mn)) { const n = +(input.pullNumber || input.pull_number || input.number || 0); if (n) prEnd(n, "merged", ts); }
+      else if (/update_pull_request/.test(mn) && input.state === "closed") { const n = +(input.pullNumber || input.pull_number || input.number || 0); if (n) prEnd(n, "closed", ts); } }
+    const ci = acts.findIndex((a) => a.test);
+    if (ci >= 0) { let lit = 0;
+      for (const r of testResults(out)) {
+        let sat = L.sats.find((x) => x.kind === "tc" && (x.pattern === r.name || x.pattern.endsWith(r.name) || r.name.endsWith(x.pattern)));
+        if (!sat) { const ow = [...L.tcOwner].find(([nm]) => nm === r.name || nm.endsWith(r.name) || r.name.endsWith(nm)); if (ow && nodes.some((n) => n.key === ow[1])) sat = L.sats.find((x) => x.key === touchSat(ow[1], ow[0], ts, "tc")); }
+        if (!sat) continue; sat.state = r.ok ? "pass" : "fail"; const fi = nodes.findIndex((n) => n.key === sat.tool);
+        if (fi >= 0 && at[ci] && lit++ < 6) lpush(mkPulse([["t", sat.key], ["n", 1, fi], at[ci], ...head.slice().reverse()], ts, r.ok ? "✓" : "✗", r.ok ? color : 99));   // test case -> file -> command -> Claude
+      } }
+  };
   const layerEvent = (kind, e, ag, ts, R, color) => {
     if (kind === "SubagentStart") {
       const i = subIndex(ag, e.agent_type, ts); if (e.agent_type) L.subs[i].kind = e.agent_type;
@@ -504,13 +671,19 @@ function build(sess) {
       if (e.is_interrupt === true) return;
       const text = typeof e.error === "string" ? e.error : typeof e.tool_response?.error === "string" ? e.tool_response.error : respText(e.tool_response);
       const first = oneLine(String(text).split("\n").map((x) => x.trim()).find(Boolean) || "failed", 80);
+      if (/permission|denied|rejected|doesn't want|not allowed|declined/i.test(first)) { settleApproval(ts, "denied", e.tool_name || "", e.tool_use_id, ag, color); return; }
+      settleApproval(ts, "allowed", e.tool_name || "", e.tool_use_id, ag, color);
+      if (e.tool_name === "AskUserQuestion") { askEvent(true, e, ag, ts, color); return; }
       for (const a of classify(e.tool_name || "", e.tool_input, e.cwd || "", R, true)) if (a.l === 1 && a.after == null) { const n = L.sets[1].nodes.find((x) => x.key === a.key); if (n) n.scar = [ts, first]; }
       // a failed command waits for the edit that fixes it
       L.reruns.delete(e.tool_use_id);
       if (e.tool_name === "Bash") { const cmd = cmdSig(e.tool_input), node = classify("Bash", e.tool_input, e.cwd || "", R, true).find((a) => a.l === 1 && a.after == null);
         if (cmd && node) { L.openFail = L.openFail.filter((f) => f[0] !== cmd); L.openFail.push([cmd, node.key, ts]); if (L.openFail.length > 8) L.openFail.shift(); } }
     } else if (kind === "PreToolUse" || kind === "PostToolUse") {
-      const post = kind === "PostToolUse", tool = e.tool_name || "", acts = classify(tool, e.tool_input, e.cwd || "", R, post);
+      const post = kind === "PostToolUse", tool = e.tool_name || "";
+      if (post) settleApproval(ts, "allowed", tool, e.tool_use_id, ag, color);      // a permission prompt you answered: the tool ran
+      if (tool === "AskUserQuestion") return askEvent(post, e, ag, ts, color);
+      const acts = classify(tool, e.tool_input, e.cwd || "", R, post, e.tool_response);
       if (tool === "Bash") { const sig = cmdSig(e.tool_input);
         if (post) { const c = L.reruns.get(e.tool_use_id); if (c !== undefined) { L.reruns.delete(e.tool_use_id); for (const tr of L.traces) if (tr.kind === "fix" && tr.cmd === c && tr.resolved == null) tr.resolved = ts; } } // the re-run passed: green, then it fades
         else { const k = L.openFail.findIndex((f) => f[0] === sig); if (k >= 0) { L.openFail.splice(k, 1); L.reruns.set(e.tool_use_id, sig); } } }
@@ -528,7 +701,8 @@ function build(sess) {
         }
         const me = i >= 0 ? ["n", a.l, i] : ["m", a.l];
         if (a.key === "screenshot" && i >= 0) lpush(mkPulse([me, ["y"]], ts, "", color)); // the screenshot lands: its line to you lights up
-        if (a.pattern) touchSat(a.key, a.pattern, ts);
+        if (a.pattern) touchSat(a.key, a.pattern, ts, "pt");
+        if (i >= 0 && a.l === 1) { for (const f of a.flags || []) touchSat(a.key, f, ts, "fl"); for (const nm of a.fns || []) touchSat(a.key, nm, ts, "fn"); for (const nm of a.tcs || []) { touchSat(a.key, nm, ts, "tc"); L.tcOwner.set(nm, a.key); } }
         at.push(me);
       }
       // search patterns: Claude -> search tool -> pattern, then (when the result is in) on to each matched file that has a node
@@ -542,9 +716,23 @@ function build(sess) {
         for (const [key, j] of hit.slice(0, 8)) lpush(mkPulse([head, at[i], sat, ["n", 1, j]], ts, base(key.slice(2)), color));
         const sObj = L.sats.find((x) => x.key === sk); if (sObj) sObj.files = hit.map((h) => h[0]);
       });
+      // flags: Claude -> command -> flag -> file (one light per flag), and the result returns the same way; functions and test cases hang on their file
+      const flagged = new Set(), head = ag === "main" ? [["c"]] : [["c"], ["s", ag]], tokTag = toks >= 1000 ? `~${(toks / 1000).toFixed(1)}k tok` : toks >= 25 ? `~${toks} tok` : "";
+      acts.forEach((a, i) => {
+        if (!at[i] || at[i][0] !== "n" || a.l !== 1) return;
+        if (a.flags && a.flags.length) {
+          flagged.add(i); const files = acts.map((b, j) => (b.after === i ? j : -1)).filter((j) => j >= 0 && at[j]); files.forEach((j) => flagged.add(j));
+          const flagRefs = a.flags.map((f) => ["t", a.key + "|" + f]).filter((r) => L.sats.some((x) => x.key === r[1])), tails = files.map((j) => at[j]); let n = 0;
+          for (const fr of flagRefs) for (const tl of (tails.length ? tails : [null])) { if (n++ >= 12) break; const path = [...head, at[i], fr, ...(tl ? [tl] : [])]; if (!post) lpush(mkPulse(path, ts, tl ? "" : a.tag, color)); else lpush(mkPulse(path.reverse(), ts, tokTag, color)); }
+        }
+        if (!post || /^read/.test(a.what)) for (const [list, k2] of [[a.fns, "fn"], [a.tcs, "tc"]]) { let n = 0; for (const nm of list || []) {
+          if (post) { touchSat(a.key, nm, ts, "tc"); L.tcOwner.set(nm, a.key); }
+          const sk = a.key + "|" + nm; if (L.sats.some((x) => x.key === sk) && n++ < 4) lpush(mkPulse([...head, at[i], ["t", sk]], ts, k2 === "fn" ? nm : "", color)); } }
+      });
       for (const [i, steps] of buildPaths(ag, acts, lead)) {
         const a = acts[i], path = [];
         if (!post && a.pattern) continue; // its path was drawn above
+        if (flagged.has(i)) continue;     // and so were the paths of commands with flags
         for (const st of steps) {
           if (st[0] === "a") { if (at[st[1]]) path.push(at[st[1]]); }
           else if (st[0] === "k") { const j = L.sets[1].nodes.findIndex((n) => n.key === st[1]); if (j >= 0) path.push(["n", 1, j]); }
@@ -559,10 +747,12 @@ function build(sess) {
           const p = mkPulse(a.inbound ? path.reverse() : path, ts, a.tag, color); p.laser = a.laser; lpush(p);
         }
       }
-      if (post) { learnLeads(e); return; }
+      if (post) { postExtras(e, acts, at, head, ts, color); learnLeads(e); return; }
       // where a change came from: read -> edit, and error -> fix
       for (const a of acts) if (isFileKey(a.key) && (a.laser || (a.key.startsWith("f:") && !a.inbound && /^(edit|write)/.test(a.what)))) onEdit(a.key, ts);
       for (const a of acts) if (a.inbound && isFileKey(a.key)) noteRead(a.key, ts);
+      for (const a of acts) { if (a.key.startsWith("f:") && !a.inbound && /^(edit|write)/.test(a.what)) L.edited.add(a.key);   // what a git commit will include
+        if (a.git) { L.gitOps.set(e.tool_use_id, a.git); if (a.git.op === "add") { if (a.git.all) for (const k of L.edited) L.staged.add(k); for (const k of a.git.files) L.staged.add(k); } } }
       // a test run with no file named belongs to the file edited just before
       if (testRun && !together.some((k) => k.startsWith("f:")) && L.recentEdit && ts - L.recentEdit[1] < 180) together.push(L.recentEdit[0]);
       for (let i = 0; i < together.length; i++) for (let j = i + 1; j < together.length; j++) {
@@ -570,11 +760,18 @@ function build(sess) {
         const [a, b] = together[i] < together[j] ? [together[i], together[j]] : [together[j], together[i]], k = a + "|" + b, old = L.links.get(k);
         L.links.set(k, old ? { a, b, level: Math.min(1, linkStrength(old, ts) + .15), lt: ts } : { a, b, level: .3, lt: ts });
       }
+    } else if (kind === "PermissionRequest") { if (!L.pending.some((p) => e.tool_use_id && p.id === e.tool_use_id)) { L.pending.push({ ts, tool: e.tool_name || "", id: e.tool_use_id || null }); if (L.pending.length > 6) L.pending.shift(); } }
+    else if (kind === "PermissionDenied") settleApproval(ts, "denied", e.tool_name || "", e.tool_use_id, ag, color);
+    else if (kind === "Interrupt" || (kind === "Stop" && ag === "main")) settleAll(ts, color);
+    else if (kind === "SessionEnd") L.pending = [];
+    else if (kind === "UserPromptSubmit" && ag === "main") {
+      settleAll(ts, color); const text = String(e.prompt || "").trim(); L.lastPrompt = null; if (!text) return;
+      if (you3("prompt:" + ts, "prompt " + hm(ts), `${text.split(/\s+/).length} words`, ts, color)) L.lastPrompt = "prompt:" + ts;   // your prompt is a node; its words are never shown
     }
   };
 
   // ---- the conversation: prompt packets, reply lasers, permission gate, interrupt, waiting (same rules as src/talk.rs) ----
-  const T = S.talk = { packets: [], lasers: [], gateAt: null, snapAt: null, waitSince: null, lastTyped: null };
+  const T = S.talk = { packets: [], waves: [], lasers: [], gateAt: null, snapAt: null, waitSince: null, lastTyped: null };
   const laser = (ts, power) => { T.lasers.push({ start: ts, node: Number(fnv(ts + "L") % 6n), power }); if (T.lasers.length > 20) T.lasers.shift(); };
   const phraseSizes = (words, salt) => {
     const out = []; let rem = Math.max(1, words);
@@ -589,7 +786,8 @@ function build(sess) {
     if (kind === "UserPromptSubmit" && ag === "main") {
       T.waitSince = null; T.gateAt = null;
       const words = String(e.prompt || "").trim().split(/\s+/).filter(Boolean).length, salt = String(ts); let at = ts;
-      phraseSizes(words, salt).forEach((_, k) => { T.packets.push({ start: at, node: Number(fnv(salt + "n" + k) % 6n) }); at += .1 + .08 * Number(fnv(salt + "s" + k) % 100n) / 100; });
+      const pi = L.lastPrompt ? L.sets[3].nodes.findIndex((n) => n.key === L.lastPrompt) : -1;
+      phraseSizes(words, salt).forEach((_, k) => { if (pi >= 0) { T.waves.push({ from: ["n", 3, pi], to: ["c"], start: at, rgb: USER, dur: 1, tag: "" }); if (T.waves.length > 80) T.waves.shift(); } else T.packets.push({ start: at, node: Number(fnv(salt + "n" + k) % 6n) }); at += .1 + .08 * Number(fnv(salt + "s" + k) % 100n) / 100; });
       if (T.packets.length > 60) T.packets.splice(0, T.packets.length - 60);
     } else if (kind === "Typed") {
       // each block of text Claude writes, when it lands in the transcript
@@ -605,8 +803,8 @@ function build(sess) {
       const nt = e.notification_type || "";
       if ((nt === "permission_prompt" || nt === "elicitation_dialog" || (!nt && /permission/i.test(e.message || ""))) && T.gateAt == null) T.gateAt = ts;
     } else if (kind === "Interrupt" || (kind === "PostToolUseFailure" && e.is_interrupt === true)) { T.gateAt = null; if (T.snapAt == null || ts - T.snapAt > 3) T.snapAt = ts; }
-    else if (kind === "PreToolUse" || kind === "PostToolUse" || kind === "PostToolUseFailure") T.gateAt = null;
-    else if (kind === "SessionEnd") { T.gateAt = T.snapAt = T.waitSince = null; T.packets = []; T.lasers = []; }
+    else if (kind === "PermissionDenied" || kind === "PreToolUse" || kind === "PostToolUse" || kind === "PostToolUseFailure") T.gateAt = null;
+    else if (kind === "SessionEnd") { T.gateAt = T.snapAt = T.waitSince = null; T.packets = []; T.waves = []; T.lasers = []; }
   };
 
   const evs = sess.events.slice().sort((a, b) => a.ts - b.ts);
@@ -655,6 +853,7 @@ function build(sess) {
       if (tool === "TodoWrite" && Array.isArray(input.todos)) S.todos = input.todos.map((t, i) => ({ id: String(t.id ?? i + 1), content: t.content || "", active: t.activeForm || "", status: t.status || "pending" }));
       if (tool === "TaskCreate") S.todos.push({ id: String(S.todos.length + 1), content: input.subject || "", active: input.activeForm || "", status: "pending" });
       if (tool === "TaskUpdate") { const t = S.todos.find((t) => t.id === String(input.taskId)); if (t) { if (input.status) t.status = input.status; if (input.subject) t.content = input.subject; } }
+      if (tool === "TodoWrite" || tool === "TaskCreate" || tool === "TaskUpdate") syncTodos(ts, S.agents.get(ag)?.color ?? 0);
     }
     // file heat and test runs
     if (kind === "PreToolUse") {
@@ -1027,7 +1226,7 @@ function neuronRGB(S, n, t) {
 }
 
 // ---------- uses nodes: scattered across the middle layer's band, drifting slowly ----------
-const CAP_MID = 20, CAP_BOT = 11;           // nodes before "+N" (the PC view holds 40 in the middle layer)
+const CAP_BOT = 11;           // nodes before "+N" (the PC view holds 40 in the middle layer)
 const BAND_MIN = .34, BAND_MAX = .80, SEP = .11, SEP_HARD = .075, IDLE_HALF = 240, LINK_HALF = 150;
 const linkStrength = (l, t) => l.level * Math.pow(.5, Math.max(0, t - l.lt) / LINK_HALF);
 const kindOf = (key) => key.split(":")[0];
@@ -1035,23 +1234,35 @@ const M64 = (1n << 64n) - 1n;
 const unit = (h, salt) => { let x = (h ^ ((BigInt(salt) * 0x9e3779b97f4a7c15n) & M64)) & M64; x = (x * 0xff51afd7ed558ccdn) & M64; return Number((x >> 40n) & 0xffffn) / 65535; };
 // first spot, seeded from the node's name: near its kind's direction, loosely spread, away from the others
 function seedNode(S, set, n) {
+  if (!isFileNode(n.key)) {   // tools: a tight clump per type near the centre of the layer; they stay put
+    let p = S.phys.get(n.key);
+    if (!p) { const others = []; for (const q of S.phys.values()) if (q.tool) others.push(q); const xz = placeTool(n.key, others); p = { x: xz.x, z: xz.z, vx: 0, vz: 0, tool: true }; S.phys.set(n.key, p); }
+    n.pos = p; return;
+  }
   let p = S.phys.get(n.key);
   if (!p) {
     const h = fnv(n.key), kh = fnv(kindOf(n.key)), ka = unit(kh, 1) * 2 * Math.PI; let best = null, gapBest = -1;
     for (let c = 0; c < 8; c++) {
       const ang = ka + (unit(h, 2 + c * 2) - .5) * 2.4, r = Math.sqrt(BAND_MIN ** 2 + (BAND_MAX ** 2 - BAND_MIN ** 2) * unit(h, 3 + c * 2)), q = { x: r * Math.cos(ang), z: r * Math.sin(ang), vx: 0, vz: 0 };
-      const gap = Math.min(9, ...set.nodes.filter((o) => o !== n && o.pos).map((o) => Math.hypot(o.pos.x - q.x, o.pos.z - q.z)));
+      const gap = Math.min(9, ...set.nodes.filter((o) => o !== n && o.pos && isFileNode(o.key)).map((o) => Math.hypot(o.pos.x - q.x, o.pos.z - q.z)));
       if (gap > gapBest) { gapBest = gap; best = q; } if (gap >= SEP * 1.4) break;
     }
     p = best; S.phys.set(n.key, p);
   }
   n.pos = p;
 }
+// the new you nodes sit among PR #9's ring slots and user ring without touching them
+function seedYou(S, n) {
+  let p = S.phys.get(n.key);
+  if (!p) { const others = []; for (let s = 0; s < 12; s++) { const a = 2 * Math.PI * s / 12 + 15 * Math.PI / 180; others.push({ x: .76 * Math.cos(a), z: .76 * Math.sin(a) }); } for (let i = 0; i < 6; i++) { const a = 2 * Math.PI * i / 6 + .3; others.push({ x: .3 * Math.cos(a), z: .3 * Math.sin(a) }); }
+    for (const q of S.phys.values()) if (q.you) others.push(q); const xz = placeYou(n.key, others); p = { x: xz.x, z: xz.z, vx: 0, vz: 0, you: true }; S.phys.set(n.key, p); }
+  n.pos = p;
+}
 // one slow, smooth step: busy+recent nodes drift toward Claude (never inside BAND_MIN), idle ones drift out and dim,
 // nodes push apart so none overlap, same-kind nodes stay loosely near each other (same rules as src/layers.rs)
 function stepNodes(S, tNow) {
   const ph = S.phys, wall = Date.now() / 1000, dt = ph.t ? Math.min(.5, Math.max(0, wall - ph.t)) : 0; ph.t = wall;
-  const nodes = S.layers.sets[1].nodes, n = nodes.length; if (!n || dt <= 0) return;
+  const nodes = S.layers.sets[1].nodes.filter((x) => isFileNode(x.key) && x.pos), n = nodes.length; if (!n || dt <= 0) return;   // files drift as in PR #9; tools keep their clumps
   const maxc = Math.max(8, ...nodes.map((x) => x.count)), cen = new Map();
   for (const x of nodes) { const c = cen.get(kindOf(x.key)) || [0, 0, 0]; c[0] += x.pos.x; c[1] += x.pos.z; c[2]++; cen.set(kindOf(x.key), c); }
   const want = nodes.map((x, i) => {
@@ -1075,8 +1286,9 @@ function stepNodes(S, tNow) {
 // each node sits a little above or below its layer's plane (at most 15% of the layer gap), seeded from its name so it never jumps
 const HSPREAD = .15 * .7, hOff = (key) => (unit(fnv(key), 77) * 2 - 1) * HSPREAD;
 const nodePos = (S, l, slot) => {
-  const set = S.layers.sets[l], n = slot !== 11 ? set?.nodes[slot] : null, off = n ? hOff(n.key) : 0;
-  if (l === 1 && n && n.pos) return [n.pos.x, off, n.pos.z];
+  const set = S.layers.sets[l], n = slot >= 0 ? set?.nodes[slot] : null, off = n ? hOff(n.key) : 0;
+  if (l === 1 && n && n.pos) return [n.pos.x, (isFileNode(n.key) ? FILE_Y : TOOL_Y) + off, n.pos.z];   // the tools plane above the files plane
+  if (l === 3 && n && n.pos) return [n.pos.x, -.7 + off * .6, n.pos.z];
   const p = slotPos(l, slot); return [p[0], p[1] + off, p[2]];
 };
 const READ_WIN = 120, TRACE_SECS = 24, TRACE_TRAVEL = 4, FIX_OPEN = 300, FIX_GREEN = 1.5, FIX_FADE = 4, SAT_MAX = 8, SAT_SECS = 60, SAT_R = .085;
@@ -1086,17 +1298,27 @@ const satAct = (x, t) => x.level * Math.pow(.5, Math.max(0, t - x.lt) / 3);
 const satFade = (x, t) => Math.max(0, Math.min(1, (SAT_SECS - (t - x.last)) / 20));   // one-minute rule: full for 40 s after use, gone after 60
 // a satellite sits on its own spot around its search tool's node (on the node itself while it has none)
 const satPos = (S, x) => { const i = S.layers.sets[1].nodes.findIndex((n) => n.key === x.tool); if (i < 0) return null; const p = nodePos(S, 1, i); if (x.slot == null) return p;
-  const a = 2 * Math.PI * (x.slot / SAT_MAX + unit(fnv(x.tool), 9)); return [p[0] + SAT_R * Math.cos(a), p[1] + hOff(x.pattern) * .3, p[2] + SAT_R * Math.sin(a)]; };
+  const a = 2 * Math.PI * (x.slot / SAT_MAX + unit(fnv(x.tool), 9)), r = x.kind === "pt" ? SAT_R : SAT_R * .7; return [p[0] + r * Math.cos(a), p[1] + hOff(x.pattern) * .3, p[2] + r * Math.sin(a)]; };
+const satRGB = (x) => x.kind === "tc" ? (x.state === "pass" ? [90, 255, 140] : x.state === "fail" ? [255, 85, 70] : FILE_RGB) : x.kind === "fn" ? FILE_RGB : TOOL_RGB;   // functions and test cases belong to a file, flags, patterns and commits to a tool
 const scarLevel = (n, t) => n.scar ? Math.max(0, 1 - (t - n.scar[0]) / 600) : 0;   // a failed command or edit: red mark, gone in ten minutes
 const depthOf = (S, t) => { const l = S.think && S.think[S.think.length - 1]; return l ? Math.min(1, Math.log1p(l[1]) / Math.log1p(8000)) * Math.pow(.5, Math.max(0, t - l[0]) / 90) : 0; };
 const stale = (n, t) => 1 - Math.pow(.5, Math.max(0, t - n.lastTs) / IDLE_HALF);
 
 // ---------- the three-layer prism ----------
-const LAYER_RGB = [[90, 255, 215], [255, 196, 70], [130, 210, 255]], RED = [255, 85, 70], USER = LAYER_RGB[2], AMBER = LAYER_RGB[1], LASER = [150, 255, 235];
-const layerY = (l) => [.7, 0, -.7][l];
+const LAYER_RGB = [[90, 255, 215], [255, 196, 70], [130, 210, 255]], GREEN = [90, 255, 140], VIOLET = [190, 140, 255], GREY = [140, 150, 150], RED = [255, 85, 70], USER = LAYER_RGB[2], AMBER = LAYER_RGB[1], LASER = [150, 255, 235];
+const layerY = (l) => [.7, 0, -.7, -.7][l];
 // the user layer: handed-over nodes on an outer ring, the user nodes on a small ring around "you"
-const slotPos = (l, s) => { if (l === 1 && s === 11) return [.9, 0, 0]; const a = 2 * Math.PI * s / 12 + (l === 2 ? 15 * Math.PI / 180 : 0), r = l === 2 ? .76 : .72; return [r * Math.cos(a), layerY(l), r * Math.sin(a)]; };
+const slotPos = (l, s) => { if (s < 0) s = 11; if (l === 3) return [0, -.7, -.88]; if (l === 1 && s === 11) return [.9, 0, 0]; const a = 2 * Math.PI * s / 12 + (l === 2 ? 15 * Math.PI / 180 : 0), r = l === 2 ? .76 : .72; return [r * Math.cos(a), layerY(l), r * Math.sin(a)]; };
 const userPos = (i) => { const a = 2 * Math.PI * (i % 6) / 6 + .3; return [.3 * Math.cos(a), -.7 + hOff("user" + i), .3 * Math.sin(a)]; };
+// the two looks: tools are small bright diamonds in a warm colour, files larger soft circles in a cool one
+function diamond(p, col, r, glow) { if (glow > 1) { ctx.shadowColor = col; ctx.shadowBlur = glow * .7; } ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(p[0], p[1] - r); ctx.lineTo(p[0] + r * .85, p[1]); ctx.lineTo(p[0], p[1] + r); ctx.lineTo(p[0] - r * .85, p[1]); ctx.closePath(); ctx.fill(); if (glow > 1) ctx.shadowBlur = 0; }
+function softCircle(p, c, k, r, glow) { ctx.fillStyle = rgba(c, k * .28); ctx.beginPath(); ctx.arc(p[0], p[1], r * 1.9, 0, 7); ctx.fill(); const col = rgba(c, k); if (glow > 1) { ctx.shadowColor = col; ctx.shadowBlur = glow * .7; } ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fill(); if (glow > 1) ctx.shadowBlur = 0; }
+// the colour of a node: tools warm, files cool; on the new you layer, approvals green or red, PRs by state
+function baseRGB(l, n) {
+  if (l === 1) return isFileNode(n.key) ? FILE_RGB : TOOL_RGB;
+  if (l === 3) { if (n.kind === "appr") return n.state === "denied" ? RED : GREEN; if (n.kind === "pr") return n.state === "merged" ? VIOLET : n.state === "closed" ? GREY : LAYER_RGB[2]; if (n.kind === "todo" && n.state === "done") return GREEN; return LAYER_RGB[2]; }
+  return LAYER_RGB[l];
+}
 const mmss = (s) => Math.floor(Math.max(0, s) / 60) + ":" + String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0");
 const sinceStr = (s) => s < 60 ? Math.floor(s) + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h" + String(Math.floor(s / 60) % 60).padStart(2, "0") + "m";
 const subPos = (k) => { k = Math.min(k, 11); const ring = Math.floor(k / 6), i = k % 6, a = (i * 60 + (ring ? 30 : 0) - 90) * Math.PI / 180, r = ring ? .62 : .36; return [r * Math.cos(a), .7, r * Math.sin(a)]; };
@@ -1104,7 +1326,7 @@ const nodeAct = (n, t) => n.level * Math.pow(.5, Math.max(0, t - n.lt) / 3);
 const nodeGlow = (n, t) => { const heavy = Math.min(1, Math.log1p(n.count) / Math.log(21)), idle = Math.pow(.5, Math.max(0, t - n.lastTs) / 90); return Math.min(1, .12 + .55 * heavy * idle + .2 * idle); };
 // a point t of the way along a hop: straight, or (between nodes of a multi-step path) bowed upward
 const along = (a, z, t, curved) => { const p = [a[0] + (z[0] - a[0]) * t, a[1] + (z[1] - a[1]) * t, a[2] + (z[2] - a[2]) * t]; if (curved) p[1] += 4 * t * (1 - t) * (.06 + .25 * Math.hypot(z[0] - a[0], z[1] - a[1], z[2] - a[2])); return p; };
-const HOP = .7, TRAVEL = .72;
+const HOP = HOP_TRAVEL + HOP_DELAY, TRAVEL = HOP_TRAVEL / HOP;   // a hop takes HOP_TRAVEL, then the light waits HOP_DELAY at the node
 const pulseNodes = (pl) => [pl.from, ...(pl.via || []), pl.to];
 const pulseSecs = (pl) => pl.via && pl.via.length ? (pl.via.length + 1) * HOP : 1.1;
 // where a pulse's light is now: its current hop, how far along it, and how long it has paused at the node
@@ -1121,14 +1343,14 @@ function ptOf(S, r, t) {
   if (r[0] === "u") return userPos(r[1]);
   if (r[0] === "t") { const x = L.sats.find((q) => q.key === r[1]); return (x && satPos(S, x)) || [0, 0, 0]; }
   if (r[0] === "s") return subPos(Math.max(0, L.subs.findIndex((s) => s.id === r[1])));
-  return nodePos(S, r[1], r[0] === "m" ? 11 : r[2]);
+  return nodePos(S, r[1], r[0] === "m" ? -1 : r[2]);
 }
 function sessionActivity(S, t) {
   let s = S.thinking && t - S.thinking < 600 ? .5 : 0; for (const set of S.layers.sets) for (const n of [...set.nodes, set.more]) s += nodeAct(n, t);
   const main = S.clusters.find((c) => c.agent === "main");
   return Math.min(1, s / 3 * 1.6 + (main ? S.act(main, t) * .6 : 0));
 }
-const EMPTY = { layers: { sets: [0, 1, 2].map(() => ({ nodes: [], folded: new Set(), more: { count: 0, lastTs: 0, level: 0, lt: 0 } })), subs: [], pulses: [], links: new Map(), trail: [], leads: [], traces: [], sats: [] }, agents: new Map(), clusters: [], flashes: [], penHue: 200, act: () => 0, think: [], cache: [], msgs: [] };
+const EMPTY = { layers: { sets: [0, 1, 2, 3].map(() => ({ nodes: [], folded: new Set(), more: { count: 0, lastTs: 0, level: 0, lt: 0 } })), subs: [], pulses: [], links: new Map(), trail: [], leads: [], traces: [], sats: [] }, agents: new Map(), clusters: [], flashes: [], penHue: 200, act: () => 0, think: [], cache: [], msgs: [] };
 
 // One session's prism inside rectangle R. Subtler than the PC view: thin lines, few labels.
 function drawPrism(S, R, o) {
@@ -1153,8 +1375,9 @@ function drawPrism(S, R, o) {
   ctx.save(); ctx.lineWidth = .9;
   ctx.shadowColor = `rgb(${fr | 0},${fg | 0},${fb | 0})`; ctx.shadowBlur = compact ? 0 : 6;
   for (const [a, b] of HEX) { const p = P(a), q = P(b); ctx.strokeStyle = rgba([fr, fg, fb], (.2 + .45 * (p[2] + q[2]) / 2) * k0); line(p, q); }
-  ctx.shadowBlur = 0; ctx.strokeStyle = rgba(LAYER_RGB[1], .13 * k0);
-  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, b = (i + 1) * Math.PI / 3; line(P([Math.cos(a), 0, Math.sin(a)]), P([Math.cos(b), 0, Math.sin(b)])); }
+  ctx.shadowBlur = 0;
+  for (const [y, col] of [[TOOL_Y, TOOL_RGB], [FILE_Y, FILE_RGB]]) { ctx.strokeStyle = rgba(col, .13 * k0);   // the plane of the tools, and below it the plane of the files
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, b = (i + 1) * Math.PI / 3; line(P([Math.cos(a), y, Math.sin(a)]), P([Math.cos(b), y, Math.sin(b)])); } }
   ctx.restore();
   const status = (id) => S.agents.get(id)?.status, runningS = (id) => !["done", "failed"].includes(status(id));
   const cen = P([0, .7, 0]), nSub = Math.min(12, L.subs.length);
@@ -1200,9 +1423,9 @@ function drawPrism(S, R, o) {
   // along these lines, drawn with the same stroke width as the line.
   const LINE = .9, tags = [];
   ctx.lineWidth = LINE;
-  for (let l = 0; l < 3; l++) {
-    const set = L.sets[l], items = set.nodes.map((n, i) => [i, n]); if (set.folded.size) items.push([11, set.more]);
-    for (const [slot, n] of items) { if (!n.via) continue; ctx.strokeStyle = rgba(PALETTE[(n.color || 0) % 8], (.07 + .25 * Math.max(nodeGlow(n, t), nodeAct(n, t))) * k0); line(P(ptOf(S, n.via, t)), P(nodePos(S, l, slot))); }
+  for (let l = 0; l < 4; l++) {
+    const set = L.sets[l], items = set.nodes.map((n, i) => [i, n]); if (set.folded.size) items.push([-1, set.more]);
+    for (const [slot, n] of items) { if (!n.via || l === 3) continue; ctx.strokeStyle = rgba(PALETTE[(n.color || 0) % 8], (.07 + .25 * Math.max(nodeGlow(n, t), nodeAct(n, t))) * k0); line(P(ptOf(S, n.via, t)), P(nodePos(S, l, slot))); }
   }
   // co-use lines: faint, between two uses nodes touched by one action; they fade, and brighten with joint use
   {
@@ -1210,7 +1433,7 @@ function drawPrism(S, R, o) {
     for (const lk of L.links.values()) { const i = idx.get(lk.a), j = idx.get(lk.b), k = linkStrength(lk, t); if (i === undefined || j === undefined || k < .03) continue; ctx.strokeStyle = rgba(LAYER_RGB[1], (.07 + .3 * k) * k0); line(P(nodePos(S, 1, i)), P(nodePos(S, 1, j))); }
   }
   // lines only between nodes that are on screen
-  const loc = new Map(); [1, 2].forEach((l) => L.sets[l].nodes.forEach((n, i) => loc.set(n.key, [l, i])));
+  const loc = new Map(); [1, 2, 3].forEach((l) => L.sets[l].nodes.forEach((n, i) => loc.set(n.key, [l, i])));
   const nodeK = (l, i) => { const n = L.sets[l].nodes[i]; return .35 + .65 * Math.max(nodeGlow(n, t), nodeAct(n, t)); };
   // a screenshot node keeps a faint line to "you" while it is visible: lit when it lands, fading with the node
   L.sets[2].nodes.forEach((n, i) => { if (n.key.startsWith("screenshot")) { ctx.strokeStyle = rgba(USER, (.04 + .2 * Math.max(nodeGlow(n, t), nodeAct(n, t))) * k0); line(P(nodePos(S, 2, i)), you); } });
@@ -1225,24 +1448,24 @@ function drawPrism(S, R, o) {
   }
   // search pattern satellites: small nodes around their tool's node, on a thread to it
   for (const x of L.sats) { const f = satFade(x, t), sp = x.slot != null && f > 0 ? satPos(S, x) : null, ti = loc.get(x.tool); if (!sp || !ti) continue;
-    const act = satAct(x, t); ctx.strokeStyle = rgba(LAYER_RGB[1], (.07 + .2 * act) * f * k0); line(P(nodePos(S, 1, ti[1])), P(sp));
-    for (const fk of x.files) { const fl = loc.get(fk); if (fl && act > .05) { ctx.strokeStyle = rgba(LAYER_RGB[1], .1 * Math.min(1, act) * f * k0); line(P(sp), P(nodePos(S, fl[0], fl[1]))); } } }
+    const act = satAct(x, t); ctx.strokeStyle = rgba(satRGB(x), (.07 + .2 * act) * f * k0); line(P(nodePos(S, 1, ti[1])), P(sp));
+    for (const fk of x.files) { const fl = loc.get(fk); if (fl && (act > .05 || x.kind === "cm")) { ctx.strokeStyle = rgba(TOOL_RGB, (x.kind === "cm" ? .1 : .1 * Math.min(1, act)) * f * k0); line(P(sp), P(nodePos(S, fl[0], fl[1]))); } } }
   // the search trail: the pages visited, joined in the order they were visited, dim
   { const idx = new Map(L.sets[1].nodes.map((n, i) => [n.key, i])), tr = L.trail.map((k) => idx.get(k)).filter((i) => i !== undefined);
     tr.slice(1).forEach((j, n) => { const i = tr[n]; if (i === j) return; ctx.strokeStyle = rgba(hotMix(LAYER_RGB[1], .15), (.06 + .15 * (n + 1) / tr.length) * k0); line(P(nodePos(S, 1, i)), P(nodePos(S, 1, j))); }); }
   // a faint curve along the whole way of a light that hops through several nodes, while it travels
   for (const pl of L.pulses) { const age = t - pl.start; if (!pl.via || !pl.via.length || pl.laser || age < 0 || age > pulseSecs(pl)) continue;
-    ctx.strokeStyle = rgba(PALETTE[pl.color % 8], .11 * k0); const ns = pulseNodes(pl).map((r) => ptOf(S, r, t));
+    ctx.strokeStyle = rgba(pl.color === 99 ? RED : PALETTE[pl.color % 8], .11 * k0); const ns = pulseNodes(pl).map((r) => ptOf(S, r, t));
     for (let k = 0; k + 1 < ns.length; k++) { ctx.beginPath(); for (let q = 0; q <= 10; q++) { const p = P(along(ns[k], ns[k + 1], q / 10, true)); q ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); } ctx.stroke(); } }
   ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineWidth = LINE; ctx.lineCap = "butt";
   // your prompt's phrase packets run from the user nodes up to Claude: just waves, the words are never shown
-  const packetWaves = T.packets.map((k) => ({ from: ["u", k.node], to: ["c"], start: k.start, rgb: USER, dur: 1, tag: "" }));
+  const packetWaves = [...T.packets.map((k) => ({ from: ["u", k.node], to: ["c"], start: k.start, rgb: USER, dur: 1, tag: "" })), ...(T.waves || [])];
   const writes = [];
   for (const pl of [...L.pulses, ...packetWaves]) {
     const age = t - pl.start; if (age < 0 || age > (pl.dur || pulseSecs(pl))) continue;
     if (pl.laser) { writes.push(pl); continue; }
     const leg = pl.dur ? { a: pl.from, z: pl.to, u: age / pl.dur, dwell: 0, curved: false } : pulseLeg(pl, age);
-    const u = leg.u, a = ptOf(S, leg.a, t), z = ptOf(S, leg.z, t), c = pl.rgb || PALETTE[pl.color % 8], at = (w) => P(along(a, z, w, leg.curved)), tail = .35 * (1 - leg.dwell);
+    const u = leg.u, a = ptOf(S, leg.a, t), z = ptOf(S, leg.z, t), c = pl.rgb || (pl.color === 99 ? RED : PALETTE[pl.color % 8]), at = (w) => P(along(a, z, w, leg.curved)), tail = .35 * (1 - leg.dwell);
     for (let k = 0; k < 14; k++) { const f = (k + 1) / 14, w0 = u - tail * (1 - k / 14), w1 = u - tail * (1 - f); if (w1 < 0 || w0 > 1) continue;
       ctx.strokeStyle = rgba(hotMix(c, .6 * f * f), (.15 + .8 * f) * (.5 + .5 * lit)); line(at(Math.max(0, w0)), at(Math.min(1, w1))); }
     if (pl.tag && u < .95) tags.push([at(Math.min(1, u)), pl.tag, c, 1 - u]);
@@ -1302,23 +1525,26 @@ function drawPrism(S, R, o) {
     if (wOn) labels.push([60, [below[0], below[1] + 12, below[2]], "⚠ " + warnNow.text, RED, true, .5 + .5 * wOn]);
     if (snap > 0) labels.push([40, [(cen[0] + you[0]) / 2, (cen[1] + you[1]) / 2, 1], "✗ interrupted", RED, true]);
   }
-  for (let l = 0; l < 3; l++) {
-    const set = L.sets[l], items = set.nodes.map((n, i) => [i, n, false]); if (set.folded.size) items.push([11, set.more, true]);
+  for (let l = 0; l < 4; l++) {
+    const set = L.sets[l], items = set.nodes.map((n, i) => [i, n, false]); if (set.folded.size) items.push([-1, set.more, true]);
     // uses nodes are small; only the busiest few carry a label (tap one to see it)
     const busyAt = l === 1 ? Math.max(3, set.nodes.map((n) => n.count).sort((x, y) => y - x)[2] || 0) : 0;
     for (const [slot, n, isMore] of items) {
-      const p = P(nodePos(S, l, slot)), a = Math.max(nodeAct(n, t), pass.get(l + ":" + slot) || 0), g = nodeGlow(n, t), sc = scarLevel(n, t), c0 = hotMix(LAYER_RGB[l], Math.min(.9, a * .7)), c = c0.map((x, q) => Math.round(x + (RED[q] - x) * .65 * sc)), k = (.42 + .58 * Math.max(g, a)) * (.6 + .4 * p[2]) * (.45 + .55 * lit) * (1 - .2 * stale(n, t));
-      dot(p, rgba(c, k), (isMore ? 2.2 : l === 1 ? 1.25 + 1.1 * g + 1.6 * a : 1.6 + 1.4 * g + 2 * a) * (.8 + .4 * p[2]), a * 12);
+      const p = P(nodePos(S, l, slot)), a = Math.max(nodeAct(n, t), pass.get(l + ":" + slot) || 0), g = nodeGlow(n, t), sc = scarLevel(n, t), c0 = hotMix(baseRGB(l, n), Math.min(.9, a * .7)), c = c0.map((x, q) => Math.round(x + (RED[q] - x) * .65 * sc)), k = (.42 + .58 * Math.max(g, a)) * (.6 + .4 * p[2]) * (.45 + .55 * lit) * (1 - .2 * stale(n, t)) * (l === 3 && n.state === "pending" ? .5 : 1);
+      const rr = (isMore ? 2.2 : l === 1 ? (isFileNode(n.key) ? 2.6 + .7 * g + 1.4 * a : 2 + .8 * g + 1.3 * a) : 1.6 + 1.4 * g + 2 * a) * (.8 + .4 * p[2]) * (W < 520 && l === 1 ? .85 : 1);
+      if (l === 1 && !isMore) { if (isFileNode(n.key)) softCircle(p, c, k, rr, a * 12); else diamond(p, rgba(c, Math.min(1, k * 1.15)), rr, a * 12); }   // files: larger soft circles, tools: small bright diamonds
+      else dot(p, rgba(c, k), rr, a * 12);
+      if (l === 3 && (n.state === "waiting" || n.state === "open")) { ctx.strokeStyle = rgba(c, .6); ctx.lineWidth = .8; ctx.beginPath(); ctx.arc(p[0], p[1], rr + 2.5, 0, 7); ctx.stroke(); }   // open questions and PRs stay ringed
       const picked = !compact && selNode && selNode.l === l && selNode.key === n.key;
       if (!compact) nodeHits.push([p[0], p[1], l, n]);
       if (picked) { ctx.strokeStyle = rgba([226, 255, 230], .7); ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(p[0], p[1], 6.5, 0, 7); ctx.stroke(); }
-      if (!compact && (l !== 1 || isMore || picked || a > .25 || n.count >= busyAt)) labels.push([picked ? 100 : a * 4 + g + Math.log1p(n.count) * .1 + (p[2] > .5 ? .3 : 0), p, `${isMore ? "+" + set.folded.size : oneLine(n.label, 14)} ×${n.count}` + (sc > .05 ? " ✗" : "") + ((a > .25 || picked) && n.what ? " " + oneLine(n.what, 22) : ""), picked ? [226, 255, 230] : c, a > .25 || picked, picked ? 1 : Math.max(g * .6, a)]);
+      if (!compact && (l === 2 || isMore || picked || a > .25 || (l === 1 && n.count >= busyAt))) labels.push([picked ? 100 : a * 4 + g + Math.log1p(n.count) * .1 + (p[2] > .5 ? .3 : 0), p, `${isMore ? "+" + set.folded.size : oneLine(n.label, 14)} ×${n.count}` + (sc > .05 ? " ✗" : "") + ((a > .25 || picked) && n.what ? " " + oneLine(n.what, 22) : ""), picked ? [226, 255, 230] : c, a > .25 || picked, picked ? 1 : Math.max(g * .6, a)]);
     }
   }
   // satellite dots, their patterns (shortened to 16 characters) when just used, and "+N" for a tool's extra ones
   for (const x of L.sats) { const f = satFade(x, t), sp = x.slot != null && f > 0 ? satPos(S, x) : null; if (!sp) continue; const p = P(sp), act = satAct(x, t);
-    dot(p, rgba(hotMix(LAYER_RGB[1], Math.min(.8, act * .6)), (.3 + .5 * act) * f * (.5 + .5 * lit)), 1 + .8 * act, act * 5);
-    if (!compact && act > .25) labels.push([act * 3, p, x.label, LAYER_RGB[1], false, .5 * f]); }
+    dot(p, rgba(hotMix(satRGB(x), Math.min(.8, act * .6)), (.3 + .5 * act) * f * (.5 + .5 * lit)), (x.kind === "cm" ? 1.5 : 1) + .8 * act, act * 5);
+    if (!compact && act > .25) labels.push([act * 3, p, x.label, satRGB(x), false, .5 * f]); }
   if (!compact) { const more = new Map(); for (const x of L.sats) if (x.slot == null && t - x.last < SAT_SECS) more.set(x.tool, (more.get(x.tool) || 0) + 1);
     for (const [tool, n] of more) { const ti = loc.get(tool); if (ti) { const p = P(nodePos(S, 1, ti[1])); labels.push([1, [p[0], p[1] - 10, p[2]], "+" + n, LAYER_RGB[1], false, .5]); } } }
   if (compact) return;
@@ -1331,7 +1557,13 @@ function drawPrism(S, R, o) {
     for (const b of boxes) if (xx < b[0] + b[2] && xx + w > b[0] && y - 6 < b[1] + b[3] && y + 6 > b[1]) return false;
     boxes.push([xx, y - 6, w, 12]); ctx.fillStyle = rgba(col, al); ctx.textBaseline = "middle"; ctx.fillText(s, xx, y); return true;
   };
-  [[0, "▲ CLAUDE"], [1, "◆ USES"], [2, "▼ YOU"]].forEach(([l, name]) => { const p = P([1, layerY(l), 0]); put(name, p[0] - 4, p[1], LAYER_RGB[l], .45, true); });
+  [[0, "▲ CLAUDE", .7, LAYER_RGB[0]], [1, "◆ TOOLS", TOOL_Y, TOOL_RGB], [1, "● FILES", FILE_Y, FILE_RGB], [2, "▼ YOU", -.7, LAYER_RGB[2]]].forEach(([, name, y, col]) => { const p = P([1, y, 0]); put(name, p[0] - 4, p[1], col, .45, true); });
+  { // legend: the same shapes and colours as the nodes (tools: warm diamonds, files: cool circles)
+    const lx = R.x + 12, ly = R.y + 44, lc = rgba([158, 255, 176], .55); ctx.font = "400 10px ui-monospace, Menlo, monospace"; ctx.textBaseline = "middle";
+    diamond([lx, ly], rgba(TOOL_RGB, .95), 3.6, 0); ctx.fillStyle = lc; ctx.fillText("tools", lx + 10, ly);
+    softCircle([lx, ly + 14], FILE_RGB, .8, 3.2, 0); ctx.fillStyle = lc; ctx.fillText("files", lx + 10, ly + 14);
+    dot([lx - 1.5, ly + 28], rgba(TOOL_RGB, .7), 1, 0); dot([lx + 1.5, ly + 29.5], rgba(FILE_RGB, .7), 1, 0); ctx.fillStyle = lc; ctx.fillText("flags · functions · commits", lx + 10, ly + 28);
+  }
   if (o.replay) put("replay", R.x - 4, R.y + 14, USER, .55, false);
   labels.sort((a, b) => b[0] - a[0]);
   let shown = 0;
