@@ -65,9 +65,9 @@ test("hop delay: the light waits HOP_DELAY (0.1 s, one constant) at every node",
   assert.equal(api.pulseLeg(pl, api.HOP + .01 * api.HOP).a[0], "n");      // then it is on the second hop
 });
 
-test("spires: nothing connects straight into Claude; a prompt goes node -> you (directly) -> your spire -> a Claude spire -> Claude", () => {
+test("spires: nothing connects straight into Claude; a prompt goes node -> your spire -> you -> Claude (directly)", () => {
   const r = api.routeOf({ from: ["c"], via: [["n", 1, 0]], to: ["n", 1, 1], start: 5 }); assert.equal(r.map((x) => x[0]).join(), ["c", "n", "n"].join());
-  const q = api.routeOf({ from: ["n", 3, 0], via: [["y"]], to: ["c"], start: 7 }); assert.equal(q.map((x) => x[0]).join(), ["n", "y", "u", "p", "c"].join());
+  const q = api.routeOf({ from: ["n", 3, 0], via: [["y"]], to: ["c"], start: 7 }); assert.equal(q.map((x) => x[0]).join(), ["n", "u", "y", "c"].join());
   const inb = api.routeOf({ from: ["n", 1, 0], via: [], to: ["c"], start: 3 }); assert.equal(inb.map((x) => x[0]).join(), ["n", "p", "c"].join());
   const sub = api.routeOf({ from: ["c"], via: [["s", "a1"]], to: ["n", 1, 1], start: 5 }); assert.equal(sub.map((x) => x[0]).join(), ["c", "s", "n"].join());
 });
@@ -123,7 +123,7 @@ test("line colours blend hue to hue, never through grey, and keep each end's own
 
 test("Claude's replies go to you as phrase packets, like your prompts the other way and in another colour", () => {
   const S = run([ev(100, "UserPromptSubmit", { prompt: "please add refresh token rotation to the login route and update every test" }), ev(110, "Typed", { words: 60, text: "Done. I changed token.rs and added tests." })]);
-  const to = S.talk.waves.filter((w) => w.from[0] === "c" && w.to[0] === "u"), from = S.talk.waves.filter((w) => w.to[0] === "c");
+  const to = S.talk.waves.filter((w) => w.from[0] === "c" && w.to[0] === "y"), from = S.talk.waves.filter((w) => w.to[0] === "c");
   assert.ok(to.length >= 4, "a 60-word reply is several packets"); assert.ok(to.every((w, i) => i === 0 || w.start >= to[i - 1].start), "staggered");
   assert.ok(to.every((w) => w.rgb === api.REPLY_RGB) && from.length >= 2 && from.every((w) => w.rgb === api.USER), "replies and prompts have different colours");
   assert.notEqual(JSON.stringify(api.REPLY_RGB), JSON.stringify(api.USER)); assert.equal(S.talk.lasers.length, 0, "no laser for replies any more");
@@ -219,12 +219,12 @@ test("files: read/write colour, pairs used together, deletions, satellites stay,
   const bg = S.layers.sets[1].nodes.find((n) => n.key.startsWith("bg:")); assert.ok(bg && bg.bg.id === "bx1" && bg.bg.end != null, "stopped background process");
 });
 
-test("spires: successive signals alternate between Claude's spires", () => {
-  const S = run([ev(100, "UserPromptSubmit", { prompt: Array(40).fill("word").join(" ") })]);
-  const ps = S.talk.waves.filter((w) => w.to[0] === "c"); assert.ok(ps.length >= 6);
-  const used = ps.map((w) => api.routeOf(w).find((r) => r[0] === "p")[1]);
-  for (let i = 1; i < used.length; i++) assert.notEqual(used[i], used[i - 1]);
-  assert.ok(new Set(used).size >= 3);
+test("spires: reply packets leave through random Claude spires and go straight into you", () => {
+  const S = run([ev(100, "Typed", { words: 80, text: "x" })]);
+  const ps = S.talk.waves.filter((w) => w.from[0] === "c" && w.to[0] === "y"); assert.ok(ps.length >= 6);
+  const rts = ps.map((w) => api.routeOf(w)); assert.ok(rts.every((r) => r.map((x) => x[0]).join() === "c,p,y"));
+  assert.ok(new Set(rts.map((r) => r[1][1])).size >= 2);
+  const pr = api.routeOf({ from: ["u", 2], via: [["y"]], to: ["c"], start: 1 }); assert.equal(pr.map((x) => x[0]).join(), "u,y,c", "prompts reach Claude without a Claude spire");
 });
 
 test("file layer: folder hubs light when a file inside is touched, nest, and link to their files", () => {
