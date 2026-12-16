@@ -65,8 +65,9 @@ test("hop delay: the light waits HOP_DELAY (0.1 s, one constant) at every node",
 });
 
 test("spires: nothing connects straight into Claude; a prompt goes node -> you -> your small node -> spire -> Claude", () => {
-  const r = api.routeOf({ from: ["c"], via: [["n", 1, 0]], to: ["n", 1, 1], start: 5 }); assert.equal(r.map((x) => x[0]).join(), ["c", "p", "n", "n"].join());
-  const q = api.routeOf({ from: ["n", 3, 0], via: [["y"]], to: ["c"], start: 7 }); assert.equal(q.map((x) => x[0]).join(), ["n", "y", "u", "p", "c"].join());
+  const r = api.routeOf({ from: ["c"], via: [["n", 1, 0]], to: ["n", 1, 1], start: 5 }); assert.equal(r.map((x) => x[0]).join(), ["c", "n", "n"].join());
+  const q = api.routeOf({ from: ["n", 3, 0], via: [["y"]], to: ["c"], start: 7 }); assert.equal(q.map((x) => x[0]).join(), ["n", "u", "y", "p", "c"].join());
+  const inb = api.routeOf({ from: ["n", 1, 0], via: [], to: ["c"], start: 3 }); assert.equal(inb.map((x) => x[0]).join(), ["n", "p", "c"].join());
   const sub = api.routeOf({ from: ["c"], via: [["s", "a1"]], to: ["n", 1, 1], start: 5 }); assert.equal(sub.map((x) => x[0]).join(), ["c", "s", "n"].join());
 });
 

@@ -1293,7 +1293,7 @@ function seedNode(S, set, n) {
 // the new you nodes sit among PR #9's ring slots and user ring without touching them
 function seedYou(S, n) {
   let p = S.phys.get(n.key);
-  if (!p) { const others = []; for (let s = 0; s < 12; s++) { const a = 2 * Math.PI * s / 12 + 15 * Math.PI / 180; others.push({ x: .76 * Math.cos(a), z: .76 * Math.sin(a) }); } for (let i = 0; i < 6; i++) { const a = 2 * Math.PI * i / 6 + .3; others.push({ x: .3 * Math.cos(a), z: .3 * Math.sin(a) }); }
+  if (!p) { const others = []; for (let s = 0; s < 12; s++) { const a = 2 * Math.PI * s / 12 + 15 * Math.PI / 180; others.push({ x: .76 * Math.cos(a), z: .76 * Math.sin(a) }); } for (let i = 0; i < 6; i++) { const a = 2 * Math.PI * i / 6 + .3; others.push({ x: .18 * Math.cos(a), z: .18 * Math.sin(a) }); }
     for (const q of S.phys.values()) if (q.you) others.push(q); const xz = placeYou(n.key, others); p = { x: xz.x, z: xz.z, vx: 0, vz: 0, you: true }; S.phys.set(n.key, p); }
   n.pos = p;
 }
@@ -1337,7 +1337,7 @@ const nodePos = (S, l, slot) => {
   if (l === 3 && n && n.pos) return [n.pos.x, -.7 + off * .6, n.pos.z];
   const p = slotPos(l, slot); return [p[0], p[1] + off, p[2]];
 };
-const READ_WIN = 120, TRACE_SECS = 24, TRACE_TRAVEL = 4, FIX_OPEN = 300, FIX_GREEN = 1.5, FIX_FADE = 4, SAT_MAX = 8, SAT_SECS = 60, SAT_R = .085;
+const READ_WIN = 120, TRACE_SECS = 24, TRACE_TRAVEL = 4, FIX_OPEN = 300, FIX_GREEN = 1.5, FIX_FADE = 4, SAT_MAX = 8, SAT_SECS = 60, SAT_R = .13;
 const traceStrength = (tr, t) => { const age = Math.max(0, t - tr.start); return tr.kind === "fix" ? (tr.resolved != null ? Math.max(0, 1 - Math.max(0, t - tr.resolved) / FIX_FADE) : Math.max(0, 1 - age / FIX_OPEN)) : Math.max(0, 1 - age / TRACE_SECS); };
 const traceGreen = (tr, t) => tr.resolved != null ? Math.max(0, 1 - Math.max(0, t - tr.resolved) / FIX_GREEN) : 0;
 const satPhaseMemo = new Map(), satPhase = (tool) => { let v = satPhaseMemo.get(tool); if (v === undefined) { v = unit(fnv(tool), 9); satPhaseMemo.set(tool, v); } return v; };
@@ -1356,7 +1356,7 @@ const LAYER_RGB = [[90, 255, 215], [255, 196, 70], [130, 210, 255]], GREEN = [90
 const layerY = (l) => [.7, 0, -.7, -.7][l];
 // the user layer: handed-over nodes on an outer ring, the user nodes on a small ring around "you"
 const slotPos = (l, s) => { if (s < 0) s = 11; if (l === 3) return [0, -.7, -.88]; if (l === 1 && s === 11) return [.9, 0, 0]; const a = 2 * Math.PI * s / 12 + (l === 2 ? 15 * Math.PI / 180 : 0), r = l === 2 ? .76 : .72; return [r * Math.cos(a), layerY(l), r * Math.sin(a)]; };
-const userPos = (i) => { const a = 2 * Math.PI * (i % 6) / 6 + .3; return [.3 * Math.cos(a), -.7 + hOff("user" + i), .3 * Math.sin(a)]; };
+const userPos = (i) => { const a = 2 * Math.PI * (i % 6) / 6 + .3; return [.18 * Math.cos(a), -.7 + hOff("user" + i), .18 * Math.sin(a)]; };
 // the two looks: tools are small bright diamonds in a warm colour, files larger soft circles in a cool one
 function diamond(p, col, r, glow) { if (glow > 1) { ctx.shadowColor = col; ctx.shadowBlur = glow * .7; } ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(p[0], p[1] - r); ctx.lineTo(p[0] + r * .85, p[1]); ctx.lineTo(p[0], p[1] + r); ctx.lineTo(p[0] - r * .85, p[1]); ctx.closePath(); ctx.fill(); if (glow > 1) ctx.shadowBlur = 0; }
 function softCircle(p, c, k, r, glow) { ctx.fillStyle = rgba(c, k * .28); ctx.beginPath(); ctx.arc(p[0], p[1], r * 1.9, 0, 7); ctx.fill(); const col = rgba(c, k); if (glow > 1) { ctx.shadowColor = col; ctx.shadowBlur = glow * .7; } ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fill(); if (glow > 1) ctx.shadowBlur = 0; }
@@ -1386,10 +1386,10 @@ const SPIRES = 4, spirePos = (i) => { const a = (45 + 90 * i) * Math.PI / 180; r
 const isSpire = (r) => r[0] === "p" || r[0] === "s";
 function routeOf(pl) {
   if (pl._rt) return pl._rt;
-  const h = fnv(String(pl.start) + "|" + pl.to.join(":") + "|" + pl.from.join(":")); let ns = [pl.from, ...(pl.via || []), pl.to];
-  if (ns[0][0] === "c" && ns.length > 1 && !isSpire(ns[1])) ns.splice(1, 0, ["p", Number(h % BigInt(SPIRES))]);
-  if (ns[ns.length - 1][0] === "c" && ns.length > 1 && !isSpire(ns[ns.length - 2])) ns.splice(ns.length - 1, 0, ["p", Number((h >> 8n) % BigInt(SPIRES))]);
-  const y = ns.findIndex((r, k) => r[0] === "y" && k > 0 && ns[k + 1] && isSpire(ns[k + 1])); if (y > 0) ns.splice(y + 1, 0, ["u", Number((h >> 16n) % 6n)]);   // prompt: node -> you -> one of your small nodes -> a spire -> Claude
+  const h = fnv(String(pl.start) + "|" + pl.to.join(":") + "|" + pl.from.join(":")), raw = [pl.from, ...(pl.via || []), pl.to], ns = [raw[0]]; let q = 0n;
+  // a signal arriving at Claude or at you goes in through one of that node's spires (random); what they send leaves straight from the node
+  for (let k = 1; k < raw.length; k++) { const r = raw[k], prev = ns[ns.length - 1], pick = (m) => Number(((h >> (8n * q++)) % BigInt(m) + BigInt(m)) % BigInt(m));
+    if (r[0] === "c" && !isSpire(prev)) ns.push(["p", pick(SPIRES)]); else if (r[0] === "y" && prev[0] !== "u") ns.push(["u", pick(6)]); ns.push(r); }
   return pl._rt = ns;
 }
 const pulseNodes = routeOf;
@@ -1420,6 +1420,7 @@ function pulseEdges(pl) {
   const ns = pulseNodes(pl); if (!stepping(pl)) return ns.slice(1).map((z, k) => [ns[k], z, pl.start]);
   return ns.slice(1).map((z, k) => [ns[k], z, pl.start + k * HOP]);
 }
+const SIGNAL_RGB = [175, 205, 200];   // signals are one neutral colour (no rainbow)
 const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${Math.max(0, Math.min(1, a))})`;
 function ptOf(S, r, t) {
   const L = S.layers;
@@ -1559,14 +1560,14 @@ function drawPrism(S, R, o) {
     for (const pl of allPulses) { const age = t - pl.start; if (age < 0 || age > pulseSecs(pl) + BLINK + FADE) continue;
       for (const [a, z, t0] of pulseEdges(pl)) { const g = edgeGlow(t - t0); if (g < .02) continue; const ka = a.join(":"), kz = z.join(":"), key = ka < kz ? ka + ">" + kz : kz + ">" + ka, old = edges.get(key); if (!old || old[0] < g) edges.set(key, [g, a, z]); } }
     for (const [g, a, z] of edges.values()) { const p = P(ptOf(S, a, t)), q = P(ptOf(S, z, t)), c1 = refRGB(S, a), c2 = refRGB(S, z), gr = ctx.createLinearGradient(p[0], p[1], q[0], q[1]);
-      for (let k = 0; k <= 4; k++) gr.addColorStop(k / 4, rgba(hotMix(hueMix(c1, c2, k / 4), g > .95 ? .45 : 0), (.12 + .75 * g) * lit2));
+      for (let k = 0; k <= 4; k++) gr.addColorStop(k / 4, rgba(hotMix(SIGNAL_RGB, g > .95 ? .45 : 0), (.12 + .75 * g) * lit2));
       ctx.strokeStyle = gr; ctx.lineWidth = LINE * (1 + (g > .95 ? .6 : 0)); line(p, q); }
     ctx.lineWidth = LINE; }
   for (const pl of allPulses) {
     const age = t - pl.start; if (age < 0 || age > pulseSecs(pl)) continue;
     if (pl.laser) { writes.push(pl); continue; }
     const leg = pulseLeg(pl, age);
-    const u = leg.u, a = ptOf(S, leg.a, t), z = ptOf(S, leg.z, t), c = pl.rgb || hueMix(refRGB(S, leg.a), refRGB(S, leg.z), u), at = (w) => P(along(a, z, w)), tail = .35 * (1 - leg.dwell);
+    const u = leg.u, a = ptOf(S, leg.a, t), z = ptOf(S, leg.z, t), c = pl.rgb || SIGNAL_RGB, at = (w) => P(along(a, z, w)), tail = .35 * (1 - leg.dwell);
     for (let k = 0; k < 14; k++) { const f = (k + 1) / 14, w0 = u - tail * (1 - k / 14), w1 = u - tail * (1 - f); if (w1 < 0 || w0 > 1) continue;
       ctx.strokeStyle = rgba(hotMix(c, .6 * f * f), (.15 + .8 * f) * (.5 + .5 * lit)); line(at(Math.max(0, w0)), at(Math.min(1, w1))); }
     if (pl.tag && u < .95) tags.push([at(Math.min(1, u)), pl.tag, c, 1 - u]);
@@ -1574,7 +1575,7 @@ function drawPrism(S, R, o) {
   // Claude writing to something of yours (a plan, CLAUDE.md, a ticked todo): a laser straight down to it
   ctx.lineCap = "round";
   for (const pl of writes) { const age = t - pl.start; if (age > 1.1) continue;
-    const rt = routeOf(pl), a = P(ptOf(S, pl.from[0] === "c" ? rt[1] : pl.from, t)), z = P(ptOf(S, pl.to, t)), head = Math.min(1, age / .07), fade = age < .07 ? 1 : Math.exp(-(age - .07) / .3), tip = lerp(a, z, head);
+    const a = P(ptOf(S, pl.from, t)), z = P(ptOf(S, pl.to, t)), head = Math.min(1, age / .07), fade = age < .07 ? 1 : Math.exp(-(age - .07) / .3), tip = lerp(a, z, head);
     ctx.strokeStyle = rgba(hotMix(LASER, .2 + .5 * fade), (.35 + .5 * fade) * (.5 + .5 * lit)); ctx.lineWidth = .9; line(a, tip);
     if (pl.tag && age < .8) tags.push([tip, pl.tag, LASER, 1 - age / .8]); }
   // replies: a sharp, bright, straight laser from Claude to a user node; it appears at once and fades
@@ -1652,7 +1653,7 @@ function drawPrism(S, R, o) {
   }
   // satellite dots, their patterns (shortened to 16 characters) when just used, and "+N" for a tool's extra ones
   for (const x of L.sats) { const f = satFade(x, t), sp = x.slot != null && f > 0 ? satPos(S, x) : null; if (!sp) continue; const p = P(sp), act = satAct(x, t);
-    dot(p, rgba(hotMix(satRGB(x), Math.min(.8, act * .6)), (.6 + .4 * act) * f * (.5 + .5 * lit)), (x.kind === "cm" ? 1.5 : 1) + .8 * act, act * 5);
+    dot(p, rgba(hotMix(satRGB(x), Math.min(.8, act * .6)), (.6 + .4 * act) * f * (.5 + .5 * lit)), (x.kind === "cm" ? 2.5 : 2) + .9 * act, act * 5);
     if (!compact && act > .25) labels.push([act * 3, p, x.label, satRGB(x), false, .5 * f]); }
   if (!compact) { const more = new Map(); for (const x of L.sats) if (x.slot == null) more.set(x.tool, (more.get(x.tool) || 0) + 1);
     for (const [tool, n] of more) { const ti = loc.get(tool); if (ti) { const p = P(nodePos(S, 1, ti[1])); labels.push([1, [p[0], p[1] - 10, p[2]], "+" + n, LAYER_RGB[1], false, .5]); } } }
