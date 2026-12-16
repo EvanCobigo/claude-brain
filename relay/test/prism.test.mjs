@@ -65,10 +65,11 @@ test("hop delay: the light waits HOP_DELAY (0.1 s, one constant) at every node",
   assert.equal(api.pulseLeg(pl, api.HOP + .01 * api.HOP).a[0], "n");      // then it is on the second hop
 });
 
-test("spires: nothing connects straight into Claude; a prompt goes node -> you (directly) -> your spire -> a Claude spire -> Claude", () => {
+test("spires: nothing connects straight into Claude; a prompt goes node -> you (directly) -> your spire -> Claude; Claude -> its spire -> you", () => {
   const r = api.routeOf({ from: ["c"], via: [["n", 1, 0]], to: ["n", 1, 1], start: 5 }); assert.equal(r.map((x) => x[0]).join(), ["c", "n", "n"].join());
-  const q = api.routeOf({ from: ["n", 3, 0], via: [["y"]], to: ["c"], start: 7 }); assert.equal(q.map((x) => x[0]).join(), ["n", "y", "u", "p", "c"].join());
-  const inb = api.routeOf({ from: ["n", 1, 0], via: [], to: ["c"], start: 3 }); assert.equal(inb.map((x) => x[0]).join(), ["n", "p", "c"].join());
+  const q = api.routeOf({ from: ["n", 3, 0], via: [["y"]], to: ["c"], start: 7 }); assert.equal(q.map((x) => x[0]).join(), ["n", "y", "u", "c"].join());
+  const inb = api.routeOf({ from: ["n", 1, 0], via: [], to: ["c"], start: 3 }); assert.equal(inb.map((x) => x[0]).join(), ["n", "c"].join());
+  const out = api.routeOf({ from: ["c"], via: [], to: ["y"], start: 4 }); assert.equal(out.map((x) => x[0]).join(), ["c", "p", "y"].join());
   const sub = api.routeOf({ from: ["c"], via: [["s", "a1"]], to: ["n", 1, 1], start: 5 }); assert.equal(sub.map((x) => x[0]).join(), ["c", "s", "n"].join());
 });
 
@@ -219,10 +220,10 @@ test("files: read/write colour, pairs used together, deletions, satellites stay,
   const bg = S.layers.sets[1].nodes.find((n) => n.key.startsWith("bg:")); assert.ok(bg && bg.bg.id === "bx1" && bg.bg.end != null, "stopped background process");
 });
 
-test("spires: successive signals alternate between Claude's spires", () => {
+test("spires: successive prompt packets alternate between your spires", () => {
   const S = run([ev(100, "UserPromptSubmit", { prompt: Array(40).fill("word").join(" ") })]);
   const ps = S.talk.waves.filter((w) => w.to[0] === "c"); assert.ok(ps.length >= 6);
-  const used = ps.map((w) => api.routeOf(w).find((r) => r[0] === "p")[1]);
+  const used = ps.map((w) => api.routeOf(w).find((r) => r[0] === "u")[1]);
   for (let i = 1; i < used.length; i++) assert.notEqual(used[i], used[i - 1]);
   assert.ok(new Set(used).size >= 3);
 });
