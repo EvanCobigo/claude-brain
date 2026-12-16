@@ -51,3 +51,10 @@ Paths (a light only passes through nodes the action really went through; never i
 - Run cargo test and `cd relay && npm test`, check the web viewer with the demo (`relay/dev-relay.mjs` and `claude-brain demo-feed`) in a desktop-size and an iPhone-size browser window next to PR #9's viewer, add new events to the demo, and test against a real session where possible.
 - Open a PR and never merge. Take one screenshot at desktop size and one at iPhone size at the end, side by side with PR #9.
 - Update the README and this file when a design decision changes.
+
+## Spires, file colours, background, replay (later rules)
+- Claude has a small ring of spire nodes; no line reaches Claude except through one (`routeOf` in viewer.html adds them). Subagent hexagons are outer spires. Prompts run prompt node → you → one of your small nodes → a spire → Claude.
+- Files flash cyan on read (Read, Grep hits, cat/head/grep) and amber on write (Edit, Write, sed -i, redirects, tee/cp/mv); their resting colour drifts toward the one they get more; the legend shows both.
+- Files used in the same turn are pulled slowly closer (small minimum gap); pairs unused for long drift apart more slowly.
+- Satellites never fade out (an old one folds into "+N" when a parent has more than 8). Deleted files (rm, git rm) crack apart, then fade out. Background commands (run_in_background or a trailing `&`) are slowly pulsing tool nodes until a kill/stop (matched by task id, else the most recent).
+- The thinking label rotates Claude Code's own -ing verbs every 4 s. The replay slider rebuilds the prism from the last hour of events at a fixed lag (panels stay live); per-session history is capped at 60,000 events.

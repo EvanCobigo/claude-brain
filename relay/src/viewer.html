@@ -28,6 +28,11 @@
   .ctx .bar { flex:1; }
   .mark { position:absolute; top:-2px; width:2px; height:12px; background:var(--amber); }
   #stage { position:relative; }
+  #rp { position:absolute; left:8px; right:8px; bottom:26px; display:flex; align-items:center; gap:8px; font:10px ui-monospace,Menlo,monospace; color:#9effb0; opacity:.75; z-index:3; }
+  #rp input { flex:1; min-width:0; height:16px; accent-color:#5aff8c; }
+  #rp #rpt { min-width:74px; text-align:right; }
+  #rp button { font:inherit; color:#9effb0; background:rgba(0,0,0,.55); border:1px solid rgba(158,255,176,.45); border-radius:3px; padding:1px 8px; }
+  #rp.back { opacity:1; } #rp.back #rpt { color:#ffc446; }
   #stage.wait::after { content:""; position:absolute; inset:0; pointer-events:none; box-shadow:inset 0 0 28px rgba(255,196,70,.35); animation:breathe 1.6s ease-in-out infinite; }
   @keyframes breathe { 50% { opacity:.25; } }
   #thought { position:absolute; left:10px; right:10px; bottom:6px; font-size:11px; color:var(--hot); opacity:.8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none; }
@@ -126,7 +131,7 @@
     <div class="row meta"><span id="model"></span><span class="grow" id="git"></span></div>
     <div class="row ctx"><span>context</span><div class="bar" id="ctxbar"><i id="ctxfill" style="width:0"></i></div><span id="ctxtext"></span></div>
   </header>
-  <div id="stage"><canvas id="net"></canvas><div id="tag"><span id="loopTag" hidden>LOOP?</span><span id="waitTag" hidden>AWAITING INPUT</span></div><span id="compactTag" hidden>CONTEXT COMPACTED</span><div id="warnTag" hidden></div><div id="nodecard" hidden></div><div id="thought"></div></div>
+  <div id="stage"><canvas id="net"></canvas><div id="tag"><span id="loopTag" hidden>LOOP?</span><span id="waitTag" hidden>AWAITING INPUT</span></div><span id="compactTag" hidden>CONTEXT COMPACTED</span><div id="warnTag" hidden></div><div id="nodecard" hidden></div><div id="thought"></div><div id="rp"><input id="rpr" type="range" min="0" max="1000" value="1000" aria-label="replay the last hour"><span id="rpt">live</span><button id="rpl" type="button">Live</button></div></div>
   <main>
     <section class="card">
       <h2>Tokens &amp; cost</h2>
@@ -232,6 +237,9 @@ const isFileNode = (k) => String(k).startsWith("f:");
 const TOOL_RGB = [255, 176, 60], FILE_RGB = [110, 150, 255];   // tools: warm, files: cool (the legend uses the same)
 const READ_RGB = [60, 225, 255], WRITE_RGB = [255, 150, 40];   // a file flashes cyan when read and amber when written; its resting colour drifts toward whichever it gets more
 let curT = 0;   // the time of the frame being drawn (line ends and nodes read the same file colour)
+// the verbs Claude Code itself rotates while it thinks (taken from its own package)
+const THINK_VERBS = ["Accomplishing","Actioning","Actualizing","Architecting","Baking","Beaming","Beboppin'","Befuddling","Billowing","Blanching","Bloviating","Boogieing","Boondoggling","Booping","Bootstrapping","Brewing","Burrowing","Calculating","Canoodling","Caramelizing","Cascading","Catapulting","Cerebrating","Channeling","Channelling","Choreographing","Churning","Clauding","Coalescing","Cogitating","Combobulating","Composing","Computing","Concocting","Considering","Contemplating","Cooking","Crafting","Creating","Crunching","Crystallizing","Cultivating","Deciphering","Deliberating","Determining","Dilly-dallying","Discombobulating","Doing","Doodling","Drizzling","Ebbing","Effecting","Elucidating","Embellishing","Enchanting","Envisioning","Evaporating","Fermenting","Fiddle-faddling","Finagling","Flambéing","Flibbertigibbeting","Flowing","Flummoxing","Fluttering","Forging","Forming","Frolicking","Frosting","Gallivanting","Galloping","Garnishing","Generating","Germinating","Gitifying","Grooving","Gusting","Harmonizing","Hashing","Hatching","Herding","Honking","Hullaballooing","Hyperspacing","Ideating","Imagining","Improvising","Incubating","Inferring","Infusing","Ionizing","Jitterbugging","Julienning","Kneading","Leavening","Levitating","Lollygagging","Manifesting","Marinating","Meandering","Metamorphosing","Misting","Moonwalking","Moseying","Mulling","Mustering","Musing","Nebulizing","Nesting","Newspapering","Noodling","Nucleating","Orbiting","Orchestrating","Osmosing","Perambulating","Percolating","Perusing","Philosophising","Photosynthesizing","Pollinating","Pondering","Pontificating","Pouncing","Precipitating","Prestidigitating","Processing","Proofing","Propagating","Puttering","Puzzling","Quantumizing","Razzle-dazzling","Razzmatazzing","Recombobulating","Reticulating","Roosting","Ruminating","Sautéing","Scampering","Schlepping","Scurrying","Seasoning","Shenaniganing","Shimmying","Simmering","Skedaddling","Sketching","Slithering","Smooshing","Sock-hopping","Spelunking","Spinning","Sprouting","Stewing","Sublimating","Swirling","Swooping","Symbioting","Synthesizing","Tempering","Thinking","Thundering","Tinkering","Tomfoolering","Topsy-turvying","Transfiguring","Transmuting","Twisting","Undulating","Unfurling","Unravelling","Vibing","Waddling","Wandering","Warping","Whatchamacalliting","Whirlpooling","Whirring","Whisking","Wibbling","Working","Wrangling","Zesting","Zigzagging"];
+const thinkVerb = (since, t) => THINK_VERBS[(Number(fnv("th" + Math.floor(since)) % BigInt(THINK_VERBS.length)) + Math.floor(Math.max(0, t - since) / 4) * 7) % THINK_VERBS.length];   // a new word every 4 seconds
 const REPLY_RGB = [255, 140, 220];   // Claude's reply packets (your prompts' packets are the you-layer blue)
 const FILE_CORE = 1.75;              // a file circle's core radius: a third smaller than before, still larger than a tool diamond with its soft halo
 const TOOL_H = .17;                  // tools spread up and down within this much of their plane's height
@@ -1000,7 +1008,7 @@ async function poll() {
       for (const ev of data.events) {
         const sid = ev.event?.session_id || "default";
         if (!sessions.has(sid)) sessions.set(sid, newSession(sid));
-        const s = sessions.get(sid); s.events.push(ev); s.dirty = true; s.last = Math.max(s.last || 0, ev.ts);
+        const s = sessions.get(sid); s.events.push(ev); if (s.events.length > EV_CAP) s.events.splice(0, s.events.length - EV_KEEP); s.dirty = true; s.last = Math.max(s.last || 0, ev.ts);
         const k = ev.event?.hook_event_name; if (k === "SessionEnd") s.ended = ev.ts; else if (k === "SessionStart" || k === "UserPromptSubmit") s.ended = null;
       }
       since = data.next;
@@ -1593,7 +1601,7 @@ function drawPrism(S, R, o) {
     const think = S.thinking && t - S.thinking < 600, beat = .5 + .5 * Math.sin(Date.now() / 1000 * 2 * Math.PI / 2.4), raw = Math.min(1, S.act(mc, t)), a = think ? Math.max(raw, .3 + .45 * beat) : raw;
     mc.nodes.forEach((n, j) => { const p = P(n), flick = raw > .15 && (Math.floor(Date.now() / 166) + j) % 6 < 2; dot(p, rgba(hotMix(LAYER_RGB[0], flick ? .7 : a * .5), (.45 + .55 * a) * (.5 + .5 * lit)), (flick ? 2.4 : 1.7) * (.8 + .4 * p[2]), a * 8); });
     if (!compact) labels.push([9, cen, "Claude ×" + (S.usage.get("main")?.calls || 0), LAYER_RGB[0], true]);
-    if (!compact && think) { const secs = Math.max(0, Math.floor(t - S.thinking)); labels.push([20, [cen[0], cen[1] - 13, cen[2]], `> thinking ${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`, LAYER_RGB[0], true, .55 + .4 * beat]); }
+    if (!compact && think) { const secs = Math.max(0, Math.floor(t - S.thinking)); labels.push([20, [cen[0], cen[1] - 13, cen[2]], `> ${thinkVerb(S.thinking, t)}… ${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`, LAYER_RGB[0], true, .55 + .4 * beat]); }
   } else dot(cen, rgba(LAYER_RGB[0], .4), 2, 0);
   for (let i = 0; i < SPIRES; i++) { const p = P(spirePos(i)); ctx.strokeStyle = rgba(LAYER_RGB[0], .16 * k0); line(cen, p); dot(p, rgba(LAYER_RGB[0], .55 * (.5 + .5 * lit)), 1.7 * (.8 + .4 * p[2]), 0); }   // Claude's spires
   for (let k = 0; k < nSub; k++) {
@@ -1722,6 +1730,12 @@ function drawFleet(W, H, wall) {
 
 // ---------- ambient: while nothing is running, the prism replays the day's busiest moments, dimmed ----------
 let amb = null, ambientOn = false;
+// replay: the slider scrubs back through the last hour and plays on from there at normal speed (the lag behind now stays fixed); "Live" jumps back
+const RP_SPAN = 3600, EV_CAP = 60000, EV_KEEP = 50000;
+let rp = null;
+{ const r = $("rpr"), box = $("rp");
+  const set = (v) => { rp = v >= 1000 ? null : { lag: Math.max(2, RP_SPAN * (1 - v / 1000)), sid: null, phys: new Map(), built: -1, S: null }; box.classList.toggle("back", !!rp); $("rpt").textContent = rp ? "-" + mmss(rp.lag) + " ago" : "live"; };
+  r.addEventListener("input", () => set(+r.value)); $("rpl").addEventListener("click", () => { r.value = 1000; set(1000); }); }
 const AMB_SPAN = 45;
 // the n busiest windows of `span` seconds among event times (most events first, none overlapping): same rule as busiest_windows in src/app.rs
 function busiest(times, span, n) {
@@ -1760,7 +1774,13 @@ function frame() {
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
   $("thought").hidden = fleetOn;
   if (fleetOn) { signalDOM(BLANK_SIG, 0); nodeCard(); return drawFleet(W, H, wall); }
+  $("rp").hidden = fleetOn || diffOn;
   const S = state, t = Date.now() / 1000 - LAG, angle = wall / 1000 * .175, aspect = W / H;
+  { const sess = rp && !diffOn ? sessions.get(current) : null;
+    if (sess) {   // replaying the past: the prism is built from the events up to that moment
+      if (rp.sid !== current) { rp.sid = current; rp.phys = new Map(); rp.built = -1; }
+      const at = Date.now() / 1000 - rp.lag; if (rp.built < 0 || wall - rp.built > 250) { rp.built = wall; rp.S = build({ id: sess.id, root: sess.root, phys: rp.phys, events: sess.events.filter((x) => x.ts <= at) }); }
+      ambientOn = false; signalDOM(BLANK_SIG, 0); nodeHits = []; stepNodes(rp.S, at); drawPrism(rp.S, { x: 0, y: 0, w: W, h: H }, { angle, compact: false, lit: 1, t: at, replay: true }); nodeCard(); return; } }
   if (S && diffOn) { ambientOn = false; nodeCard(); return drawDiff(S, t, angle, aspect, W, H); }
   // nothing running: replay the day's busiest moments, dimmed (any live event ends it at once)
   const idle = S && ![...sessions.values()].some(isLive), a = idle ? ambientFor(sessions.get(current), dt) : (amb = null);
