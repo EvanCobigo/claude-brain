@@ -6,11 +6,21 @@ A terminal dashboard that runs beside Claude Code and shows, live, what Claude i
 - **Agents**: the subagent tree (`●` working, `◐` waiting on a tool, `✓` done, `✗` failed, `○` queued) with tool counts. `Enter` filters the other panes to one agent.
 - **Prism**: a slowly rotating hexagonal prism with three layers, built only from what the hooks send (tool names, file paths, commands):
   - **Top, Claude's own mind**: the neuron cluster, the thinking pulse and the subagent hexagon. It holds no nodes.
-  - **Middle, everything Claude uses**: a node per GitHub repo it touches (`git push/pull`, `gh`), per connector **tool** (not per connector: `search_threads` and `get_thread` are two nodes), per skill it loads, per web domain fetched, one for searches, per local **file** (never per folder; files Claude creates are just another file node, and a file named on a command line such as `cargo test tests/a.rs` or `cat src/x.rs` gets its node too) and per shell command **name** (`git`, `cargo`, `npm`; the full command is what the node last did). The layer holds 40 nodes on the PC (20 on the phone) for the whole session; further ones fold into `+N`.
+  - **Middle, everything Claude uses**: a node per GitHub repo it touches (`git push/pull`, `gh`), per connector **tool** (not per connector: `search_threads` and `get_thread` are two nodes), per skill it loads, per web domain fetched, one for searches, per local **file** (never per folder; files Claude creates are just another file node, and a file named on a command line such as `cargo test tests/a.rs` or `cat src/x.rs` gets its node too; the body of a heredoc is data, not commands, so only the line that starts it counts) and per shell command **name** (`git`, `cargo`, `npm`; the full command is what the node last did). The layer holds 40 nodes on the PC (20 on the phone) for the whole session; further ones fold into `+N`.
   - **No fixed shape.** Uses nodes are scattered loosely across the layer's band like a constellation, each starting where its name hashes to (near the direction of its kind, so files drift near files and web domains near web domains) and pushing apart so none overlap. They are small; only the busiest few carry a label, the rest show theirs on hover or tap.
   - **Gravity.** Nodes Claude uses often and recently drift slowly toward the Claude node, never closer than a set minimum distance and never out of the band. Nodes it hasn't used for a while (half-life 4 minutes) drift outward and dim very slightly. Movement is slow and smooth.
   - **Co-use lines.** When one action touches two uses nodes (a command and the file it names, two commands in one line, or a test run and the file Claude edited in the 3 minutes before) a faint line joins them. It fades with a half-life of 2.5 minutes and gets a little brighter each time the pair is used together again.
-  - **Bottom, you**: a ring of 6 user nodes around a central `you` node. Things handed to you sit here as small nodes on an outer ring: artifacts, screenshots, files and messages sent to you.
+  - **Bottom, you**: a ring of 6 user nodes around a central `you` node. Things handed to you sit here as small nodes on an outer ring: artifacts, screenshots, files and messages sent to you. So do the things that carry what you want: `CLAUDE.md`, `DESIGN.md`, `PLAN.md` (any folder), the plan file from plan mode (anything under `.claude/plans/`), a `plan` node for `ExitPlanMode`, and the todo list (`TodoWrite`), labelled with its progress (`todo 4/7`). They are not in the middle layer, even when named on a command line (`cat CLAUDE.md`). When Claude **reads** one, a wave runs from the node up to Claude; when it **writes** it (an edit, a ticked todo, submitting a plan) a laser runs from Claude down to it. Hover or tap shows its last 5 reads and edits.
+  - **Heights.** Every node on the middle and bottom layers sits a small fixed distance above or below its layer's plane (up to ±15% of the gap between layers), seeded from its name so it never jumps. The layers stay distinct but the nodes are not all on one flat sheet.
+  - **Multi-step paths.** A light travels through 3 or 4 nodes in a row only when the action really passed through them, and never to look busy:
+    - a shell command and a file named on its command line: Claude → `$ cargo` → `auth_test.rs` (each file hangs off its own command in the line);
+    - a connector call whose input names a repo (`owner` + `repo`, or `owner/name`) or a page (`url`): Claude → connector tool → repo or page;
+    - a web page whose address appeared in an earlier search result or fetched page: Claude → search → page → next page. claude-brain remembers the addresses in each result and the nodes they were reached through, so a page you fetch that no result listed is a plain one-step fetch;
+    - a subagent's call of any of these starts at Claude and goes through the subagent's hexagon corner. A subagent that just reads a file stays corner → file, and a `git push`, a bare command, a plain read or a search stay single lines.
+    A path shows at most 4 nodes; the oldest stops on the way are dropped first. The light moves one hop at a time along curved lines, 0.7 s per hop (it moves for 72% of that and pauses at the node), and each node it reaches pulses (without counting as a use). A faint curve marks the whole way while it travels. Results come back along the same way in reverse. Direct one-step actions are unchanged.
+  - **Error scars.** When a command or edit fails (`PostToolUseFailure`, not an interrupt), its node (the command or the edited file, not the files a command only named) keeps a faint red mark that fades in a straight line over 10 minutes. Hover or tap shows the first line of the error.
+  - **Search trail.** The web pages Claude fetched in a session are joined by a dim line in the order it visited them (the last 40; a page visited twice in a row counts once), brighter toward the newest.
+  - **Thinking depth.** The more thinking tokens Claude's last step used, the deeper the slow glow around its node, on a log scale (8,000 tokens is full depth). The count is the exact `thinking_tokens` from the transcript's usage block; if a transcript lacks it, it is an **estimate** (the thinking text at about 4 characters a token, or, when the transcript keeps only an empty thinking block, the output tokens the visible text and tool calls don't account for). The glow breathes slowly (a 6 s beat) and eases out with a half-life of 90 s once Claude stops thinking.
   - Each node shows a short label, its use count and the last thing done there (`edit +12 −3`, `push main`, `fetch docs.rs`). Repeat uses merge into one node. It pulses when used, glows brighter with heavier use and fades when idle.
   - Each node hangs on a thin line to whoever used it last (Claude or a subagent). Transfers are waves that travel along these lines, drawn no thicker than the line, tagged with what moved (a file name, `~1.2k tok`).
   - **Thinking**: from a prompt or a finished tool until the next tool call or Stop, the main Claude node pulses slowly and steadily, with a `> thinking 00:07` line and timer beside it, so the view never looks dead.
@@ -21,9 +31,11 @@ A terminal dashboard that runs beside Claude Code and shows, live, what Claude i
     - **Approval gate**: when Claude asks you to approve something (a `PermissionRequest`, or a permission `Notification`), rings spread from `you` with an `approve? 0:42` timer until you answer. A plain "Claude is waiting for your input" notification does not count.
     - **Interrupt**: when you stop Claude mid-turn, the line between Claude and you snaps in red for a moment, with `✗ interrupted`. The prompt's time in the cost list turns red.
     - **Your turn**: once Claude finishes and you haven't sent anything, a dim `waiting on you 4m` counts up under `you`, and clears with your next prompt.
-  - Claude's typed words are not in hook data, so at `Stop` they are read from the transcript (the cloud hook does this and sends the word count and a 60-character preview). Anything the hooks cannot see is left out: for example a screenshot taken by a tool whose name and command don't say "screenshot", files made by a script's side effects, and what a subagent typed.
+  - **Replies always reach you.** Claude's typed words are not in hook data, so they are read from the transcript. The terminal app's transcript tailer (polled every second, and poked after every tool call and at `Stop`) turns each new block of text Claude writes into a `Typed` event the moment it lands, and the cloud hook does the same on every hook run, sending the full text (up to 16,000 characters) instead of a word count. Each block fires its own laser, so text written between tool calls counts too. Reading the transcript only at `Stop`, as before, was racy: the hook can run before the last line is flushed to disk, so the reply was missed. A `Stop` always fires a laser too: a faint one when no text landed in the 2 seconds before it (the words follow as their own laser when they show up). Text already in a transcript when claude-brain first looks is history (the local backfill reads it) and fires nothing. Anything the hooks cannot see is left out: for example a screenshot taken by a tool whose name and command don't say "screenshot", files made by a script's side effects, and what a subagent typed.
 - **Knowledge**: trees of files read, files changed (+/- lines), searches, web pages, commands (✓/✗) and tools used. `/` searches, `Enter` on a file jumps to its neuron.
 - **Usage** (tokens & cost): tokens and USD per agent (main and each helper), read from the session transcripts because hooks don't carry token counts. Counts update after every tool call. The totals sit side by side as plain counters: the token count, and the dollar total (`$1.23 of $40` with `--budget`). A `+N` and a `+$0.03` fade out above them over a second whenever they go up.
+  - **Per session.** Every number here (the token counter, the dollar counter, the `+N` and `+$0.03` gains, the cost-per-prompt list, the context bar) is keyed by `session_id` and follows the session being viewed; picking another session in active mode switches them, and the gains start afresh instead of showing the difference between sessions. The all-sessions total appears only in the fleet view's title. The 5-hour gauge and the limit warning also sum across sessions, on purpose.
+  - **Cache meter** (beside the token counter: `cache 94%`, or `◔94%` when the pane is narrow, and red `▼12%←94%` for a flagged drop): the share of the last model call's input that came from the cache, `cache_read / (input + cache_creation + cache_read)`. A step whose share is 30 points or more below the average of the 3 steps before it (same agent), when that average was at least 50%, is a sudden drop: it shows in red as `▼12%←94%` for 90 seconds, because a cold cache re-sends the prompt at full price and explains a jump in cost. A first step is never flagged. The phone shows the same beside its token count.
   - **Cost per prompt**: the last 5 prompts you sent, each with its first few words and what it cost in tokens and USD from that prompt until the next one (subagents included). `⟲` marks a prompt during which the context was compacted.
   - **5-hour gauge**: tokens from every session claude-brain saw in the rolling last 5 hours, with a small bar (20 buckets of 15 minutes, oldest on the left). It is labelled "seen by claude-brain, 5h" because it undercounts: usage from claude.ai, the desktop app and anything else claude-brain can't see isn't in it, and sessions from before it started only count once their transcript is read. On the phone it sums every session the relay received.
   - **Learned ceiling** (an estimate): Anthropic doesn't publish plan limits as a token figure, so claude-brain learns one. Each time a session hits the usage limit (the limit message above), it records the tokens it had counted in the rolling 5 hours at that moment and keeps them in `~/.claude-brain/limits.json` (`CLAUDE_BRAIN_HOME` changes the folder), so they survive restarts. The median of the records is the estimated ceiling, and the 5-hour gauge fills against it: `~62% of est. limit`. Until a limit has been hit once it says `limit not learned yet` and shows no percentage. Because claude-brain only counts what it saw, the ceiling and the percentage are both underestimates of your real usage in the same way, so they are only as good as that. On the phone the records are kept in the browser's local storage and are also re-learned from every limit message the relay still holds.
@@ -33,11 +45,13 @@ A terminal dashboard that runs beside Claude Code and shows, live, what Claude i
 - **Git panel**: the session's branch, the number of uncommitted files and the open PR (`PR #12`). The PR line is left out when none is found or `gh` isn't installed or logged in. Local sessions: the HTTP hooks can't run commands, so claude-brain runs `git`/`gh` itself in the session's folder (at most every 8 s). Cloud sessions: the relay hook script runs them (at most every 20 s).
 - **Node details**: hover a prism node with the mouse (the prism holds still while the mouse is over it), or press `2` and pick one with `↑↓`, to see its last 5 actions with times. On the phone, tap a node; tap it again or empty space to close.
 - **Compaction flash**: on `PreCompact` the prism flashes, `CONTEXT COMPACTED` shows for a few seconds, and the prompt in the cost list gets a `⟲`.
-- **Context meter** (third line of the goal bar, and on the phone): how full Claude's context is, from the latest token counts in the transcript against the model's window, with a history and a yellow `┃` at every compaction. The bar turns yellow, then red, as it nears the point where Claude compacts (assumed at about 95% of the window, an estimate), and starts again from empty after a compaction.
+- **Context meter** (third line of the goal bar, and on the phone): how full Claude's context is. It is read from the latest assistant message's usage in the transcript as `input_tokens + cache_read_input_tokens + cache_creation_input_tokens` (input tokens alone read near zero because of caching), divided by the model's window: 1M for a model id ending in `[1m]`, 200k otherwise. A session that has already held more than 200k tokens is treated as 1M, because real transcripts usually carry no `[1m]` suffix on the model id (this repo's own session sat at 311k with a plain `claude-sonnet-5-5`). It updates after every tool call and every `Stop`, with a history and a yellow `┃` at every compaction, and starts again from empty after a compaction. The bar turns yellow, then red, as it nears the point where Claude compacts (assumed at about 95% of the window, an estimate).
 - **Heat map and tests** (left column, and on the phone): the top 8 files by reads and edits, hottest first and brightest (`◆` = edited), then `+N more`; below it, the last 10 test runs (cargo test, npm test, pytest and similar) with ✓/✗ and pass/fail counts when the output has them.
 - **Alerts**: a helper that keeps running the same command, re-reads a file without editing it, keeps failing, or hits its turn limit gets a `⚠` in the agent tree. A file that two agents edit within 3 minutes of each other turns into a red `!` neuron. `a` lists all alerts.
 - **Session diff map**: when a session ends (or press `d`), the brain fades to only the files that changed, labelled with `+added -removed` lines.
 - **Fleet and active mode**: each Claude Code session gets its own model (kept apart by the `session_id` the hooks send). `m` or `f` toggles the **fleet view**: a small three-layer prism for every session running now, sized by its dollar spend and lit by its activity. A session drops off after 10 minutes with no events. In **active mode** one session is shown full size; it follows the one you picked with `s`/`S` (or `Enter` in the fleet), and if that session stops running (SessionEnd or 10 idle minutes) it switches to the most recently active one by itself.
+- **Conversation panel** (right edge on the PC, `t` toggles it, `[` `]` or the mouse wheel over it scroll; on the phone the **Chat** button opens it as a sheet over the view): your prompts (dimmer) and each block of text Claude wrote, newest at the bottom, each with a timestamp and the session's name (folder and the tail of its id), wrapped, the last 200 messages. A block is added at the moment its laser fires and glows for 5 seconds. It follows the session being viewed, and it is the only place message text is shown: the prism never shows words. It needs a terminal at least 110 columns wide.
+- **Replay** (ambient mode): when no session is running (none has sent an event in 10 minutes, or the session ended) the prism slowly replays the busiest moments of the last 24 hours, dimmed, with a small `replay` label. It takes the 3 busiest 45-second windows of the session on screen (most events first, none overlapping, at least 3 events), plays each on a fresh prism at normal speed, and moves on after a 4 second pause. Any live event ends it at once. `claude-brain demo --idle` runs the demo for one episode, ends the sessions and goes quiet so you can see it (press `d` to leave the session diff map the end shows).
 - **Highlight reel**: `R` (or `claude-brain reel`) renders the session's brain lighting up into a GIF, ending on the diff map.
 - **Ticker** and timeline at the bottom.
 
@@ -51,7 +65,13 @@ Needs Rust (https://rustup.rs). On Windows, use Windows Terminal for proper colo
 cargo install --path .
 ```
 
-Or use the prebuilt `claude-brain.exe` if one sits next to this README.
+Or use the prebuilt `claude-brain.exe` if one sits next to this README (a 64-bit Windows console build, rebuilt from the current source). To rebuild it from Linux: `rustup target add x86_64-pc-windows-gnu`, install a MinGW linker (`apt-get install gcc-mingw-w64-x86-64`), then
+
+```
+CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc cargo build --release --target x86_64-pc-windows-gnu
+```
+
+and take `target/x86_64-pc-windows-gnu/release/claude-brain.exe`.
 
 ## Use
 
@@ -59,7 +79,10 @@ Try it without Claude (two fake sessions at once, one running 8 subagents, with 
 
 ```
 claude-brain demo
+claude-brain demo --idle   # one episode, then the sessions end and the prism replays the day
 ```
+
+The demo shows every feature: a subagent's command naming a file, connector calls naming a repo and a page, a search followed through two pages, failing test runs (red marks), steps that think hard, a cold-cache drop, text between tool calls, CLAUDE.md, a plan file, `PLAN.md` and the todo list on the you layer.
 
 Watch a real project live:
 
@@ -160,6 +183,8 @@ Live events are logged to `.claude/claude-brain/events.jsonl` in the project. Th
 | m / f | fleet view / active mode |
 | Enter (fleet) | open the selected session full size |
 | a | alerts |
+| t / T | show or hide the conversation panel |
+| [ ] / wheel | scroll the conversation panel |
 | R | export a GIF of this session |
 | g | goal history |
 | ? | help |
@@ -171,8 +196,8 @@ Live events are logged to `.claude/claude-brain/events.jsonl` in the project. Th
 src/
   main.rs        CLI, repo scan, event loop
   relay.rs       polls a cloud relay for `watch`
-  tailer.rs      follows transcripts for token usage while live
-  usage.rs       prices, per-agent and per-prompt cost, 5-hour window, limit/effort parsing, context size
+  tailer.rs      follows transcripts while live: token usage, and each block of Claude's text as it lands
+  usage.rs       prices, per-agent and per-prompt cost, 5-hour window, limit/effort parsing, context size, thinking depth, cache meter
   gitinfo.rs     branch, uncommitted files and PR for the git panel
   alerts.rs      stuck detector and file conflicts
   reel.rs        GIF export
@@ -181,17 +206,17 @@ src/
   transcript.rs  turns transcripts (and subagent transcripts) into hook-shaped events
   demo.rs        scripted fake session
   event.rs       the event type and helpers
-  model.rs       runs the four reducers
+  model.rs       runs the reducers; keeps the conversation for the panel
   agents.rs      subagent tree
   goal.rs        goal, todos, history
   knowledge.rs   information trees
   insights.rs    file heat and test results
   brain.rs       neurons, synapses, flashes, waves, 3D hexagon layout, letter colours
-  layers.rs      the three layers: classifies tool calls into nodes, drifting uses nodes, co-use lines, the subagent hexagon
+  layers.rs      the three layers: classifies tool calls into nodes (incl. the plan/CLAUDE.md/todo nodes), multi-step paths and web leads, scars, drifting uses nodes, co-use lines, the subagent hexagon
   ceiling.rs     learned 5-hour ceiling, prompt cost estimate, limit warning
-  talk.rs        prompt packets, reply lasers, the approval gate, interrupts and the wait for you
-  app.rs         event store, playback clock, keys
-  ui.rs          ratatui rendering, three-layer prism, fleet view, usage and git panes
+  talk.rs        prompt packets, reply lasers (one per block of text, and at Stop), the approval gate, interrupts and the wait for you
+  app.rs         event store, playback clock, keys, per-session counters, the replay of the day
+  ui.rs          ratatui rendering, three-layer prism, fleet view, conversation panel, usage and git panes
 cloud/
   claude_brain_relay.py   hook script for cloud sessions
 relay/

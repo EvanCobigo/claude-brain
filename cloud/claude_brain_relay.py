@@ -65,10 +65,13 @@ def usage_event(line, session, agent):
         w1 = cc.get("ephemeral_1h_input_tokens", 0) or 0
     else:
         w5, w1 = u.get("cache_creation_input_tokens", 0) or 0, 0
+    requested = line.get("requestedModel") or ""
     ev = {
         "hook_event_name": "Usage",
         "session_id": session,
-        "model": msg.get("model", ""),
+        "think": thinking_tokens(msg),
+        # the 1M window's "[1m]" suffix is only on the requested model
+        "model": requested if requested.lower().endswith("[1m]") else msg.get("model", ""),
         "message_id": msg.get("id") or line.get("uuid", ""),
         "input": u.get("input_tokens", 0) or 0,
         "output": u.get("output_tokens", 0) or 0,
@@ -79,6 +82,58 @@ def usage_event(line, session, agent):
     if agent:
         ev["agent_id"] = agent
     return {"ts": parse_ts(line.get("timestamp", "")), "event": ev}
+
+
+def thinking_tokens(msg):
+    """Thinking tokens of one model call: the count Claude Code writes into the usage block, else an
+    estimate (thinking text at ~4 characters a token, or the output the visible text doesn't explain)."""
+    u = msg.get("usage") or {}
+    details = u.get("output_tokens_details")
+    if isinstance(details, dict) and isinstance(details.get("thinking_tokens"), int):
+        return details["thinking_tokens"]
+    blocks = msg.get("content")
+    if not isinstance(blocks, list):
+        return 0
+    seen, think, visible = False, 0, 0
+    for b in blocks:
+        if not isinstance(b, dict):
+            continue
+        t = b.get("type")
+        if t == "thinking":
+            seen = True
+            think += len(b.get("thinking") or "")
+        elif t == "redacted_thinking":
+            seen = True
+        elif t == "text":
+            visible += len(b.get("text") or "")
+        elif t == "tool_use":
+            visible += len(json.dumps(b.get("input")))
+    if not seen:
+        return 0
+    return think // 4 if think else max(0, (u.get("output_tokens") or 0) - visible // 4)
+
+
+MAX_TYPED = 16000
+
+
+def typed_events(line, session, fresh_only):
+    """Each block of text Claude wrote in a main-transcript line: its full words go to the relay, at the
+    moment they landed. `fresh_only`: a transcript read for the first time is history, so only the last
+    couple of minutes count."""
+    if line.get("type") != "assistant" or line.get("isSidechain"):
+        return []
+    ts = parse_ts(line.get("timestamp", ""))
+    if fresh_only and time.time() - ts > 120:
+        return []
+    out = []
+    content = (line.get("message") or {}).get("content")
+    for b in content if isinstance(content, list) else []:
+        text = b.get("text") if isinstance(b, dict) and b.get("type") == "text" else None
+        if isinstance(text, str) and text.strip():
+            full = text.strip()[:MAX_TYPED]
+            out.append({"ts": ts, "event": {"hook_event_name": "Typed", "session_id": session, "words": len(text.split()),
+                                             "chars": len(text), "preview": " ".join(text.split())[:60], "text": full}})
+    return out
 
 
 def line_text(line):
@@ -208,6 +263,7 @@ def new_usage(transcript, session):
                 size = os.path.getsize(path)
             except OSError:
                 continue
+            first_look = path not in offsets
             off = offsets.get(path, 0)
             if size < off:
                 off = 0
@@ -232,6 +288,7 @@ def new_usage(transcript, session):
                 if ev:
                     out.append(ev)
                 if agent is None:
+                    out += typed_events(line, session, first_look)
                     for extra in (limit_event(line, session), effort_event(line, session), interrupt_event(line, session)):
                         if extra:
                             out.append(extra)
@@ -243,37 +300,19 @@ def new_usage(transcript, session):
     return out
 
 
-def typed_this_turn(transcript):
-    """What Claude typed in the turn that just ended, from the transcript's tail.
-
-    Hooks don't carry Claude's own words, so at Stop we read them here and send
-    only the size and a short preview."""
+def settle(transcript):
+    """At Stop the last line of text may not be in the transcript yet: wait (this hook runs in the
+    background) until the file stops growing, for at most about a second and a half."""
     try:
-        size = os.path.getsize(transcript)
-        with open(transcript, "rb") as f:
-            f.seek(max(0, size - 600000))
-            lines = f.read().decode("utf-8", "replace").splitlines()
-    except Exception:
-        return None
-    texts = []
-    for raw in reversed(lines):
-        try:
-            line = json.loads(raw)
-        except Exception:
-            continue
-        if line.get("isSidechain"):
-            continue
-        content = (line.get("message") or {}).get("content")
-        if line.get("type") == "assistant" and isinstance(content, list):
-            texts += [b.get("text", "") for b in reversed(content) if b.get("type") == "text"]
-        elif line.get("type") == "user" and not line.get("isMeta"):
-            tool_result = isinstance(content, list) and any(b.get("type") == "tool_result" for b in content)
-            if not tool_result:
+        last = os.path.getsize(transcript)
+        for _ in range(6):
+            time.sleep(0.25)
+            cur = os.path.getsize(transcript)
+            if cur == last:
                 break
-    text = "\n".join(reversed(texts)).strip()
-    if not text:
-        return None
-    return {"words": len(text.split()), "chars": len(text), "preview": " ".join(text.split())[:60]}
+            last = cur
+    except OSError:
+        pass
 
 
 def main():
@@ -288,10 +327,7 @@ def main():
     items = [{"ts": time.time(), "event": shrink(event)}]
     transcript = event.get("transcript_path")
     if transcript and event.get("hook_event_name") == "Stop":
-        typed = typed_this_turn(transcript)
-        if typed:
-            typed.update({"hook_event_name": "Typed", "session_id": event.get("session_id", "")})
-            items.append({"ts": time.time(), "event": typed})
+        settle(transcript)
     if transcript:
         items += new_usage(transcript, event.get("session_id", ""))
     git = git_event(event.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR"), event.get("session_id", ""))

@@ -35,6 +35,19 @@ pub struct Model {
     pub thinking: Option<f64>,
     /// Branch, uncommitted files and open PR, from the latest `Git` event.
     pub git: Option<GitInfo>,
+    /// The conversation for the side panel: your prompts and each block of Claude's text, oldest first.
+    pub transcript: Vec<Msg>,
+}
+
+/// Messages the transcript panel keeps.
+pub const MAX_MSGS: usize = 200;
+
+#[derive(Clone, Debug)]
+pub struct Msg {
+    pub ts: f64,
+    /// A prompt you sent (shown dimmer), not Claude's text.
+    pub user: bool,
+    pub text: String,
 }
 
 #[derive(Clone, Debug)]
@@ -67,6 +80,7 @@ impl Model {
             last_ts: 0.0,
             thinking: None,
             git: None,
+            transcript: vec![],
         }
     }
 
@@ -105,6 +119,17 @@ impl Model {
             }
         }
         self.usage.apply(ev);
+        let said = match ev.kind() {
+            "UserPromptSubmit" if ev.agent() == MAIN => ev.str("prompt").map(|t| (true, t)),
+            "Typed" => ev.str("text").or(ev.str("preview")).map(|t| (false, t)),
+            _ => None,
+        };
+        if let Some((user, text)) = said.filter(|(_, t)| !t.trim().is_empty()) {
+            self.transcript.push(Msg { ts: ev.ts, user, text: text.trim().to_string() });
+            if self.transcript.len() > MAX_MSGS {
+                self.transcript.remove(0);
+            }
+        }
         match ev.kind() {
             "Git" => {
                 self.git = Some(GitInfo {
@@ -115,6 +140,11 @@ impl Model {
                 return;
             }
             "Effort" | "Limit" => return,
+            // Claude's words only feed the laser and the side panel.
+            "Typed" => {
+                self.talk.apply(ev);
+                return;
+            }
             _ => {}
         }
         if ev.kind() == "Usage" {
@@ -232,6 +262,28 @@ pub fn rel_path(root: Option<&str>, path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_panel_keeps_the_conversation_per_session() {
+        let ev = |ts: f64, sid: &str, data: serde_json::Value| {
+            let mut d = data;
+            d["session_id"] = sid.into();
+            Event::new(ts, d)
+        };
+        let mut a = Model::new(None, &[]);
+        let mut b = Model::new(None, &[]);
+        a.apply(&ev(1.0, "a", serde_json::json!({"hook_event_name": "UserPromptSubmit", "prompt": "fix the bug"})));
+        a.apply(&ev(2.0, "a", serde_json::json!({"hook_event_name": "Typed", "words": 3, "text": "Fixed it.\n\nSee token.rs."})));
+        b.apply(&ev(2.5, "b", serde_json::json!({"hook_event_name": "Typed", "words": 1, "text": "Other session."})));
+        assert_eq!(a.transcript.iter().map(|m| (m.user, m.text.as_str())).collect::<Vec<_>>(), [(true, "fix the bug"), (false, "Fixed it.\n\nSee token.rs.")]);
+        assert_eq!(b.transcript.len(), 1);
+        assert_eq!(a.talk.lasers.len(), 1);
+        for i in 0..250 {
+            a.apply(&ev(10.0 + i as f64, "a", serde_json::json!({"hook_event_name": "Typed", "words": 1, "text": format!("m{i}")})));
+        }
+        assert_eq!(a.transcript.len(), MAX_MSGS);
+        assert_eq!(a.transcript.last().unwrap().text, "m249");
+    }
 
     #[test]
     fn rel_paths() {

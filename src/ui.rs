@@ -142,6 +142,16 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     let [goal, body, ticker] =
         Layout::vertical([Constraint::Length(5), Constraint::Min(6), Constraint::Length(3)]).areas(f.area());
     draw_goal(f, app, goal);
+    // The conversation panel takes the right edge of the body (not in zoom, and only when there is room).
+    let mut body = body;
+    app.chat_area = Rect::default();
+    if app.show_chat && !app.zoom && body.width >= 110 {
+        let w = (body.width * 27 / 100).clamp(34, 64);
+        let [rest, chat] = Layout::horizontal([Constraint::Min(60), Constraint::Length(w)]).areas(body);
+        body = rest;
+        app.chat_area = chat;
+        draw_chat(f, app, chat);
+    }
     if app.zoom {
         match app.focus {
             Focus::Agents => draw_agents(f, app, body),
@@ -912,6 +922,8 @@ struct LayersView<'a> {
     sel: Option<(crate::layers::Layer, usize)>,
     /// A limit warning flashing on the "you" layer: its text and how strongly (0..1).
     warn: Option<(String, f64)>,
+    /// The prism is replaying an earlier busy moment.
+    replay: bool,
 }
 
 /// The limit warning, flashing for 12 seconds after the prompt that triggered it.
@@ -919,6 +931,23 @@ fn warn_flash(app: &App) -> Option<(String, f64)> {
     let w = app.warn.as_ref()?;
     let age = app.clock - w.ts;
     (0.0..12.0).contains(&age).then(|| (w.text(), 1.0 - age / 12.0))
+}
+
+/// A point `t` of the way along a hop: straight, or (between nodes of a multi-step path) on a
+/// curve that bows upward.
+fn along(a: (f64, f64, f64), c: (f64, f64, f64), t: f64, curved: bool) -> (f64, f64, f64) {
+    let mut p = (a.0 + (c.0 - a.0) * t, a.1 + (c.1 - a.1) * t, a.2 + (c.2 - a.2) * t);
+    if curved {
+        let d = ((c.0 - a.0).powi(2) + (c.1 - a.1).powi(2) + (c.2 - a.2).powi(2)).sqrt();
+        p.1 += 4.0 * t * (1.0 - t) * (0.06 + 0.25 * d);
+    }
+    p
+}
+
+/// Blend `c` toward `to` by `w` (0..1).
+fn mix(c: (u8, u8, u8), to: (u8, u8, u8), w: f64) -> (u8, u8, u8) {
+    let m = |a: u8, b: u8| (a as f64 + (b as f64 - a as f64) * w.clamp(0.0, 1.0)) as u8;
+    (m(c.0, to.0), m(c.1, to.1), m(c.2, to.2))
 }
 
 fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widgets::canvas::Context) + 'a> {
@@ -1065,6 +1094,24 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
                 }
             }
         }
+        // Thinking depth: the more thinking tokens Claude's last step used, the deeper the glow around
+        // its node. It breathes slowly and eases out once Claude stops thinking (never while idle).
+        let depth = m.usage.depth(now);
+        if depth > 0.03 {
+            let breath = 0.5 + 0.5 * (now * std::f64::consts::TAU / 6.0).sin();
+            let (rx, ry) = (0.03, 0.03 * v.aspect);
+            for ring in 0..2 {
+                let k = depth * (0.5 - 0.2 * ring as f64) * (0.7 + 0.3 * breath) * (0.4 + 0.6 * lit);
+                let pts: Vec<(f64, f64)> = (0..28)
+                    .map(|i| {
+                        let a = std::f64::consts::TAU * i as f64 / 28.0;
+                        let g = 1.0 + 0.55 * ring as f64 + 0.12 * breath;
+                        (center.0 + rx * g * a.cos(), center.1 + ry * g * a.sin())
+                    })
+                    .collect();
+                ctx.draw(&Points { coords: &pts, color: rgb(hot(TOP_RGB, 0.2 * depth), k) });
+            }
+        }
         ctx.layer();
         // Each node hangs on a line to whoever last used it. Transfers are waves that
         // travel along these lines, drawn as dots of the same width as the line.
@@ -1089,34 +1136,76 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
             let (a, z) = (pr(ly.node_point(Layer::Mid, i)), pr(ly.node_point(Layer::Mid, j)));
             ctx.draw(&CLine { x1: a.0, y1: a.1, x2: z.0, y2: z.1, color: rgb(MID_RGB, (0.1 + 0.4 * k) * (0.4 + 0.6 * lit)) });
         }
+        // The search trail: the web pages Claude visited, joined in the order it visited them, dim.
+        let trail: Vec<usize> = ly.trail.iter().filter_map(|k| at_key.get(k.as_str()).copied()).collect();
+        for (n, w) in trail.windows(2).enumerate() {
+            if w[0] == w[1] {
+                continue;
+            }
+            let (a, z) = (pr(ly.node_point(Layer::Mid, w[0])), pr(ly.node_point(Layer::Mid, w[1])));
+            let age = (n + 1) as f64 / trail.len() as f64;
+            ctx.draw(&CLine { x1: a.0, y1: a.1, x2: z.0, y2: z.1, color: rgb(mix(MID_RGB, (255, 255, 255), 0.15), (0.07 + 0.17 * age) * (0.4 + 0.6 * lit)) });
+        }
+        // Lights that hop through several nodes: a faint curve along the whole way while they travel.
+        for p in ly.pulses.iter().filter(|p| !p.via.is_empty() && !p.laser && p.leg(now).is_some()) {
+            let pts: Vec<_> = p.nodes().into_iter().map(|r| ly.point(r)).collect();
+            for w in pts.windows(2) {
+                let mut prev = pr(w[0]);
+                for k in 1..=10 {
+                    let q = pr(along(w[0], w[1], k as f64 / 10.0, true));
+                    ctx.draw(&CLine { x1: prev.0, y1: prev.1, x2: q.0, y2: q.1, color: rgb(agent_rgb(p.color), 0.13 * (0.4 + 0.6 * lit)) });
+                    prev = q;
+                }
+            }
+        }
         // Transfer waves, and your prompt's phrase packets running from the user nodes up to Claude
         // (just waves: the words are never shown).
         let mut tags = vec![];
         let claude_pt = ly.point(&Ref::Claude);
-        let mut waves: Vec<_> = ly
-            .pulses
-            .iter()
-            .map(|p| (ly.point(&p.from), ly.point(&p.to), ((now - p.start) / crate::layers::PULSE_SECONDS).clamp(0.0, 1.0), agent_rgb(p.color), Some(&p.tag)))
-            .collect();
+        // (from, to, how far along, colour, tag, bowed, tail length)
+        let mut waves: Vec<_> = vec![];
+        let mut writes = vec![];
+        for p in &ly.pulses {
+            if p.laser {
+                writes.push(p);
+            } else if let Some(leg) = p.leg(now) {
+                waves.push((ly.point(leg.from), ly.point(leg.to), leg.t, agent_rgb(p.color), Some(&p.tag), leg.curved, 0.35 * (1.0 - leg.dwell)));
+            }
+        }
         for k in &tk.packets {
             let t = (now - k.start) / PACKET_SECONDS;
             if (0.0..1.3).contains(&t) {
-                waves.push((ly.point(&Ref::User(k.node)), claude_pt, t, USER_RGB, None));
+                waves.push((ly.point(&Ref::User(k.node)), claude_pt, t, USER_RGB, None, false, 0.35));
             }
         }
-        for (a, c, t, base, tag) in waves {
+        for (a, c, t, base, tag, curved, tail) in waves {
             for k in 0..14 {
                 let f = k as f64 / 13.0;
-                let tt = t - 0.35 * (1.0 - f);
+                let tt = t - tail * (1.0 - f);
                 if !(0.0..=1.0).contains(&tt) {
                     continue;
                 }
-                let s = pr((a.0 + (c.0 - a.0) * tt, a.1 + (c.1 - a.1) * tt, a.2 + (c.2 - a.2) * tt));
+                let s = pr(along(a, c, tt, curved));
                 ctx.draw(&Points { coords: &[(s.0, s.1)], color: rgb(hot(base, 0.6 * f * f), (0.3 + 0.7 * f) * (0.5 + 0.5 * lit)) });
             }
             if let Some(tag) = tag.filter(|g| !v.compact && !g.is_empty() && t < 0.95) {
-                let head = pr((a.0 + (c.0 - a.0) * t, a.1 + (c.1 - a.1) * t, a.2 + (c.2 - a.2) * t));
+                let head = pr(along(a, c, t, curved));
                 tags.push((head, tag.clone(), base, 1.0 - t));
+            }
+        }
+        // Claude writing to something of yours (a plan, CLAUDE.md, a ticked todo): a laser straight down to it.
+        for p in writes {
+            let age = now - p.start;
+            if !(0.0..LASER_SECONDS).contains(&age) {
+                continue;
+            }
+            let (a, z) = (pr(ly.point(&p.from)), pr(ly.point(&p.to)));
+            let head = (age / 0.07).min(1.0);
+            let fade = if age < 0.07 { 1.0 } else { (-(age - 0.07) / 0.3).exp() };
+            let tip = (a.0 + (z.0 - a.0) * head, a.1 + (z.1 - a.1) * head);
+            ctx.draw(&CLine { x1: a.0, y1: a.1, x2: tip.0, y2: tip.1, color: rgb(hot(LASER_RGB, 0.2 + 0.5 * fade), (0.35 + 0.5 * fade) * (0.6 + 0.4 * lit)) });
+            if !v.compact && !p.tag.is_empty() && age < 0.8 {
+                tags.push(((tip.0, tip.1, 0.0), p.tag.clone(), LASER_RGB, 1.0 - age / 0.8));
             }
         }
         ctx.layer();
@@ -1169,6 +1258,9 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
         }
         // Collected labels, most important first.
         let mut labels: Vec<(f64, (f64, f64, f64), Vec<Span>)> = vec![];
+        if v.replay {
+            labels.push((200.0, (0.0, 0.97, 0.0), vec![Span::styled("replay", Style::new().fg(rgb(USER_RGB, 0.55)).add_modifier(Modifier::ITALIC))]));
+        }
         // Claude's node.
         if let Some(ci) = claude {
             let c = &m.brain.clusters[ci];
@@ -1275,7 +1367,9 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
                 let p = pr(ly.node_point(l, slot));
                 let act = n.act(now);
                 let glow = n.glow(now);
-                let hotter = hot(base, (act * 0.7).min(0.9));
+                // A failed command or edit keeps a faint red mark that fades over about ten minutes.
+                let scar = n.scar_level(now);
+                let hotter = mix(hot(base, (act * 0.7).min(0.9)), RED_RGB, 0.65 * scar);
                 // Long idle nodes dim very slightly.
                 let k = (0.3 + 0.7 * glow.max(act)) * (0.55 + 0.45 * p.2) * (0.45 + 0.55 * lit) * (1.0 - 0.2 * n.stale(now));
                 let selected = v.sel == Some((l, slot));
@@ -1304,7 +1398,7 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
                     continue;
                 }
                 let name = if is_more { format!("+{}", set.folded()) } else { one_line(&n.label, 14) };
-                let mut text = format!("{name}×{}", n.count);
+                let mut text = format!("{name}×{}{}", n.count, if scar > 0.05 { " ✗" } else { "" });
                 if (act > 0.12 || selected) && !n.last.is_empty() {
                     text = format!("{text} {}", one_line(&n.last, 22));
                 }
@@ -1332,7 +1426,7 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
 /// Where each prism node sits on screen this frame, so the mouse can find it.
 fn node_cells(app: &App, canvas: Rect) -> Vec<crate::app::NodeCell> {
     use crate::layers::{LAYERS, MORE};
-    let ly = &app.m().layers;
+    let ly = &app.prism().0.layers;
     let (wx, wy) = ((canvas.width as f64 - 1.0).max(1.0), (canvas.height as f64 - 1.0).max(1.0));
     let mut out = vec![];
     for l in LAYERS {
@@ -1353,37 +1447,49 @@ fn node_cells(app: &App, canvas: Rect) -> Vec<crate::app::NodeCell> {
 fn draw_node_card(f: &mut Frame, app: &App, canvas: Rect, sel: Option<(crate::layers::Layer, usize)>) {
     use crate::layers::MORE;
     let Some((l, slot)) = sel else { return };
-    let set = app.m().layers.set(l);
+    let (pm, pclock) = app.prism();
+    let set = pm.layers.set(l);
     let node = if slot == MORE && set.folded() > 0 { &set.more } else if let Some(n) = set.nodes.get(slot) { n } else { return };
     if node.hist.is_empty() || canvas.width < 24 || canvas.height < 4 {
         return;
     }
     let title = if slot == MORE && set.folded() > 0 { format!("+{} more ×{}", set.folded(), node.count) } else { format!("{} ×{}", one_line(&node.label, 18), node.count) };
     let w = 40.min(canvas.width - 2);
-    let h = (node.hist.len() as u16 + 2).min(canvas.height);
+    // A failed command or edit: the first line of its error, while the red mark lasts.
+    let scar = node.scar.as_ref().filter(|_| node.scar_level(pclock) > 0.0);
+    let h = (node.hist.len() as u16 + 2 + scar.is_some() as u16).min(canvas.height);
     // Keep the card off the node: on the side of the canvas it isn't on.
     let col = app.node_cells.iter().find(|c| c.layer == l && c.slot == slot).map(|c| c.col).unwrap_or(canvas.x);
     let x = if col > canvas.x + canvas.width / 2 { canvas.x + 1 } else { canvas.x + canvas.width - w - 1 };
     let area = Rect::new(x, canvas.y + 1, w, h);
-    let lines: Vec<Line> = node
-        .hist
-        .iter()
-        .rev()
-        .map(|(ts, what)| {
+    let mut lines: Vec<Line> = scar
+        .map(|(ts, err)| {
             Line::from(vec![
                 Span::styled(format!("{} ", clock_str(*ts)), Style::new().fg(theme::DIM)),
-                Span::styled(one_line(what, w.saturating_sub(12) as usize), Style::new().fg(theme::TEXT)),
+                Span::styled(format!("✗ {}", one_line(err, w.saturating_sub(14) as usize)), Style::new().fg(rgb(RED_RGB, 0.6 + 0.4 * node.scar_level(pclock)))),
             ])
         })
+        .into_iter()
         .collect();
+    lines.extend(node.hist.iter().rev().map(|(ts, what)| {
+        Line::from(vec![
+            Span::styled(format!("{} ", clock_str(*ts)), Style::new().fg(theme::DIM)),
+            Span::styled(one_line(what, w.saturating_sub(12) as usize), Style::new().fg(theme::TEXT)),
+        ])
+    }));
     f.render_widget(Clear, area);
     f.render_widget(Paragraph::new(lines).block(pane(&title, true)), area);
 }
 
 fn draw_layers(f: &mut Frame, app: &mut App, area: Rect, focused: bool) {
     let (tint, waiting, breathe) = signal_tint(app);
-    let m = app.m();
-    let title = format!("PRISM · ▲ Claude  ◆ uses  ▼ you · {}", crate::model::short_id(if m.session.is_empty() { "-" } else { &m.session }));
+    let (m, _) = app.prism();
+    let replay = app.ambient.is_some();
+    let title = if replay {
+        "PRISM · replaying today's busiest moments · any live event ends it".to_string()
+    } else {
+        format!("PRISM · ▲ Claude  ◆ uses  ▼ you · {}", crate::model::short_id(if m.session.is_empty() { "-" } else { &m.session }))
+    };
     let mut block = pane(&title, focused);
     if waiting {
         block = block.border_style(Style::new().fg(rgb(theme::AMBER_RGB, 0.35 + 0.65 * breathe)));
@@ -1396,19 +1502,20 @@ fn draw_layers(f: &mut Frame, app: &mut App, area: Rect, focused: bool) {
     app.prism_area = canvas_area;
     app.node_cells = node_cells(app, canvas_area);
     let sel = app.picked_node();
-    let m = app.m();
+    let (m, pclock) = app.prism();
     let view = LayersView {
         m,
-        now: app.clock,
+        now: pclock,
         angle: app.spin(),
         aspect: app.brain_aspect,
         cols: canvas_area.width,
         rows: canvas_area.height,
         compact: false,
-        lit: 1.0,
-        tint,
+        lit: if replay { 0.45 } else { 1.0 },
+        tint: if replay { None } else { tint },
         sel,
-        warn: warn_flash(app),
+        warn: if replay { None } else { warn_flash(app) },
+        replay,
     };
     f.render_widget(layers_canvas(view), canvas_area);
     f.render_widget(Paragraph::new(now_line(app, now_area.width as usize)), now_area);
@@ -1445,7 +1552,9 @@ fn draw_layers(f: &mut Frame, app: &mut App, area: Rect, focused: bool) {
 /// by its spend and lit by its activity.
 fn draw_fleet(f: &mut Frame, app: &mut App, area: Rect) {
     let mut live = app.live_sessions();
-    let outer = pane(&format!("FLEET · {} running (10 min idle drops off) · [s] pick  [Enter] open  [m] back", live.len()), true);
+    // The only place the sessions are added together on screen besides the 5-hour gauge.
+    let (all_tok, all_usd) = live.iter().fold((0u64, 0.0f64), |(t, c), &i| (t + app.sessions[i].usage.total_tokens(), c + app.sessions[i].usage.total_cost()));
+    let outer = pane(&format!("FLEET · {} running · all sessions {} tok ${:.2} · [s] pick  [Enter] open  [m] back", live.len(), tokens(all_tok), all_usd), true);
     let inner = outer.inner(area);
     f.render_widget(outer, area);
     if live.is_empty() {
@@ -1493,6 +1602,7 @@ fn draw_fleet(f: &mut Frame, app: &mut App, area: Rect) {
                 sel: None,
                 tint: None,
                 warn: None,
+                replay: false,
             };
             f.render_widget(layers_canvas(view), ia);
         }
@@ -1643,6 +1753,91 @@ fn draw_insights(f: &mut Frame, app: &App, area: Rect) {
     f.render_widget(Paragraph::new(lines), inner);
 }
 
+/// Greedy word wrap to `w` columns; newlines are kept, and a word longer than a line is broken.
+fn wrap_text(text: &str, w: usize) -> Vec<String> {
+    let w = w.max(8);
+    let mut out = vec![];
+    for para in text.lines() {
+        let mut line = String::new();
+        for word in para.split_whitespace() {
+            let mut word = word.to_string();
+            while word.chars().count() > w {
+                let head: String = word.chars().take(w).collect();
+                word = word.chars().skip(w).collect();
+                if !line.is_empty() {
+                    out.push(std::mem::take(&mut line));
+                }
+                out.push(head);
+            }
+            let len = line.chars().count();
+            if len > 0 && len + 1 + word.chars().count() > w {
+                out.push(std::mem::take(&mut line));
+            }
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            line.push_str(&word);
+        }
+        out.push(line);
+    }
+    out
+}
+
+/// The session's name for the panel: its folder and the tail of its id.
+fn session_name(m: &crate::model::Model) -> String {
+    let dir = m.root.as_deref().map(|r| basename(r.trim_end_matches(['/', '\\'])).to_string()).unwrap_or_default();
+    let id = crate::model::short_id(if m.session.is_empty() { "-" } else { &m.session });
+    if dir.is_empty() { id.to_string() } else { format!("{dir}·{id}") }
+}
+
+/// The conversation: your prompts (dimmer) and each block of text Claude wrote, newest at the bottom.
+fn draw_chat(f: &mut Frame, app: &mut App, area: Rect) {
+    let name = session_name(app.m());
+    let block = pane(&format!("CONVERSATION · {name} · [t] hide  [ ] scroll"), false);
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    let (w, h) = (inner.width as usize, inner.height as usize);
+    let now = app.clock;
+    let m = app.m();
+    let mut lines: Vec<Line> = vec![];
+    if m.transcript.is_empty() {
+        lines.push(Line::from(Span::styled("no messages yet", Style::new().fg(theme::DIM))));
+    }
+    let newest = m.transcript.len().saturating_sub(1);
+    for (i, msg) in m.transcript.iter().enumerate() {
+        // The newest block glows for a few seconds after it lands.
+        let fresh = if i == newest { (1.0 - (now - msg.ts) / 5.0).clamp(0.0, 1.0) } else { 0.0 };
+        let who = if msg.user { "you".to_string() } else { name.clone() };
+        let (head, body) = if msg.user {
+            (rgb(USER_RGB, 0.4), rgb(USER_RGB, 0.55))
+        } else {
+            (rgb(TOP_RGB, 0.55 + 0.4 * fresh), rgb(hot(TOP_RGB, 0.5 * fresh), 0.8 + 0.2 * fresh))
+        };
+        lines.push(Line::from(vec![
+            Span::styled(if fresh > 0.0 { "▌" } else { " " }, Style::new().fg(rgb(LASER_RGB, fresh))),
+            Span::styled(format!("{} {}", clock_str(msg.ts), one_line(&who, w.saturating_sub(12))), Style::new().fg(head)),
+        ]));
+        for l in wrap_text(&msg.text, w.saturating_sub(2)) {
+            lines.push(Line::from(vec![
+                Span::styled(if fresh > 0.0 { "▌" } else { " " }, Style::new().fg(rgb(LASER_RGB, fresh))),
+                Span::styled(format!(" {l}"), Style::new().fg(body)),
+            ]));
+        }
+        lines.push(Line::default());
+    }
+    // Scrolled up from the newest line; clamp to what exists.
+    let max = lines.len().saturating_sub(h);
+    app.chat_scroll = app.chat_scroll.min(max);
+    let end = lines.len() - app.chat_scroll;
+    let shown: Vec<Line> = lines.drain(end.saturating_sub(h)..end).collect();
+    f.render_widget(Paragraph::new(shown), inner);
+    if app.chat_scroll > 0 {
+        let tag = format!(" ↓ {} more ", app.chat_scroll);
+        let r = Rect::new(inner.x + inner.width.saturating_sub(tag.chars().count() as u16), inner.y + inner.height.saturating_sub(1), tag.chars().count() as u16, 1);
+        f.render_widget(Paragraph::new(Span::styled(tag, Style::new().fg(rgb(theme::AMBER_RGB, 0.8)))), r);
+    }
+}
+
 fn draw_ticker(f: &mut Frame, app: &App, area: Rect) {
     let keys = " [Tab] focus [z] zoom [space] pause [←→] scrub [d] diff [m] sessions [a] alerts [R] reel [?] help [q] quit ";
     let mut block = Block::bordered()
@@ -1770,7 +1965,7 @@ fn draw_goal_history(f: &mut Frame, app: &App) {
 }
 
 fn draw_help(f: &mut Frame) {
-    let area = centered(f.area(), 70, 29);
+    let area = centered(f.area(), 74, 30);
     f.render_widget(Clear, area);
     let rows = [
         ("Tab / 1-4", "focus agents, brain, knowledge, usage"),
@@ -1790,6 +1985,7 @@ fn draw_help(f: &mut Frame) {
         ("m / f", "fleet view (all running sessions) / active mode"),
         ("Enter", "fleet: open the selected session"),
         ("a", "alerts: loops, re-reads, conflicts, turn limits"),
+        ("t", "show / hide the conversation panel · [ ] or wheel scrolls it"),
         ("R", "export a GIF highlight reel of this session"),
         ("g", "goal history and todos"),
         ("q", "quit"),
@@ -1969,9 +2165,26 @@ fn draw_usage(f: &mut Frame, app: &App, area: Rect) {
     let usd_cell = format!("${:.2}", u.total_cost());
     let of = app.budget.map(|b| format!(" of ${b:.0}")).unwrap_or_default();
     let usd_pad = rest.saturating_sub(usd_cell.chars().count() + of.chars().count());
+    // The cache meter sits beside the token count: the share of the last step's input that came from
+    // the cache (cache reads out of all input), flagged in red when it suddenly drops.
+    // Room left on the line once the token count and the dollars are placed: the long form needs 11 columns.
+    let room = w.saturating_sub(7 + tok_cell.chars().count() + usd_cell.chars().count() + of.chars().count() + 1);
+    let (cache_txt, cache_style) = match u.cache_now(app.clock) {
+        Some((share, was)) => {
+            let pct = (share * 100.0).round();
+            match was {
+                Some(w) => (format!(" ▼{pct}%←{}%", (w * 100.0).round()), Style::new().fg(rgb(RED_RGB, 0.9)).add_modifier(Modifier::BOLD)),
+                None if room >= 11 => (format!(" cache {pct}%"), Style::new().fg(theme::DIM)),
+                None => (format!(" ◔{pct}%"), Style::new().fg(theme::DIM)),
+            }
+        }
+        None => (String::new(), dim),
+    };
+    let cache_w = cache_txt.chars().count();
     lines.push(Line::from(vec![
-        Span::styled("tokens", dim),
-        Span::styled(format!("{tok_cell:>w2$}", w2 = half.saturating_sub(6)), Style::new().fg(theme::MID)),
+        Span::styled("tokens ", dim),
+        Span::styled(format!("{tok_cell:>w2$}", w2 = half.saturating_sub(7 + cache_w)), Style::new().fg(theme::MID)),
+        Span::styled(cache_txt, cache_style),
         Span::raw(" ".repeat(usd_pad)),
         Span::styled(usd_cell, bold),
         Span::styled(of, dim),

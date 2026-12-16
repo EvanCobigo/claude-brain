@@ -44,18 +44,16 @@ pub fn price(model: &str) -> Price {
     PRICES.iter().find(|(k, _)| m.contains(k)).map(|(_, p)| *p).unwrap_or(DEFAULT_PRICE)
 }
 
-/// Context window size assumed for a model id.
+/// Context window of a model id: 1M when the id ends in `[1m]`, 200k otherwise. (A session
+/// that has already used more than that gets a bigger window: see `App::context_window`.)
 pub fn context_window(model: &str) -> u64 {
-    let m = model.to_lowercase();
-    if m.contains("[1m]") {
-        return 1_000_000;
-    }
-    let small = ["haiku-4-5", "opus-4-5", "opus-4-1", "opus-4-0", "sonnet-4-5", "sonnet-4-0", "3-"];
-    if m.contains("claude-") && small.iter().any(|s| m.contains(s)) || m.contains("claude-3") {
-        200_000
-    } else {
-        1_000_000
-    }
+    if model.trim().to_lowercase().ends_with("[1m]") { 1_000_000 } else { 200_000 }
+}
+
+/// What fills the context at one model call: fresh input plus everything read from or written
+/// to the cache (input_tokens alone reads near zero when the prompt is cached).
+pub fn context_used(input: u64, cache_read: u64, cache_written: u64) -> u64 {
+    input + cache_read + cache_written
 }
 
 /// Build a hook-shaped `Usage` event out of a transcript line, if it carries usage.
@@ -78,7 +76,12 @@ pub fn usage_from_line(v: &Value) -> Option<Value> {
     };
     Some(json!({
         "hook_event_name": "Usage",
-        "model": msg["model"].as_str().unwrap_or(""),
+        "think": thinking_tokens(msg),
+        // The `[1m]` suffix, when the session asked for the 1M window, is only on the requested model.
+        "model": match v["requestedModel"].as_str() {
+            Some(r) if r.trim().to_lowercase().ends_with("[1m]") => r,
+            _ => msg["model"].as_str().unwrap_or(""),
+        },
         "message_id": msg["id"].as_str().or(v["uuid"].as_str()).unwrap_or(""),
         "input": n("input_tokens"),
         "output": n("output_tokens"),
@@ -87,6 +90,76 @@ pub fn usage_from_line(v: &Value) -> Option<Value> {
         "cache_read": n("cache_read_input_tokens"),
     }))
 }
+
+/// Thinking tokens one model call used: the count in the transcript's usage block when it has one,
+/// else estimated from its line: the length of
+/// the thinking text (about 4 characters a token) or, when the transcript keeps only an
+/// empty or redacted thinking block, whatever of the output tokens the visible text and
+/// tool calls don't account for. 0 when the call has no thinking block.
+pub fn thinking_tokens(msg: &Value) -> u64 {
+    // Claude Code writes the real count into the usage block.
+    if let Some(t) = msg["usage"]["output_tokens_details"]["thinking_tokens"].as_u64() {
+        return t;
+    }
+    let Some(blocks) = msg["content"].as_array() else { return 0 };
+    let chars = |v: &Value| v.as_str().map_or(0, |s| s.chars().count() as u64);
+    let mut seen = false;
+    let (mut think, mut visible) = (0u64, 0u64);
+    for b in blocks {
+        match b["type"].as_str() {
+            Some("thinking") => {
+                seen = true;
+                think += chars(&b["thinking"]);
+            }
+            Some("redacted_thinking") => seen = true,
+            Some("text") => visible += chars(&b["text"]),
+            Some("tool_use") => visible += b["input"].to_string().len() as u64,
+            _ => {}
+        }
+    }
+    if !seen {
+        0
+    } else if think > 0 {
+        think / 4
+    } else {
+        msg["usage"]["output_tokens"].as_u64().unwrap_or(0).saturating_sub(visible / 4)
+    }
+}
+
+/// Thinking tokens to a depth of 0..1 (log scale: 8k tokens is full depth).
+pub fn think_depth(tokens: u64) -> f64 {
+    ((tokens as f64).ln_1p() / 8000f64.ln_1p()).min(1.0)
+}
+
+/// The share (0..1) of a step's input that came from the cache, or None when it had no input.
+/// Total input is fresh input plus cache writes plus cache reads.
+pub fn cache_share(input: u64, written: u64, read: u64) -> Option<f64> {
+    let total = input + written + read;
+    (total > 0).then(|| read as f64 / total as f64)
+}
+
+/// A drop worth flagging: the step's share fell 30 points or more below the average of the
+/// steps before it (up to 3), and that average was at least 50%. A cold first step never counts.
+pub fn cache_drop(before: &[f64], share: f64) -> bool {
+    let n = before.len().min(3);
+    if n == 0 {
+        return false;
+    }
+    let avg = before[before.len() - n..].iter().sum::<f64>() / n as f64;
+    avg >= 0.5 && avg - share >= 0.3
+}
+
+/// One model call's cache share.
+#[derive(Clone, Debug)]
+pub struct CacheStep {
+    pub ts: f64,
+    pub agent: String,
+    pub share: f64,
+    pub drop: bool,
+}
+
+/// How long a flagged drop stays lit.
+pub const DROP_SHOWN: f64 = 90.0;
 
 #[derive(Clone, Default, Debug)]
 pub struct AgentUsage {
@@ -120,6 +193,10 @@ pub struct Usage {
     pub limit: Option<Limit>,
     /// The prompts the user sent, with what each cost until the next one.
     pub prompts: Vec<PromptCost>,
+    /// Cache share of every model call, newest last (capped).
+    pub cache: Vec<CacheStep>,
+    /// Main agent: (ts, thinking tokens) of its latest model calls (capped).
+    pub thinking: Vec<(f64, u64)>,
     seen: std::collections::HashSet<String>,
 }
 
@@ -207,11 +284,23 @@ impl Usage {
                 if self.limit.as_ref().is_some_and(|l| ev.ts > l.ts + 1.0) {
                     self.limit = None;
                 }
+                if let Some(share) = cache_share(inp, w5 + w1, rd) {
+                    let before: Vec<f64> = self.cache.iter().filter(|c| c.agent == agent).map(|c| c.share).collect();
+                    let drop = cache_drop(&before, share);
+                    self.cache.push(CacheStep { ts: ev.ts, agent: agent.clone(), share, drop });
+                    if self.cache.len() > 200 {
+                        self.cache.remove(0);
+                    }
+                }
                 if agent == crate::event::MAIN {
+                    self.thinking.push((ev.ts, n("think")));
+                    if self.thinking.len() > 50 {
+                        self.thinking.remove(0);
+                    }
                     if !model.is_empty() {
                         self.main_model = model;
                     }
-                    self.context.push((ev.ts, inp + w5 + w1 + rd));
+                    self.context.push((ev.ts, context_used(inp, rd, w5 + w1)));
                 }
             }
             "PreCompact" | "PostCompact" => {
@@ -250,6 +339,23 @@ impl Usage {
             }
             _ => {}
         }
+    }
+
+    /// How deep Claude's last step thought, 0..1, easing out slowly (half-life 90 s) once it stops.
+    pub fn depth(&self, now: f64) -> f64 {
+        let Some(&(ts, t)) = self.thinking.last() else { return 0.0 };
+        think_depth(t) * 0.5f64.powf((now - ts).max(0.0) / 90.0)
+    }
+
+    /// The latest step's cache share and whether it is a recent drop, with the average it fell from.
+    pub fn cache_now(&self, now: f64) -> Option<(f64, Option<f64>)> {
+        let last = self.cache.last()?;
+        let drop = last.drop && now - last.ts < DROP_SHOWN;
+        let was = drop.then(|| {
+            let before: Vec<f64> = self.cache.iter().rev().skip(1).filter(|c| c.agent == last.agent).take(3).map(|c| c.share).collect();
+            before.iter().sum::<f64>() / before.len().max(1) as f64
+        });
+        Some((last.share, was))
     }
 
     pub fn context_now(&self) -> u64 {
@@ -430,6 +536,80 @@ mod tests {
         u.apply(&ev);
         u.apply(&ev);
         assert!((u.total_cost() - 24.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn cache_meter_shares_and_drops() {
+        assert_eq!(cache_share(0, 0, 0), None);
+        assert_eq!(cache_share(10, 90, 900), Some(0.9));
+        assert_eq!(cache_share(100, 0, 0), Some(0.0));
+        // No history, or a cold start: nothing to flag.
+        assert!(!cache_drop(&[], 0.0));
+        assert!(!cache_drop(&[0.1, 0.2], 0.0));
+        // Steady, and a small dip: not flagged. A cliff: flagged.
+        assert!(!cache_drop(&[0.95, 0.94, 0.96], 0.9));
+        assert!(cache_drop(&[0.95, 0.94, 0.96], 0.2));
+        // Only the last three steps count.
+        assert!(cache_drop(&[0.1, 0.1, 0.9, 0.9, 0.9], 0.3));
+        let step = |id: &str, read: u64, fresh: u64| {
+            Event::new(1.0, json!({"hook_event_name": "Usage", "model": "m", "message_id": id, "input": fresh, "output": 5, "cache_read": read}))
+        };
+        let mut u = Usage::default();
+        for i in 0..3 {
+            u.apply(&step(&format!("a{i}"), 950, 50));
+        }
+        assert!(u.cache_now(2.0).is_some_and(|(s, d)| s > 0.9 && d.is_none()));
+        u.apply(&step("b", 100, 900));
+        let (share, was) = u.cache_now(2.0).unwrap();
+        assert!(share < 0.2 && was.is_some_and(|w| w > 0.9));
+        // The flag fades out.
+        assert!(u.cache_now(1.0 + DROP_SHOWN + 1.0).unwrap().1.is_none());
+    }
+
+    /// A line from a real Claude Code transcript (ids and text shortened): one block per line, usage repeated.
+    const REAL_LINE: &str = r#"{"parentUuid":"a","isSidechain":false,"message":{"model":"claude-sonnet-5-5","id":"msg_01Abc72kVQa","type":"message","role":"assistant","content":[{"type":"thinking","thinking":"","signature":"CAQS1QU"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":20789,"cache_read_input_tokens":57950,"output_tokens":133,"output_tokens_details":{"thinking_tokens":25},"cache_creation":{"ephemeral_1h_input_tokens":20789,"ephemeral_5m_input_tokens":0},"service_tier":"standard"}},"requestedModel":"claude-sonnet-5-5","type":"assistant","uuid":"u1","timestamp":"2026-12-16T05:52:36.000Z","sessionId":"s1"}"#;
+
+    #[test]
+    fn context_bar_counts_cached_input_against_the_window() {
+        let line: Value = serde_json::from_str(REAL_LINE).unwrap();
+        let ev = Event::new(1.0, usage_from_line(&line).unwrap());
+        // The exact thinking count from the transcript, not a guess.
+        assert_eq!(ev.data["think"], 25);
+        let mut u = Usage::default();
+        u.apply(&ev);
+        // 2 + 57,950 + 20,789: input_tokens alone would read ~0%.
+        assert_eq!(u.context_now(), 78_741);
+        let win = context_window(&u.main_model);
+        assert_eq!(win, 200_000);
+        assert!((u.context_now() as f64 / win as f64 - 0.394).abs() < 0.001);
+        assert_eq!(context_window("claude-opus-5-5[1m]"), 1_000_000);
+        assert_eq!(context_window("claude-opus-5-5"), 200_000);
+        // A session that asked for 1M carries the suffix on the requested model.
+        let mut big = line.clone();
+        big["requestedModel"] = json!("claude-sonnet-5-5[1m]");
+        assert_eq!(usage_from_line(&big).unwrap()["model"], "claude-sonnet-5-5[1m]");
+        // A later call replaces it, and a compaction resets the bar until the next call.
+        let mut next = line.clone();
+        next["message"]["id"] = json!("msg_2");
+        next["message"]["usage"]["cache_read_input_tokens"] = json!(90_000);
+        u.apply(&Event::new(5.0, usage_from_line(&next).unwrap()));
+        assert_eq!(u.context_now(), 90_000 + 20_789 + 2);
+        u.apply(&Event::new(6.0, json!({"hook_event_name": "PreCompact"})));
+        assert_eq!(u.context_now(), 0);
+    }
+
+    #[test]
+    fn thinking_depth_from_the_transcript() {
+        let line = |content: Value, out: u64| json!({"type": "assistant", "message": {"id": "m", "model": "x", "content": content, "usage": {"output_tokens": out}}});
+        let u = |v: Value| usage_from_line(&v).unwrap()["think"].as_u64().unwrap();
+        assert_eq!(u(line(json!([{"type": "text", "text": "hi"}]), 50)), 0);
+        assert_eq!(u(line(json!([{"type": "thinking", "thinking": "x".repeat(4000)}, {"type": "text", "text": "hi"}]), 2000)), 1000);
+        // Empty thinking text: what the visible reply doesn't explain.
+        assert_eq!(u(line(json!([{"type": "thinking", "thinking": "", "signature": "s"}, {"type": "text", "text": "x".repeat(400)}]), 1100)), 1000);
+        assert!(think_depth(0) == 0.0 && think_depth(500) < think_depth(3000) && think_depth(100_000) == 1.0);
+        let mut us = Usage::default();
+        us.apply(&Event::new(10.0, json!({"hook_event_name": "Usage", "model": "m", "message_id": "q", "input": 1, "output": 9, "think": 4000})));
+        assert!(us.depth(10.0) > 0.8 && us.depth(10.0 + 600.0) < us.depth(10.0) * 0.05);
     }
 
     #[test]

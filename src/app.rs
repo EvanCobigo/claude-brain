@@ -99,6 +99,52 @@ pub struct App {
     /// The learned 5-hour ceiling (an estimate), and the latest "this ask may hit the limit" warning.
     pub ceiling: crate::ceiling::Ceiling,
     pub warn: Option<crate::ceiling::LimitWarn>,
+    /// The session the "+N" and "+$" counters follow (they restart when you look at another one).
+    gain_session: String,
+    /// The conversation panel on the right: shown, how many lines it is scrolled up from the newest, where it is on screen.
+    pub show_chat: bool,
+    pub chat_scroll: usize,
+    pub chat_area: ratatui::layout::Rect,
+    /// The prism's replay of the day's busiest moments, while no session is running.
+    pub ambient: Option<Ambient>,
+}
+
+/// Seconds a replayed moment lasts at most, how many of the day's busiest moments are replayed,
+/// and the pause between them.
+pub const AMBIENT_SPAN: f64 = 45.0;
+const AMBIENT_MOMENTS: usize = 3;
+const AMBIENT_GAP: f64 = 4.0;
+
+/// The `n` busiest windows of `span` seconds among event times (most events first, none overlapping),
+/// as (start, end). A window starts at an event.
+pub fn busiest_windows(times: &[f64], span: f64, n: usize) -> Vec<(f64, f64)> {
+    let mut t: Vec<f64> = times.to_vec();
+    t.sort_by(f64::total_cmp);
+    let count = |from: f64| t.partition_point(|&x| x < from + span) - t.partition_point(|&x| x < from);
+    let mut order: Vec<usize> = (0..t.len()).collect();
+    order.sort_by(|&a, &b| count(t[b]).cmp(&count(t[a])).then(t[a].total_cmp(&t[b])));
+    let mut out: Vec<(f64, f64)> = vec![];
+    for i in order {
+        if out.len() == n {
+            break;
+        }
+        if count(t[i]) >= 3 && out.iter().all(|&(a, b)| t[i] + span <= a || t[i] >= b) {
+            out.push((t[i], t[i] + span));
+        }
+    }
+    out
+}
+
+/// A dimmed replay of one busy moment at a time, in its own model.
+pub struct Ambient {
+    pub model: Model,
+    windows: Vec<(f64, f64)>,
+    which: usize,
+    /// Replay time (the original timestamps) and how far into the events it is.
+    pub clock: f64,
+    next: usize,
+    /// Pause before the next moment starts.
+    gap: f64,
 }
 
 impl App {
@@ -160,6 +206,11 @@ impl App {
             status_rx: None,
             ceiling: if mode == Mode::Demo { crate::ceiling::Ceiling::demo() } else { crate::ceiling::Ceiling::load() },
             warn: None,
+            gain_session: String::new(),
+            show_chat: true,
+            chat_scroll: 0,
+            chat_area: Default::default(),
+            ambient: None,
         }
     }
 
@@ -203,7 +254,7 @@ impl App {
 
     /// Every node of the session on screen, top layer first, in slot order.
     fn prism_nodes(&self) -> Vec<(Layer, usize)> {
-        let ly = &self.m().layers;
+        let ly = &self.prism().0.layers;
         let mut out = vec![];
         for l in LAYERS {
             let set = ly.set(l);
@@ -292,8 +343,14 @@ impl App {
 
     pub fn context_window(&self) -> u64 {
         let u = &self.m().usage;
-        let w = self.ctx_override.unwrap_or_else(|| usage::context_window(&u.main_model));
-        w.max(u.context.iter().map(|c| c.1).max().unwrap_or(0))
+        let seen = u.context.iter().map(|c| c.1).max().unwrap_or(0);
+        let mut w = self.ctx_override.unwrap_or_else(|| usage::context_window(&u.main_model));
+        // The transcript's model id doesn't always carry `[1m]`: a session that has already held more
+        // than 200k tokens is on the 1M window.
+        if self.ctx_override.is_none() && w == 200_000 && seen > w {
+            w = 1_000_000;
+        }
+        w.max(seen)
     }
 
     /// Events of the session on screen.
@@ -350,23 +407,18 @@ impl App {
     fn ingest(&mut self) {
         let Some(rx) = &self.rx else { return };
         let incoming: Vec<Event> = rx.try_iter().collect();
+        // Any live event ends the replay at once.
+        if !incoming.is_empty() {
+            self.ambient = None;
+        }
         for mut ev in incoming {
             if self.mode == Mode::Live {
                 self.backfill(&ev);
                 self.tail(&ev);
                 self.git_poke(&ev);
             }
-            // At Stop, read what Claude typed this turn from the transcript.
-            let typed = (self.mode == Mode::Live && ev.kind() == "Stop")
-                .then(|| ev.str("transcript_path").and_then(|p| transcript::typed_this_turn(Path::new(p))))
-                .flatten()
-                .map(|mut t| {
-                    t["hook_event_name"] = "Typed".into();
-                    t["session_id"] = ev.data["session_id"].clone();
-                    Event::new(ev.ts, t)
-                });
-            if matches!(ev.kind(), "Usage" | "Effort" | "Limit" | "Interrupt") || self.mode == Mode::Relay {
-                // Usage arrives late from the transcript, and relayed hooks run in
+            if matches!(ev.kind(), "Usage" | "Typed" | "Effort" | "Limit" | "Interrupt") || self.mode == Mode::Relay {
+                // Usage and Claude's text arrive from the transcript, and relayed hooks run in
                 // the background; keep their real time.
                 let pos = self.events.partition_point(|e| e.ts <= ev.ts);
                 if pos < self.applied {
@@ -382,9 +434,6 @@ impl App {
                 }
             }
             self.events.push(ev);
-            if let Some(t) = typed {
-                self.events.push(t);
-            }
         }
     }
 
@@ -464,6 +513,14 @@ impl App {
         // Token gains and money flow, in wall-clock time so they stay smooth.
         let wall = self.last_frame.map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.0).min(0.5);
         self.last_frame = Some(Instant::now());
+        // The counters follow the session on screen: another one starts them afresh.
+        if self.gain_session != self.m().session {
+            self.gain_session = self.m().session.clone();
+            self.last_tokens = None;
+            self.last_cost = None;
+            self.token_gains.clear();
+            self.cost_gains.clear();
+        }
         let toks = self.m().usage.total_tokens();
         match self.last_tokens {
             Some(prev) if toks > prev => {
@@ -492,6 +549,7 @@ impl App {
         if self.hover.is_none() {
             self.spin_angle += wall * 0.175;
         }
+        self.step_ambient(wall);
         if let Some(rx) = &self.status_rx {
             if let Some(msg) = rx.try_iter().last() {
                 self.set_status(msg);
@@ -504,6 +562,75 @@ impl App {
         if ended && self.diff_since.is_none() && self.diff_auto_done.insert(sid) {
             self.diff_since = Some(Instant::now());
         }
+    }
+
+    /// Start, advance or end the replay of the day's busiest moments. It runs only when nothing is
+    /// running (live, demo and relay modes) and there is a day to replay.
+    fn step_ambient(&mut self, dt: f64) {
+        if self.mode == Mode::Replay || !self.live_sessions().is_empty() {
+            self.ambient = None;
+            return;
+        }
+        if self.ambient.is_none() {
+            let sid = self.m().session.clone();
+            let day = now() - 86_400.0;
+            let times: Vec<f64> = self.events.iter().filter(|e| e.ts > day && (sid.is_empty() || e.str("session_id").unwrap_or("default") == sid)).map(|e| e.ts).collect();
+            let windows = busiest_windows(&times, AMBIENT_SPAN, AMBIENT_MOMENTS);
+            let Some(&(from, _)) = windows.first() else { return };
+            self.ambient = Some(Ambient { model: Model::new(self.root.clone(), &[]), windows, which: 0, clock: from - 1.0, next: 0, gap: 0.0 });
+        }
+        let sid = self.m().session.clone();
+        let Some(a) = &mut self.ambient else { return };
+        if a.gap > 0.0 {
+            a.gap -= dt;
+            if a.gap <= 0.0 {
+                // The next moment, on a fresh prism.
+                a.which = (a.which + 1) % a.windows.len();
+                a.clock = a.windows[a.which].0 - 1.0;
+                a.next = 0;
+                a.model = Model::new(self.root.clone(), &[]);
+            }
+            return;
+        }
+        a.clock += dt;
+        let (from, to) = a.windows[a.which];
+        let mine = |e: &&Event| e.ts >= from && e.ts < to && (sid.is_empty() || e.str("session_id").unwrap_or("default") == sid);
+        let evs: Vec<&Event> = self.events.iter().filter(mine).collect();
+        while a.next < evs.len() && evs[a.next].ts <= a.clock {
+            a.model.apply(evs[a.next]);
+            a.next += 1;
+        }
+        a.model.tick(a.clock);
+        if a.clock > to + 3.0 {
+            a.gap = AMBIENT_GAP;
+        }
+    }
+
+    /// The model the prism draws: the replay while it runs, otherwise the session on screen.
+    pub fn prism(&self) -> (&Model, f64) {
+        match &self.ambient {
+            Some(a) => (&a.model, a.clock),
+            None => (self.m(), self.clock),
+        }
+    }
+
+    pub fn toggle_chat(&mut self) {
+        self.show_chat = !self.show_chat;
+        self.chat_scroll = 0;
+    }
+
+    /// Mouse wheel: over the conversation panel it scrolls that, elsewhere it moves the selection.
+    pub fn on_scroll(&mut self, col: u16, row: u16, up: bool) {
+        let a = self.chat_area;
+        if self.show_chat && col >= a.x && col < a.x + a.width && row >= a.y && row < a.y + a.height {
+            self.scroll_chat(if up { 3 } else { -3 });
+        } else {
+            self.move_sel(if up { -1 } else { 1 });
+        }
+    }
+
+    pub fn scroll_chat(&mut self, lines: i64) {
+        self.chat_scroll = (self.chat_scroll as i64 + lines).max(0) as usize;
     }
 
     pub fn scrub(&mut self, delta: f64) {
@@ -606,6 +733,9 @@ impl App {
             KeyCode::Char('?') => self.show_help = true,
             KeyCode::Char('h') => self.show_all = !self.show_all,
             KeyCode::Char('a') => self.show_alerts = true,
+            KeyCode::Char('t') | KeyCode::Char('T') => self.toggle_chat(),
+            KeyCode::Char('[') => self.scroll_chat(5),
+            KeyCode::Char(']') => self.scroll_chat(-5),
             KeyCode::Char('m') | KeyCode::Char('f') => self.fleet = !self.fleet,
             KeyCode::Char('s') | KeyCode::Char('S') => {
                 // Pick among the running sessions (all of them if none runs).
@@ -801,4 +931,106 @@ pub struct NodeCell {
     pub row: u16,
     pub layer: Layer,
     pub slot: usize,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn usage(ts: f64, sid: &str, id: &str, read: u64) -> Event {
+        Event::new(ts, json!({"hook_event_name": "Usage", "session_id": sid, "model": "claude-opus-5-5", "message_id": id, "input": 10, "output": 90, "cache_read": read}))
+    }
+
+    #[test]
+    fn two_sessions_sending_tokens_at_once_stay_apart() {
+        let mut evs = vec![];
+        // Interleaved, to the same second.
+        for i in 0..5 {
+            evs.push(usage(1.0 + i as f64, "a", &format!("a{i}"), 900));
+            evs.push(usage(1.0 + i as f64, "b", &format!("b{i}"), 9_900));
+        }
+        evs.push(Event::new(0.5, json!({"hook_event_name": "UserPromptSubmit", "session_id": "a", "prompt": "first"})));
+        evs.push(Event::new(0.5, json!({"hook_event_name": "UserPromptSubmit", "session_id": "b", "prompt": "second"})));
+        evs.sort_by(|x, y| x.ts.total_cmp(&y.ts));
+        let mut app = App::new(Mode::Replay, None, vec![], evs, None, String::new());
+        app.clock = 100.0;
+        app.update(0.0);
+        assert_eq!(app.sessions.len(), 2);
+        let tok = |app: &App, sid: &str| app.sessions.iter().find(|m| m.session == sid).unwrap().usage.total_tokens();
+        assert_eq!((tok(&app, "a"), tok(&app, "b")), (5 * 1_000, 5 * 10_000));
+        // What is on screen is only the session being viewed: tokens, dollars, prompts, context.
+        let viewed = app.m().session.clone();
+        let other = if viewed == "a" { "b" } else { "a" };
+        assert_eq!(app.m().usage.total_tokens(), tok(&app, &viewed));
+        assert_eq!(app.m().usage.prompts.len(), 1);
+        assert_eq!(app.m().usage.prompts[0].text, if viewed == "a" { "first" } else { "second" });
+        assert_eq!(app.m().usage.context_now() < 11_000, viewed == "a");
+        // The all-sessions sum only lives in the 5-hour gauge (and the fleet header).
+        assert_eq!(app.window_tokens().0, 5 * 1_000 + 5 * 10_000);
+        // Looking at the other session switches every number, and no "+N" appears from the switch.
+        app.update(0.0);
+        let before = app.token_gains.len();
+        let i = app.sessions.iter().position(|m| m.session == other).unwrap();
+        app.select(i);
+        app.update(0.0);
+        assert_eq!(app.m().usage.total_tokens(), tok(&app, other));
+        assert!(before == 0 && app.token_gains.is_empty() && app.cost_gains.is_empty());
+        assert_ne!(tok(&app, other), tok(&app, &viewed));
+    }
+
+    #[test]
+    fn the_busiest_moments_of_the_day_are_found() {
+        // A quiet stretch, a burst of 20 events at 1000, a smaller one of 8 at 5000, and one loose event.
+        let mut t: Vec<f64> = (0..5).map(|i| 100.0 + 60.0 * i as f64).collect();
+        t.extend((0..20).map(|i| 1000.0 + i as f64));
+        t.extend((0..8).map(|i| 5000.0 + 2.0 * i as f64));
+        t.push(9000.0);
+        let w = busiest_windows(&t, AMBIENT_SPAN, 3);
+        assert_eq!(w[0].0, 1000.0);
+        assert_eq!(w[1].0, 5000.0);
+        // Nothing overlaps, and a lone event is not a moment.
+        assert!(w.windows(2).all(|p| p[0].1 <= p[1].0 || p[1].1 <= p[0].0));
+        assert!(w.iter().all(|x| x.0 != 9000.0));
+        assert!(busiest_windows(&[1.0, 500.0], AMBIENT_SPAN, 3).is_empty());
+    }
+
+    #[test]
+    fn the_replay_runs_while_idle_and_any_live_event_ends_it() {
+        let mut evs: Vec<Event> = (0..12).map(|i| Event::new(now() - 3000.0 + i as f64, json!({"hook_event_name": "PreToolUse", "session_id": "a", "tool_name": "Read", "tool_input": {"file_path": format!("/p/f{i}.rs")}}))).collect();
+        evs.push(Event::new(now() - 2900.0, json!({"hook_event_name": "SessionEnd", "session_id": "a"})));
+        let (tx, rx) = mpsc::channel();
+        let mut app = App::new(Mode::Live, None, vec![], evs, Some(rx), String::new());
+        app.advance_to(now());
+        app.update(0.0);
+        assert!(app.ambient.is_some());
+        for _ in 0..30 {
+            app.step_ambient(1.0);
+        }
+        let (m, _) = app.prism();
+        assert!(!m.layers.set(Layer::Mid).nodes.is_empty());
+        tx.send(Event::new(now(), json!({"hook_event_name": "UserPromptSubmit", "session_id": "a", "prompt": "hi"}))).unwrap();
+        app.update(0.0);
+        assert!(app.ambient.is_none());
+    }
+
+    /// Against a real Claude Code transcript: `CLAUDE_BRAIN_REAL_TRANSCRIPT=/path/to/session.jsonl cargo test real_transcript -- --nocapture`.
+    /// Skipped when the variable is not set.
+    #[test]
+    fn real_transcript() {
+        let Ok(path) = std::env::var("CLAUDE_BRAIN_REAL_TRANSCRIPT") else { return };
+        let events = crate::transcript::load(Path::new(&path)).unwrap();
+        let typed = events.iter().filter(|e| e.kind() == "Typed").count();
+        let mut app = App::new(Mode::Replay, None, vec![], events, None, String::new());
+        app.clock = f64::MAX / 2.0;
+        app.update(0.0);
+        let m = app.m();
+        let (used, win) = (m.usage.context_now(), app.context_window());
+        println!("typed blocks {typed}, panel messages {}, prompts {}", m.transcript.len(), m.usage.prompts.len());
+        println!("context {used}/{win} = {:.0}%, tokens {}, cache {:?}", 100.0 * used as f64 / win as f64, m.usage.total_tokens(), m.usage.cache_now(f64::MAX / 2.0));
+        println!("thinking tokens (main, last 5): {:?}", m.usage.thinking.iter().rev().take(5).map(|t| t.1).collect::<Vec<_>>());
+        println!("mid nodes {} you-layer nodes {:?}", m.layers.set(Layer::Mid).nodes.len(), m.layers.set(Layer::Bot).nodes.iter().map(|n| n.label.clone()).collect::<Vec<_>>());
+        assert_eq!(m.transcript.iter().filter(|t| !t.user).count(), typed);
+        assert!(used > 1_000 && used < win);
+    }
 }

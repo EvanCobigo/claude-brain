@@ -85,6 +85,9 @@ enum Cmd {
         /// How many fake sessions to run side by side.
         #[arg(long, default_value_t = 2)]
         sessions: usize,
+        /// End the sessions after one episode and go quiet, so the prism's replay of the day starts (press d to leave the diff map).
+        #[arg(long)]
+        idle: bool,
     },
     /// Send the scripted demo to a relay, to try the phone page without Claude.
     DemoFeed {
@@ -217,10 +220,10 @@ fn main() -> Result<()> {
             app.speed = speed;
             run_tui(configure(app, cli.budget, cli.context_window))
         }
-        Cmd::Demo { speed, sessions } => {
+        Cmd::Demo { speed, sessions, idle } => {
             let (tx, rx) = mpsc::channel();
             for k in 0..sessions.clamp(1, 6) {
-                demo::spawn(tx.clone(), speed.max(0.1), k);
+                demo::spawn_with(tx.clone(), speed.max(0.1), k, idle);
             }
             let seed: Vec<String> = demo::FILES.iter().map(|s| s.to_string()).collect();
             let mut app = App::new(Mode::Demo, Some(demo::ROOT.into()), seed, vec![], Some(rx), "demo".into());
@@ -318,8 +321,8 @@ fn run_tui(mut app: App) -> Result<()> {
                     match cev::read()? {
                         CEvent::Key(k) if k.kind == KeyEventKind::Press => app.on_key(k),
                         CEvent::Mouse(m) => match m.kind {
-                            cev::MouseEventKind::ScrollUp => app.on_key(key(cev::KeyCode::Up)),
-                            cev::MouseEventKind::ScrollDown => app.on_key(key(cev::KeyCode::Down)),
+                            cev::MouseEventKind::ScrollUp => app.on_scroll(m.column, m.row, true),
+                            cev::MouseEventKind::ScrollDown => app.on_scroll(m.column, m.row, false),
                             cev::MouseEventKind::Moved => app.on_mouse_move(m.column, m.row),
                             _ => {}
                         },
@@ -335,6 +338,3 @@ fn run_tui(mut app: App) -> Result<()> {
     result
 }
 
-fn key(code: cev::KeyCode) -> cev::KeyEvent {
-    cev::KeyEvent::new(code, cev::KeyModifiers::NONE)
-}
