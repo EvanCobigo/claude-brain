@@ -69,7 +69,9 @@ impl Model {
         self.usage.apply(ev);
         if ev.kind() == "Usage" {
             // Each model call is a thinking step.
-            self.brain.think(&ev.agent(), ev.ts);
+            let agent = ev.agent();
+            let color = self.agents.color(&agent);
+            self.brain.think(&agent, color, ev.ts);
             return;
         }
         self.brain.tick(ev.ts);
@@ -85,11 +87,11 @@ impl Model {
         let agent = ev.agent();
         let color = self.agents.color(&agent);
         match ev.kind() {
-            "UserPromptSubmit" | "SubagentStart" => self.brain.think(&agent, ev.ts),
+            "UserPromptSubmit" | "SubagentStart" => self.brain.think(&agent, color, ev.ts),
             "PreToolUse" => {
                 let tool = ev.tool();
                 if event::file_of(tool, ev.input()).is_none() {
-                    self.brain.think(&agent, ev.ts);
+                    self.brain.think(&agent, color, ev.ts);
                 }
                 if let Some(f) = event::file_of(tool, ev.input()) {
                     let edit = matches!(tool, "Edit" | "Write" | "MultiEdit" | "NotebookEdit");

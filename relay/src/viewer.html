@@ -5,62 +5,58 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#0b0e14">
+<meta name="theme-color" content="#000000">
 <title>claude-brain</title>
 <style>
-  :root { --bg:#0b0e14; --card:#121722; --line:#232a38; --text:#d8dee9; --dim:#7b8496; --green:#5fd98a; --yellow:#f0cd3c; --red:#ff6b6b; --cyan:#22cbe0; }
+  /* Hacker terminal, kept calm for a phone: green on black, monospace, no scanlines. */
+  :root { --bg:#000; --card:#030a05; --line:#123a1d; --text:#9effb0; --hot:#e2ffe6; --mid:#46cd69; --dim:#3a8a52; --faint:#1c4a29; --amber:#ffc446; --red:#ff5546; --accent:#5affd7; }
   * { box-sizing: border-box; }
-  html, body { margin:0; background:var(--bg); color:var(--text); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; }
+  html, body { margin:0; background:var(--bg); color:var(--text); font: 13px/1.45 ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; }
   body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
-  header { position:sticky; top:0; z-index:5; background:rgba(11,14,20,.92); backdrop-filter: blur(8px); padding:10px 14px 8px; border-bottom:1px solid var(--line); }
+  header { position:sticky; top:0; z-index:5; background:rgba(0,0,0,.92); backdrop-filter: blur(6px); padding:10px 14px 8px; border-bottom:1px solid var(--line); }
   .row { display:flex; align-items:center; gap:8px; }
   .grow { flex:1; min-width:0; }
-  select, button, input { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:10px; padding:6px 10px; }
-  button.on { background:var(--yellow); color:#111; border-color:var(--yellow); }
-  .goal { font-weight:650; font-size:16px; margin-top:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .now { color:var(--yellow); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .bar { height:8px; background:#1d2330; border-radius:6px; overflow:hidden; position:relative; }
-  .bar > i { display:block; height:100%; background:var(--green); border-radius:6px; transition: width .4s; }
-  .ctx { margin-top:6px; font-size:12px; color:var(--dim); }
+  select, button, input { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:4px; padding:5px 8px; }
+  button.on { background:var(--mid); color:#000; border-color:var(--mid); }
+  .goal { font-weight:700; font-size:14px; margin-top:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--hot); }
+  .goal::before { content:"> "; color:var(--mid); }
+  .now { color:var(--amber); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bar { height:8px; background:#06180c; border:1px solid var(--faint); overflow:hidden; position:relative; }
+  .bar > i { display:block; height:100%; background:var(--mid); transition: width .4s; }
+  .ctx { margin-top:6px; font-size:11px; color:var(--dim); }
   .ctx .bar { flex:1; }
-  .mark { position:absolute; top:-2px; width:2px; height:12px; background:var(--yellow); }
+  .mark { position:absolute; top:-2px; width:2px; height:12px; background:var(--amber); }
   #net { display:block; width:100%; height:min(92vw, 62vh); }
   main { padding:0 12px 40px; display:grid; grid-template-columns: minmax(0,1fr); gap:12px; }
   main > * { min-width:0; }
   @media (min-width: 900px) { main { grid-template-columns: minmax(0,1fr) minmax(0,1fr); } .wide { grid-column: 1 / -1; } }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:12px 14px; }
-  .card h2 { margin:0 0 8px; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); font-weight:600; }
-  .agent { display:flex; gap:8px; align-items:baseline; padding:3px 0; }
-  .agent .st { width:16px; text-align:center; }
-  .agent .tools { color:var(--dim); font-size:12px; }
-  .alert { padding:4px 0; border-bottom:1px solid var(--line); font-size:13px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:4px; padding:10px 12px; }
+  .card h2 { margin:0 0 8px; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--mid); font-weight:700; }
+  .card h2::before { content:"[ "; color:var(--dim); } .card h2::after { content:" ]"; color:var(--dim); }
+  table { width:100%; border-collapse:collapse; font-variant-numeric: tabular-nums; }
+  th { text-align:right; color:var(--dim); font-weight:400; font-size:11px; border-bottom:1px solid var(--line); padding:0 0 3px 6px; }
+  td { text-align:right; padding:2px 0 2px 6px; white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; padding-left:0; overflow:hidden; text-overflow:ellipsis; max-width:9em; }
+  tr.total td { color:var(--hot); font-weight:700; border-top:1px solid var(--line); }
+  .proc td:nth-child(2) { text-align:left; }
+  .st-running { color:var(--hot); } .st-done { color:var(--dim); } .st-failed { color:var(--red); } .st-queued, .st-idle { color:var(--dim); }
+  .proc .task { color:var(--dim); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .alert { padding:4px 0; border-bottom:1px solid var(--line); font-size:12px; }
   .alert:last-child { border:0; }
-  .tag { font-size:11px; font-weight:700; padding:1px 6px; border-radius:6px; margin-right:6px; }
-  .tag.stuck { background:#4a3d0f; color:var(--yellow); } .tag.conflict { background:#4a1414; color:var(--red); } .tag.limit { background:#4a1414; color:var(--red); }
-  .file { display:flex; justify-content:space-between; font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; padding:2px 0; }
-  .plus { color:var(--green); } .minus { color:var(--red); }
-  .tick { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tag { font-size:10px; font-weight:700; padding:0 5px; margin-right:6px; }
+  .tag.stuck { background:#3a2c05; color:var(--amber); } .tag.conflict, .tag.limit { background:#3a0d08; color:var(--red); }
+  .file { display:flex; justify-content:space-between; font-size:12px; padding:2px 0; }
+  .plus { color:var(--mid); } .minus { color:var(--red); }
+  .tick { font-size:11.5px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .tick b { font-weight:600; }
   .muted { color:var(--dim); }
-  /* Cartoon cash register */
-  .register { position:relative; width:220px; margin: 18px auto 6px; user-select:none; }
-  .reg-display { background:#2b3a2b; border:4px solid #8a7a5a; border-bottom:0; border-radius:12px 12px 0 0; width:150px; margin:0 auto; padding:6px 0; text-align:center; font: 700 22px ui-monospace, Menlo, monospace; color:#7dff9b; text-shadow:0 0 8px #3cff7a; }
-  .reg-body { background: linear-gradient(#d9b56a, #b8913f); border:4px solid #6b5426; border-radius:18px 18px 8px 8px; padding:10px 12px 6px; box-shadow: inset 0 -6px 0 rgba(0,0,0,.15); }
-  .keys { display:grid; grid-template-columns: repeat(4, 1fr); gap:6px; }
-  .keys span { background:#f5ecd6; color:#5a4520; border-radius:6px; text-align:center; font-weight:800; font-size:12px; padding:3px 0; box-shadow: 0 2px 0 #8a6d33; }
-  .keys span.big { background:#e45b5b; color:#fff; box-shadow: 0 2px 0 #902d2d; }
-  .drawer { height:16px; margin:8px -6px 0; background:#8a6a2c; border:3px solid #5c4519; border-radius:4px; transition: transform .15s; }
-  .register.open .drawer { transform: translateY(10px); background:#3f7d3f; }
-  .kaching { position:absolute; right:-24px; top:-14px; font: 900 18px "Comic Sans MS", "Chalkboard SE", system-ui; color:#111; background:var(--yellow); padding:2px 8px; border-radius:12px; transform: rotate(12deg) scale(0); transition: transform .2s; }
-  .register.open .kaching { transform: rotate(12deg) scale(1); }
-  .bill { position:absolute; left:50%; top:150px; font-size:26px; pointer-events:none; animation: fly 1.7s ease-out forwards; }
-  @keyframes fly {
-    0% { transform: translate(-50%, 0) rotate(0) scale(.6); opacity:1; }
-    70% { opacity:1; }
-    100% { transform: translate(calc(-50% + var(--dx)), var(--dy)) rotate(var(--rot)) scale(1.1); opacity:0; }
-  }
-  .spend { display:grid; grid-template-columns: auto 1fr auto; gap:4px 8px; align-items:center; font-size:13px; margin-top:10px; }
-  .spend .money { font-variant-numeric: tabular-nums; font-weight:650; }
+  .big { font-size:22px; font-weight:700; color:var(--hot); text-shadow:0 0 10px rgba(90,255,140,.35); }
+  .roll { color:#fff; text-shadow:0 0 8px #8f8; }
+  pre.flow { margin:10px 0 4px; font:inherit; font-size:12px; line-height:1.35; white-space:pre; overflow:hidden; }
+  .coin { color:var(--hot); font-weight:700; text-shadow:0 0 6px #7f7; }
+  .pipe { color:var(--mid); } .pipe.idle { color:var(--faint); }
+  .fill { color:var(--mid); } .fill.amber { color:var(--amber); } .fill.red { color:var(--red); } .fill.pulse { color:#fff; text-shadow:0 0 8px #8f8; }
+  .empty { color:var(--faint); }
   .gate { max-width:420px; margin:18vh auto; padding:20px; }
   .gate input { width:100%; margin:10px 0; }
 </style>
@@ -86,20 +82,14 @@
   <canvas id="net"></canvas>
   <main>
     <section class="card">
-      <h2>Spend</h2>
-      <div class="register" id="register">
-        <div class="kaching">KA-CHING!</div>
-        <div class="reg-display" id="total">$0.00</div>
-        <div class="reg-body">
-          <div class="keys"><span>7</span><span>8</span><span>9</span><span class="big">$</span><span>4</span><span>5</span><span>6</span><span class="big">¢</span><span>1</span><span>2</span><span>3</span><span class="big">=</span></div>
-          <div class="drawer"></div>
-        </div>
-      </div>
-      <div class="muted" style="text-align:center" id="burn"></div>
+      <h2>Tokens &amp; burn</h2>
+      <div class="row"><span class="big grow" id="total">$0.00</span><span class="muted" id="tokcount"></span></div>
+      <table id="tokens"></table>
+      <pre class="flow" id="flow"></pre>
+      <div class="muted" id="burn"></div>
       <div class="row" style="margin-top:6px"><span class="muted">5h budget $</span><input id="budget" type="number" min="0" step="1" style="width:80px"><span class="grow muted" id="forecast"></span></div>
-      <div class="spend" id="spend"></div>
     </section>
-    <section class="card"><h2>Agents</h2><div id="agents"></div></section>
+    <section class="card"><h2>Processes</h2><table class="proc" id="agents"></table></section>
     <section class="card"><h2>Alerts</h2><div id="alerts" class="muted">No loops or conflicts.</div></section>
     <section class="card"><h2>Files changed</h2><div id="files" class="muted">None yet.</div></section>
     <section class="card wide"><h2>Activity</h2><div id="ticker"></div></section>
@@ -110,7 +100,8 @@
 // ---------- settings ----------
 const LAG = 4;            // seconds behind live, so late events slot in
 const POLL_MS = 2000;
-const PALETTE = [[0,205,225],[225,85,225],[80,215,95],[240,205,60],[105,155,255],[255,115,115],[150,245,150],[245,145,245]];
+const PALETTE = [[120,255,140],[90,255,215],[205,255,90],[255,200,80],[130,210,255],[255,150,120],[175,255,205],[235,255,160]];
+const phosphor = (h) => 70 + (((h % 360) + 360) % 360) / 360 * 120;
 const PRICES = [
   ["fable-5-2",8,40,.2],["mythos-5-2",8,40,.2],["fable-5",10,50,1],["mythos-5",10,50,1],["opus-5-5",4,20,.2],["opus-5",5,25,.5],
   ["opus-4-8",5,25,.5],["opus-4-7",5,25,.5],["opus-4-6",5,25,.5],["opus-4-5",5,25,.5],["opus-4",15,75,1.5],["sonnet-5-5",2,10,.1],
@@ -174,6 +165,7 @@ function build(sess) {
   const S = {
     goals: [], todos: [], stoppedAt: null, agents: new Map(), nextColor: 0, alerts: [], alertIdx: new Map(),
     neurons: [], index: new Map(), regions: [], syn: new Map(), recent: [], pulses: [], flashes: [], lastBy: new Map(), penHue: 200, thinkN: 0,
+    clusters: [], clusterIdx: new Map(),
     usage: new Map(), samples: [], context: [], compactions: [], mainModel: "", seen: new Set(), ticker: [],
     recentSig: new Map(), rereads: new Map(), fails: new Map(), endedAt: null,
   };
@@ -208,6 +200,22 @@ function build(sess) {
   };
   const act = (n, t) => n.level * Math.pow(.5, Math.max(0, t - n.lt) / 3);
   const synW = (s, t) => s.w * Math.pow(.5, Math.max(0, t - s.t) / 240);
+  // Each agent is its own small cluster of neurons on the prism's lid.
+  const cluster = (ag) => {
+    if (S.clusterIdx.has(ag)) return S.clusterIdx.get(ag);
+    const main = ag === "main", k = S.clusters.filter((c) => c.agent !== "main").length;
+    const a0 = k * 2.399963 + .5, center = main ? [0, .7, 0] : [.62 * Math.cos(a0), .7, .62 * Math.sin(a0)];
+    const spread = main ? .11 : .08, nodes = [];
+    for (let j = 0; j < 6; j++) {
+      const h = fnv(`${ag}#${j}`), a = 2 * Math.PI * j / 6 + Number(h % 100n) / 300, r = spread * (.45 + Number((h >> 8n) % 100n) / 180);
+      const dy = Number((h >> 16n) % 100n) / 100 * .12 - .04;
+      nodes.push([center[0] + r * Math.cos(a), center[1] + dy, center[2] + r * Math.sin(a)]);
+    }
+    S.clusters.push({ agent: ag, center, nodes, level: 0, lt: 0 });
+    S.clusterIdx.set(ag, S.clusters.length - 1);
+    return S.clusters.length - 1;
+  };
+  const fireCluster = (ag, amount, ts) => { const c = S.clusters[cluster(ag)]; c.level = Math.min(1, act(c, ts) + amount); c.lt = ts; return S.clusters.indexOf(c); };
   const spike = (path, edit, ag, ts) => {
     const i = neuron(path), n = S.neurons[i], amount = edit ? 1 : .4, color = S.agents.get(ag)?.color ?? 0;
     let clash = null;
@@ -223,23 +231,29 @@ function build(sess) {
       const w = synW(s, ts); if (w < .15) continue;
       const [a, b] = k.split(":").map(Number), j = a === i ? b : b === i ? a : -1; if (j < 0) continue;
       const m = S.neurons[j]; m.level = Math.min(1, act(m, ts) + amount * w * .35); m.lt = ts;
-      S.pulses.push({ from: i, to: j, start: ts, color });
+      S.pulses.push({ from: ["n", i], to: ["n", j], start: ts, color });
     }
-    const prev = S.lastBy.get(ag); if (prev !== undefined && prev !== i) S.pulses.push({ from: prev, to: i, start: ts, color });
+    // A transfer: a wave from the agent's cluster into the file it writes, or back from a file it reads.
+    const ci = fireCluster(ag, .5, ts), node = ["c", ci, Number(fnv(path) % 6n)];
+    S.pulses.push(edit ? { from: node, to: ["n", i], start: ts, color } : { from: ["n", i], to: node, start: ts, color });
     S.lastBy.set(ag, i);
     if (S.pulses.length > 300) S.pulses.splice(0, S.pulses.length - 300);
     return clash;
   };
   const think = (ag, ts) => {
     S.thinkN++;
+    const ci = fireCluster(ag, .35, ts);
     const touched = S.neurons.map((n, i) => i).filter((i) => S.neurons[i].reads + S.neurons[i].edits > 0);
-    const seed = fnv(ag + S.thinkN), focus = S.lastBy.has(ag) ? S.lastBy.get(ag) : touched[touched.length - 1];
+    const seed = fnv(ag + S.thinkN), focus = S.lastBy.get(ag);
     const cnt = 3 + Number(seed % 4n);
     for (let k = 0; k < cnt; k++) {
-      const h = fnv(seed + "-" + k);
-      const a = focus !== undefined && k % 2 === 0 ? focus : touched.length ? touched[Number(h % BigInt(touched.length))] : 10000 + Number(h % 12n);
-      const b = touched.length > 2 && h % 5n !== 0n ? touched[Number((h >> 8n) % BigInt(touched.length))] : 10000 + Number((h >> 16n) % 12n);
-      if (a !== b) S.flashes.push({ a, b, start: ts + k * .05, hue: S.penHue + Number((h >> 24n) % 60n) - 30 });
+      const h = fnv(seed + "-" + k), node = (x) => ["c", ci, Number(x % 6n)];
+      let a, b;
+      if (k % 3 === 0) { a = node(h); b = node(h >> 8n); }
+      else if (k % 3 === 1) { a = node(h); b = focus !== undefined ? ["n", focus] : touched.length ? ["n", touched[Number((h >> 8n) % BigInt(touched.length))]] : ["k", Number((h >> 8n) % 12n)]; }
+      else if (touched.length > 2 && h % 4n !== 0n) { a = ["n", touched[Number(h % BigInt(touched.length))]]; b = ["n", touched[Number((h >> 8n) % BigInt(touched.length))]]; }
+      else { a = node(h); b = ["k", Number((h >> 16n) % 12n)]; }
+      if (a.join() !== b.join()) S.flashes.push({ a, b, start: ts + k * .05, hue: S.penHue + Number((h >> 24n) % 60n) - 30 });
     }
     if (S.flashes.length > 200) S.flashes.splice(0, S.flashes.length - 200);
   };
@@ -256,7 +270,9 @@ function build(sess) {
       const [pi, po, pr] = price(e.model), w5 = e.cache_write_5m || 0, w1 = e.cache_write_1h || 0;
       const cost = ((e.input || 0) * pi + (e.output || 0) * po + w5 * pi * 1.25 + w1 * pi * 2 + (e.cache_read || 0) * pr) / 1e6;
       const tk = (e.input || 0) + (e.output || 0) + w5 + w1 + (e.cache_read || 0);
-      const u = S.usage.get(ag) || { cost: 0, tokens: 0 }; u.cost += cost; u.tokens += tk; S.usage.set(ag, u);
+      const u = S.usage.get(ag) || { cost: 0, tokens: 0, input: 0, output: 0, cached: 0, recent: [] };
+      u.cost += cost; u.tokens += tk; u.input += (e.input || 0) + w5 + w1; u.output += e.output || 0; u.cached += e.cache_read || 0; u.recent.push([ts, cost]);
+      S.usage.set(ag, u);
       S.samples.push([ts, cost, tk]);
       if (ag === "main") { S.context.push([ts, (e.input || 0) + w5 + w1 + (e.cache_read || 0)]); if (e.model) S.mainModel = e.model; }
       think(ag, ts);
@@ -280,19 +296,19 @@ function build(sess) {
     }
     if (kind === "PostToolUse" || kind === "PostToolUseFailure") {
       A.inflight = A.inflight.filter((x) => x !== e.tool_use_id); if (!A.inflight.length && A.status === "tool") A.status = "working";
-      if (tool === "Agent" || tool === "Task") for (const c of S.agents.values()) if (c.spawn === e.tool_use_id && c.status !== "done") c.status = kind === "PostToolUseFailure" ? "failed" : "done";
+      if (tool === "Agent" || tool === "Task") for (const c of S.agents.values()) if (c.spawn === e.tool_use_id && c.status !== "done") { c.status = kind === "PostToolUseFailure" ? "failed" : "done"; c.ended = ts; }
     }
     if (kind === "SubagentStart") {
       const qs = [...S.agents.values()].filter((a) => a.status === "queued").sort((a, b) => a.started - b.started);
       const q = qs.find((a) => a.kind === e.agent_type) || qs[0];
       if (q && q.id !== ag) {
-        S.agents.delete(q.id); const p = S.agents.get(q.parent); if (p) p.children = p.children.map((c) => c === q.id ? ag : c);
         const cur = S.agents.get(ag); if (cur && cur.parent && cur !== q) { const pp = S.agents.get(cur.parent); if (pp) pp.children = pp.children.filter((c) => c !== ag); }
+        S.agents.delete(q.id); const p = S.agents.get(q.parent); if (p) p.children = p.children.map((c) => c === q.id ? ag : c);
         q.id = ag; q.tools = cur ? cur.tools : q.tools; S.agents.set(ag, q);
       }
       const a2 = S.agents.get(ag); a2.status = "working"; a2.kind = e.agent_type || a2.kind; a2.started = ts; think(ag, ts);
     }
-    if (kind === "SubagentStop") { A.status = "done"; A.msg = e.last_assistant_message || ""; if (/max(imum)? (number of )?turns|turn limit/i.test(A.msg)) raise(ts, ag, "limit", "turn", "hit its turn limit"); }
+    if (kind === "SubagentStop") { A.status = "done"; A.ended = ts; A.msg = e.last_assistant_message || ""; if (/max(imum)? (number of )?turns|turn limit/i.test(A.msg)) raise(ts, ag, "limit", "turn", "hit its turn limit"); }
     // alerts and network
     if (kind === "PreToolUse") {
       const f = fileOf(tool, input);
@@ -332,7 +348,7 @@ function build(sess) {
 
 // ---------- data ----------
 const sessions = new Map();
-let state = null, current = null, since = 0, key = "", diffOn = false, diffSince = 0, lastCost = null;
+let state = null, current = null, since = 0, key = "", diffOn = false, diffSince = 0;
 
 async function poll() {
   try {
@@ -379,7 +395,7 @@ function renderPanels() {
   const S = state; if (!S) return;
   const now = Date.now() / 1000 - LAG;
   const g = S.goals[S.goals.length - 1];
-  $("goal").textContent = g ? "▶ " + oneLine(g.prompt, 140) : "Waiting for a prompt…";
+  $("goal").textContent = g ? oneLine(g.prompt, 140) : "Waiting for a prompt…";
   const step = S.todos.find((t) => t.status === "in_progress");
   const active = [...S.agents.values()].filter((a) => a.id !== "main" && (a.status === "working" || a.status === "tool")).sort((a, b) => b.started - a.started)[0];
   $("now").textContent = "now: " + (step ? (step.active || step.content) : active ? `${active.kind}: ${active.task}` : S.stoppedAt ? "turn finished" : (S.agents.get("main").last || "—"));
@@ -393,43 +409,61 @@ function renderPanels() {
   $("ctxtext").textContent = `${Math.round(ratio * 100)}% ${toks(used)}/${toks(win)}` + (S.compactions.length ? ` ⟲${S.compactions.length}` : "");
   const bar = $("ctxbar"); bar.querySelectorAll(".mark").forEach((m) => m.remove());
   if (S.context.length > 1) { const t0 = S.context[0][0], t1 = S.context[S.context.length - 1][0]; for (const c of S.compactions) if (c >= t0 && c <= t1) { const m = document.createElement("span"); m.className = "mark"; m.style.left = ((c - t0) / Math.max(1, t1 - t0) * 100) + "%"; bar.appendChild(m); } }
-  // spend
+  // tokens and burn
   const total = [...S.usage.values()].reduce((x, u) => x + u.cost, 0);
-  $("total").textContent = money(total);
-  if (lastCost !== null && total > lastCost + .004) kaching(Math.min(5, Math.ceil((total - lastCost) / .05)));
-  lastCost = total;
   const all = [...sessions.values()].flatMap((s) => s === sessions.get(current) ? S.samples : (s.samples || []));
   sessions.get(current).samples = S.samples;
   const recent = all.filter((x) => x[0] > now - 900 && x[0] <= now);
   const span = recent.length ? Math.max(60, now - recent[0][0]) : 1, rate = recent.reduce((a, x) => a + x[1], 0) / span * 3600;
+  const tpm = recent.reduce((a, x) => a + x[2], 0) / span * 60;
+  const rate2 = all.filter((x) => x[0] > now - 120 && x[0] <= now).reduce((a, x) => a + x[1], 0) / 120 * 3600;
   let wstart = null; for (const x of all.slice().sort((a, b) => a[0] - b[0])) if (wstart === null || x[0] >= wstart + 18000) wstart = x[0];
   if (wstart !== null && now >= wstart + 18000) wstart = null;
   const wused = wstart === null ? 0 : all.filter((x) => x[0] >= wstart).reduce((a, x) => a + x[1], 0);
-  $("burn").textContent = `burning ${money(rate)}/h` + (wstart !== null ? ` · 5h window ${money(wused)}, resets ${hhmm(wstart + 18000)}` : "");
   const budget = parseFloat($("budget").value);
   let fc = "";
   if (budget > 0 && wstart !== null) {
-    if (wused >= budget) fc = "limit reached";
-    else if (rate > 0) { const t = now + (budget - wused) / rate * 3600; fc = t < wstart + 18000 ? `limit at ${hhmm(t)} (in ${Math.round((t - now) / 60)}m)` : "safe till reset"; }
+    if (wused >= budget) fc = "LIMIT HIT";
+    else if (rate > 0) { const t = now + (budget - wused) / rate * 3600; fc = t < wstart + 18000 ? `limit ${hhmm(t)} (${Math.round((t - now) / 60)}m)` : "ok till reset"; }
   }
   $("forecast").textContent = fc;
-  const rows = [...S.usage.entries()].sort((a, b) => b[1].cost - a[1].cost), max = Math.max(1e-9, ...rows.map((r) => r[1].cost));
-  $("spend").innerHTML = rows.map(([id, u]) => {
-    const a = S.agents.get(id), c = PALETTE[(a?.color ?? 0) % 8];
-    const label = id === "main" ? "main" : `${a?.kind || "agent"} ${id.slice(-6)}`;
-    return `<span style="color:rgb(${c})">${esc(label)}</span><div class="bar"><i style="width:${(u.cost / max * 100).toFixed(1)}%;background:rgb(${c})"></i></div><span class="money">${money(u.cost)}</span>`;
-  }).join("") || '<span class="muted">No token counts yet.</span>';
-  // agents
-  const glyph = { working: "●", tool: "◐", done: "✓", failed: "✗", queued: "○", idle: "·" };
+  $("burn").textContent = `burn ${money(rate)}/h · ${toks(Math.round(tpm))} tok/min` + (wstart !== null ? ` · reset ${hhmm(wstart + 18000)}` : "");
+  money_.target = total; money_.tokens = [...S.usage.values()].reduce((x, u) => x + u.tokens, 0);
+  money_.budget = budget > 0 ? budget : null; money_.used = wused; money_.accel = rate2 > 0 && rate2 > rate * 1.3;
+  const rows = [...S.usage.entries()].sort((a, b) => b[1].cost - a[1].cost);
+  const label = (id) => id === "main" ? "main" : `${S.agents.get(id)?.kind || "agent"}`;
+  const colorOf = (id) => PALETTE[(S.agents.get(id)?.color ?? 0) % 8];
+  money_.rows = rows.map(([id, u]) => ({ id, label: label(id), color: colorOf(id), rate: u.recent.filter((r) => r[0] <= now && now - r[0] < 120).reduce((a, r) => a + r[1], 0) / 2 }));
+  const sum = rows.reduce((t, [, u]) => ({ input: t.input + u.input, output: t.output + u.output, cached: t.cached + u.cached, cost: t.cost + u.cost }), { input: 0, output: 0, cached: 0, cost: 0 });
+  $("tokens").innerHTML = rows.length
+    ? `<tr><th>agent</th><th>in</th><th>out</th><th>cached</th><th>usd</th></tr>` +
+      (() => { const isLive = (id) => id === "main" || !["done", "failed"].includes(S.agents.get(id)?.status);
+        const shown = rows.filter(([id]) => isLive(id)).concat(rows.filter(([id]) => !isLive(id)).slice(0, 3));
+        const rest = rows.filter((r) => !shown.includes(r)), rs = rest.reduce((t, [, u]) => ({ input: t.input + u.input, output: t.output + u.output, cached: t.cached + u.cached, cost: t.cost + u.cost }), { input: 0, output: 0, cached: 0, cost: 0 });
+        return shown.map(([id, u]) => `<tr><td style="color:rgb(${colorOf(id)})">${esc(label(id))}</td><td>${toks(u.input)}</td><td>${toks(u.output)}</td><td>${toks(u.cached)}</td><td>${money(u.cost)}</td></tr>`).join("") +
+          (rest.length ? `<tr class="muted"><td>+${rest.length} finished</td><td>${toks(rs.input)}</td><td>${toks(rs.output)}</td><td>${toks(rs.cached)}</td><td>${money(rs.cost)}</td></tr>` : ""); })() +
+      "" + [].map(([id, u]) => `<tr><td style="color:rgb(${colorOf(id)})">${esc(label(id))}</td><td>${toks(u.input)}</td><td>${toks(u.output)}</td><td>${toks(u.cached)}</td><td>${money(u.cost)}</td></tr>`).join("") +
+      `<tr class="total"><td>total</td><td>${toks(sum.input)}</td><td>${toks(sum.output)}</td><td>${toks(sum.cached)}</td><td>${money(sum.cost)}</td></tr>`
+    : `<tr><td class="muted">No token counts yet.</td></tr>`;
+  // processes
+  const state_ = { working: "running", tool: "running", done: "done", failed: "failed", queued: "queued", idle: "idle" };
+  const dur = (s) => { s = Math.max(0, Math.floor(s)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
   const alertFor = (id) => S.alerts.some((x) => x.agent === id && now - x.ts < 300);
-  const walk = (id, depth) => {
+  const walk = (id, depth, last) => {
     const a = S.agents.get(id); if (!a) return "";
-    const c = PALETTE[a.color % 8], tools = [...a.tools.entries()].sort((x, y) => y[1] - x[1]).slice(0, 4).map(([t, n]) => `${t} ×${n}`).join(", ");
-    let h = `<div class="agent" style="padding-left:${depth * 16}px"><span class="st">${glyph[a.status] || "·"}</span><div class="grow"><b style="color:rgb(${c})">${esc(depth ? a.kind : "main")}</b> ${alertFor(id) ? "⚠️" : ""} <span class="muted">${esc(a.status)}</span><div class="tools">${esc(a.status === "tool" ? a.last : tools || a.task)}</div></div></div>`;
-    for (const k of a.children.slice().sort((x, y) => (S.agents.get(x)?.started || 0) - (S.agents.get(y)?.started || 0))) h += walk(k, depth + 1);
+    const c = PALETTE[a.color % 8], st = state_[a.status] || a.status;
+    const tools = [...a.tools.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([t, n]) => `${t}×${n}`).join(" ");
+    const end = a.status === "done" || a.status === "failed" ? (a.ended || now) : now;
+    const time = a.started ? dur(end - a.started) : "";
+    const prefix = depth ? "&nbsp;".repeat((depth - 1) * 2) + (last ? "└─" : "├─") : "";
+    let h = `<tr><td><span class="muted">${prefix}</span><b style="color:rgb(${c})">${esc(depth ? a.kind : "main")}</b>${alertFor(id) ? ' <span style="color:var(--amber)">!</span>' : ""}<div class="task">${"&nbsp;".repeat(depth * 2)}${esc(a.status === "tool" ? a.last : tools || a.task)}</div></td><td class="st-${st}">${st}</td><td>${time}</td></tr>`;
+    const kids = a.children.slice().sort((x, y) => (S.agents.get(x)?.started || 0) - (S.agents.get(y)?.started || 0));
+    const keep = kids.filter((k) => { const x = S.agents.get(k); return !x || !["done", "failed"].includes(x.status) || now - (x.ended || 0) < 120; });
+    keep.forEach((k, i) => { h += walk(k, depth + 1, i === keep.length - 1 && keep.length === kids.length); });
+    if (keep.length < kids.length) h += `<tr><td class="muted">${"&nbsp;".repeat(depth * 2)}└─ +${kids.length - keep.length} finished</td><td></td><td></td></tr>`;
     return h;
   };
-  $("agents").innerHTML = walk("main", 0);
+  $("agents").innerHTML = `<tr><th>name</th><th style="text-align:left">state</th><th>time</th></tr>` + walk("main", 0, true);
   // alerts
   $("alerts").innerHTML = S.alerts.slice().reverse().map((x) => {
     const a = S.agents.get(x.agent); const who = x.agent === "main" ? "main" : `${a?.kind || "agent"}`;
@@ -445,17 +479,50 @@ function renderPanels() {
   }).join("");
 }
 
-function kaching(n) {
-  const reg = $("register");
-  reg.classList.add("open"); clearTimeout(reg._t); reg._t = setTimeout(() => reg.classList.remove("open"), 900);
-  for (let i = 0; i < n; i++) {
-    const b = document.createElement("span"); b.className = "bill"; b.textContent = "💵";
-    b.style.setProperty("--dx", (Math.random() * 260 - 130) + "px");
-    b.style.setProperty("--dy", (-120 - Math.random() * 120) + "px");
-    b.style.setProperty("--rot", (Math.random() * 720 - 360) + "deg");
-    b.style.animationDelay = (i * 0.12) + "s";
-    reg.appendChild(b); setTimeout(() => b.remove(), 2200 + i * 120);
+// ---------- money flow: $ travel down each agent's pipe into the burn meter ----------
+const money_ = { target: 0, shown: 0, tokens: 0, shownTok: 0, rows: [], phase: new Map(), budget: null, used: 0, accel: false, lastDraw: 0 };
+function rollHTML(shown, target) {
+  let i = 0; while (i < shown.length && shown[i] === target[i]) i++;
+  return esc(shown.slice(0, i)) + (i < shown.length ? `<span class="roll">${esc(shown.slice(i))}</span>` : "");
+}
+function animateMoney(dt, wall) {
+  const M = money_, k = 1 - Math.exp(-dt * 4);
+  if (M.target < M.shown) M.shown = M.target; else { M.shown += (M.target - M.shown) * k; if (M.target - M.shown < .0005) M.shown = M.target; }
+  if (M.tokens < M.shownTok) M.shownTok = M.tokens; else { M.shownTok += (M.tokens - M.shownTok) * k; if (M.tokens - M.shownTok < 1) M.shownTok = M.tokens; }
+  for (const r of M.rows) { const sp = r.rate > 0 ? 2 + Math.min(12, r.rate * 40) : 0; M.phase.set(r.id, (M.phase.get(r.id) || 0) + sp * dt); }
+  if (wall - M.lastDraw < 90) return; M.lastDraw = wall;
+  $("total").innerHTML = rollHTML("$" + M.shown.toFixed(2), "$" + M.target.toFixed(2));
+  $("tokcount").innerHTML = rollHTML(Math.round(M.shownTok).toLocaleString("en-US"), Math.round(M.tokens).toLocaleString("en-US")) + " tok";
+  // Width in characters of the flow box.
+  const pre = $("flow"), cw = 7.3, cols = Math.max(24, Math.floor(pre.clientWidth / cw));
+  const lab = 9, meterW = 4, pipe = Math.max(4, cols - lab - 2 - meterW - 1);
+  const rows = M.rows.slice(0, 6), h = Math.max(4, rows.length);
+  const ratio = M.budget ? Math.min(1, M.used / M.budget) : null, filled = ratio === null ? 0 : Math.ceil(ratio * h);
+  const pulse = M.accel && Math.floor(wall / 250) % 2 === 0;
+  const fillCls = "fill" + (ratio > .85 ? " red" : ratio > .6 ? " amber" : "") + (pulse ? " pulse" : "");
+  const out = [];
+  for (let r = 0; r < h; r++) {
+    let line = "";
+    const row = rows[r];
+    if (row) {
+      const name = row.label.length > lab - 1 ? row.label.slice(0, lab - 2) + "…" : row.label;
+      line += `<span style="color:rgb(${row.color})">${esc(name.padEnd(lab - 1))} o</span>`;
+      const ph = M.phase.get(row.id) || 0, gap = row.rate > 0 ? Math.max(2, Math.min(9, 9 / Math.sqrt(1 + row.rate * 25))) : Infinity;
+      let seg = "";
+      for (let x = 0; x < pipe; x++) {
+        const coin = isFinite(gap) && (((x - ph) % gap) + gap) % gap < 1;
+        seg += coin ? `<span class="coin">$</span>` : (row.rate > 0 ? "=" : "-");
+      }
+      line += `<span class="pipe${row.rate > 0 ? "" : " idle"}">${seg}&gt;</span>`;
+    } else line += " ".repeat(lab + 1 + pipe);
+    if (ratio !== null) {
+      const full = h - r <= filled;
+      line += `<span class="muted">|</span><span class="${full ? fillCls : "empty"}">${full ? "▓▓" : "░░"}</span><span class="muted">|</span>`;
+    } else if (r === 0) line += `<span class="big" style="font-size:13px">${esc("$" + M.shown.toFixed(2))}</span>`;
+    out.push(line);
   }
+  if (ratio !== null) out.push(`<span class="muted">meter: ${esc(money(M.used))} of ${esc(money(M.budget))} this 5h window</span>`);
+  pre.innerHTML = out.join("\n");
 }
 
 // ---------- the rotating hexagon network ----------
@@ -469,60 +536,92 @@ function project(p, angle, aspect) {
 }
 const HEX = (() => { const e = [], pts = [...Array(6)].map((_, i) => [Math.cos(i * Math.PI / 3), Math.sin(i * Math.PI / 3)]);
   for (let i = 0; i < 6; i++) { const a = pts[i], b = pts[(i + 1) % 6]; e.push([[a[0], .7, a[1]], [b[0], .7, b[1]]], [[a[0], -.7, a[1]], [b[0], -.7, b[1]]], [[a[0], .7, a[1]], [a[0], -.7, a[1]]]); } return e; })();
-function endPoint(S, i) { if (i < S.neurons.length) return S.neurons[i].p; const k = i - 10000, a = (k % 6) * Math.PI / 3; return [Math.cos(a), k < 6 ? .7 : -.7, Math.sin(a)]; }
+function endPoint(S, e) {
+  if (e[0] === "n") return S.neurons[e[1]]?.p || [0, 0, 0];
+  if (e[0] === "c") return S.clusters[e[1]]?.nodes[e[2]] || [0, 0, 0];
+  const k = e[1], a = (k % 6) * Math.PI / 3; return [Math.cos(a), k < 6 ? .7 : -.7, Math.sin(a)];
+}
 function flashLevel(age) { return age < 0 || age >= 1.4 ? 0 : age < .07 ? age / .07 : Math.exp(-(age - .07) / .35); }
+const hotMix = (c, w) => c.map((x) => Math.round(x + (255 - x) * Math.max(0, Math.min(1, w))));
 function neuronRGB(S, n, t) {
-  const a = S.act(n, t), uses = n.reads + n.edits * 2, useF = Math.min(1, Math.log1p(uses) / Math.log1p(20));
+  const a = Math.min(1, S.act(n, t)), uses = n.reads + n.edits * 2, useF = Math.min(1, Math.log1p(uses) / Math.log1p(20));
   const white = Math.min(.92, .55 * a + .3 * useF * (.4 + .6 * a)), bright = .4 + .6 * Math.max(a, useF * .6);
-  const [r, g, b] = hsv(n.hue, .85, bright), top = 255 * Math.max(.6, bright);
+  const [r, g, b] = hsv(phosphor(n.hue), .85, bright), top = 255 * Math.max(.6, bright);
   return [r, g, b].map((c) => Math.round(c + (top - c) * white));
 }
 
+let lastFrame = performance.now();
 function frame() {
   requestAnimationFrame(frame);
+  const wall = performance.now(), dt = Math.min(.5, (wall - lastFrame) / 1000); lastFrame = wall;
+  animateMoney(dt, wall);
   const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = "#0b0e14"; ctx.fillRect(0, 0, W, H);
-  const S = state, t = Date.now() / 1000 - LAG, angle = performance.now() / 1000 * .35, aspect = W / H;
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  const S = state, t = Date.now() / 1000 - LAG, angle = wall / 1000 * .35, aspect = W / H;
   const P = (p) => { const s = project(p, angle, aspect); return [s[0] * W, (1 - s[1]) * H, s[2]]; };
-  const pen = S ? S.penHue : 200;
-  // frame
-  for (const [a, b] of HEX) { const p = P(a), q = P(b), d = (p[2] + q[2]) / 2, [r, g, bl] = hsv(pen, .55, .85);
-    ctx.strokeStyle = `rgba(${r|0},${g|0},${bl|0},${.2 + .5 * d})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); }
+  const line = (p, q) => { ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); };
+  // the glowing wireframe
+  const [fr, fg, fb] = hsv(phosphor(S ? S.penHue : 200), .75, .95);
+  ctx.save(); ctx.shadowColor = `rgb(${fr|0},${fg|0},${fb|0})`; ctx.shadowBlur = 8; ctx.lineWidth = 1.1;
+  for (const [a, b] of HEX) { const p = P(a), q = P(b), d = (p[2] + q[2]) / 2; ctx.strokeStyle = `rgba(${fr|0},${fg|0},${fb|0},${.3 + .55 * d})`; line(p, q); }
+  ctx.restore();
   if (!S) return;
   const diffAge = diffOn ? (performance.now() - diffSince) / 1000 : null;
   const touched = (n) => n.reads + n.edits > 0;
   const vis = S.neurons.map((n, i) => i).filter((i) => diffAge !== null && diffAge > 2.5 ? S.neurons[i].edited : touched(S.neurons[i]));
   const proj = S.neurons.map((n) => P(n.p));
+  const live = (c) => { const a = S.agents.get(c.agent); return !a || !["done", "failed"].includes(a.status); };
+  const cbase = (c) => S.agents.get(c.agent)?.status === "failed" ? [255, 85, 70] : PALETTE[(S.agents.get(c.agent)?.color ?? 0) % 8];
   if (diffAge === null) {
     for (const [k, s] of S.syn) { const w = S.synW(s, t); if (w < .2) continue; const [i, j] = k.split(":").map(Number), p = proj[i], q = proj[j];
-      ctx.strokeStyle = `rgba(200,205,220,${(.08 + .35 * w) * (.5 + .5 * (p[2] + q[2]) / 2)})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); }
-    // thinking: connections blink on, then fade
+      ctx.strokeStyle = `rgba(90,200,120,${(.08 + .3 * w) * (.5 + .5 * (p[2] + q[2]) / 2)})`; ctx.lineWidth = 1; line(p, q); }
+    // agent clusters: spokes, and a tether to the file each is on
+    const shownC = (c) => live(c) || t - c.lt < 30;
+    for (const c of S.clusters) {
+      if (!shownC(c)) continue;
+      const a = Math.min(1, S.act(c, t)), on = live(c), base = cbase(c), ctr = P(c.center), k = on ? .3 + .6 * a : .15;
+      ctx.strokeStyle = `rgba(${hotMix(base, a * .6)},${k})`; ctx.lineWidth = 1;
+      for (const n of c.nodes) line(ctr, P(n));
+      const f = S.lastBy.get(c.agent); if (on && f !== undefined && vis.includes(f)) { ctx.strokeStyle = `rgba(${base},${.12 + .25 * a})`; ctx.setLineDash([3, 4]); line(ctr, proj[f]); ctx.setLineDash([]); }
+    }
+    // thinking: connections blink on, white-hot, then fade
     ctx.save(); ctx.globalCompositeOperation = "lighter";
     for (const f of S.flashes) { const lv = flashLevel(t - f.start); if (lv < .03) continue;
-      const p = P(endPoint(S, f.a)), q = P(endPoint(S, f.b)), [r, g, b] = hsv(f.hue, .55 - .35 * lv, 1);
-      ctx.strokeStyle = `rgba(${r|0},${g|0},${b|0},${.85 * lv})`; ctx.lineWidth = .8 + 2.2 * lv; ctx.shadowColor = `rgb(${r|0},${g|0},${b|0})`; ctx.shadowBlur = 12 * lv;
-      ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); }
+      const p = P(endPoint(S, f.a)), q = P(endPoint(S, f.b)), [r, g, b] = hsv(phosphor(f.hue), .7 - .55 * lv, 1);
+      ctx.strokeStyle = `rgba(${r|0},${g|0},${b|0},${.85 * lv})`; ctx.lineWidth = .8 + 2.2 * lv; ctx.shadowColor = `rgb(${r|0},${g|0},${b|0})`; ctx.shadowBlur = 12 * lv; line(p, q); }
     // file transfers: a wave sweeps along the connection
     ctx.shadowBlur = 0;
-    for (const pl of S.pulses) { const age = t - pl.start; if (age < 0 || age > 1.1) continue; const tt = age / 1.1, a = S.neurons[pl.from].p, z = S.neurons[pl.to].p, c = PALETTE[pl.color % 8];
+    for (const pl of S.pulses) { const age = t - pl.start; if (age < 0 || age > 1.1) continue; const tt = age / 1.1, a = endPoint(S, pl.from), z = endPoint(S, pl.to), c = PALETTE[pl.color % 8];
       for (let k = 0; k < 20; k++) { const f = k / 19, u = tt - .35 * (1 - f); if (u < 0 || u > 1) continue;
         const m = P([a[0] + (z[0] - a[0]) * u, a[1] + (z[1] - a[1]) * u, a[2] + (z[2] - a[2]) * u]);
-        const col = c.map((x) => Math.min(255, x * (.3 + .7 * f * f) + (255 - x) * f * f * .6) | 0);
-        ctx.fillStyle = `rgba(${col},${.25 + .75 * f})`; ctx.beginPath(); ctx.arc(m[0], m[1], .8 + 2.2 * f, 0, 7); ctx.fill(); } }
+        ctx.fillStyle = `rgba(${hotMix(c, .6 * f * f)},${.25 + .75 * f})`; ctx.beginPath(); ctx.arc(m[0], m[1], .8 + 2.2 * f, 0, 7); ctx.fill(); } }
     ctx.restore();
+    // cluster nodes
+    for (const c of S.clusters) {
+      if (!shownC(c)) continue;
+      const a = Math.min(1, S.act(c, t)), on = live(c), base = cbase(c);
+      c.nodes.forEach((n, j) => {
+        const [x, y, d] = P(n), flick = on && a > .15 && (Math.floor(wall / 166) + j) % 6 < 2;
+        const col = hotMix(base, flick ? .7 : a * .5), k = (on ? .45 + .55 * a : .3) * (.6 + .4 * d);
+        ctx.fillStyle = `rgb(${col.map((v) => v * k | 0)})`; ctx.shadowColor = `rgb(${col})`; ctx.shadowBlur = on ? 10 * a : 0;
+        ctx.beginPath(); ctx.arc(x, y, (flick ? 2.6 : 1.8) * (.8 + .4 * d), 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+      });
+      if (on) { const [x, y] = P(c.center); ctx.font = "600 10px ui-monospace, Menlo, monospace"; ctx.fillStyle = `rgb(${base})`; ctx.textBaseline = "bottom";
+        const a2 = S.agents.get(c.agent); ctx.fillText(`<${c.agent === "main" ? "main" : (a2?.kind || "agent")}>`, x + 8, y - 6); }
+    }
   }
   // neurons, far first
   const order = vis.slice().sort((x, y) => proj[x][2] - proj[y][2]);
   const blink = Math.floor(Date.now() / 300) % 2 === 0;
   for (const i of order) {
-    const n = S.neurons[i], [x, y, d] = proj[i], a = S.act(n, t), size = .7 + .6 * d;
+    const n = S.neurons[i], [x, y, d] = proj[i], a = Math.min(1, S.act(n, t)), size = .7 + .6 * d;
     const [r, g, b] = neuronRGB(S, n, t), k = diffAge !== null && !n.edited ? .35 : .5 + .5 * d;
     ctx.fillStyle = `rgb(${r * k | 0},${g * k | 0},${b * k | 0})`; ctx.shadowColor = `rgb(${r},${g},${b})`; ctx.shadowBlur = 16 * a;
     ctx.beginPath(); ctx.arc(x, y, (2.2 + 3 * a) * size, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
     if (n.edited) { ctx.strokeStyle = `rgba(${r},${g},${b},.8)`; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, 5.5 * size, 0, 7); ctx.stroke(); }
-    if (n.conflict && t - n.conflict < 600 && blink) { ctx.strokeStyle = "#ff4d4d"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 9 * size, 0, 7); ctx.stroke(); }
+    if (n.conflict && t - n.conflict < 600 && blink) { ctx.strokeStyle = "#ff5546"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 9 * size, 0, 7); ctx.stroke(); }
   }
   // labels
   ctx.font = "600 11px ui-monospace, Menlo, monospace"; ctx.textBaseline = "middle";
@@ -531,26 +630,28 @@ function frame() {
     const n = S.neurons[i]; if (diffAge !== null ? !n.edited : S.act(n, t) < .4) continue;
     let [x, y] = proj[i]; const name = base(n.path), extra = diffAge !== null ? ` +${n.plus} -${n.minus}` : "";
     const wtext = ctx.measureText(name + extra).width; x = x + 9 + wtext > W - 4 ? x - 9 - wtext : x + 9;
-    ctx.fillStyle = "#e6ebf3"; ctx.fillText(name, x, y);
-    if (extra) { let xx = x + ctx.measureText(name).width; ctx.fillStyle = "#5fd98a"; ctx.fillText(` +${n.plus}`, xx, y); xx += ctx.measureText(` +${n.plus}`).width; ctx.fillStyle = "#ff6b6b"; ctx.fillText(` -${n.minus}`, xx, y); }
+    ctx.fillStyle = "#e2ffe6"; ctx.fillText(name, x, y);
+    if (extra) { let xx = x + ctx.measureText(name).width; ctx.fillStyle = "#46cd69"; ctx.fillText(` +${n.plus}`, xx, y); xx += ctx.measureText(` +${n.plus}`).width; ctx.fillStyle = "#ff5546"; ctx.fillText(` -${n.minus}`, xx, y); }
   }
-  if (diffAge !== null) { ctx.fillStyle = "#9aa3b5"; ctx.font = "600 12px system-ui"; const ed = S.neurons.filter((n) => n.edited);
+  if (diffAge !== null) { ctx.fillStyle = "#3a8a52"; ctx.font = "600 12px ui-monospace, Menlo, monospace"; const ed = S.neurons.filter((n) => n.edited);
     ctx.fillText(`session diff: ${ed.length} files  +${ed.reduce((a, n) => a + n.plus, 0)} -${ed.reduce((a, n) => a + n.minus, 0)}`, 12, H - 14); }
 }
 
 // ---------- start ----------
 function start() {
   $("gate").hidden = true; $("app").hidden = false;
-  $("session").onchange = (e) => { current = e.target.value; lastCost = null; const s = sessions.get(current); if (s) s.dirty = true; setDiff(false); refreshSessions(); };
+  $("session").onchange = (e) => { current = e.target.value; money_.shown = 0; money_.shownTok = 0; const s = sessions.get(current); if (s) s.dirty = true; setDiff(false); refreshSessions(); };
   $("diff").onclick = () => setDiff(!diffOn);
   $("budget").value = localStorage.getItem("cbBudget") || "";
   $("budget").oninput = (e) => { localStorage.setItem("cbBudget", e.target.value); renderPanels(); };
-  setInterval(renderPanels, 5000);
+  setInterval(renderPanels, 2000);
   requestAnimationFrame(frame);
   poll();
 }
 (function init() {
   const m = location.hash.match(/key=([^&]+)/);
+  const bm = location.hash.match(/budget=([0-9.]+)/);
+  if (bm) localStorage.setItem("cbBudget", bm[1]);
   if (m) { localStorage.setItem("cbKey", decodeURIComponent(m[1])); history.replaceState(null, "", location.pathname); }
   key = localStorage.getItem("cbKey") || "";
   if (key) return start();

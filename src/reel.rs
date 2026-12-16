@@ -181,7 +181,7 @@ pub fn render(events: &[Event], root: Option<String>, out: &Path, o: &Options) -
             // File transfers: a wave sweeps along the connection.
             for p in &b.pulses {
                 let tt = b.pulse_progress(p, t);
-                let (a, z) = (b.neurons[p.from].p3, b.neurons[p.to].p3);
+                let (a, z) = (b.end_point(p.from), b.end_point(p.to));
                 for k in 0..24 {
                     let f = k as f64 / 23.0;
                     let u = tt - 0.35 * (1.0 - f);

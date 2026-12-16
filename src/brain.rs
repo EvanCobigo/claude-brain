@@ -50,10 +50,32 @@ impl Neuron {
     }
 }
 
+/// One end of a flash or a wave: a file neuron, a hexagon corner, or a node in
+/// an agent's cluster.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum End {
+    Neuron(usize),
+    Corner(usize),
+    Cluster(usize, usize),
+}
+
+/// Each agent is its own small cluster of neurons on the prism's lid.
+#[derive(Clone, Debug)]
+pub struct Cluster {
+    pub agent: String,
+    pub color: usize,
+    pub center: (f64, f64, f64),
+    pub nodes: Vec<(f64, f64, f64)>,
+    pub activation: f32,
+    pub last_fire: f64,
+}
+
+pub const CLUSTER_NODES: usize = 6;
+
 #[derive(Clone, Debug)]
 pub struct Pulse {
-    pub from: usize,
-    pub to: usize,
+    pub from: End,
+    pub to: End,
     pub start: f64,
     pub color: usize,
 }
@@ -61,9 +83,8 @@ pub struct Pulse {
 /// A connection blinking on and fading, for a thinking step.
 #[derive(Clone, Debug)]
 pub struct Flash {
-    pub a: usize,
-    /// The other end: a neuron, or a hexagon corner when `b >= neurons.len()`.
-    pub b: usize,
+    pub a: End,
+    pub b: End,
     pub start: f64,
     pub hue: f64,
 }
@@ -91,7 +112,9 @@ pub struct Brain {
     /// Hue of the letters Claude wrote most recently; tints the hexagon frame.
     pub pen_hue: f64,
     pub flashes: Vec<Flash>,
-    last_by_agent: HashMap<String, usize>,
+    pub clusters: Vec<Cluster>,
+    cluster_index: HashMap<String, usize>,
+    pub last_by_agent: HashMap<String, usize>,
     think_count: u64,
     recent: VecDeque<(f64, usize)>,
     last_tick: f64,
@@ -152,6 +175,11 @@ pub fn letters_hue(text: &str) -> Option<f64> {
     Some(y.atan2(x).to_degrees().rem_euclid(360.0))
 }
 
+/// Squeeze a letter hue into the terminal palette: amber-green through green to cyan.
+pub fn phosphor(hue: f64) -> f64 {
+    70.0 + hue.rem_euclid(360.0) / 360.0 * 120.0
+}
+
 /// RGB for a neuron: its letter hue, brighter the more active, and closer to
 /// white the more (and the more recently) it is used.
 pub fn neuron_rgb(n: &Neuron) -> (u8, u8, u8) {
@@ -160,7 +188,7 @@ pub fn neuron_rgb(n: &Neuron) -> (u8, u8, u8) {
     let use_f = (uses.ln_1p() / 20f64.ln_1p()).min(1.0);
     let white = (0.55 * act + 0.3 * use_f * (0.4 + 0.6 * act)).min(0.92);
     let bright = if n.touched { 0.4 + 0.6 * act.max(use_f * 0.6) } else { 0.22 };
-    let (r, g, b) = hsv(n.hue, 0.85, bright);
+    let (r, g, b) = hsv(phosphor(n.hue), 0.85, bright);
     let mix = |c: f64| (c + (255.0 * bright.max(0.6) - c) * white).clamp(0.0, 255.0) as u8;
     (mix(r), mix(g), mix(b))
 }
@@ -383,12 +411,14 @@ impl Brain {
             let w = self.synapses.entry(key).or_insert(0.0);
             *w = (*w + 0.18).min(1.0);
         }
-        // A transfer: a wave sweeps from the agent's previous file to this one.
-        if let Some(&prev) = self.last_by_agent.get(agent) {
-            if prev != i {
-                self.pulses.push(Pulse { from: prev, to: i, start: ts, color });
-            }
-        }
+        // A transfer: a wave sweeps from the agent's cluster into the file it
+        // writes, or out of the file it reads back to the cluster.
+        let c = self.cluster(agent, color);
+        self.clusters[c].activation = (self.clusters[c].activation + 0.5).min(1.0);
+        self.clusters[c].last_fire = ts;
+        let node = End::Cluster(c, (hash(path) % CLUSTER_NODES as u64) as usize);
+        let (from, to) = if edit { (node, End::Neuron(i)) } else { (End::Neuron(i), node) };
+        self.pulses.push(Pulse { from, to, start: ts, color });
         self.last_by_agent.insert(agent.to_string(), i);
         self.recent.push_back((ts, i));
         if self.recent.len() > 4 {
@@ -413,7 +443,7 @@ impl Brain {
         for (j, w) in links {
             let n = &mut self.neurons[j];
             n.activation = (n.activation + amount * w * 0.35).min(1.0);
-            self.pulses.push(Pulse { from: i, to: j, start: ts, color });
+            self.pulses.push(Pulse { from: End::Neuron(i), to: End::Neuron(j), start: ts, color });
         }
         if self.pulses.len() > 200 {
             let drop = self.pulses.len() - 200;
@@ -431,6 +461,9 @@ impl Brain {
             for n in &mut self.neurons {
                 n.activation *= a;
             }
+            for c in &mut self.clusters {
+                c.activation *= a;
+            }
             let s = 0.5f64.powf(dt / SYNAPSE_HALF_LIFE) as f32;
             self.synapses.retain(|_, w| {
                 *w *= s;
@@ -441,27 +474,71 @@ impl Brain {
         self.flashes.retain(|f| now - f.start < FLASH_SECONDS);
     }
 
-    /// A thinking step: a few connections around the agent's current focus
-    /// blink on and fade, like neurons firing.
-    pub fn think(&mut self, agent: &str, ts: f64) {
+    /// The cluster for an agent, made on first use. The main agent sits in the
+    /// middle of the lid, helpers around its rim.
+    pub fn cluster(&mut self, agent: &str, color: usize) -> usize {
+        if let Some(&c) = self.cluster_index.get(agent) {
+            return c;
+        }
+        let main = agent == crate::event::MAIN;
+        let k = self.clusters.iter().filter(|c| c.agent != crate::event::MAIN).count();
+        let center = if main {
+            (0.0, 0.7, 0.0)
+        } else {
+            let a = k as f64 * 2.399_963 + 0.5; // golden angle keeps helpers apart
+            (0.62 * a.cos(), 0.7, 0.62 * a.sin())
+        };
+        let spread = if main { 0.11 } else { 0.08 };
+        let nodes = (0..CLUSTER_NODES)
+            .map(|j| {
+                let h = hash(&format!("{agent}#{j}"));
+                let a = std::f64::consts::TAU * j as f64 / CLUSTER_NODES as f64 + (h % 100) as f64 / 300.0;
+                let r = spread * (0.45 + ((h >> 8) % 100) as f64 / 180.0);
+                let dy = ((h >> 16) % 100) as f64 / 100.0 * 0.12 - 0.04;
+                (center.0 + r * a.cos(), center.1 + dy, center.2 + r * a.sin())
+            })
+            .collect();
+        self.clusters.push(Cluster { agent: agent.to_string(), color, center, nodes, activation: 0.0, last_fire: f64::MIN });
+        let c = self.clusters.len() - 1;
+        self.cluster_index.insert(agent.to_string(), c);
+        c
+    }
+
+    /// A thinking step: the agent's cluster lights up inside, and a few
+    /// connections out to the files it is working on blink on and fade.
+    pub fn think(&mut self, agent: &str, color: usize, ts: f64) {
         let ts = ts.max(self.last_tick);
         self.think_count += 1;
+        let c = self.cluster(agent, color);
+        self.clusters[c].activation = (self.clusters[c].activation + 0.35).min(1.0);
+        self.clusters[c].last_fire = ts;
         let touched: Vec<usize> = (0..self.neurons.len()).filter(|&i| self.neurons[i].touched).collect();
         let seed = hash(&format!("{agent}{}", self.think_count));
-        let focus = self.last_by_agent.get(agent).copied().or_else(|| touched.last().copied());
+        let focus = self.last_by_agent.get(agent).copied();
         let n = 3 + (seed % 4) as usize;
         for k in 0..n {
             let h = hash(&format!("{seed}-{k}"));
-            let a = match (focus, touched.is_empty()) {
-                (Some(f), _) if k % 2 == 0 => f,
-                (_, false) => touched[(h % touched.len() as u64) as usize],
-                _ => self.neurons.len() + (h % 12) as usize,
-            };
-            // Mostly between files; sometimes out to a hexagon corner.
-            let b = if touched.len() > 2 && h % 5 != 0 {
-                touched[((h >> 8) % touched.len() as u64) as usize]
-            } else {
-                self.neurons.len() + ((h >> 16) % 12) as usize
+            let node = |x: u64| End::Cluster(c, (x % CLUSTER_NODES as u64) as usize);
+            let (a, b) = match k % 3 {
+                // Inside the cluster.
+                0 => (node(h), node(h >> 8)),
+                // Out to the file in focus, or any file it knows.
+                1 => match (focus, touched.is_empty()) {
+                    (Some(f), _) => (node(h), End::Neuron(f)),
+                    (None, false) => (node(h), End::Neuron(touched[((h >> 8) % touched.len() as u64) as usize])),
+                    _ => (node(h), End::Corner(((h >> 8) % 12) as usize)),
+                },
+                // Between files, sometimes out to a corner of the prism.
+                _ => {
+                    if touched.len() > 2 && h % 4 != 0 {
+                        (
+                            End::Neuron(touched[(h % touched.len() as u64) as usize]),
+                            End::Neuron(touched[((h >> 8) % touched.len() as u64) as usize]),
+                        )
+                    } else {
+                        (node(h), End::Corner(((h >> 16) % 12) as usize))
+                    }
+                }
             };
             if a == b {
                 continue;
@@ -475,14 +552,16 @@ impl Brain {
         }
     }
 
-    /// Prism-space point of a flash end: a neuron, or one of the 12 hexagon corners.
-    pub fn end_point(&self, i: usize) -> (f64, f64, f64) {
-        if i < self.neurons.len() {
-            return self.neurons[i].p3;
+    /// Prism-space point of a flash or wave end.
+    pub fn end_point(&self, e: End) -> (f64, f64, f64) {
+        match e {
+            End::Neuron(i) => self.neurons.get(i).map(|n| n.p3).unwrap_or_default(),
+            End::Corner(k) => {
+                let a = std::f64::consts::TAU * (k % 6) as f64 / 6.0;
+                (a.cos(), if k < 6 { 0.7 } else { -0.7 }, a.sin())
+            }
+            End::Cluster(c, j) => self.clusters.get(c).and_then(|c| c.nodes.get(j).copied()).unwrap_or_default(),
         }
-        let k = i - self.neurons.len();
-        let a = std::f64::consts::TAU * (k % 6) as f64 / 6.0;
-        (a.cos(), if k < 6 { 0.7 } else { -0.7 }, a.sin())
     }
 
     /// Move neurons toward their targets and push overlapping ones apart.

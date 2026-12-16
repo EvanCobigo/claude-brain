@@ -28,8 +28,8 @@ impl Status {
     }
     pub fn label(self) -> &'static str {
         match self {
-            Status::Working => "working",
-            Status::Waiting => "tool",
+            Status::Working => "running",
+            Status::Waiting => "running",
             Status::Done => "done",
             Status::Failed => "failed",
             Status::Queued => "queued",

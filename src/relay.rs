@@ -73,3 +73,30 @@ fn bypass_proxy(url: &str) -> bool {
         !h.is_empty() && (h == "*" || host == h || host.ends_with(&format!(".{h}")))
     })
 }
+
+/// Post events to a relay in small batches until the channel closes.
+pub fn feed(url: &str, key: &str, rx: std::sync::mpsc::Receiver<Event>) -> anyhow::Result<()> {
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(20)).try_proxy_from_env(!bypass_proxy(url)).build();
+    let endpoint = format!("{}/event", url.trim_end_matches('/'));
+    let mut sent = 0usize;
+    loop {
+        let first = match rx.recv() {
+            Ok(e) => e,
+            Err(_) => break,
+        };
+        thread::sleep(Duration::from_millis(300));
+        let batch: Vec<Value> = std::iter::once(first)
+            .chain(rx.try_iter())
+            .map(|e| serde_json::json!({"ts": e.ts, "event": e.data}))
+            .collect();
+        sent += batch.len();
+        agent
+            .post(&endpoint)
+            .set("Authorization", &format!("Bearer {key}"))
+            .send_json(Value::Array(batch))
+            .map_err(|e| anyhow::anyhow!("posting to {endpoint}: {e}"))?;
+        eprint!("\rsent {sent} events");
+    }
+    eprintln!();
+    Ok(())
+}

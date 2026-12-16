@@ -80,6 +80,18 @@ enum Cmd {
         #[arg(long, default_value_t = 2)]
         sessions: usize,
     },
+    /// Send the scripted demo to a relay, to try the phone page without Claude.
+    DemoFeed {
+        /// The relay's URL.
+        url: String,
+        /// The relay's post key.
+        #[arg(long)]
+        key: String,
+        #[arg(long, default_value_t = 1.0)]
+        speed: f64,
+        #[arg(long, default_value_t = 1)]
+        sessions: usize,
+    },
     /// Export a GIF of a session's brain lighting up.
     Reel {
         /// A transcript or claude-brain event log (default: newest transcript for the folder).
@@ -206,6 +218,14 @@ fn main() -> Result<()> {
             let mut app = App::new(Mode::Demo, Some(demo::ROOT.into()), seed, vec![], Some(rx), "demo".into());
             app.show_all = true;
             run_tui(configure(app, cli.budget.or(Some(demo::BUDGET)), cli.context_window))
+        }
+        Cmd::DemoFeed { url, key, speed, sessions } => {
+            let (tx, rx) = mpsc::channel();
+            for k in 0..sessions.clamp(1, 6) {
+                demo::spawn(tx.clone(), speed.max(0.1), k);
+            }
+            drop(tx);
+            relay::feed(&url, &key, rx)
         }
         Cmd::Reel { file, out, seconds, fps, width, height } => {
             let file = match file {

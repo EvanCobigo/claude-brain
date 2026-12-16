@@ -97,9 +97,16 @@ pub struct AgentUsage {
     pub cost: f64,
     pub calls: usize,
     pub model: String,
+    /// (ts, cost) of recent calls, for the money-flow pipes.
+    pub recent: Vec<(f64, f64)>,
 }
 
 impl AgentUsage {
+    /// USD per minute over the last two minutes before `now`.
+    pub fn rate_per_min(&self, now: f64) -> f64 {
+        let span = 120.0;
+        self.recent.iter().filter(|(t, _)| *t <= now && now - t < span).map(|(_, c)| c).sum::<f64>() / (span / 60.0)
+    }
     pub fn tokens(&self) -> u64 {
         self.input + self.output + self.cache_write + self.cache_read
     }
@@ -154,6 +161,10 @@ impl Usage {
                 a.cache_read += rd;
                 a.cost += cost;
                 a.calls += 1;
+                a.recent.push((ev.ts, cost));
+                if a.recent.len() > 300 {
+                    a.recent.drain(..100);
+                }
                 if !model.is_empty() {
                     a.model = model.clone();
                 }
@@ -191,6 +202,15 @@ pub struct Forecast {
     /// When the budget runs out at the current pace (None: not before the reset, or no budget).
     pub hit_at: Option<f64>,
     pub budget: Option<f64>,
+    /// Burn over the last two minutes, USD per hour.
+    pub recent_rate_per_hour: f64,
+}
+
+impl Forecast {
+    /// Spending has sped up: the last two minutes burn faster than the last fifteen.
+    pub fn accelerating(&self) -> bool {
+        self.recent_rate_per_hour > 0.0 && self.recent_rate_per_hour > self.rate_per_hour * 1.3
+    }
 }
 
 pub const WINDOW: f64 = 5.0 * 3600.0;
@@ -224,6 +244,8 @@ pub fn forecast(samples: &mut Vec<(f64, f64, u64)>, now: f64, budget: Option<f64
         f.rate_per_hour = cost / span * 3600.0;
         f.tokens_per_min = toks as f64 / span * 60.0;
     }
+    let short: f64 = samples.iter().filter(|s| s.0 > now - 120.0 && s.0 <= now).map(|s| s.1).sum();
+    f.recent_rate_per_hour = short / 120.0 * 3600.0;
     if let (Some(b), Some(reset)) = (budget, f.resets_at) {
         if f.window_used >= b {
             f.hit_at = Some(now);

@@ -6,28 +6,99 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::symbols::Marker;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::canvas::{Canvas, Line as CLine, Points};
-use ratatui::widgets::{Block, BorderType, Clear, Paragraph, Wrap};
+use ratatui::widgets::{Block, Clear, Paragraph, Wrap};
 
 use crate::agents::Status;
 use crate::alerts::Kind;
-use crate::brain::Brain;
+use crate::brain::{Brain, CLUSTER_NODES};
 use crate::app::{App, Focus, Mode};
 use crate::event::{self, MAIN, basename, one_line};
 use crate::knowledge::CATEGORIES;
 
-const PALETTE: [Color; 8] = [
-    Color::Cyan,
-    Color::Magenta,
-    Color::Green,
-    Color::Yellow,
-    Color::LightBlue,
-    Color::LightRed,
-    Color::LightGreen,
-    Color::LightMagenta,
+/// Agent colours, all phosphor shades so the screen stays green-on-black.
+const PALETTE: [(u8, u8, u8); 8] = [
+    (120, 255, 140), // green
+    (90, 255, 215),  // aqua
+    (205, 255, 90),  // lime
+    (255, 200, 80),  // amber
+    (130, 210, 255), // ice
+    (255, 150, 120), // coral
+    (175, 255, 205), // mint
+    (235, 255, 160), // pale
 ];
 
-pub fn agent_color(i: usize) -> Color {
+pub fn agent_rgb(i: usize) -> (u8, u8, u8) {
     PALETTE[i % PALETTE.len()]
+}
+
+pub fn agent_color(i: usize) -> Color {
+    let (r, g, b) = agent_rgb(i);
+    Color::Rgb(r, g, b)
+}
+
+/// The hacker-terminal palette.
+pub mod theme {
+    use ratatui::style::Color;
+    pub const TEXT: Color = Color::Rgb(150, 255, 170);
+    pub const HOT: Color = Color::Rgb(225, 255, 230);
+    pub const MID: Color = Color::Rgb(70, 205, 105);
+    pub const DIM: Color = Color::Rgb(38, 115, 58);
+    pub const FAINT: Color = Color::Rgb(22, 70, 35);
+    pub const ACCENT: Color = Color::Rgb(90, 255, 215);
+    pub const AMBER: Color = Color::Rgb(255, 196, 70);
+    pub const RED: Color = Color::Rgb(255, 85, 70);
+    pub const BG: Color = Color::Rgb(0, 0, 0);
+    /// Every other row is a shade lighter: light scanlines.
+    pub const SCAN: Color = Color::Rgb(0, 13, 5);
+    pub const SELECT: Color = Color::Rgb(0, 55, 20);
+
+    fn gray(level: u8) -> Color {
+        // A grey of this brightness, as a green of the same brightness.
+        let l = level as f64 / 255.0;
+        Color::Rgb((l * 120.0) as u8, (40.0 + l * 215.0) as u8, (l * 140.0) as u8)
+    }
+
+    pub fn fg(c: Color) -> Color {
+        match c {
+            Color::Reset | Color::Gray => TEXT,
+            Color::White => HOT,
+            Color::DarkGray => DIM,
+            Color::Black => BG,
+            Color::Green => MID,
+            Color::LightGreen => TEXT,
+            Color::Cyan | Color::LightCyan | Color::Blue | Color::LightBlue => ACCENT,
+            Color::Yellow | Color::LightYellow => AMBER,
+            Color::Red | Color::LightRed => RED,
+            Color::Magenta | Color::LightMagenta => Color::Rgb(205, 255, 90),
+            Color::Indexed(i) if (232..=255).contains(&i) => gray(((i - 232) as u16 * 255 / 23) as u8),
+            Color::Indexed(_) => TEXT,
+            other => other,
+        }
+    }
+
+    pub fn bg(c: Color, row: u16) -> Color {
+        match c {
+            Color::Reset | Color::Black => {
+                if row % 2 == 1 { SCAN } else { BG }
+            }
+            Color::Indexed(_) => SELECT,
+            other => fg(other),
+        }
+    }
+
+    /// Recolour a finished frame into the palette and lay the scanlines on.
+    pub fn apply(buf: &mut ratatui::buffer::Buffer) {
+        let area = buf.area;
+        for y in area.top()..area.bottom() {
+            for x in area.left()..area.right() {
+                if let Some(cell) = buf.cell_mut((x, y)) {
+                    let (f, b) = (fg(cell.fg), bg(cell.bg, y));
+                    cell.set_fg(f);
+                    cell.set_bg(b);
+                }
+            }
+        }
+    }
 }
 
 fn clock_str(ts: f64) -> String {
@@ -45,12 +116,24 @@ fn dur(secs: f64) -> String {
     }
 }
 
+/// Plain ASCII borders, like an old terminal.
+const ASCII_BORDER: ratatui::symbols::border::Set = ratatui::symbols::border::Set {
+    top_left: "+",
+    top_right: "+",
+    bottom_left: "+",
+    bottom_right: "+",
+    vertical_left: "|",
+    vertical_right: "|",
+    horizontal_top: "-",
+    horizontal_bottom: "-",
+};
+
 fn pane(title: &str, focused: bool) -> Block<'static> {
-    let b = Block::bordered().border_type(BorderType::Rounded).title(Span::styled(
-        format!(" {title} "),
-        Style::new().add_modifier(Modifier::BOLD),
+    let b = Block::bordered().border_set(ASCII_BORDER).title(Span::styled(
+        format!("[ {title} ]"),
+        Style::new().fg(if focused { theme::HOT } else { theme::TEXT }).add_modifier(Modifier::BOLD),
     ));
-    if focused { b.border_style(Style::new().fg(Color::Cyan)) } else { b.border_style(Style::new().fg(Color::DarkGray)) }
+    b.border_style(Style::new().fg(if focused { theme::MID } else { theme::DIM }))
 }
 
 pub fn draw(f: &mut Frame, app: &mut App) {
@@ -77,7 +160,8 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         .areas(body);
         draw_agents(f, app, a);
         draw_brain(f, app, b);
-        let usage_h = (app.m().usage.per_agent.len() as u16 + 13).clamp(10, 19).min(k.height * 3 / 5);
+        let n_ag = app.m().usage.per_agent.len().min(6) as u16;
+        let usage_h = (n_ag * 2 + 12).clamp(14, 26).min(k.height * 2 / 3);
         let [kn, us] = Layout::vertical([Constraint::Min(5), Constraint::Length(usage_h)]).areas(k);
         draw_knowledge(f, app, kn);
         draw_usage(f, app, us);
@@ -92,6 +176,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     if app.show_alerts {
         draw_alerts(f, app);
     }
+    theme::apply(f.buffer_mut());
 }
 
 fn mode_badge(app: &App) -> Span<'static> {
@@ -158,9 +243,9 @@ fn draw_goal(f: &mut Frame, app: &App, area: Rect) {
 
 fn draw_agents(f: &mut Frame, app: &App, area: Rect) {
     let focused = app.focus == Focus::Agents;
-    let mut title = "AGENTS".to_string();
+    let mut title = "PROCESSES".to_string();
     if let Some(fid) = &app.filter {
-        title = format!("AGENTS · filter: {}", app.m().agent_label(fid));
+        title = format!("PROCESSES · filter: {}", app.m().agent_label(fid));
     }
     let block = pane(&title, focused);
     let inner = block.inner(area);
@@ -172,6 +257,12 @@ fn draw_agents(f: &mut Frame, app: &App, area: Rect) {
     let rows = app.agent_rows();
     let w = list_area.width as usize;
     let mut lines: Vec<Line> = vec![];
+    let head_l = "NAME";
+    let head_r = " STATE    TIME";
+    lines.push(Line::from(Span::styled(
+        format!("{head_l}{}{head_r}", " ".repeat(w.saturating_sub(head_l.len() + head_r.len()))),
+        Style::new().fg(theme::DIM).add_modifier(Modifier::UNDERLINED),
+    )));
     let mut sel_line = 0;
     for (i, (depth, id, prefix)) in rows.iter().enumerate() {
         let Some(a) = app.m().agents.map.get(id) else { continue };
@@ -180,8 +271,8 @@ fn draw_agents(f: &mut Frame, app: &App, area: Rect) {
             sel_line = lines.len();
         }
         let status_color = match a.status {
-            Status::Working => Color::Green,
-            Status::Waiting => Color::Yellow,
+            Status::Working => Color::LightGreen,
+            Status::Waiting => Color::Green,
             Status::Done => Color::DarkGray,
             Status::Failed => Color::Red,
             Status::Queued => Color::Gray,
@@ -280,6 +371,14 @@ fn draw_agents(f: &mut Frame, app: &App, area: Rect) {
     }
 }
 
+/// What the network needs to know about each agent cluster.
+#[derive(Clone)]
+struct ClusterInfo {
+    label: String,
+    active: bool,
+    failed: bool,
+}
+
 struct BrainView<'a> {
     b: &'a Brain,
     visible: Vec<usize>,
@@ -293,19 +392,46 @@ struct BrainView<'a> {
     angle: f64,
     /// Physical width / height of the canvas.
     aspect: f64,
+    /// One entry per `b.clusters`.
+    clusters: Vec<ClusterInfo>,
 }
 
 fn rgb(c: (u8, u8, u8), k: f64) -> Color {
-    Color::Rgb((c.0 as f64 * k) as u8, (c.1 as f64 * k) as u8, (c.2 as f64 * k) as u8)
+    Color::Rgb((c.0 as f64 * k).min(255.0) as u8, (c.1 as f64 * k).min(255.0) as u8, (c.2 as f64 * k).min(255.0) as u8)
+}
+
+/// Blend toward white: 0 = the colour, 1 = white.
+fn hot(c: (u8, u8, u8), w: f64) -> (u8, u8, u8) {
+    let m = |x: u8| (x as f64 + (255.0 - x as f64) * w.clamp(0.0, 1.0)) as u8;
+    (m(c.0), m(c.1), m(c.2))
+}
+
+fn cluster_infos(m: &crate::model::Model) -> Vec<ClusterInfo> {
+    m.brain
+        .clusters
+        .iter()
+        .map(|c| {
+            let a = m.agents.map.get(&c.agent);
+            ClusterInfo {
+                label: if c.agent == MAIN { "main".into() } else { a.map(|a| a.kind.clone()).unwrap_or_else(|| "agent".into()) },
+                active: a.is_none_or(|a| a.status.active() || a.status == Status::Idle),
+                failed: a.is_some_and(|a| a.status == Status::Failed),
+            }
+        })
+        .collect()
 }
 
 fn brain_canvas<'a>(v: BrainView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widgets::canvas::Context) + 'a> {
-    use crate::brain::{flash_level, hex_edges, hsv, neuron_rgb, project};
+    use crate::brain::{End, flash_level, hex_edges, hsv, neuron_rgb, phosphor, project};
     let b = v.b;
     let mut is_vis = vec![false; b.neurons.len()];
     for &i in &v.visible {
         is_vis[i] = true;
     }
+    let vis_end = move |e: &End, is_vis: &[bool]| match e {
+        End::Neuron(i) => is_vis.get(*i).copied().unwrap_or(false),
+        _ => true,
+    };
     let proj: Vec<(f64, f64, f64)> = b.neurons.iter().map(|n| project(n.p3, v.angle, v.aspect)).collect();
     // Region labels sit at the middle of each region's visible neurons.
     let mut regions: Vec<(String, f64, f64, f64)> = vec![];
@@ -321,8 +447,9 @@ fn brain_canvas<'a>(v: BrainView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widget
             ));
         }
     }
+    // The glowing wireframe: phosphor green, nudged by the letters written last.
     let frame_rgb = {
-        let (r, g, bb) = hsv(b.pen_hue, 0.55, 0.75);
+        let (r, g, bb) = hsv(phosphor(b.pen_hue), 0.75, 0.95);
         (r as u8, g as u8, bb as u8)
     };
     let edges: Vec<((f64, f64, f64), (f64, f64, f64))> = hex_edges()
@@ -331,11 +458,16 @@ fn brain_canvas<'a>(v: BrainView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widget
         .collect();
     let in_diff = v.diff_age.is_some();
     let fade = v.diff_age.map(|a| (a / 2.5).clamp(0.0, 1.0)).unwrap_or(0.0);
+    let cl_proj: Vec<((f64, f64, f64), Vec<(f64, f64, f64)>)> = b
+        .clusters
+        .iter()
+        .map(|c| (project(c.center, v.angle, v.aspect), c.nodes.iter().map(|p| project(*p, v.angle, v.aspect)).collect()))
+        .collect();
     Canvas::default().marker(Marker::Braille).x_bounds([0.0, 1.0]).y_bounds([0.0, 1.0]).paint(move |ctx| {
         // The hexagonal prism, back edges dimmer than front ones.
         for (p, q) in &edges {
             let depth = (p.2 + q.2) / 2.0;
-            ctx.draw(&CLine { x1: p.0, y1: p.1, x2: q.0, y2: q.1, color: rgb(frame_rgb, 0.25 + 0.45 * depth) });
+            ctx.draw(&CLine { x1: p.0, y1: p.1, x2: q.0, y2: q.1, color: rgb(frame_rgb, 0.45 + 0.55 * depth) });
         }
         if !in_diff {
             for (&(i, j), &w) in &b.synapses {
@@ -343,38 +475,49 @@ fn brain_canvas<'a>(v: BrainView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widget
                     continue;
                 }
                 let (p, q) = (proj[i], proj[j]);
-                let k = (0.25 + 0.5 * w as f64) * (0.5 + 0.5 * (p.2 + q.2) / 2.0);
-                ctx.draw(&CLine { x1: p.0, y1: p.1, x2: q.0, y2: q.1, color: rgb((200, 205, 220), k) });
+                let k = (0.2 + 0.45 * w as f64) * (0.5 + 0.5 * (p.2 + q.2) / 2.0);
+                ctx.draw(&CLine { x1: p.0, y1: p.1, x2: q.0, y2: q.1, color: rgb((90, 200, 120), k) });
+            }
+            // Agent clusters: spokes inside each one, and a tether to the file it's on.
+            for (ci, c) in b.clusters.iter().enumerate() {
+                let info = v.clusters.get(ci);
+                let base = if info.is_some_and(|i| i.failed) { (255, 85, 70) } else { agent_rgb(c.color) };
+                let live = info.is_none_or(|i| i.active);
+                let act = c.activation as f64;
+                let k = if live { 0.35 + 0.65 * act } else { 0.22 };
+                let (center, nodes) = &cl_proj[ci];
+                for n in nodes {
+                    ctx.draw(&CLine { x1: center.0, y1: center.1, x2: n.0, y2: n.1, color: rgb(hot(base, act * 0.6), k * 0.8) });
+                }
+                if live {
+                    if let Some(&f) = b.last_by_agent.get(&c.agent) {
+                        if is_vis.get(f).copied().unwrap_or(false) {
+                            let p = proj[f];
+                            ctx.draw(&CLine { x1: center.0, y1: center.1, x2: p.0, y2: p.1, color: rgb(base, 0.18 + 0.3 * act) });
+                        }
+                    }
+                }
             }
             ctx.layer();
-            // Thinking: connections blink on and fade down.
+            // Thinking: connections blink on and fade down, white-hot at the peak.
             for fl in &b.flashes {
                 let level = flash_level(v.now - fl.start);
                 if level < 0.03 {
                     continue;
                 }
                 let (p, q) = (project(b.end_point(fl.a), v.angle, v.aspect), project(b.end_point(fl.b), v.angle, v.aspect));
-                let (r, g, bb) = hsv(fl.hue, 0.55 - 0.35 * level, 0.25 + 0.75 * level);
+                let (r, g, bb) = hsv(phosphor(fl.hue), 0.7 - 0.55 * level, 0.25 + 0.75 * level);
                 ctx.draw(&CLine { x1: p.0, y1: p.1, x2: q.0, y2: q.1, color: Color::Rgb(r as u8, g as u8, bb as u8) });
             }
             ctx.layer();
             // File transfers: a wave sweeps along the connection, bright at its head.
             for p in &b.pulses {
-                if !(is_vis[p.from] && is_vis[p.to]) {
+                if !(vis_end(&p.from, &is_vis) && vis_end(&p.to, &is_vis)) {
                     continue;
                 }
                 let t = b.pulse_progress(p, v.now);
-                let (a, c) = (b.neurons[p.from].p3, b.neurons[p.to].p3);
-                let base = match agent_color(p.color) {
-                    Color::Cyan => (0.0, 205.0, 225.0),
-                    Color::Magenta => (225.0, 85.0, 225.0),
-                    Color::Green => (80.0, 215.0, 95.0),
-                    Color::Yellow => (240.0, 205.0, 60.0),
-                    Color::LightBlue => (105.0, 155.0, 255.0),
-                    Color::LightRed => (255.0, 115.0, 115.0),
-                    Color::LightGreen => (150.0, 245.0, 150.0),
-                    _ => (245.0, 145.0, 245.0),
-                };
+                let (a, c) = (b.end_point(p.from), b.end_point(p.to));
+                let base = agent_rgb(p.color);
                 for k in 0..16 {
                     let f = k as f64 / 15.0; // 0 = tail, 1 = head
                     let tt = t - 0.35 * (1.0 - f);
@@ -383,9 +526,7 @@ fn brain_canvas<'a>(v: BrainView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widget
                     }
                     let m = (a.0 + (c.0 - a.0) * tt, a.1 + (c.1 - a.1) * tt, a.2 + (c.2 - a.2) * tt);
                     let s = project(m, v.angle, v.aspect);
-                    let w = f * f;
-                    let col = |x: f64| (x * (0.3 + 0.7 * w) + (255.0 - x) * w * 0.6).min(255.0) as u8;
-                    ctx.draw(&Points { coords: &[(s.0, s.1)], color: Color::Rgb(col(base.0), col(base.1), col(base.2)) });
+                    ctx.draw(&Points { coords: &[(s.0, s.1)], color: rgb(hot(base, 0.6 * f * f), 0.3 + 0.7 * f) });
                 }
             }
         }
@@ -395,6 +536,30 @@ fn brain_canvas<'a>(v: BrainView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widget
                 let label = if r == "." { "./".to_string() } else { format!("{r}/") };
                 let shade = (236.0 + 8.0 * d) as u8;
                 ctx.print(*x - 0.02, *y + 0.07, Span::styled(label, Style::new().fg(Color::Indexed(shade)).italic()));
+            }
+        }
+        // Cluster nodes and names.
+        if !in_diff {
+            for (ci, c) in b.clusters.iter().enumerate() {
+                let info = v.clusters.get(ci);
+                let live = info.is_none_or(|i| i.active);
+                let base = if info.is_some_and(|i| i.failed) { (255, 85, 70) } else { agent_rgb(c.color) };
+                let act = c.activation as f64;
+                let (center, nodes) = &cl_proj[ci];
+                for (j, n) in nodes.iter().enumerate() {
+                    // Nodes flicker in turn while the agent is busy.
+                    let flick = live && act > 0.15 && ((v.now * 6.0) as usize + j) % CLUSTER_NODES < 2;
+                    let glyph = if flick || act > 0.6 { "●" } else { "•" };
+                    let k = if live { 0.45 + 0.55 * act } else { 0.3 };
+                    let col = rgb(hot(base, if flick { 0.7 } else { act * 0.5 }), k * (0.6 + 0.4 * n.2));
+                    ctx.print(n.0, n.1, Span::styled(glyph, Style::new().fg(col)));
+                }
+                if v.labels && live {
+                    if let Some(i) = info {
+                        let st = Style::new().fg(rgb(base, if live { 0.9 } else { 0.4 })).add_modifier(Modifier::BOLD);
+                        ctx.print(center.0 + 0.03, center.1 + 0.06, Span::styled(format!("<{}>", i.label), st));
+                    }
+                }
             }
         }
         // Far neurons first, so near ones draw on top.
@@ -411,7 +576,7 @@ fn brain_canvas<'a>(v: BrainView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widget
                 if n.edited {
                     ("◆", Style::new().fg(rgb(neuron_rgb(n), 1.0)).add_modifier(Modifier::BOLD))
                 } else {
-                    let shade = 244u8.saturating_sub((fade * 8.0) as u8);
+                    let shade = 240u8.saturating_sub((fade * 6.0) as u8);
                     ("·", Style::new().fg(Color::Indexed(shade)))
                 }
             } else {
@@ -456,13 +621,13 @@ fn brain_canvas<'a>(v: BrainView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widget
                 }
                 continue;
             }
-            let hot = n.activation > 0.45 && labelled < 6;
-            if hot || conflict || Some(i) == v.sel {
-                if hot {
+            let hot_n = n.activation > 0.45 && labelled < 6;
+            if hot_n || conflict || Some(i) == v.sel {
+                if hot_n {
                     labelled += 1;
                 }
                 let st = if Some(i) == v.sel {
-                    Style::new().fg(Color::Black).bg(Color::Cyan)
+                    Style::new().fg(Color::Black).bg(Color::Green)
                 } else if conflict {
                     Style::new().fg(Color::LightRed).add_modifier(Modifier::BOLD)
                 } else {
@@ -489,7 +654,7 @@ fn draw_brain(f: &mut Frame, app: &mut App, area: Rect) {
     } else if app.show_all {
         "NETWORK · all files".to_string()
     } else {
-        "NETWORK · colour = letters written, white = most used".to_string()
+        "NETWORK · clusters = agents, colour = letters written, white = most used".to_string()
     };
     let block = pane(&title, focused);
     let inner = block.inner(area);
@@ -508,6 +673,7 @@ fn draw_brain(f: &mut Frame, app: &mut App, area: Rect) {
         blink: (app.clock * 2.0) as i64 % 2 == 0,
         angle: app.spin(),
         aspect: app.brain_aspect,
+        clusters: cluster_infos(app.m()),
     };
     f.render_widget(brain_canvas(view), canvas_area);
 
@@ -592,6 +758,7 @@ fn draw_multi(f: &mut Frame, app: &mut App, area: Rect) {
                 blink: (app.clock * 2.0) as i64 % 2 == 0,
                 angle: app.spin() + i as f64 * 0.7,
                 aspect: inner.width as f64 / (inner.height.max(1) as f64 * 2.0),
+                clusters: cluster_infos(m),
             };
             f.render_widget(brain_canvas(view), inner);
         }
@@ -676,7 +843,7 @@ fn draw_knowledge(f: &mut Frame, app: &App, area: Rect) {
 fn draw_ticker(f: &mut Frame, app: &App, area: Rect) {
     let keys = " [Tab] focus [z] zoom [space] pause [←→] scrub [d] diff [m] sessions [a] alerts [R] reel [?] help [q] quit ";
     let mut block = Block::bordered()
-        .border_type(BorderType::Rounded)
+        .border_set(ASCII_BORDER)
         .border_style(Style::new().fg(Color::DarkGray))
         .title_bottom(Line::from(Span::styled(keys, Style::new().fg(Color::Gray))));
     // Timeline position.
@@ -838,11 +1005,6 @@ fn tokens(n: u64) -> String {
     }
 }
 
-fn in_mins(secs: f64) -> String {
-    let m = (secs / 60.0).max(0.0) as u64;
-    if m >= 60 { format!("{}h{:02}m", m / 60, m % 60) } else { format!("{m}m") }
-}
-
 /// Third goal-bar line: the context meter with compaction markers, and the latest alert.
 fn context_line(app: &App, width: usize) -> Line<'static> {
     let u = &app.m().usage;
@@ -917,166 +1079,170 @@ fn context_line(app: &App, width: usize) -> Line<'static> {
     Line::from(spans)
 }
 
-const REGISTER: [&str; 10] = [
-    "  .-------------------.",
-    "  |                   |",
-    "  '--------.  .-------'",
-    " .---------'  '--------.",
-    " | [7] [8] [9] [ TOTAL]|",
-    " | [4] [5] [6] [ $$$$ ]|",
-    " | [1] [2] [3] [ CLAIM]|",
-    " |_____________________|",
-    " |    [===========]    |",
-    " '---------------------'",
-];
+/// Streaming digits: the total as it rolls toward the real figure, with the
+/// digits still moving drawn white-hot.
+fn rolling(shown: &str, target: &str, style: Style) -> Vec<Span<'static>> {
+    let (a, b): (Vec<char>, Vec<char>) = (shown.chars().collect(), target.chars().collect());
+    let first_diff = a.iter().zip(b.iter()).position(|(x, y)| x != y).unwrap_or(a.len().min(b.len()));
+    let mut out = vec![Span::styled(a[..first_diff].iter().collect::<String>(), style)];
+    if first_diff < a.len() {
+        out.push(Span::styled(a[first_diff..].iter().collect::<String>(), style.fg(Color::White).add_modifier(Modifier::BOLD)));
+    }
+    out
+}
+
+fn grouped(n: u64) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, ch) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+fn money(c: f64) -> String {
+    if c >= 1000.0 { format!("{c:.0}") } else if c >= 100.0 { format!("{c:.1}") } else { format!("{c:.2}") }
+}
 
 fn draw_usage(f: &mut Frame, app: &App, area: Rect) {
     let focused = app.focus == Focus::Usage;
-    let u = &app.m().usage;
+    let m = app.m();
+    let u = &m.usage;
     let fc = app.forecast();
-    let title = format!("USAGE · {} tokens", tokens(u.total_tokens()));
-    let block = pane(&title, focused);
+    let block = pane("TOKENS & BURN", focused);
     let inner = block.inner(area);
     f.render_widget(block, area);
-    let art = inner.height >= 13 && inner.width >= 24;
-    let reg_h = if art { REGISTER.len() as u16 } else { 0 };
-    let [top, rows_area] = Layout::vertical([Constraint::Length(reg_h.max(4)), Constraint::Min(0)]).areas(inner);
+    let w = inner.width as usize;
+    let dim = Style::new().fg(theme::DIM);
+    let mut lines: Vec<Line> = vec![];
 
-    // Forecast lines, shown beside the register (or alone when there's no room).
-    let mut foot: Vec<Line> = vec![Line::from(Span::styled(
-        format!("burn ${:.2}/h", fc.rate_per_hour),
-        Style::new().fg(Color::Gray),
-    ))];
-    foot.push(Line::from(Span::styled(format!("{} tok/min", tokens(fc.tokens_per_min as u64)), Style::new().fg(Color::DarkGray))));
-    let resets = fc.resets_at.map(|r| format!("resets {}", &clock_str(r)[..5])).unwrap_or_default();
-    match fc.budget {
-        Some(b) => {
-            let r = (fc.window_used / b).clamp(0.0, 1.0);
-            let bw = 8;
-            let filled = (r * bw as f64).round() as usize;
-            let c = if r > 0.85 { Color::Red } else if r > 0.6 { Color::Yellow } else { Color::Green };
-            foot.push(Line::from(vec![
-                Span::raw("["),
-                Span::styled("█".repeat(filled), Style::new().fg(c)),
-                Span::styled("░".repeat(bw - filled), Style::new().fg(Color::DarkGray)),
-                Span::raw(format!("] ${:.0}/${b:.0}", fc.window_used)),
-            ]));
-            foot.push(Line::from(match fc.hit_at {
-                Some(t) if t <= app.clock => Span::styled("limit reached!", Style::new().fg(Color::Red).bold()),
-                Some(t) => Span::styled(format!("limit {} ({})", &clock_str(t)[..5], in_mins(t - app.clock)), Style::new().fg(Color::Yellow).bold()),
-                None => Span::styled("safe till reset", Style::new().fg(Color::Green)),
-            }));
-            foot.push(Line::from(Span::styled(resets, Style::new().fg(Color::DarkGray))));
-        }
-        None => {
-            foot.push(Line::from(Span::styled(resets, Style::new().fg(Color::DarkGray))));
-            foot.push(Line::from(Span::styled("--budget for", Style::new().fg(Color::DarkGray))));
-            foot.push(Line::from(Span::styled("a forecast", Style::new().fg(Color::DarkGray))));
-        }
-    }
-
-    let kaching = app.last_kaching.map(|t| t.elapsed().as_secs_f64()).unwrap_or(9.0);
-    if art {
-        let reg_w = 24u16;
-        let [reg, side] = Layout::horizontal([Constraint::Length(reg_w), Constraint::Min(0)]).areas(top);
-        let open = kaching < 1.2;
-        let mut lines: Vec<Line> = vec![];
-        for (i, row) in REGISTER.iter().enumerate() {
-            let line = match i {
-                1 => {
-                    let total = format!("$ {:>9.2}", u.total_cost());
-                    Line::from(vec![
-                        Span::styled("  |", Style::new().fg(Color::Gray)),
-                        Span::styled(format!("  {total:<17}"), Style::new().fg(Color::LightGreen).bg(Color::Black).bold()),
-                        Span::styled("|", Style::new().fg(Color::Gray)),
-                    ])
-                }
-                8 if open => Line::from(vec![
-                    Span::styled(" |", Style::new().fg(Color::Gray)),
-                    Span::styled(" ===[$$$$$$$$$]=== ", Style::new().fg(Color::Yellow).bold()),
-                    Span::styled(" |", Style::new().fg(Color::Gray)),
-                ]),
-                4..=6 => {
-                    let keys = &row[..14];
-                    let side_key = &row[14..];
-                    Line::from(vec![
-                        Span::styled(keys.to_string(), Style::new().fg(Color::Indexed(250))),
-                        Span::styled(side_key.to_string(), Style::new().fg(Color::LightYellow)),
-                    ])
-                }
-                _ => Line::from(Span::styled(row.to_string(), Style::new().fg(if i < 3 { Color::Gray } else { Color::Indexed(180) }))),
-            };
-            lines.push(line);
-        }
-        f.render_widget(Paragraph::new(lines), reg);
-        let mut side_lines = vec![];
-        if kaching < 1.0 {
-            let st = if (kaching * 8.0) as i64 % 2 == 0 { Style::new().fg(Color::Black).bg(Color::Yellow).bold() } else { Style::new().fg(Color::Yellow).bold() };
-            side_lines.push(Line::from(Span::styled(" KA-CHING! ", st)));
-        } else {
-            side_lines.push(Line::from(""));
-        }
-        side_lines.push(Line::from(""));
-        side_lines.extend(foot);
-        f.render_widget(Paragraph::new(side_lines), side);
-
-        // Flying bills: out of the drawer, up and away in an arc.
-        let buf = f.buffer_mut();
-        let (x0, y0) = (reg.x as f64 + 10.0, reg.y as f64 + 8.0);
-        for (t, seed) in &app.bills {
-            let age = t.elapsed().as_secs_f64();
-            let p = (age / 1.8).clamp(0.0, 1.0);
-            let dir = ((seed >> 8) % 1000) as f64 / 1000.0; // 0..1
-            let reach = 6.0 + ((seed >> 20) % 1000) as f64 / 1000.0 * (inner.width as f64 - 8.0).max(6.0);
-            let x = x0 + (dir - 0.35) * reach * p * 1.6;
-            let y = y0 - (10.0 * p - 9.0 * p * p) * 1.3 - p * 2.0;
-            let (xi, yi) = (x.round() as i64, y.round() as i64);
-            if xi < inner.x as i64 || yi < inner.y as i64 || xi + 3 > (inner.x + inner.width) as i64 || yi >= (inner.y + inner.height) as i64 {
-                continue;
-            }
-            let glyph = if ((age * 10.0) as i64 + *seed as i64) % 2 == 0 { "[$]" } else { "{$}" };
-            buf.set_string(xi as u16, yi as u16, glyph, Style::new().fg(Color::Black).bg(Color::Green).bold());
-        }
-    } else {
-        f.render_widget(Paragraph::new(vec![
-            Line::from(vec![
-                Span::styled(format!("$ {:.2}", u.total_cost()), Style::new().fg(Color::LightGreen).bold()),
-                Span::styled(if kaching < 1.0 { "  ka-ching!" } else { "" }, Style::new().fg(Color::Yellow).bold()),
-            ]),
-            foot.into_iter().next().unwrap_or_default(),
-        ]), top);
-    }
-
-    // Who's spending: one bar per agent.
-    let mut lines = vec![];
-    let mut rows: Vec<_> = u.per_agent.iter().collect();
+    // ---- tokens table ----
+    let mut rows: Vec<(&String, &crate::usage::AgentUsage)> = u.per_agent.iter().collect();
     rows.sort_by(|a, b| b.1.cost.total_cmp(&a.1.cost));
-    let max = rows.first().map(|r| r.1.cost).unwrap_or(0.0).max(1e-9);
-    let total = u.total_cost().max(1e-9);
-    let w = rows_area.width as usize;
-    let room = rows_area.height as usize;
-    if rows.is_empty() && room > 0 {
+    let name_w = w.saturating_sub(4 * 7 + 1).clamp(4, 14);
+    let row = |name: String, inp: String, out: String, cached: String, cost: String| {
+        format!("{name:<name_w$} {inp:>6} {out:>6} {cached:>6} {cost:>7}")
+    };
+    lines.push(Line::from(Span::styled(
+        row("AGENT".into(), "IN".into(), "OUT".into(), "CACHED".into(), "USD".into()),
+        dim.add_modifier(Modifier::UNDERLINED),
+    )));
+    if rows.is_empty() {
         lines.push(Line::from(Span::styled(
-            if app.mode == Mode::Live { "waiting for token counts…" } else { "no token counts yet" },
-            Style::new().fg(Color::DarkGray),
+            if app.mode == Mode::Live { "waiting for token counts..." } else { "no token counts yet" },
+            dim,
         )));
     }
-    for (id, a) in rows.iter().take(room) {
-        let color = agent_color(app.m().agents.color(id));
-        let label = app.m().agent_label(id);
-        let cost = format!(" ${:.2} {:>3.0}%", a.cost, a.cost / total * 100.0);
-        let name_w = 15.min(w / 3);
-        let bar_w = w.saturating_sub(name_w + cost.chars().count() + 1);
-        let filled = ((a.cost / max) * bar_w as f64).round() as usize;
-        let name = one_line(&label, name_w);
+    let table_room = (inner.height as usize).saturating_sub(12).max(2);
+    for (id, a) in rows.iter().take(table_room) {
+        let label = one_line(&m.agent_label(id), name_w);
+        let color = agent_color(m.agents.color(id));
+        let text = row(String::new(), tokens(a.input + a.cache_write), tokens(a.output), tokens(a.cache_read), format!("${}", money(a.cost)));
         lines.push(Line::from(vec![
-            Span::styled(format!("{name:<name_w$} "), Style::new().fg(color)),
-            Span::styled("$".repeat(filled.min(bar_w)), Style::new().fg(Color::Green)),
-            Span::raw(" ".repeat(bar_w - filled.min(bar_w))),
-            Span::styled(cost, Style::new().bold()),
+            Span::styled(format!("{label:<name_w$}"), Style::new().fg(color)),
+            Span::styled(text[name_w..].to_string(), Style::new().fg(theme::TEXT)),
         ]));
     }
-    f.render_widget(Paragraph::new(lines), rows_area);
+    let (ti, to, tc) = u.per_agent.values().fold((0, 0, 0), |(i, o, c), a| (i + a.input + a.cache_write, o + a.output, c + a.cache_read));
+    let total_t = row("TOTAL".into(), tokens(ti), tokens(to), tokens(tc), String::new());
+    let shown = format!("{:>7}", format!("${:.2}", app.shown_cost));
+    let target = format!("{:>7}", format!("${:.2}", u.total_cost()));
+    let mut tl = vec![Span::styled(total_t[..total_t.len() - 7].to_string(), Style::new().fg(theme::HOT).add_modifier(Modifier::BOLD))];
+    tl.extend(rolling(&shown, &target, Style::new().fg(theme::HOT).add_modifier(Modifier::BOLD)));
+    lines.push(Line::from(tl));
+    let shown_tok = format!("{:>12}", grouped(app.shown_tokens as u64));
+    let target_tok = format!("{:>12}", grouped(u.total_tokens()));
+    let mut tk = vec![Span::styled(format!("{:<w2$}", "tokens", w2 = w.saturating_sub(12)), dim)];
+    tk.extend(rolling(&shown_tok, &target_tok, Style::new().fg(theme::MID)));
+    lines.push(Line::from(tk));
+
+    // ---- money flow: $ travel down each agent's pipe into the burn meter ----
+    lines.push(Line::from(Span::styled("-".repeat(w), Style::new().fg(theme::FAINT))));
+    let pulse = fc.accelerating() && (app.clock * 4.0) as i64 % 2 == 0;
+    let meter_w = 4usize;
+    let lab_w = 8usize.min(w / 4);
+    let side_w = 12usize;
+    let pipe_w = w.saturating_sub(lab_w + 2 + meter_w + 2 + side_w + 1).max(4);
+    let flow_rows: Vec<_> = rows.iter().take(6).collect();
+    let meter_h = flow_rows.len().max(4);
+    let fill_ratio = fc.budget.map(|b| (fc.window_used / b.max(1e-9)).clamp(0.0, 1.0));
+    let filled_rows = fill_ratio.map(|r| (r * meter_h as f64).ceil() as usize).unwrap_or(0);
+    let meter_color = match fill_ratio {
+        Some(r) if r > 0.85 => theme::RED,
+        Some(r) if r > 0.6 => theme::AMBER,
+        _ => theme::MID,
+    };
+    let mut side: Vec<Line> = vec![];
+    side.push(Line::from(Span::styled(format!("${:.2}/h", fc.rate_per_hour), Style::new().fg(if pulse { theme::HOT } else { theme::TEXT }).add_modifier(Modifier::BOLD))));
+    side.push(Line::from(Span::styled(format!("{}/min", tokens(fc.tokens_per_min as u64)), dim)));
+    match fc.budget {
+        Some(b) => {
+            side.push(Line::from(Span::styled(format!("${:.0}/${b:.0}", fc.window_used), Style::new().fg(meter_color))));
+            side.push(Line::from(match fc.hit_at {
+                Some(t) if t <= app.clock => Span::styled("LIMIT HIT", Style::new().fg(theme::RED).bold()),
+                Some(t) => Span::styled(format!("lim {}", &clock_str(t)[..5]), Style::new().fg(theme::AMBER).bold()),
+                None => Span::styled("ok to reset", Style::new().fg(theme::MID)),
+            }));
+        }
+        None => side.push(Line::from(Span::styled("no --budget", dim))),
+    }
+    if let Some(r) = fc.resets_at {
+        side.push(Line::from(Span::styled(format!("reset {}", &clock_str(r)[..5]), dim)));
+    }
+    if fc.accelerating() {
+        side.push(Line::from(Span::styled("speeding up", Style::new().fg(theme::AMBER))));
+    }
+    for r in 0..meter_h.max(side.len()) {
+        let mut spans: Vec<Span> = vec![];
+        if let Some((id, a)) = flow_rows.get(r) {
+            let color = agent_color(m.agents.color(id));
+            let label = one_line(&m.agent_label(id), lab_w);
+            spans.push(Span::styled(format!("{label:<lab_w$} "), Style::new().fg(color)));
+            spans.push(Span::styled("o", Style::new().fg(color).add_modifier(Modifier::BOLD)));
+            // Busier agents send more coins: spacing shrinks as the rate grows.
+            let rate = a.rate_per_min(app.clock);
+            let phase = app.flow_phase.get(*id).copied().unwrap_or(0.0);
+            let gap = if rate > 0.0 { (9.0 / (1.0 + rate * 25.0).sqrt()).clamp(2.0, 9.0) } else { f64::INFINITY };
+            for x in 0..pipe_w {
+                let coin = gap.is_finite() && ((x as f64 - phase).rem_euclid(gap)) < 1.0;
+                if coin {
+                    spans.push(Span::styled("$", Style::new().fg(theme::HOT).add_modifier(Modifier::BOLD)));
+                } else {
+                    spans.push(Span::styled(if rate > 0.0 { "=" } else { "-" }, Style::new().fg(if rate > 0.0 { theme::MID } else { theme::FAINT })));
+                }
+            }
+            spans.push(Span::styled(">", Style::new().fg(if rate > 0.0 { theme::TEXT } else { theme::FAINT })));
+        } else {
+            spans.push(Span::raw(" ".repeat(lab_w + 2 + pipe_w + 1)));
+        }
+        // The meter: fills with ▓ from the bottom toward the budget.
+        if fc.budget.is_some() {
+            let from_bottom = meter_h.saturating_sub(r + 1);
+            if r < meter_h {
+                let full = from_bottom < filled_rows;
+                let st = Style::new().fg(if full && pulse { theme::HOT } else if full { meter_color } else { theme::FAINT });
+                spans.push(Span::styled("|", Style::new().fg(theme::DIM)));
+                spans.push(Span::styled(if full { "▓▓" } else { "░░" }, st));
+                spans.push(Span::styled("| ", Style::new().fg(theme::DIM)));
+            } else {
+                spans.push(Span::raw(" ".repeat(meter_w + 1)));
+            }
+        } else if r == 0 {
+            // No budget: the pipes pour into the running total.
+            let st = Style::new().fg(if pulse { theme::HOT } else { theme::TEXT }).add_modifier(Modifier::BOLD);
+            spans.push(Span::styled(format!("${:<4}", money(app.shown_cost)).chars().take(meter_w + 1).collect::<String>(), st));
+        } else {
+            spans.push(Span::raw(" ".repeat(meter_w + 1)));
+        }
+        if let Some(l) = side.get(r) {
+            spans.extend(l.spans.iter().cloned());
+        }
+        lines.push(Line::from(spans));
+    }
+    f.render_widget(Paragraph::new(lines), inner);
 }
 
 fn draw_alerts(f: &mut Frame, app: &App) {

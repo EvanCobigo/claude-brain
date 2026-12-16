@@ -1,7 +1,7 @@
 //! App state: the event store, the playback clock, and UI selection state.
 //! Live events and replayed events go through the same store and model.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Instant;
@@ -75,11 +75,14 @@ pub struct App {
     tailed: HashSet<String>,
     pub status: Option<(String, Instant)>,
     started: Instant,
-    /// Dollar bills flying out of the cash register: (spawned at, seed).
-    pub bills: Vec<(Instant, u64)>,
-    pub last_kaching: Option<Instant>,
-    cost_seen: f64,
-    bill_count: u64,
+    /// Streaming digits: the shown totals roll toward the real ones.
+    pub shown_cost: f64,
+    pub shown_tokens: f64,
+    /// When the shown cost last moved, for the brighter "spending" pulse.
+    pub last_spend: Option<Instant>,
+    /// Money flow: how far the `$` on each agent's pipe have travelled, in cells.
+    pub flow_phase: HashMap<String, f64>,
+    last_frame: Option<Instant>,
     status_rx: Option<Receiver<String>>,
 }
 
@@ -128,10 +131,11 @@ impl App {
             tailed: HashSet::new(),
             status: None,
             started: Instant::now(),
-            bills: vec![],
-            last_kaching: None,
-            cost_seen: 0.0,
-            bill_count: 0,
+            shown_cost: 0.0,
+            shown_tokens: 0.0,
+            last_spend: None,
+            flow_phase: HashMap::new(),
+            last_frame: None,
             status_rx: None,
         }
     }
@@ -342,21 +346,34 @@ impl App {
             let visible = self.visible_in(i);
             self.sessions[i].brain.relax(&visible, aspect);
         }
-        // Ka-ching: bills fly out of the register when the session spends.
-        let cost = self.m().usage.total_cost();
-        if cost > self.cost_seen + 0.004 {
-            let n = (((cost - self.cost_seen) / 0.05).ceil() as usize).clamp(1, 4);
-            for _ in 0..n {
-                self.bill_count += 1;
-                self.bills.push((Instant::now(), self.bill_count.wrapping_mul(0x9e3779b97f4a7c15)));
+        // Streaming digits and money flow, in wall-clock time so they stay smooth.
+        let wall = self.last_frame.map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.0).min(0.5);
+        self.last_frame = Some(Instant::now());
+        let (cost, toks) = (self.m().usage.total_cost(), self.m().usage.total_tokens() as f64);
+        let k = 1.0 - (-wall * 4.0).exp();
+        if cost < self.shown_cost || toks < self.shown_tokens {
+            self.shown_cost = cost;
+            self.shown_tokens = toks;
+        } else {
+            if cost - self.shown_cost > 0.0005 {
+                self.last_spend = Some(Instant::now());
             }
-            self.last_kaching = Some(Instant::now());
+            self.shown_cost += (cost - self.shown_cost) * k;
+            self.shown_tokens += (toks - self.shown_tokens) * k;
+            if cost - self.shown_cost < 0.0005 {
+                self.shown_cost = cost;
+            }
+            if toks - self.shown_tokens < 1.0 {
+                self.shown_tokens = toks;
+            }
         }
-        self.cost_seen = cost;
-        self.bills.retain(|(t, _)| t.elapsed().as_secs_f64() < 1.8);
-        if self.bills.len() > 24 {
-            let drop = self.bills.len() - 24;
-            self.bills.drain(..drop);
+        let clock = self.clock;
+        let rates: Vec<(String, f64)> =
+            self.m().usage.per_agent.iter().map(|(id, a)| (id.clone(), a.rate_per_min(clock))).collect();
+        for (id, r) in rates {
+            // A busy agent's coins move faster: 2 cells/s idle drift up to ~14 cells/s.
+            let speed = if r > 0.0 { 2.0 + (r * 40.0).min(12.0) } else { 0.0 };
+            *self.flow_phase.entry(id).or_insert(0.0) += speed * wall;
         }
         if let Some(rx) = &self.status_rx {
             if let Some(msg) = rx.try_iter().last() {
