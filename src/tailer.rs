@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use crate::event::{Event, now};
 use crate::transcript::parse_ts;
-use crate::usage::usage_from_line;
+use crate::usage::{effort_from_line, limit_from_line, usage_from_line};
 
 pub fn spawn(paths: Receiver<(String, PathBuf)>, tx: Sender<Event>) {
     thread::spawn(move || {
@@ -60,6 +60,20 @@ pub fn spawn(paths: Receiver<(String, PathBuf)>, tx: Sender<Event>) {
                             let Ok(v) = serde_json::from_str::<Value>(&line) else {
                                 continue;
                             };
+                            // Beside token usage: limit messages and /effort changes in the main transcript.
+                            let ts = parse_ts(&v).unwrap_or_else(now);
+                            if forced.is_none() {
+                                for mut extra in [limit_from_line(&v), effort_from_line(&v)].into_iter().flatten() {
+                                    // Old limit messages (a transcript opened long after) are not news.
+                                    if extra["hook_event_name"] == "Limit" && now() - ts > 6.0 * 3600.0 {
+                                        continue;
+                                    }
+                                    extra["session_id"] = json!(sid);
+                                    if tx.send(Event::new(ts, extra)).is_err() {
+                                        return;
+                                    }
+                                }
+                            }
                             let Some(mut u) = usage_from_line(&v) else {
                                 continue;
                             };
@@ -72,7 +86,6 @@ pub fn spawn(paths: Receiver<(String, PathBuf)>, tx: Sender<Event>) {
                             if let Some(a) = agent {
                                 u["agent_id"] = json!(a);
                             }
-                            let ts = parse_ts(&v).unwrap_or_else(now);
                             if tx.send(Event::new(ts, u)).is_err() {
                                 return;
                             }

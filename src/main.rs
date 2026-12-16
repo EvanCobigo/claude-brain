@@ -7,6 +7,7 @@ mod brain;
 mod collector;
 mod demo;
 mod event;
+mod gitinfo;
 mod goal;
 mod insights;
 mod install;
@@ -191,9 +192,11 @@ fn main() -> Result<()> {
                 .with_context(|| "is another claude-brain already running? Try --port")?;
             let (ptx, prx) = mpsc::channel();
             tailer::spawn(prx, tx_usage(&rx_tx));
+            let (gtx, grx) = mpsc::channel();
+            gitinfo::spawn(grx, tx_usage(&rx_tx));
             let seed = if no_scan { vec![] } else { scan(&root_path, 3000) };
             let src = format!("listening on 127.0.0.1:{}", cli.port);
-            let app = App::new(Mode::Live, Some(root_str), seed, vec![], Some(rx), src).with_tailer(ptx);
+            let app = App::new(Mode::Live, Some(root_str), seed, vec![], Some(rx), src).with_tailer(ptx).with_git(gtx);
             run_tui(configure(app, cli.budget, cli.context_window))
         }
         Cmd::Replay { file, speed } => {
@@ -315,6 +318,7 @@ fn run_tui(mut app: App) -> Result<()> {
                         CEvent::Mouse(m) => match m.kind {
                             cev::MouseEventKind::ScrollUp => app.on_key(key(cev::KeyCode::Up)),
                             cev::MouseEventKind::ScrollDown => app.on_key(key(cev::KeyCode::Down)),
+                            cev::MouseEventKind::Moved => app.on_mouse_move(m.column, m.row),
                             _ => {}
                         },
                         _ => {}

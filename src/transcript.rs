@@ -174,6 +174,9 @@ fn parse_lines(cx: &mut Ctx, text: &str, forced: Option<(String, String)>) {
         let content = &v["message"]["content"];
         match v["type"].as_str() {
             Some("user") => {
+                if let Some(Value::Object(e)) = crate::usage::effort_from_line(&v) {
+                    cx.out.push(Event::new(ts, mk("Effort", Value::Object(e))));
+                }
                 let is_meta = v["isMeta"].as_bool() == Some(true);
                 let prompt = match content {
                     Value::String(s) => Some(s.clone()),
@@ -226,6 +229,9 @@ fn parse_lines(cx: &mut Ctx, text: &str, forced: Option<(String, String)>) {
             Some("assistant") => {
                 if let Some(Value::Object(u)) = crate::usage::usage_from_line(&v) {
                     cx.out.push(Event::new(ts, mk("Usage", Value::Object(u))));
+                }
+                if let Some(Value::Object(l)) = crate::usage::limit_from_line(&v) {
+                    cx.out.push(Event::new(ts, mk("Limit", Value::Object(l))));
                 }
                 if let Value::Array(blocks) = content {
                     for b in blocks {

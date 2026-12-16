@@ -16,6 +16,8 @@ pub struct Signals {
     pub error_at: Option<f64>,
     /// When a Notification / permission request arrived and nothing has happened since.
     pub waiting_at: Option<f64>,
+    /// When the context was last compacted (PreCompact).
+    pub compact_at: Option<f64>,
     /// Set while a loop is detected.
     pub loop_msg: Option<String>,
     edit: (String, usize),
@@ -45,6 +47,10 @@ impl Signals {
         match ev.kind() {
             "Notification" | "PermissionRequest" => {
                 self.waiting_at = Some(ev.ts);
+                return;
+            }
+            "PreCompact" => {
+                self.compact_at = Some(ev.ts);
                 return;
             }
             "SessionEnd" => {
@@ -98,6 +104,11 @@ impl Signals {
         }
         // Any tool or prompt activity means the user answered.
         self.waiting_at = None;
+    }
+
+    /// 1.0 right at a compaction, fading to 0 over 1.6 s: the prism flash.
+    pub fn compact_level(&self, now: f64) -> f64 {
+        self.compact_at.map_or(0.0, |t| (1.0 - (now - t) / 1.6).clamp(0.0, 1.0))
     }
 
     /// 1.0 right at the failure, fading to 0 after a second.
