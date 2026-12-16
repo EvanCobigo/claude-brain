@@ -64,11 +64,33 @@ test("hop delay: the light waits HOP_DELAY (0.4 s, one constant) at every node",
   assert.equal(api.pulseLeg(pl, api.HOP + .01 * api.HOP).a[0], "n");      // then it is on the second hop
 });
 
-test("PR #9's look is kept: files are seeded at the same spots as before, and nothing hides or fades out of existence", () => {
-  const want = { "f:src/auth/token.rs": [-0.5025285442570956, 0.1275465409755687], "f:src/routes/login.rs": [-0.22011325885541275, 0.7667837577309201], "f:Cargo.toml": [-0.3049722526751288, -0.17027445482032683], "f:tests/auth_test.rs": [-0.6757413060838078, 0.09102538839892417] };
-  for (const [k, [x, z]] of Object.entries(want)) { const S = { phys: new Map() }, n = { key: k, pos: null }; api.seedNode(S, { nodes: [n] }, n); assert.ok(Math.abs(n.pos.x - x) < 1e-12 && Math.abs(n.pos.z - z) < 1e-12, k); }
+test("PR #9's look is kept: nodes never hide or disappear", () => {
   const S = run([pre(100, "Read", { file_path: "/r/a.rs" }, "a"), pre(100 + 7200, "Read", { file_path: "/r/b.rs" }, "b")]);
   assert.ok(node(S, "f:a.rs") && node(S, "f:b.rs"), "a node used two hours ago is still there");
+});
+test("less fading: even the oldest, least used node keeps about half its brightness", () => {
+  const dimmest = api.nodeAlpha(.12, 0, 0, 1, 1);      // idle glow floor, furthest back, fully stale
+  assert.ok(dimmest >= .49 && dimmest < .56, "dimmest " + dimmest);
+  assert.ok(api.nodeAlpha(.12, 0, 1, 1, 0) > .7 && api.nodeAlpha(1, 1, 1, 1, 0) === 1);
+});
+test("smaller file circles: a third smaller than before, still bigger than a tool diamond once the halo is counted", () => {
+  assert.ok(Math.abs(api.FILE_CORE - 2.6 * 2 / 3) < .05, "core " + api.FILE_CORE);
+  assert.ok(api.FILE_CORE * 1.9 > 2, "with its soft halo (1.9x) a file is still larger than a tool diamond (core 2)");
+});
+test("files spread all around their layer (not one side), with some randomness", () => {
+  const S = run(Array.from({ length: 80 }, (_, i) => pre(100 + i, "Read", { file_path: `/r/src/f${i}.rs` }, "r" + i))), files = S.layers.sets[1].nodes;
+  const octant = new Set(files.map((n) => Math.floor(((Math.atan2(n.pos.z, n.pos.x) + Math.PI) / (2 * Math.PI)) * 8) % 8));
+  assert.equal(octant.size, 8, "files in every direction");
+  const mx = files.reduce((a, n) => a + n.pos.x, 0) / files.length, mz = files.reduce((a, n) => a + n.pos.z, 0) / files.length;
+  assert.ok(Math.hypot(mx, mz) < .15, "their centre is the middle of the layer, not off to one side");
+  const r = files.map((n) => Math.hypot(n.pos.x, n.pos.z)); assert.ok(Math.max(...r) - Math.min(...r) > .25, "radii vary");
+});
+test("Claude's replies go to you as phrase packets, like your prompts the other way and in another colour", () => {
+  const S = run([ev(100, "UserPromptSubmit", { prompt: "please add refresh token rotation to the login route and update every test" }), ev(110, "Typed", { words: 60, text: "Done. I changed token.rs and added tests." })]);
+  const to = S.talk.waves.filter((w) => w.from[0] === "c" && w.to[0] === "u"), from = S.talk.waves.filter((w) => w.to[0] === "c");
+  assert.ok(to.length >= 4, "a 60-word reply is several packets"); assert.ok(to.every((w, i) => i === 0 || w.start >= to[i - 1].start), "staggered");
+  assert.ok(to.every((w) => w.rgb === api.REPLY_RGB) && from.length >= 2 && from.every((w) => w.rgb === api.USER), "replies and prompts have different colours");
+  assert.notEqual(JSON.stringify(api.REPLY_RGB), JSON.stringify(api.USER)); assert.equal(S.talk.lasers.length, 0, "no laser for replies any more");
 });
 test("tools and files are separate layers: tools clump by type near the centre, files spread wide", () => {
   const kinds = ["sh", "find", "web", "mcp"], pairs = [];
@@ -83,6 +105,10 @@ test("tools and files are separate layers: tools clump by type near the centre, 
   const g = (n) => api.toolGroup(n.key), cen = {}; for (const k of [0, 1, 2, 3]) { const m = tools.filter((n) => g(n) === k); cen[k] = [m.reduce((a, n) => a + n.pos.x, 0) / m.length, m.reduce((a, n) => a + n.pos.z, 0) / m.length]; }
   for (const k of [0, 1, 2, 3]) for (const o of [0, 1, 2, 3]) if (o !== k) { const m = tools.filter((n) => g(n) === k), d = (c) => m.reduce((a, n) => a + Math.hypot(n.pos.x - cen[c][0], n.pos.z - cen[c][1]), 0) / m.length; assert.ok(d(k) < d(o), `clump ${k} sits nearer its own centre than ${o}'s`); }
   assert.ok(Math.max(...files.map((n) => Math.hypot(n.pos.x, n.pos.z))) > .6, "files spread wide");
+  const ys = tools.map((n) => api.nodePos(S, 1, set.indexOf(n))[1] - api.TOOL_Y), lo = Math.min(...ys), hi = Math.max(...ys), mean = ys.reduce((a, b) => a + b, 0) / ys.length;
+  assert.ok(hi - lo > api.TOOL_H * 1.7 && Math.abs(mean) < api.TOOL_H * .2, "tools spread evenly up and down their plane");
+  const bins = new Array(5).fill(0); for (const y of ys) bins[Math.min(4, Math.floor((y + api.TOOL_H) / (2 * api.TOOL_H) * 5))]++; assert.ok(bins.every((b) => b >= ys.length / 5 * .5), "no bunching: " + bins);
+  assert.ok(new Set(ys.map((y) => y.toFixed(4))).size > ys.length * .9, "not a grid: heights differ");
   assert.ok(api.nodePos(S, 1, set.indexOf(tools[0]))[1] > api.nodePos(S, 1, set.indexOf(files[0]))[1], "the tools plane is above the files plane");
   const before = new Map(tools.map((n) => [n.key, [n.pos.x, n.pos.z]]));
   for (let i = 0; i < 50; i++) { S.phys.t = Date.now() / 1000 - .5; api.stepNodes(S, 600); }
