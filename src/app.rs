@@ -78,11 +78,9 @@ pub struct App {
     tailed: HashSet<String>,
     pub status: Option<(String, Instant)>,
     started: Instant,
-    /// Streaming digits: the shown totals roll toward the real ones.
-    pub shown_cost: f64,
-    pub shown_tokens: f64,
-    /// When the shown cost last moved, for the brighter "spending" pulse.
-    pub last_spend: Option<Instant>,
+    /// Tokens added recently, as (when, count): the "+N" that fades above the total.
+    pub token_gains: Vec<(Instant, u64)>,
+    last_tokens: Option<u64>,
     /// Money flow: how far the `$` on each agent's pipe have travelled, in cells.
     pub flow_phase: HashMap<String, f64>,
     last_frame: Option<Instant>,
@@ -135,9 +133,8 @@ impl App {
             tailed: HashSet::new(),
             status: None,
             started: Instant::now(),
-            shown_cost: 0.0,
-            shown_tokens: 0.0,
-            last_spend: None,
+            token_gains: Vec::new(),
+            last_tokens: None,
             flow_phase: HashMap::new(),
             last_frame: None,
             status_rx: None,
@@ -366,33 +363,29 @@ impl App {
             let visible = self.visible_in(i);
             self.sessions[i].brain.relax(&visible, aspect);
         }
-        // Streaming digits and money flow, in wall-clock time so they stay smooth.
+        // Token gains and money flow, in wall-clock time so they stay smooth.
         let wall = self.last_frame.map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.0).min(0.5);
         self.last_frame = Some(Instant::now());
-        let (cost, toks) = (self.m().usage.total_cost(), self.m().usage.total_tokens() as f64);
-        let k = 1.0 - (-wall * 4.0).exp();
-        if cost < self.shown_cost || toks < self.shown_tokens {
-            self.shown_cost = cost;
-            self.shown_tokens = toks;
-        } else {
-            if cost - self.shown_cost > 0.0005 {
-                self.last_spend = Some(Instant::now());
+        let toks = self.m().usage.total_tokens();
+        match self.last_tokens {
+            Some(prev) if toks > prev => {
+                // Merge bursts that land within a moment of each other.
+                match self.token_gains.last_mut() {
+                    Some((t, n)) if t.elapsed().as_secs_f64() < 0.3 => *n += toks - prev,
+                    _ => self.token_gains.push((Instant::now(), toks - prev)),
+                }
             }
-            self.shown_cost += (cost - self.shown_cost) * k;
-            self.shown_tokens += (toks - self.shown_tokens) * k;
-            if cost - self.shown_cost < 0.0005 {
-                self.shown_cost = cost;
-            }
-            if toks - self.shown_tokens < 1.0 {
-                self.shown_tokens = toks;
-            }
+            Some(prev) if toks < prev => self.token_gains.clear(),
+            _ => {}
         }
+        self.last_tokens = Some(toks);
+        self.token_gains.retain(|(t, _)| t.elapsed().as_secs_f64() < 1.0);
         let clock = self.clock;
         let rates: Vec<(String, f64)> =
             self.m().usage.per_agent.iter().map(|(id, a)| (id.clone(), a.rate_per_min(clock))).collect();
         for (id, r) in rates {
-            // A busy agent's coins move faster: 2 cells/s idle drift up to ~14 cells/s.
-            let speed = if r > 0.0 { 2.0 + (r * 40.0).min(12.0) } else { 0.0 };
+            // A busy agent's coins move a little faster: 1 up to ~4 cells/s.
+            let speed = if r > 0.0 { 1.0 + (r * 15.0).min(3.0) } else { 0.0 };
             *self.flow_phase.entry(id).or_insert(0.0) += speed * wall;
         }
         if let Some(rx) = &self.status_rx {

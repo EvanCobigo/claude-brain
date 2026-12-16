@@ -2,10 +2,12 @@
 
 use crate::agents::{Agents, Status};
 use crate::alerts::Alerts;
+use crate::signals::Signals;
 use crate::usage::Usage;
 use crate::brain::Brain;
 use crate::event::{self, Event, MAIN};
 use crate::goal::GoalState;
+use crate::insights::Insights;
 use crate::knowledge::{self, Knowledge};
 use crate::layers::Layers;
 
@@ -18,6 +20,8 @@ pub struct Model {
     pub brain: Brain,
     pub usage: Usage,
     pub alerts: Alerts,
+    pub signals: Signals,
+    pub insights: Insights,
     pub session: String,
     pub ended_at: Option<f64>,
     pub layers: Layers,
@@ -42,6 +46,8 @@ impl Model {
             brain,
             usage: Usage::default(),
             alerts: Alerts::default(),
+            signals: Signals::default(),
+            insights: Insights::default(),
             session: String::new(),
             ended_at: None,
             layers: Layers::default(),
@@ -107,6 +113,8 @@ impl Model {
         for (k, sub) in self.layers.subs.iter().enumerate() {
             self.brain.set_cluster_pos(&sub.id, crate::layers::sub_pos(k));
         }
+        self.signals.apply(ev, &rel);
+        self.insights.apply(ev, &rel);
 
         // Brain stimulus.
         let agent = ev.agent();
