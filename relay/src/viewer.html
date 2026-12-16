@@ -1451,7 +1451,7 @@ const nodePos = (S, l, slot) => {
   if (l === 3 && n && n.pos) return [n.pos.x, -.7 + off * .6, n.pos.z];
   const p = slotPos(l, slot); return [p[0], p[1] + off, p[2]];
 };
-const READ_WIN = 120, TRACE_SECS = 24, TRACE_TRAVEL = 4, FIX_OPEN = 300, FIX_GREEN = 1.5, FIX_FADE = 4, SAT_MAX = 8, SAT_SECS = 60, SAT_R = .17, SAT_SPIN = .22;
+const READ_WIN = 120, TRACE_SECS = 24, TRACE_TRAVEL = 4, FIX_OPEN = 300, FIX_GREEN = 1.5, FIX_FADE = 4, SAT_MAX = 8, SAT_SECS = 60, SAT_R = .17, SAT_SPIN = .015;
 const traceStrength = (tr, t) => { const age = Math.max(0, t - tr.start); return tr.kind === "fix" ? (tr.resolved != null ? Math.max(0, 1 - Math.max(0, t - tr.resolved) / FIX_FADE) : Math.max(0, 1 - age / FIX_OPEN)) : Math.max(0, 1 - age / TRACE_SECS); };
 const traceGreen = (tr, t) => tr.resolved != null ? Math.max(0, 1 - Math.max(0, t - tr.resolved) / FIX_GREEN) : 0;
 const satPhaseMemo = new Map(), satPhase = (tool) => { let v = satPhaseMemo.get(tool); if (v === undefined) { v = unit(fnv(tool), 9); satPhaseMemo.set(tool, v); } return v; };
@@ -1498,7 +1498,7 @@ const nodeGlow = (n, t) => { const heavy = Math.min(1, Math.log1p(n.count) / Mat
 const along = (a, z, t) => [a[0] + (z[0] - a[0]) * t, a[1] + (z[1] - a[1]) * t, a[2] + (z[2] - a[2]) * t];   // a point t of the way along a hop: always a straight line
 const HOP = HOP_TRAVEL + HOP_DELAY, TRAVEL = HOP_TRAVEL / HOP;   // a hop takes HOP_TRAVEL, then the light waits HOP_DELAY at the node
 // Claude's spires: a small ring of nodes around Claude; no line reaches Claude except through one of them. Every route is expanded once, here.
-const SPIRES = 4, spirePos = (i) => { const a = (45 + 90 * i) * Math.PI / 180; return [.2 * Math.cos(a), .7, .2 * Math.sin(a)]; };
+const SPIRES = 4, spirePos = (i) => { const a = (45 + 90 * i) * Math.PI / 180; return [.3 * Math.cos(a), .7, .3 * Math.sin(a)]; };
 const isSpire = (r) => r[0] === "p" || r[0] === "s";
 function routeOf(pl) {
   if (pl._rt) return pl._rt;
@@ -1536,7 +1536,7 @@ function pulseEdges(pl) {
   const ns = pulseNodes(pl); if (!stepping(pl)) return ns.slice(1).map((z, k) => [ns[k], z, pl.start]);
   return ns.slice(1).map((z, k) => [ns[k], z, pl.start + k * HOP]);
 }
-const SIGNAL_RGB = [175, 205, 200];   // signals are one neutral colour (no rainbow)
+const SIGNAL_RGB = [150, 200, 160];   // every line and light is one light muted green (no rainbow)
 const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${Math.max(0, Math.min(1, a))})`;
 function ptOf(S, r, t) {
   const L = S.layers;
@@ -1662,7 +1662,7 @@ function drawPrism(S, R, o) {
   }
   // search pattern satellites: small nodes around their tool's node, on a thread to it
   for (const x of L.sats) { const f = satFade(x, t), sp = x.slot != null && f > 0 ? satPos(S, x) : null, ti = loc.get(x.tool); if (!sp || !ti) continue;
-    const act = satAct(x, t), pn = L.sets[1].nodes[ti[1]], pa = pn ? Math.max(nodeAct(pn, t), pass.get("1:" + ti[1]) || 0) : 0; ctx.strokeStyle = rgba(satRGB(x), (.07 + .2 * act + .6 * pa) * f * k0);   // every connector lights up with its main node line(P(nodePos(S, 1, ti[1])), P(sp));
+    const act = satAct(x, t), pn = L.sets[1].nodes[ti[1]], pa = pn ? Math.max(nodeAct(pn, t), pass.get("1:" + ti[1]) || 0) : 0; ctx.strokeStyle = rgba(satRGB(x), (.22 + .2 * act + .5 * pa) * f * k0);   // every connector lights up with its main node line(P(nodePos(S, 1, ti[1])), P(sp));
     for (const fk of x.files) { const fl = loc.get(fk); if (fl && (act > .05 || x.kind === "cm")) { ctx.strokeStyle = rgba(TOOL_RGB, (x.kind === "cm" ? .1 : .1 * Math.min(1, act)) * f * k0); line(P(sp), P(nodePos(S, fl[0], fl[1]))); } } }
   // folder hubs: a thin line to everything inside (files and sub-folder hubs); packages: to each file that imports them; build outputs: to the command that made them
   for (const n of L.sets[1].nodes) { if (!n.kind || !["d", "pk", "bo"].includes(n.kind)) continue; const hi = loc.get(n.key); if (!hi) continue; const na = nodeAct(n, t), bf = n.kind === "bo" ? boFade(n, t) : 1; if (bf < .02) continue;
@@ -1687,7 +1687,7 @@ function drawPrism(S, R, o) {
     const age = t - pl.start; if (age < 0 || age > pulseSecs(pl)) continue;
     if (pl.laser) { writes.push(pl); continue; }
     const leg = pulseLeg(pl, age);
-    const u = leg.u, a = ptOf(S, leg.a, t), z = ptOf(S, leg.z, t), c = pl.rgb || SIGNAL_RGB, at = (w) => P(along(a, z, w)), tail = .35 * (1 - leg.dwell);
+    const u = leg.u, a = ptOf(S, leg.a, t), z = ptOf(S, leg.z, t), c = SIGNAL_RGB, at = (w) => P(along(a, z, w)), tail = .35 * (1 - leg.dwell);
     for (let k = 0; k < 14; k++) { const f = (k + 1) / 14, w0 = u - tail * (1 - k / 14), w1 = u - tail * (1 - f); if (w1 < 0 || w0 > 1) continue;
       ctx.strokeStyle = rgba(hotMix(c, .6 * f * f), (.15 + .8 * f) * (.5 + .5 * lit)); line(at(Math.max(0, w0)), at(Math.min(1, w1))); }
     if (pl.tag && u < .95) tags.push([at(Math.min(1, u)), pl.tag, c, 1 - u]);
@@ -1758,7 +1758,7 @@ function drawPrism(S, R, o) {
       const bof = l === 1 && n.kind === "bo" ? boFade(n, t) : 1; if (bof < .02) continue;   // a deleted file: cracks apart, then fades out
       const bgp = l === 1 && n.bg ? Math.max(0, (.5 + .5 * Math.sin(t * 1.8)) * (n.bg.end != null && t > n.bg.end ? Math.exp(-(t - n.bg.end) / 3) : 1)) : 0;   // a background process pulses slowly while it runs and settles when it stops
       const p = P(nodePos(S, l, slot)), a = Math.max(nodeAct(n, t), pass.get(l + ":" + slot) || 0, bgp * .5), g = nodeGlow(n, t), sc = scarLevel(n, t), c0 = hotMix(baseRGB(l, n), Math.min(.9, a * .7)), c = c0.map((x, q) => Math.round(x + (RED[q] - x) * .65 * sc)), k = nodeAlpha(g, a, p[2], lit, stale(n, t)) * (l === 3 && n.state === "pending" ? .7 : 1) * (bof < 1 ? .5 * bof : 1);
-      const rr = (isMore ? 2.2 : l === 1 ? (isFileNode(n.key) ? (FILE_CORE + .45 * g + .95 * a) * ({ d: 1.1, pk: .75, u: .8, bo: .85 }[n.kind] || 1) : 2 + .8 * g + 1.3 * a) : 1.6 + 1.4 * g + 2 * a) * (.8 + .4 * p[2]) * (W < 520 && l === 1 ? .85 : 1);
+      const rr = (2.2 + .4 * a) * (.8 + .4 * p[2]) * (W < 520 && l === 1 ? .85 : 1);   // every node is the same size
       if (dead >= 0) { const u = Math.min(1, dead / .9), ax = unit(fnv(n.key), 5) * Math.PI, fadeK = dead < .9 ? 1 : Math.max(0, 1 - (dead - .9) / 2.1);
         for (const sg of [-1, 1]) { ctx.fillStyle = rgba(c, k * fadeK * .9); ctx.beginPath(); ctx.arc(p[0] + sg * Math.cos(ax + 1.57) * u * 5, p[1] + sg * Math.sin(ax + 1.57) * u * 5, rr, ax + (sg > 0 ? 0 : Math.PI), ax + (sg > 0 ? Math.PI : 2 * Math.PI)); ctx.fill(); }
         if (dead < 1.2) { ctx.strokeStyle = rgba([255, 235, 200], (1 - dead / 1.2) * .9); ctx.lineWidth = .8; ctx.beginPath(); for (let j = -3; j <= 3; j++) { const q = j / 3 * rr * 1.5, w = j % 2 ? 1.3 : -1.3; ctx.lineTo(p[0] + Math.cos(ax) * q - Math.sin(ax) * w, p[1] + Math.sin(ax) * q + Math.cos(ax) * w); } ctx.stroke(); }
@@ -1777,7 +1777,7 @@ function drawPrism(S, R, o) {
   }
   // satellite dots, their patterns (shortened to 16 characters) when just used, and "+N" for a tool's extra ones
   for (const x of L.sats) { const f = satFade(x, t), sp = x.slot != null && f > 0 ? satPos(S, x) : null; if (!sp) continue; const p = P(sp), act = satAct(x, t);
-    dot(p, rgba(hotMix(satRGB(x), Math.min(.8, act * .6)), (.6 + .4 * act) * f * (.5 + .5 * lit)), (x.kind === "cm" ? 3.4 : 3) + .9 * act, act * 5);
+    dot(p, rgba(hotMix(satRGB(x), Math.min(.8, act * .6)), (.6 + .4 * act) * f * (.5 + .5 * lit)), (x.kind === "cm" ? 1.6 : 1.3) + .5 * act, act * 5);
     if (!compact && act > .25) labels.push([act * 3, p, x.label, satRGB(x), false, .5 * f]); }
   if (!compact) { const more = new Map(); for (const x of L.sats) if (x.slot == null) more.set(x.tool, (more.get(x.tool) || 0) + 1);
     for (const [tool, n] of more) { const ti = loc.get(tool); if (ti) { const p = P(nodePos(S, 1, ti[1])); labels.push([1, [p[0], p[1] - 10, p[2]], "+" + n, LAYER_RGB[1], false, .5]); } } }
