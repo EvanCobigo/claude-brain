@@ -131,7 +131,7 @@ test("tools and files are separate layers: tools clump by type near the centre, 
   for (let i = 0; i < 30; i++) for (const k of kinds) { const key = k === "sh" ? `sh:t${i}` : k === "find" ? `find:t${i}` : k === "web" ? `web:t${i}.com` : `mcp:s:t${i}`; const tool = k === "sh" ? ["Bash", { command: `t${i}` }] : k === "web" ? ["WebFetch", { url: `https://t${i}.com` }] : k === "mcp" ? ["mcp__s__t" + i, {}] : ["Grep", { pattern: "p" + i }]; pairs.push(pre(100 + pairs.length, tool[0], tool[1], "x" + pairs.length)); }
   for (let i = 0; i < 100; i++) pairs.push(pre(500 + i, "Read", { file_path: `/r/src/d${i % 9}/f${i}.rs` }, "r" + i));
   const sess = session(pairs), S = api.build(sess), set = S.layers.sets[1].nodes;
-  const tools = set.filter((n) => !api.isFileNode(n.key)), files = set.filter((n) => api.isFileNode(n.key));
+  const tools = set.filter((n) => !api.isFileNode(n.key)), files = set.filter((n) => n.key.startsWith("f:"));
   assert.ok(tools.length >= 85 && files.length === 100);
   assert.ok(tools.every((n) => Math.hypot(n.pos.x, n.pos.z) <= api.TOOL_R + 1e-9), "every tool is within about a third of the layer's radius");
   let min = 9; for (let i = 0; i < tools.length; i++) for (let j = i + 1; j < tools.length; j++) min = Math.min(min, Math.hypot(tools[i].pos.x - tools[j].pos.x, tools[i].pos.z - tools[j].pos.z));
@@ -218,4 +218,59 @@ test("files: read/write colour, pairs used together, deletions, satellites stay,
   assert.equal(node(S, "f:a.rs").mode, "r"); assert.equal(node(S, "f:c.rs").mode, "w"); assert.ok(node(S, "f:b.rs").deleted != null);
   assert.ok(S.layers.pairs.size >= 2, "files met in one turn are paired");
   const bg = S.layers.sets[1].nodes.find((n) => n.key.startsWith("bg:")); assert.ok(bg && bg.bg.id === "bx1" && bg.bg.end != null, "stopped background process");
+});
+
+test("file layer: folder hubs light when a file inside is touched, nest, and link to their files", () => {
+  const S = run([pre(100, "Read", { file_path: "/r/src/a/b/x.rs" }, "a"), pre(110, "Edit", { file_path: "/r/src/a/y.rs", old_string: "a", new_string: "b" }, "b")]);
+  const hub = node(S, "d:src/a/b"), up = node(S, "d:src/a");
+  assert.ok(hub && up && node(S, "d:src"), "a hub per folder, and its parents");
+  assert.ok(hub.members.has("f:src/a/b/x.rs") && up.members.has("d:src/a/b") && up.members.has("f:src/a/y.rs"), "files and nested hubs link to their hub");
+  assert.equal(up.count, 2); assert.equal(hub.mode, "r"); assert.equal(up.mode, "w", "the hub flashes the way its last file did");
+  assert.ok(api.isFileNode("d:src") && api.isFileNode("pk:x") && api.isFileNode("u:a.com") && api.isFileNode("bo:dist") && !api.isFileNode("sh:ls"));
+});
+test("file layer: functions from an edit's old_string, a read's line range and a grep hit flash cyan or amber", () => {
+  const S = run([pre(90, "Read", { file_path: "/r/b.js", offset: 10, limit: 20 }, "b"), pre(95, "Read", { file_path: "/r/c.js" }, "c"),
+    pre(100, "Edit", { file_path: "/r/a.js", old_string: "function foo() {", new_string: "function foo(x) {" }, "a"),
+    post(110, "Read", { file_path: "/r/b.js", offset: 10, limit: 20 }, "b", { file: { content: "  10\u2192function bar() {\n  11\u2192  return 1;\n  12\u2192}" } }),
+    pre(120, "Grep", { pattern: "baz", output_mode: "content" }, "g"), post(121, "Grep", { pattern: "baz", output_mode: "content" }, "g", { filenames: ["/r/c.js"], content: "/r/c.js:4:const baz = (a) => a" })]);
+  const foo = sat(S, "f:a.js|foo"), bar = sat(S, "f:b.js|bar"), baz = sat(S, "f:c.js|baz");
+  assert.ok(foo && foo.kind === "fn" && foo.mode === "w", "edit");
+  assert.ok(bar && bar.kind === "fn" && bar.mode === "r", "read range");
+  assert.ok(baz && baz.kind === "fn" && baz.mode === "r", "grep hit");
+});
+test("file layer: packages link to every file that imports them", () => {
+  const code = "import React from 'react';\nimport { x } from './local';\nconst fs = require('node:fs');\nimport '@scope/pkg/deep';";
+  same(api.importsOf(code), ["react", "@scope/pkg", "fs"]);
+  same(api.importsOf("from os.path import join\nimport numpy as np\nimport a, b.c\nfrom . import z"), ["os", "a", "b"]);
+  same(api.importsOf("use serde::Serialize;\nuse crate::x;\nuse std::io;\nextern crate rand;"), ["serde", "std", "rand"]);
+  const S = run([pre(100, "Write", { file_path: "/r/a.ts", content: code }, "a"), pre(110, "Write", { file_path: "/r/b.ts", content: "import React from 'react'" }, "b")]);
+  const react = node(S, "pk:react"); assert.ok(react && react.users.has("f:a.ts") && react.users.has("f:b.ts"));
+  assert.ok(routes(S).some((r) => r.join() === "C,f:a.ts,pk:react"), "Claude -> file -> package");
+  assert.ok(Math.hypot(react.pos.x, react.pos.z) < .3, "packages sit in their own inner area");
+});
+test("file layer: web pages sit on the outer edge, grouped by domain, with a real path back to Claude", () => {
+  const S = run([pre(100, "WebFetch", { url: "https://docs.rs/serde/latest/serde/" }, "a"), pre(110, "Bash", { command: "curl -s https://docs.rs/tokio" }, "b"), pre(120, "Bash", { command: "curl https://example.com/x?y=1" }, "c")]);
+  const a = node(S, "u:docs.rs/serde/latest/serde"), b = node(S, "u:docs.rs/tokio"), c = node(S, "u:example.com/x");
+  assert.ok(a && b && c); assert.equal(a.mode, "r");
+  const ang = (n) => Math.atan2(n.pos.z, n.pos.x), d = Math.abs(Math.atan2(Math.sin(ang(a) - ang(b)), Math.cos(ang(a) - ang(b))));
+  assert.ok(Math.hypot(a.pos.x, a.pos.z) > .88 && d < .6, "same domain, same side of the edge");
+  assert.ok(routes(S).some((r) => r.join() === "u:docs.rs/serde/latest/serde,web:docs.rs,C"), "page -> fetch tool -> Claude");
+  assert.ok(routes(S).some((r) => r.join() === "u:docs.rs/tokio,sh:curl,C"));
+});
+test("file layer: a build's output files hang on its command and fade", () => {
+  assert.ok(api.isBuildCmd(api.parseSeg("npm run build")) && api.isBuildCmd(api.parseSeg("cargo build --release")) && !api.isBuildCmd(api.parseSeg("cargo test")) && !api.isBuildCmd(api.parseSeg("ls dist")));
+  same(api.buildOutputs("vite build", "dist/index.html  0.4 kB\ndist/assets/app-1a2b.js  12 kB"), ["dist/index.html", "dist/assets/app-1a2b.js"]);
+  same(api.buildOutputs("cargo build --release", "   Finished `release` profile in 3s"), ["target/release"]);
+  same(api.buildOutputs("go build -o bin/app ./cmd", ""), ["bin/app"]);
+  const c = { command: "npm run build" };
+  const S = run([pre(100, "Bash", c, "a"), post(130, "Bash", c, "a", { stdout: "built\ndist/index.html 1kB" })]);
+  const o = node(S, "bo:dist/index.html"); assert.ok(o && o.cmd === "sh:npm" && o.pos);
+  assert.ok(routes(S).some((r) => r.join() === "C,sh:npm,bo:dist/index.html"));
+  assert.ok(!node(S, "bo:dist/index.html") || !node(S, "f:dist/index.html"), "not a file node");
+});
+test("file layer: the new kinds fold into +N past their own cap", () => {
+  const pairs = []; for (let i = 0; i < 130; i++) pairs.push(pre(100 + i, "Write", { file_path: `/r/a.ts`, content: `import x from 'pkg${i}'` }, "w" + i));
+  const S = run(pairs), pk = S.layers.sets[1].nodes.filter((n) => n.kind === "pk");
+  assert.equal(pk.length, 80); assert.ok(S.layers.sets[1].folded.size >= 50);
+  const P2 = api.build(session(pairs)); assert.ok(P2);
 });
