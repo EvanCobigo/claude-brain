@@ -95,11 +95,12 @@
   #nodecard { position:absolute; top:44px; width:min(260px, 62%); background:rgba(0,8,3,.88); border:1px solid var(--line); border-radius:4px; padding:6px 8px; font-size:11px; z-index:3; }
   #nodecard[hidden] { display:none; }
   #nodecard .h { color:var(--mid); font-weight:700; margin-bottom:3px; } #nodecard .r { display:flex; gap:8px; color:var(--dim); } #nodecard .r span:last-child { color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #chatsheet { position:fixed; left:0; right:0; bottom:0; height:62vh; z-index:20; background:rgba(0,6,2,.97); border-top:1px solid var(--mid); display:flex; flex-direction:column; padding-bottom:env(safe-area-inset-bottom); }
-  #chatsheet[hidden] { display:none; }
+  #chatsec.max { position:fixed; inset:0; z-index:20; margin:0; border-radius:0; background:rgba(0,6,2,.98); display:flex; flex-direction:column; padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom); }
+  #chatsec.max #chatlist { max-height:none; flex:1; }
+  #chatsec.min #chatlist { display:none; }
   #chathead { display:flex; align-items:center; gap:8px; padding:8px 12px; border-bottom:1px solid var(--line); font-size:11px; color:var(--dim); }
   #chathead b { color:var(--mid); letter-spacing:.1em; } #chathead .grow { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #chatlist { flex:1; overflow-y:auto; padding:6px 12px 12px; -webkit-overflow-scrolling:touch; }
+  #chatlist { max-height:50vh; overflow-y:auto; padding:6px 12px 12px; -webkit-overflow-scrolling:touch; }
   #chatlist .m { padding:5px 0 5px 8px; border-left:2px solid transparent; }
   #chatlist .h { font-size:10.5px; color:var(--dim); } #chatlist .b { white-space:pre-wrap; overflow-wrap:anywhere; color:var(--text); }
   #chatlist .m.u .h, #chatlist .m.u .b { opacity:.55; } #chatlist .m.u { color:var(--accent); }
@@ -117,14 +118,13 @@
   <button id="go">Watch</button>
   <p id="gateErr" style="color:var(--red)"></p>
 </div>
-<div id="chatsheet" hidden><div id="chathead"><b>CONVERSATION</b><span class="grow" id="chatname"></span><button id="chatx" aria-label="close">×</button></div><div id="chatlist"></div></div>
 <div id="app" hidden>
   <header>
     <div class="row">
       <select id="session" class="grow"></select>
       <button id="fleet" title="Every running session, or the one you picked">Fleet</button>
       <button id="diff" title="Show only what changed">Diff</button>
-      <button id="chat" title="The conversation: your prompts and Claude's replies">Chat</button>
+      <button id="resetview" title="Reset the diagram rotation">Reset view</button>
     </div>
     <div class="goal" id="goal">Waiting for a session…</div>
     <div class="row"><div class="now grow" id="now"></div><span class="muted" id="todos"></span><span id="limitTag" hidden></span></div>
@@ -141,6 +141,7 @@
       <div class="prompts" id="prompts"></div>
       <div class="row" style="margin-top:8px"><span class="muted">5h budget $</span><input id="budget" type="number" min="0" step="1" style="width:80px"></div>
     </section>
+    <section class="card wide" id="chatsec"><div id="chathead"><h2 class="grow" style="margin:0">Conversation <span class="muted" id="chatname"></span></h2><button id="chatmin" title="Minimize or expand">–</button><button id="chatmax" title="Maximize or restore">▢</button></div><div id="chatlist"></div></section>
     <section class="card"><h2>Hot files · tests</h2><div id="heat" class="heat"></div><div id="tests" class="tests"></div></section>
     <section class="card"><h2>Processes</h2><table class="proc" id="agents"></table></section>
     <section class="card"><h2>Alerts</h2><div id="alerts" class="muted">No loops or conflicts.</div></section>
@@ -246,7 +247,7 @@ const THINK_VERBS = ["Accomplishing","Actioning","Actualizing","Architecting","B
 const thinkVerb = (since, t) => THINK_VERBS[(Number(fnv("th" + Math.floor(since)) % BigInt(THINK_VERBS.length)) + Math.floor(Math.max(0, t - since) / 4) * 7) % THINK_VERBS.length];   // a new word every 4 seconds
 const REPLY_RGB = [255, 140, 220];   // Claude's reply packets (your prompts' packets are the you-layer blue)
 const FILE_CORE = 1.75;              // a file circle's core radius: a third smaller than before, still larger than a tool diamond with its soft halo
-const TOOL_H = .1;                   // tools spread up and down within this much of their plane's height
+const TOOL_H = .13;                  // tools spread up and down within this much of their plane's height
 const TOOL_Y = .2, FILE_Y = -.2;      // the tools plane above the files plane, inside PR #9's middle layer
 const TOOL_R = .42, TOOL_SEP = IS_PHONE ? .042 : .048, YOU_SEP = .085;
 const TOOL_GROUPS = { bg: 2.5, sh: 0, find: 1, web: 2, mcp: 3, skill: 4, gh: 5, br: 5 };   // Bash / Grep+Glob / web / MCP / skills / git: each type has its own area of the tools plane
@@ -1054,7 +1055,7 @@ function build(sess) {
     if (kind === "PostToolUseFailure") { const c = (S.fails.get(ag) || 0) + 1; S.fails.set(ag, c); if (c >= 3) raise(ts, ag, "stuck", "fails", `${c} tool calls failed in a row`); }
     if (kind === "UserPromptSubmit" && ag === "main" && String(e.prompt || "").trim()) S.msgs.push({ ts, user: true, text: String(e.prompt).trim() });
     if (kind === "Typed" && String(e.text || e.preview || "").trim()) S.msgs.push({ ts, user: false, text: String(e.text || e.preview).trim() });
-    if (S.msgs.length > 200) S.msgs.shift();
+    if (S.msgs.length > 5000) S.msgs.shift();
     layerEvent(kind, e, ag, ts, R, S.agents.get(ag)?.color ?? 0);
     talkEvent(kind, e, ag, ts);
     // signals: current thought, error flash, waiting, loop
@@ -1202,12 +1203,11 @@ function usageSamples(s) {
 }
 
 // ---------- the conversation sheet: your prompts (dimmer) and each block of text Claude wrote, newest at the bottom ----------
-let chatOn = false;
 function renderChat(S, now) {
-  const sheet = $("chatsheet"); sheet.hidden = !chatOn; $("chat").classList.toggle("on", chatOn); if (!chatOn) return;
+  if ($("chatsec").classList.contains("min")) return;
   const sess = sessions.get(current), name = (sess?.root ? base(String(sess.root).replace(/[\\/]+$/, "")) + "·" : "") + String(current || "").slice(-6);
   $("chatname").textContent = name;
-  const list = S.msgs.slice(-200), newest = list.length - 1;
+  const list = S.msgs, newest = list.length - 1;
   const html = list.map((m, i) => `<div class="m ${m.user ? "u" : ""} ${i === newest && now - m.ts < 5 ? "fresh" : ""}"><div class="h">${esc(new Date(m.ts * 1000).toLocaleTimeString([], { hour12: false }))} ${m.user ? "you" : esc(name)}</div><div class="b">${esc(m.text)}</div></div>`).join("") || '<div class="muted">no messages yet</div>';
   const el = $("chatlist");
   if (el.dataset.html !== html) { const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 60 || !el.dataset.html; el.innerHTML = html; el.dataset.html = html; if (atEnd) el.scrollTop = el.scrollHeight; }
@@ -1333,11 +1333,11 @@ function animateMoney(dt, wall) {
 }
 
 // ---------- the rotating hexagon network ----------
-let dragA = 0, drag = null, dragEnd = 0;   // the diagram turns with the cursor / finger, on top of its slow spin
+let dragA = 0, dragT = 0, drag = null, dragEnd = 0;   // the diagram turns with the cursor / finger, on top of its slow spin
 const cv = $("net"), ctx = cv.getContext("2d");
 function project(p, angle, aspect) {
   const [s, c] = [Math.sin(angle), Math.cos(angle)];
-  const x = p[0] * c + p[2] * s, z = -p[0] * s + p[2] * c, tilt = .42, ts = Math.sin(tilt), tc = Math.cos(tilt);
+  const x = p[0] * c + p[2] * s, z = -p[0] * s + p[2] * c, tilt = .42 + dragT, ts = Math.sin(tilt), tc = Math.cos(tilt);
   const y = p[1] * tc + z * ts, z2 = -p[1] * ts + z * tc, k = 6 / (6 + z2);
   const [sx, sy] = aspect >= 1 ? [.36 / aspect, .36] : [.36, .36 * aspect];
   return [.5 + x * k * sx, .5 + y * k * sy, Math.max(0, Math.min(1, (1.2 - z2) / 2.4))];
@@ -1986,9 +1986,9 @@ function start() {
   $("session").onchange = (e) => pick(e.target.value, true);
   $("fleet").onclick = () => setFleet(!fleetOn);
   // Tap a fleet card to open that session; tap the prism in active mode to go back to the fleet.
-  cv.style.touchAction = "pan-y";
-  cv.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, a: dragA, moved: false }; });
-  addEventListener("pointermove", (e) => { if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 4) drag.moved = true; if (drag.moved) dragA = drag.a + dx * .008; });
+  cv.style.touchAction = "none";
+  cv.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, a: dragA, t: dragT, moved: false }; });
+  addEventListener("pointermove", (e) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true; if (drag.moved) { dragA = drag.a + dx * .008; dragT = drag.t - dy * .008; } });
   addEventListener("pointerup", () => { if (drag && drag.moved) dragEnd = Date.now(); drag = null; });
   cv.addEventListener("click", (e) => {
     if (Date.now() - dragEnd < 50) return;
@@ -2002,8 +2002,9 @@ function start() {
     }
   });
   $("diff").onclick = () => setDiff(!diffOn);
-  $("chat").onclick = () => { chatOn = !chatOn; if (state) renderChat(state, Date.now() / 1000 - LAG); };
-  $("chatx").onclick = () => { chatOn = false; renderChat(state || { msgs: [] }, 0); };
+  $("resetview").onclick = () => { dragA = 0; dragT = 0; };
+  $("chatmin").onclick = () => { const c = $("chatsec").classList; c.remove("max"); c.toggle("min"); $("chatlist").dataset.html = ""; if (state) renderChat(state, Date.now() / 1000 - LAG); };
+  $("chatmax").onclick = () => { const c = $("chatsec").classList; c.remove("min"); c.toggle("max"); $("chatlist").dataset.html = ""; if (state) renderChat(state, Date.now() / 1000 - LAG); };
   $("budget").value = localStorage.getItem("cbBudget") || "";
   $("budget").oninput = (e) => { localStorage.setItem("cbBudget", e.target.value); renderPanels(); };
   setInterval(() => { refreshSessions(); renderPanels(); }, 2000);
