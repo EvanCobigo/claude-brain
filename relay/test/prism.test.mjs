@@ -220,3 +220,11 @@ test("files: read/write colour, pairs used together, deletions, satellites stay,
   assert.ok(S.layers.pairs.size >= 2, "files met in one turn are paired");
   const bg = S.layers.sets[1].nodes.find((n) => n.key.startsWith("bg:")); assert.ok(bg && bg.bg.id === "bx1" && bg.bg.end != null, "stopped background process");
 });
+
+test("spires: successive signals alternate between Claude's spires", () => {
+  const S = run([ev(100, "UserPromptSubmit", { prompt: Array(40).fill("word").join(" ") })]);
+  const ps = S.talk.waves.filter((w) => w.to[0] === "c"); assert.ok(ps.length >= 6);
+  const used = ps.map((w) => api.routeOf(w).find((r) => r[0] === "p")[1]);
+  for (let i = 1; i < used.length; i++) assert.notEqual(used[i], used[i - 1]);
+  assert.ok(new Set(used).size >= 3);
+});

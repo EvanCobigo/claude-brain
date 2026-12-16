@@ -490,7 +490,8 @@ function build(sess) {
     }
     L.subs.push(fresh); return L.subs.length - 1;
   };
-  const lpush = (p) => { L.pulses.push(p); if (L.pulses.length > 160) L.pulses.splice(0, L.pulses.length - 160); };
+  let rr = 0;   // every signal gets a running number, so successive ones take the spires in turn
+  const lpush = (p) => { p.seq = rr++; L.pulses.push(p); if (L.pulses.length > 160) L.pulses.splice(0, L.pulses.length - 160); };
   const act_ = (l, key, label, what, tag, inbound, test) => ({ l, key, label, what, tag, inbound: !!inbound, test: !!test, after: null, laser: false, pattern: null });
   // things that carry what you want live on the you layer: CLAUDE.md, DESIGN.md, PLAN.md and plan-mode files
   const intentOf = (path) => { const p = String(path).replace(/\\/g, "/"), name = base(p); if (p.includes("/.claude/plans/") || p.startsWith(".claude/plans/")) return ["intent:plan:" + name, name];
@@ -803,6 +804,7 @@ function build(sess) {
 
   // ---- the conversation: prompt packets, reply lasers, permission gate, interrupt, waiting (same rules as src/talk.rs) ----
   const T = S.talk = { packets: [], waves: [], lasers: [], gateAt: null, snapAt: null, waitSince: null, lastTyped: null };
+  for (const arr of [T.waves, T.packets]) { const push = arr.push; arr.push = function (...xs) { for (const x of xs) x.seq = rr++; return push.apply(this, xs); }; }
   // Claude's reply, the way your prompt goes the other way: phrase packets (2 to 5 words each) run from Claude down to a user node, staggered, in their own colour
   const laser = (ts, power, words) => { const node = Number(fnv(ts + "L") % 6n); let at = ts;
     phraseSizes(Math.max(1, words || 1), "r" + ts).forEach((_, k) => { T.waves.push({ from: ["c"], to: ["u", node], start: at, rgb: REPLY_RGB, dur: 1, power, tag: "" }); at += .1 + .08 * Number(fnv("r" + ts + "s" + k) % 100n) / 100; });
@@ -1388,7 +1390,7 @@ function routeOf(pl) {
   if (pl._rt) return pl._rt;
   const h = fnv(String(pl.start) + "|" + pl.to.join(":") + "|" + pl.from.join(":")), raw = [pl.from, ...(pl.via || []), pl.to], ns = [raw[0]]; let q = 0n;
   // a signal arriving at Claude or at you goes in through one of that node's spires (random); what they send leaves straight from the node
-  for (let k = 1; k < raw.length; k++) { const r = raw[k], prev = ns[ns.length - 1], pick = (m) => Number(((h >> (8n * q++)) % BigInt(m) + BigInt(m)) % BigInt(m));
+  for (let k = 1; k < raw.length; k++) { const r = raw[k], prev = ns[ns.length - 1], pick = (m) => pl.seq != null ? (pl.seq + Number(q++)) % m : Number((h >> (8n * q++)) % BigInt(m));
     if (r[0] === "c" && !isSpire(prev)) ns.push(["p", pick(SPIRES)]); else if (r[0] === "y" && prev[0] !== "u") ns.push(["u", pick(6)]); ns.push(r); }
   return pl._rt = ns;
 }
@@ -1553,7 +1555,7 @@ function drawPrism(S, R, o) {
     tr.slice(1).forEach((j, n) => { const i = tr[n]; if (i === j) return; ctx.strokeStyle = rgba(hotMix(LAYER_RGB[1], .15), (.06 + .15 * (n + 1) / tr.length) * k0); line(P(nodePos(S, 1, i)), P(nodePos(S, 1, j))); }); }
   ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineWidth = LINE; ctx.lineCap = "butt";
   // your prompt's phrase packets run from the user nodes up to Claude: just waves, the words are never shown
-  const packetWaves = [...T.packets.map((k) => ({ from: ["u", k.node], via: [["y"]], to: ["c"], start: k.start, rgb: USER, tag: "" })), ...(T.waves || [])];   // a prompt goes you -> Claude along the line between them
+  const packetWaves = [...T.packets.map((k) => ({ from: ["u", k.node], via: [["y"]], to: ["c"], start: k.start, seq: k.seq, rgb: USER, tag: "" })), ...(T.waves || [])];   // a prompt goes you -> Claude along the line between them
   const writes = [], allPulses = [...L.pulses, ...packetWaves], lit2 = .5 + .5 * lit;
   // the connections a signal has passed: bright for a blink, then a slow fade; each runs from one node's colour to the other's
   { const edges = new Map();
