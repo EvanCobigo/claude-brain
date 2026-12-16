@@ -762,7 +762,8 @@ function build(sess) {
       if (!at[i] || at[i][0] !== "n" || !a.key.startsWith("f:")) return;
       if (/^read/.test(a.what) !== post || !a.code) return;   // a read shows its imports when the result is in, an edit when it is made
       let n = 0;
-      for (const pk of importsOf(a.code)) { const j = touch(1, "pk:" + pk, pk, "imported by " + base(a.key.slice(2)), ts, color, origin); if (j < 0) continue;
+      for (const pk of []) {   // packages are gone: only spheres remain
+        const j = touch(1, "pk:" + pk, pk, "imported by " + base(a.key.slice(2)), ts, color, origin); if (j < 0) continue;
         const nd = L.sets[1].nodes[j]; (nd.users || (nd.users = new Set())).add(a.key); if (n++ < 3) lpush(mkPulse([...head, at[i], ["n", 1, j]], ts, "", color)); }
     });
     if (!post) for (const u of urlsOfCall(tool, input, segs)) {   // each URL fetched: a page node on the outer edge, grouped by domain; the light comes back page -> fetch tool -> Claude
@@ -1461,8 +1462,10 @@ const satPhaseMemo = new Map(), satPhase = (tool) => { let v = satPhaseMemo.get(
 const satAct = (x, t) => x.level * Math.pow(.5, Math.max(0, t - x.lt) / 3);
 const satFade = () => 1;   // satellites never fade out: they keep the same minimum brightness as other nodes
 // a satellite sits on its own spot around its search tool's node (on the node itself while it has none)
-const satPos = (S, x) => { const i = S.layers.sets[1].nodes.findIndex((n) => n.key === x.tool); if (i < 0) return null; const p = nodePos(S, 1, i); if (x.slot == null) return p;
-  const a = x.slot * 2.399963 + 6.2832 * satPhase(x.tool) + curT * SAT_SPIN * (satPhase(x.tool) > .5 ? 1 : -1), r = (x.kind === "pt" ? SAT_R : SAT_R * .7) * (1 + .45 * Math.floor(x.slot / 10)); return [p[0] + r * Math.cos(a), p[1] + hOff(x.pattern) * .3, p[2] + r * Math.sin(a)]; };
+const SAT_GROUP = 5;   // a node holds at most 5 satellites; more hang on an overflow node chained to it (5 more each, and so on)
+const satHubPos = (S, tool, i, g) => { let c = nodePos(S, 1, i); for (let k = 1; k <= g; k++) { const a = unit(fnv(tool), 11 + k) * 6.2832; c = [c[0] + SAT_R * 2.4 * Math.cos(a), c[1], c[2] + SAT_R * 2.4 * Math.sin(a)]; } return c; };
+const satPos = (S, x) => { const i = S.layers.sets[1].nodes.findIndex((n) => n.key === x.tool); if (i < 0) return null; const g = Math.floor(x.slot / SAT_GROUP), c = satHubPos(S, x.tool, i, g); if (x.slot == null) return c;
+  const a = (x.slot % SAT_GROUP) * 2 * Math.PI / SAT_GROUP + 6.2832 * satPhase(x.tool) + g * .7 + curT * SAT_SPIN * (satPhase(x.tool) > .5 ? 1 : -1), r = x.kind === "pt" ? SAT_R : SAT_R * .7; return [c[0] + r * Math.cos(a), nodePos(S, 1, i)[1] + hOff(x.pattern) * .3, c[2] + r * Math.sin(a)]; };
 const fnRGB = (x) => { let c = FILE_RGB; if (x.modeT != null) { const age = curT - x.modeT; if (age >= 0 && age < 2.5) { const f = Math.exp(-age / .9) * .9, fc = x.mode === "r" ? READ_RGB : WRITE_RGB; c = c.map((v, i) => v + (fc[i] - v) * f); } } return c; };   // a function flashes cyan when read and amber when edited, like its file
 const boFade = (n, t) => Math.max(0, 1 - Math.max(0, t - n.lastTs) / 150);   // build outputs are faint and fade out slowly after their build
 const satRGB = (x) => x.kind === "tc" ? (x.state === "pass" ? [90, 255, 140] : x.state === "fail" ? [255, 85, 70] : FILE_RGB) : x.kind === "fn" ? fnRGB(x) : TOOL_RGB;   // functions and test cases belong to a file, flags, patterns and commits to a tool
@@ -1506,13 +1509,11 @@ const isSpire = (r) => r[0] === "p" || r[0] === "s";
 function routeOf(pl) {
   if (pl._rt) return pl._rt;
   const h = fnv(String(pl.start) + "|" + pl.to.join(":") + "|" + pl.from.join(":")), raw = [pl.from, ...(pl.via || []), pl.to], ns = [raw[0]]; let q = 0n;
-  // Claude's reply packets leave through a random Claude spire and go straight into "you" (no user spire); a prompt goes out through one of your spires and straight into Claude (no Claude spire)
-  if (pl.from[0] === "c" && pl.to[0] === "y") return pl._rt = [pl.from, ["p", Number(h % BigInt(SPIRES))], pl.to];
-  if (pl.to[0] === "c" && raw.some((x) => x[0] === "y")) return pl._rt = [...(pl.from[0] === "u" ? [pl.from] : [pl.from, ["u", Number(h % 6n)]]), ["y"], pl.to];
-  // a signal arriving at Claude or at you goes in through one of that node's spires (random); what they send leaves straight from the node
+  // a node receives directly and sends out through one of its spires: you -> your spire -> Claude, and Claude -> its spire -> you
   for (let k = 1; k < raw.length; k++) { const r = raw[k], prev = ns[ns.length - 1], pick = (m) => pl.seq != null ? (pl.seq + Number(q++)) % m : Number((h >> (8n * q++)) % BigInt(m));
-    if (r[0] === "c" && !isSpire(prev)) ns.push(["p", pick(SPIRES)]); else if (r[0] === "y" && prev[0] !== "u" && prev[0] !== "n") ns.push(["u", pick(6)]); ns.push(r);
-    if (r[0] === "y" && raw[k + 1] && (raw[k + 1][0] === "c" || isSpire(raw[k + 1]))) ns.push(["u", pick(6)]); }   // prompts reach you directly; you sends them out through one of your spires
+    if (prev[0] === "c" && (r[0] === "y" || r[0] === "u" || (r[0] === "n" && r[1] === 3))) ns.push(["p", pick(SPIRES)]);
+    else if (prev[0] === "y" && r[0] === "c") ns.push(["u", pick(6)]);
+    ns.push(r); }
   return pl._rt = ns;
 }
 const pulseNodes = routeOf;
@@ -1669,7 +1670,7 @@ function drawPrism(S, R, o) {
   }
   // search pattern satellites: small nodes around their tool's node, on a thread to it
   for (const x of L.sats) { const f = satFade(x, t), sp = x.slot != null && f > 0 ? satPos(S, x) : null, ti = loc.get(x.tool); if (!sp || !ti) continue;
-    const act = satAct(x, t), pn = L.sets[1].nodes[ti[1]], pa = pn ? Math.max(nodeAct(pn, t), pass.get("1:" + ti[1]) || 0) : 0; ctx.strokeStyle = rgba(satRGB(x), (.22 + .2 * act + .5 * pa) * f * k0); line(P(nodePos(S, 1, ti[1])), P(sp));   // every connector lights up with its main node
+    const act = satAct(x, t), pn = L.sets[1].nodes[ti[1]], pa = pn ? Math.max(nodeAct(pn, t), pass.get("1:" + ti[1]) || 0) : 0; ctx.strokeStyle = rgba(satRGB(x), (.22 + .2 * act + .5 * pa) * f * k0); line(P(satHubPos(S, x.tool, ti[1], Math.floor(x.slot / SAT_GROUP))), P(sp));   // every connector lights up with its main node
     for (const fk of x.files) { const fl = loc.get(fk); if (fl && (act > .05 || x.kind === "cm")) { ctx.strokeStyle = rgba(TOOL_RGB, (x.kind === "cm" ? .1 : .1 * Math.min(1, act)) * f * k0); line(P(sp), P(nodePos(S, fl[0], fl[1]))); } } }
   // folder hubs: a thin line to everything inside (files and sub-folder hubs); packages: to each file that imports them; build outputs: to the command that made them
   for (const n of L.sets[1].nodes) { if (!n.kind || !["d", "pk", "bo"].includes(n.kind)) continue; const hi = loc.get(n.key); if (!hi) continue; const na = nodeAct(n, t), bf = n.kind === "bo" ? boFade(n, t) : 1; if (bf < .02) continue;
@@ -1702,7 +1703,7 @@ function drawPrism(S, R, o) {
   // Claude writing to something of yours (a plan, CLAUDE.md, a ticked todo): a laser straight down to it
   ctx.lineCap = "round";
   for (const pl of writes) { const age = t - pl.start; if (age > 1.1) continue;
-    const a = P(ptOf(S, pl.from, t)), z = P(ptOf(S, pl.to, t)), head = Math.min(1, age / .07), fade = age < .07 ? 1 : Math.exp(-(age - .07) / .3), tip = lerp(a, z, head);
+    const rt = routeOf(pl), a = P(ptOf(S, pl.from[0] === "c" && rt[1][0] === "p" ? rt[1] : pl.from, t)), z = P(ptOf(S, pl.to, t)), head = Math.min(1, age / .07), fade = age < .07 ? 1 : Math.exp(-(age - .07) / .3), tip = lerp(a, z, head);
     ctx.strokeStyle = rgba(hotMix(LASER, .2 + .5 * fade), (.35 + .5 * fade) * (.5 + .5 * lit)); ctx.lineWidth = .9; line(a, tip);
     if (pl.tag && age < .8) tags.push([tip, pl.tag, LASER, 1 - age / .8]); }
   // replies: a sharp, bright, straight laser from Claude to a user node; it appears at once and fades
@@ -1765,15 +1766,13 @@ function drawPrism(S, R, o) {
       const bof = l === 1 && n.kind === "bo" ? boFade(n, t) : 1; if (bof < .02) continue;   // a deleted file: cracks apart, then fades out
       const bgp = l === 1 && n.bg ? Math.max(0, (.5 + .5 * Math.sin(t * 1.8)) * (n.bg.end != null && t > n.bg.end ? Math.exp(-(t - n.bg.end) / 3) : 1)) : 0;   // a background process pulses slowly while it runs and settles when it stops
       const p = P(nodePos(S, l, slot)), a = Math.max(nodeAct(n, t), pass.get(l + ":" + slot) || 0, bgp * .5), g = nodeGlow(n, t), sc = scarLevel(n, t), c0 = hotMix(baseRGB(l, n), Math.min(.9, a * .7)), c = c0.map((x, q) => Math.round(x + (RED[q] - x) * .65 * sc)), k = nodeAlpha(g, a, p[2], lit, stale(n, t)) * (l === 3 && n.state === "pending" ? .7 : 1) * (bof < 1 ? .5 * bof : 1);
-      const rr = (2.2 + .4 * a) * (.8 + .4 * p[2]) * (W < 520 && l === 1 ? .85 : 1);   // every node is the same size
+      const rr = (2.2 + .4 * a) * .92 * (.8 + .4 * p[2]) * (W < 520 && l === 1 ? .85 : 1);   // every node is the same size
       if (dead >= 0) { const u = Math.min(1, dead / .9), ax = unit(fnv(n.key), 5) * Math.PI, fadeK = dead < .9 ? 1 : Math.max(0, 1 - (dead - .9) / 2.1);
         for (const sg of [-1, 1]) { ctx.fillStyle = rgba(c, k * fadeK * .9); ctx.beginPath(); ctx.arc(p[0] + sg * Math.cos(ax + 1.57) * u * 5, p[1] + sg * Math.sin(ax + 1.57) * u * 5, rr, ax + (sg > 0 ? 0 : Math.PI), ax + (sg > 0 ? Math.PI : 2 * Math.PI)); ctx.fill(); }
         if (dead < 1.2) { ctx.strokeStyle = rgba([255, 235, 200], (1 - dead / 1.2) * .9); ctx.lineWidth = .8; ctx.beginPath(); for (let j = -3; j <= 3; j++) { const q = j / 3 * rr * 1.5, w = j % 2 ? 1.3 : -1.3; ctx.lineTo(p[0] + Math.cos(ax) * q - Math.sin(ax) * w, p[1] + Math.sin(ax) * q + Math.cos(ax) * w); } ctx.stroke(); }
         continue; }
       if (l === 1 && !isMore) { if (n.kind === "d") softCircle(p, c, k, rr, a * 12);
-        else if (n.kind === "pk") { ctx.fillStyle = rgba(c, Math.min(1, k * 1.1)); if (a > .08) { ctx.shadowColor = rgba(c, 1); ctx.shadowBlur = a * 8; } ctx.fillRect(p[0] - rr, p[1] - rr, rr * 2, rr * 2); ctx.shadowBlur = 0; }
-        else if (n.kind === "u") { ctx.fillStyle = rgba(c, k * .25); ctx.beginPath(); ctx.arc(p[0], p[1], rr * 1.8, 0, 7); ctx.fill(); ctx.strokeStyle = rgba(c, k); ctx.lineWidth = 1.1; ctx.beginPath(); ctx.arc(p[0], p[1], rr, 0, 7); ctx.stroke(); }
-        else if (isFileNode(n.key)) softCircle(p, c, k, rr, a * 12); else diamond(p, rgba(c, Math.min(1, k * 1.15)), rr * (1 + .25 * bgp), a * 12 + bgp * 8); }   // files: larger soft circles, tools: small bright diamonds
+        else softCircle(p, c, k, rr * (1 + .25 * bgp), a * 12 + bgp * 8); }   // files: larger soft circles, tools: small bright diamonds
       else dot(p, rgba(c, k), rr, a * 12);
       if (l === 3 && (n.state === "waiting" || n.state === "open")) { ctx.strokeStyle = rgba(c, .6); ctx.lineWidth = .8; ctx.beginPath(); ctx.arc(p[0], p[1], rr + 2.5, 0, 7); ctx.stroke(); }   // open questions and PRs stay ringed
       const picked = !compact && selNode && selNode.l === l && selNode.key === n.key;
@@ -1783,6 +1782,10 @@ function drawPrism(S, R, o) {
     }
   }
   // satellite dots, their patterns (shortened to 16 characters) when just used, and "+N" for a tool's extra ones
+  { const top = new Map(); for (const x of L.sats) if (x.slot != null) top.set(x.tool, Math.max(top.get(x.tool) || 0, Math.floor(x.slot / SAT_GROUP)));
+    for (const [tool, gmax] of top) { const ti = loc.get(tool); if (!ti || !gmax) continue; const pn = L.sets[1].nodes[ti[1]], pa = pn ? Math.max(nodeAct(pn, t), pass.get("1:" + ti[1]) || 0) : 0, col = baseRGB(1, pn || { key: tool });
+      for (let g = 1; g <= gmax; g++) { const p0 = P(satHubPos(S, tool, ti[1], g - 1)), p1 = P(satHubPos(S, tool, ti[1], g));
+        ctx.strokeStyle = rgba(col, (.22 + .5 * pa) * k0); line(p0, p1); softCircle(p1, col, .8 * (.5 + .5 * lit), 2.2 * .92 * (.8 + .4 * p1[2]), pa * 8); } } }
   for (const x of L.sats) { const f = satFade(x, t), sp = x.slot != null && f > 0 ? satPos(S, x) : null; if (!sp) continue; const p = P(sp), act = satAct(x, t);
     dot(p, rgba(hotMix(satRGB(x), Math.min(.8, act * .6)), (.6 + .4 * act) * f * (.5 + .5 * lit)), (x.kind === "cm" ? 1.6 : 1.3) + .5 * act, act * 5);
     if (!compact && act > .25) labels.push([act * 3, p, x.label, satRGB(x), false, .5 * f]); }
@@ -1801,16 +1804,15 @@ function drawPrism(S, R, o) {
   [[0, "▲ CLAUDE", .7, LAYER_RGB[0]], [1, "◆ TOOLS", TOOL_Y, TOOL_RGB], [1, "● FILES", FILE_Y, FILE_RGB], [2, "▼ YOU", -.7, LAYER_RGB[2]]].forEach(([, name, y, col]) => { const p = P([1, y, 0]); put(name, p[0] - 4, p[1], col, .45, true); });
   { // legend: the same shapes and colours as the nodes (tools: warm diamonds, files: cool circles)
     const lx = R.x + 12, ly = R.y + 44, lc = rgba([158, 255, 176], .55); ctx.font = "400 10px ui-monospace, Menlo, monospace"; ctx.textBaseline = "middle";
-    diamond([lx, ly], rgba(TOOL_RGB, .95), 3.6, 0); ctx.fillStyle = lc; ctx.fillText("tools", lx + 10, ly);
+    softCircle([lx, ly], TOOL_RGB, .9, FILE_CORE, 0); ctx.fillStyle = lc; ctx.fillText("tools", lx + 10, ly);
     softCircle([lx, ly + 14], FILE_RGB, .8, FILE_CORE + .4, 0); ctx.fillStyle = lc; ctx.fillText("files", lx + 10, ly + 14);
     dot([lx - 1.5, ly + 28], rgba(TOOL_RGB, .7), 1, 0); dot([lx + 1.5, ly + 29.5], rgba(FILE_RGB, .7), 1, 0); ctx.fillStyle = lc; ctx.fillText("flags · functions · commits", lx + 10, ly + 28);
     softCircle([lx, ly + 42], READ_RGB, .8, FILE_CORE, 0); ctx.fillStyle = lc; ctx.fillText("file read", lx + 10, ly + 42);
     softCircle([lx, ly + 56], WRITE_RGB, .8, FILE_CORE, 0); ctx.fillStyle = lc; ctx.fillText("file written", lx + 10, ly + 56);
     softCircle([lx, ly + 70], HUB_RGB, .9, FILE_CORE, 0); ctx.fillStyle = lc; ctx.fillText("folder", lx + 10, ly + 70);
     dot([lx - 1.5, ly + 84], rgba(FILE_RGB, .7), 1, 0); dot([lx + 1.5, ly + 85.5], rgba(READ_RGB, .8), 1, 0); dot([lx + 4, ly + 83], rgba(WRITE_RGB, .8), 1, 0); ctx.fillStyle = lc; ctx.fillText("function", lx + 10, ly + 84);
-    ctx.fillStyle = rgba(PKG_RGB, .9); ctx.fillRect(lx - 2, ly + 96, 4, 4); ctx.fillStyle = lc; ctx.fillText("package", lx + 10, ly + 98);
-    ctx.strokeStyle = rgba(PAGE_RGB, .9); ctx.lineWidth = 1.1; ctx.beginPath(); ctx.arc(lx, ly + 112, 2.6, 0, 7); ctx.stroke(); ctx.fillStyle = lc; ctx.fillText("web page", lx + 10, ly + 112);
-    softCircle([lx, ly + 126], BUILD_RGB, .4, FILE_CORE * .85, 0); ctx.fillStyle = lc; ctx.fillText("build output", lx + 10, ly + 126);
+    softCircle([lx, ly + 98], PAGE_RGB, .9, FILE_CORE, 0); ctx.fillStyle = lc; ctx.fillText("web page", lx + 10, ly + 98);
+    softCircle([lx, ly + 112], BUILD_RGB, .5, FILE_CORE, 0); ctx.fillStyle = lc; ctx.fillText("build output", lx + 10, ly + 112);
   }
   if (o.replay) put("replay", R.x - 4, R.y + 14, USER, .55, false);
   labels.sort((a, b) => b[0] - a[0]);

@@ -65,10 +65,11 @@ test("hop delay: the light waits HOP_DELAY (0.1 s, one constant) at every node",
   assert.equal(api.pulseLeg(pl, api.HOP + .01 * api.HOP).a[0], "n");      // then it is on the second hop
 });
 
-test("spires: nothing connects straight into Claude; a prompt goes node -> your spire -> you -> Claude (directly)", () => {
+test("spires: nothing connects straight into Claude; a prompt goes node -> you (directly) -> your spire -> Claude; Claude -> its spire -> you", () => {
   const r = api.routeOf({ from: ["c"], via: [["n", 1, 0]], to: ["n", 1, 1], start: 5 }); assert.equal(r.map((x) => x[0]).join(), ["c", "n", "n"].join());
-  const q = api.routeOf({ from: ["n", 3, 0], via: [["y"]], to: ["c"], start: 7 }); assert.equal(q.map((x) => x[0]).join(), ["n", "u", "y", "c"].join());
-  const inb = api.routeOf({ from: ["n", 1, 0], via: [], to: ["c"], start: 3 }); assert.equal(inb.map((x) => x[0]).join(), ["n", "p", "c"].join());
+  const q = api.routeOf({ from: ["n", 3, 0], via: [["y"]], to: ["c"], start: 7 }); assert.equal(q.map((x) => x[0]).join(), ["n", "y", "u", "c"].join());
+  const inb = api.routeOf({ from: ["n", 1, 0], via: [], to: ["c"], start: 3 }); assert.equal(inb.map((x) => x[0]).join(), ["n", "c"].join());
+  const out = api.routeOf({ from: ["c"], via: [], to: ["y"], start: 4 }); assert.equal(out.map((x) => x[0]).join(), ["c", "p", "y"].join());
   const sub = api.routeOf({ from: ["c"], via: [["s", "a1"]], to: ["n", 1, 1], start: 5 }); assert.equal(sub.map((x) => x[0]).join(), ["c", "s", "n"].join());
 });
 
@@ -219,12 +220,12 @@ test("files: read/write colour, pairs used together, deletions, satellites stay,
   const bg = S.layers.sets[1].nodes.find((n) => n.key.startsWith("bg:")); assert.ok(bg && bg.bg.id === "bx1" && bg.bg.end != null, "stopped background process");
 });
 
-test("spires: reply packets leave through random Claude spires and go straight into you", () => {
-  const S = run([ev(100, "Typed", { words: 80, text: "x" })]);
-  const ps = S.talk.waves.filter((w) => w.from[0] === "c" && w.to[0] === "y"); assert.ok(ps.length >= 6);
-  const rts = ps.map((w) => api.routeOf(w)); assert.ok(rts.every((r) => r.map((x) => x[0]).join() === "c,p,y"));
-  assert.ok(new Set(rts.map((r) => r[1][1])).size >= 2);
-  const pr = api.routeOf({ from: ["u", 2], via: [["y"]], to: ["c"], start: 1 }); assert.equal(pr.map((x) => x[0]).join(), "u,y,c", "prompts reach Claude without a Claude spire");
+test("spires: successive prompt packets alternate between your spires", () => {
+  const S = run([ev(100, "UserPromptSubmit", { prompt: Array(40).fill("word").join(" ") })]);
+  const ps = S.talk.waves.filter((w) => w.to[0] === "c"); assert.ok(ps.length >= 6);
+  const used = ps.map((w) => api.routeOf(w).find((r) => r[0] === "u")[1]);
+  for (let i = 1; i < used.length; i++) assert.notEqual(used[i], used[i - 1]);
+  assert.ok(new Set(used).size >= 3);
 });
 
 test("file layer: folder hubs light when a file inside is touched, nest, and link to their files", () => {
@@ -244,16 +245,6 @@ test("file layer: functions from an edit's old_string, a read's line range and a
   assert.ok(foo && foo.kind === "fn" && foo.mode === "w", "edit");
   assert.ok(bar && bar.kind === "fn" && bar.mode === "r", "read range");
   assert.ok(baz && baz.kind === "fn" && baz.mode === "r", "grep hit");
-});
-test("file layer: packages link to every file that imports them", () => {
-  const code = "import React from 'react';\nimport { x } from './local';\nconst fs = require('node:fs');\nimport '@scope/pkg/deep';";
-  same(api.importsOf(code), ["react", "@scope/pkg", "fs"]);
-  same(api.importsOf("from os.path import join\nimport numpy as np\nimport a, b.c\nfrom . import z"), ["os", "a", "b"]);
-  same(api.importsOf("use serde::Serialize;\nuse crate::x;\nuse std::io;\nextern crate rand;"), ["serde", "std", "rand"]);
-  const S = run([pre(100, "Write", { file_path: "/r/a.ts", content: code }, "a"), pre(110, "Write", { file_path: "/r/b.ts", content: "import React from 'react'" }, "b")]);
-  const react = node(S, "pk:react"); assert.ok(react && react.users.has("f:a.ts") && react.users.has("f:b.ts"));
-  assert.ok(routes(S).some((r) => r.join() === "C,f:a.ts,pk:react"), "Claude -> file -> package");
-  assert.ok(Math.hypot(react.pos.x, react.pos.z) < .3, "packages sit in their own inner area");
 });
 test("file layer: web pages sit on the outer edge, grouped by domain, with a real path back to Claude", () => {
   const S = run([pre(100, "WebFetch", { url: "https://docs.rs/serde/latest/serde/" }, "a"), pre(110, "Bash", { command: "curl -s https://docs.rs/tokio" }, "b"), pre(120, "Bash", { command: "curl https://example.com/x?y=1" }, "c")]);
@@ -275,16 +266,28 @@ test("file layer: a build's output files hang on its command and fade", () => {
   assert.ok(routes(S).some((r) => r.join() === "C,sh:npm,bo:dist/index.html"));
   assert.ok(!node(S, "bo:dist/index.html") || !node(S, "f:dist/index.html"), "not a file node");
 });
-test("file layer: packages are never folded away", () => {
-  const pairs = []; for (let i = 0; i < 130; i++) pairs.push(pre(100 + i, "Write", { file_path: `/r/a.ts`, content: `import x from 'pkg${i}'` }, "w" + i));
-  const S = run(pairs), pk = S.layers.sets[1].nodes.filter((n) => n.kind === "pk");
-  assert.equal(pk.length, 130); assert.equal(S.layers.sets[1].folded.size, 0);
-  const P2 = api.build(session(pairs)); assert.ok(P2);
-});
-
 test("folder hubs are parents: their files surround them and sit slightly below", () => {
   const S = run([pre(100, "Read", { file_path: "/r/src/a.rs" }, "a"), pre(101, "Read", { file_path: "/r/src/b.rs" }, "b")]);
   const hub = node(S, "d:src"), f = node(S, "f:src/a.rs"); assert.ok(hub && f.hubNode === hub && node(S, "f:src/b.rs").hubNode === hub);
   for (let i = 0; i < 80; i++) api.stepNodes(S, 100 + i);
   assert.ok(api.nodePos(S, 1, S.layers.sets[1].nodes.indexOf(f))[1] < api.nodePos(S, 1, S.layers.sets[1].nodes.indexOf(hub))[1], "below the hub");
+});
+
+test("no package nodes: imports make no node", () => {
+  const S = run([pre(100, "Write", { file_path: "/r/a.ts", content: "import x from 'pkg'" }, "w")]);
+  assert.equal(S.layers.sets[1].nodes.filter((n) => n.kind === "pk").length, 0);
+});
+
+test("satellites: at most 5 per node; the rest hang on chained overflow nodes", () => {
+  const S = run([pre(100, "Bash", { command: "tool -a -b -c -d -e -f -g -h -i -j -k" }, "a")]);
+  const slots = S.layers.sats.filter((x) => x.tool === "sh:tool").map((x) => x.slot); assert.equal(slots.length, 11);
+  const groups = {}; for (const s of slots) groups[Math.floor(s / api.SAT_GROUP)] = (groups[Math.floor(s / api.SAT_GROUP)] || 0) + 1;
+  assert.equal(groups[0], 5); assert.equal(groups[1], 5); assert.equal(groups[2], 1);
+});
+
+test("spires: reply packets leave through Claude spires and go straight into you", () => {
+  const S = run([ev(100, "Typed", { words: 80, text: "x" })]);
+  const ps = S.talk.waves.filter((w) => w.from[0] === "c" && w.to[0] === "y"); assert.ok(ps.length >= 6);
+  const rts = ps.map((w) => api.routeOf(w)); assert.ok(rts.every((r) => r.map((x) => x[0]).join() === "c,p,y"));
+  assert.ok(new Set(rts.map((r) => r[1][1])).size >= 2);
 });
