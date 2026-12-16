@@ -136,6 +136,7 @@ test("the new you nodes: todo items, prompts (their packets rise from the node),
   const i = S.layers.sets[3].nodes.indexOf(pn); assert.ok(S.talk.waves.filter((w) => w.from[1] === 3 && w.from[2] === i).length >= 2 && S.talk.packets.length === 0, "packets rise from the prompt's node, not from a random user node");
   assert.equal(node(S, "appr:141").state, "allowed"); assert.equal(node(S, "appr:151").state, "denied");
   assert.ok(!node(S, "f:.env").scar, "a refused tool is not a failure of the tool");
+  assert.ok(S.talk.waves.every((w) => Array.isArray(w.rgb) && w.rgb.length === 3), "every wave has an rgb colour the drawing can use");
   assert.equal(node(S, "ask:160").state, "waiting");
   assert.match(node(S, "pr:acme/api#12").label, /^#12 Rotate tokens/); assert.equal(node(S, "pr:acme/api#12").state, "open");
   const S2 = run([pre(160, "AskUserQuestion", q, "q"), post(170, "AskUserQuestion", q, "q", {}), pre(180, "Bash", pr, "p"), post(181, "Bash", pr, "p", { stdout: "https://github.com/acme/api/pull/12" }), pre(200, "Bash", mg, "m"), post(201, "Bash", mg, "m", {})]);
