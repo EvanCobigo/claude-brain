@@ -1,33 +1,53 @@
 # claude-brain: design rules
 
-claude-brain is a read-only live visualizer for Claude Code sessions: a PC terminal view (Rust) and an iPhone viewer (relay/src/viewer.html) fed through the relay. It never steers Claude.
+claude-brain is a read-only live visualizer for Claude Code sessions. The web viewer (relay/src/viewer.html), fed through the relay, is the only view, for desktop browsers and iPhone. The Rust code collects events (hooks, transcript reading, relay) and is changed only for that. The PC terminal view and the Windows exe are frozen: don't change or rebuild them. It never steers Claude.
+
+## Baseline
+- PR #9's look is the baseline. New features are added on top of it and must not change it: the same prism size and scale on screen, panel widths and font sizes; the same node positions, shapes and movement for PR #9's nodes (files drift as they did, the small ring of user nodes around "you" and the ring of handed-over nodes are as they were); nodes are always visible (no hide-until-signal, no fade-out); tapping a node shows its last five actions and there is no hover handler. Compare with `git show 2b25b19:relay/src/viewer.html` before changing anything visual.
+- If a feature can't fit without changing that look, leave it out and tell the user which.
+- The exceptions the user asked for: the middle layer is split into a tools plane (warm diamonds in small clumps by type) above a files plane (larger cool circles, spread as before), with a legend, and the hop delay is 0.4 s.
 
 ## Always
-- Every feature goes in both views. The iPhone version is subtler. Keep the hacker-terminal style.
-- Counts are per session (keyed by session_id): tokens, dollars, "+N" gains, cost per prompt and the context bar follow the session being viewed. Only the fleet view, the 5-hour gauge and the limit warning sum across sessions.
+- Every feature goes in the web viewer and works in a desktop browser and on iPhone, in PR #9's hacker-terminal style.
+- Counts are per session (keyed by session_id): tokens, dollars, "+N" gains, cost per prompt, cache meter and the context bar follow the session being viewed. Only the fleet view, the 5-hour gauge and the limit warning sum across sessions.
 - Anything estimated (5-hour gauge, learned limit, limit warning) is labelled as an estimate, and the method is in the README.
-- Nothing on screen moves constantly without meaning. Motion means something happened.
+- Motion follows PR #9: the prism turns slowly and nodes drift as they did; ambient mode replays the day dimmed when no session is running.
 
 ## The prism
-- Three layers, distinct, each node with a small height offset (about ±15% of the layer gap) seeded from its name so it never jumps.
-- Top, Claude's mind: neuron cluster, thinking pulse and timer, subagent hexagon. No other nodes.
-- Middle, everything Claude uses: repos, connectors, skills, web, local files (including ones Claude creates), shell commands. A loose constellation, not a ring or shape. Positions seeded from names; often-used nodes drift toward Claude (with a minimum distance), unused ones drift out and dim slightly. Co-use lines link nodes touched by one action. Lights travel through several nodes only when the action really passed through them.
-- Search patterns: each Grep or Glob pattern is a small satellite node clustered around its search tool's node (up to 8 per tool, the rest counted as "+N"), its pattern shortened to about 16 characters. A satellite is hidden until its pattern is used, and goes after a minute without use (full for 40 s, then fading). The path is Claude → search tool → pattern → each matched file that has a node.
-- Bottom, the user: a central "you" node with a small ring of user nodes. Things handed to the user (artifacts, screenshots, files) and things carrying the user's intent (plan file, CLAUDE.md, todo list) live here. Each screenshot node keeps a faint line to "you" while it is visible; the line lights up when the screenshot lands and fades with the node.
-- Lines that say where something came from: read → edit (from each file read in the 2 minutes before an edit to the edited file) and error → fix (from a failed command to each file edited before it ran again: red until the re-run passes, then it flashes green and fades). They are drawn as slower, dimmer lights than tool paths, so the two are easy to tell apart.
-- Every line between nodes follows three rules: it is drawn only between nodes that are visible, only for something that really happened, and it fades with its nodes.
-- Rotation is slow and stops under the mouse.
+Three layers as in PR #9, the middle one split into two planes.
+
+1. Claude: neuron cluster, thinking pulse and timer, a glow that deepens with thinking tokens, and the subagent hexagon. No other nodes.
+2. Tools and files (PR #9's "uses" layer, as two planes):
+   - Tools, the upper plane: shell command names, web domains, connectors, skills, repos and git branches. One node per name. Tools are small bright warm diamonds packed tightly into a small clump near the centre of the plane (about a third of its radius), one clump per type (Bash, Grep/Glob, web, MCP and skills). Read/Edit/Write make no tool node: they go straight to the file.
+   - Files, the lower plane: one node per file read, edited, created or named in a command, as larger soft cool circles, scattered and drifting exactly as PR #9's nodes did.
+   - Up to about 300 nodes each for tools and for files in a desktop browser and 120 on iPhone, folding into "+N" past that. A legend in the view shows the same shapes and colours.
+   - Satellites (tiny dots) around their parent, up to 8 each with "+N" for the rest, shown by the same timing as PR #9's search-pattern satellites: each command's flags (as written, never their values), each search tool's patterns, the functions an edit changed and the test cases of a test file around their file (green for pass, red for fail), and each commit made in the session around its git branch (with faint lines to the files it included).
+3. You: PR #9's central "you" node, ring of user nodes and ring of handed-over nodes (artifacts, screenshots, files, plan file, CLAUDE.md, DESIGN.md, PLAN.md, the todo list) exactly as they were, plus new nodes placed among them: each todo item (dim when added, lit when Claude starts it, a laser when ticked), each prompt (its phrase packets rise from it), each permission the user allowed (green) or denied (red), each question Claude asked (ringed while it waits), each PR the session opens (`#12 title`, a laser from Claude, then merged or closed). Caps in a desktop browser: 30 todo items, 20 prompts, 20 approvals, 10 questions, 10 PRs, about half that on iPhone, newest kept, older ones folding into "+N".
+
+Paths (a light only passes through nodes the action really went through; never invent a hop):
+- Command with flags on a file: Claude → command → flag → file, then back file → flag → command → Claude. One light per flag. With flags but no file: Claude → command → flag and back.
+- git commit: Claude → git → branch → the new commit.
+- Search: Claude → search tool → pattern → each matched file that has a node.
+- Direct Read, Edit or Write: straight between Claude and the file. Subagents: Claude → hexagon → command → …
+- Test results return test case → file → command → Claude.
+- Hop by hop: the light waits 0.4 s (one constant, HOP_DELAY) at each node, which pulses as it arrives.
+- Approvals: a wave from the approval node up to Claude. Questions: a laser down when asked, a wave up when answered.
+- Unchanged from PR #9: read → edit lines, error → fix lines, screenshot lines, error scars, the web search trail, co-use lines.
 
 ## Messages
-- User to Claude: each prompt is split into phrase packets of 2 to 5 words, each a wave from a random user node up to Claude, staggered. Words are never shown in the prism.
+- User to Claude: each prompt is split into phrase packets of 2 to 5 words, each a wave from that prompt's node up to Claude, staggered. Words are never shown in the prism.
 - Claude to user: each finished block of reply text is a laser from Claude down to a random user node, brighter for longer text.
 - The transcript side panel is the only place message text is shown.
+- Reading a plan file or CLAUDE.md sends a wave up from its "you" node; writing one sends a laser down to it (as in PR #9).
 
-## Money
+## Money and limits
 - No money tube or $ pipes. Dollars are a plain counter beside tokens, with a fading "+$0.03", and "of $40" with a budget.
+- Context bar: (input_tokens + cache_read_input_tokens + cache_creation_input_tokens) of the latest assistant message, divided by the model's window (1M for ids ending in [1m], or once a session passes 200k; 200k otherwise).
+- Cache meter: share of input tokens read from cache, with a flag on a sudden drop.
+- 5-hour gauge fills against a ceiling learned from past limit hits; the limit warning only warns and never blocks.
 
 ## How to work
 - Read README.md and only the files the change needs.
-- Run cargo test and "claude-brain demo", check the phone viewer with the demo, add new events to the demo, and test against a real session where possible.
-- Rebuild claude-brain.exe. Open a PR and never merge. Take one screenshot of each view at the end.
+- Run cargo test and `cd relay && npm test`, check the web viewer with the demo (`relay/dev-relay.mjs` and `claude-brain demo-feed`) in a desktop-size and an iPhone-size browser window next to PR #9's viewer, add new events to the demo, and test against a real session where possible.
+- Open a PR and never merge. Take one screenshot at desktop size and one at iPhone size at the end, side by side with PR #9.
 - Update the README and this file when a design decision changes.
