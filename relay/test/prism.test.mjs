@@ -41,8 +41,9 @@ test("path: a command with flags but no file goes there and back; one light per 
 });
 test("path: a direct Read, Edit or Write goes straight from Claude to the file", () => {
   const S = run([pre(100, "Read", { file_path: "/r/src/a.rs" }), pre(110, "Edit", { file_path: "/r/src/a.rs", old_string: "a", new_string: "b" })]);
-  same(routes(S)[0], ["f:src/a.rs", "C"]);   // as in PR #9 a read flows from the file to Claude; an edit goes from Claude to the file
-  same(routes(S)[1], ["C", "f:src/a.rs"]);
+  same(routes(S)[0], ["f:src/a.rs", "d:src", "C"]);   // the file sits under its folder hub: the light routes through it
+  //   // as in PR #9 a read flows from the file to Claude; an edit goes from Claude to the file
+  same(routes(S)[1], ["C", "d:src", "f:src/a.rs"]);
 });
 test("path: a subagent's command goes Claude -> hexagon -> command -> flag -> file", () => {
   const S = run([[100, { hook_event_name: "PreToolUse", agent_id: "ag1", agent_type: "Plan", tool_name: "Bash", tool_input: { command: "cat -n a.rs" }, tool_use_id: "q" }]]);
@@ -51,7 +52,7 @@ test("path: a subagent's command goes Claude -> hexagon -> command -> flag -> fi
 test("path: search goes Claude -> tool -> pattern -> each matched file that has a node (as in PR #9)", () => {
   const g = { pattern: "fn rotate" }, resp = { filenames: ["/r/src/a.rs", "/r/src/none.rs"] };
   const S = run([pre(90, "Read", { file_path: "/r/src/a.rs" }), pre(100, "Grep", g, "g"), post(101, "Grep", g, "g", resp)]), rs = routes(S).map((r) => r.join());
-  assert.ok(rs.includes("C,find:Grep,sat:find:Grep|fn rotate")); assert.ok(rs.includes("C,find:Grep,sat:find:Grep|fn rotate,f:src/a.rs"));
+  assert.ok(rs.includes("C,find:Grep,sat:find:Grep|fn rotate")); assert.ok(rs.includes("C,find:Grep,sat:find:Grep|fn rotate,d:src,f:src/a.rs"));
   assert.ok(!rs.some((r) => r.includes("none.rs")));
 });
 
@@ -65,8 +66,9 @@ test("hop delay: the light waits HOP_DELAY (0.1 s, one constant) at every node",
 });
 
 test("spires: nothing connects straight into Claude; a prompt goes node -> you -> your small node -> spire -> Claude", () => {
-  const r = api.routeOf({ from: ["c"], via: [["n", 1, 0]], to: ["n", 1, 1], start: 5 }); assert.equal(r.map((x) => x[0]).join(), ["c", "p", "n", "n"].join());
-  const q = api.routeOf({ from: ["n", 3, 0], via: [["y"]], to: ["c"], start: 7 }); assert.equal(q.map((x) => x[0]).join(), ["n", "y", "u", "p", "c"].join());
+  const r = api.routeOf({ from: ["c"], via: [["n", 1, 0]], to: ["n", 1, 1], start: 5 }); assert.equal(r.map((x) => x[0]).join(), ["c", "n", "n"].join());
+  const q = api.routeOf({ from: ["n", 3, 0], via: [["y"]], to: ["c"], start: 7 }); assert.equal(q.map((x) => x[0]).join(), ["n", "u", "y", "p", "c"].join());
+  const inb = api.routeOf({ from: ["n", 1, 0], via: [], to: ["c"], start: 3 }); assert.equal(inb.map((x) => x[0]).join(), ["n", "p", "c"].join());
   const sub = api.routeOf({ from: ["c"], via: [["s", "a1"]], to: ["n", 1, 1], start: 5 }); assert.equal(sub.map((x) => x[0]).join(), ["c", "s", "n"].join());
 });
 
@@ -148,17 +150,14 @@ test("tools and files are separate layers: tools clump by type near the centre, 
   for (let i = 0; i < 50; i++) { S.phys.t = Date.now() / 1000 - .5; api.stepNodes(S, 600); }
   for (const n of tools) same([n.pos.x, n.pos.z], before.get(n.key));            // a tool stays in its clump
 });
-test("caps: 300 tools and 300 files on a desktop, 120 on an iPhone, the rest fold into +N", () => {
-  assert.equal(api.CAP_KIND, 300); assert.equal(P.api.CAP_KIND, 120);
+test("no caps in practice: every tool and file keeps its node, and nothing folds into +N", () => {
   const mk = (n) => [...Array.from({ length: n }, (_, i) => pre(100 + i, "Read", { file_path: `/r/f${i}.rs` }, "r" + i)), ...Array.from({ length: n }, (_, i) => pre(100 + n + i, "Bash", { command: `tool${i}` }, "b" + i))];
-  const S = run(mk(310)), set = S.layers.sets[1]; assert.equal(set.nodes.filter((n) => api.isFileNode(n.key)).length, 300); assert.equal(set.nodes.filter((n) => !api.isFileNode(n.key)).length, 300); assert.equal(set.folded.size, 20);
-  init(P.api); const S2 = P.api.build(session(mk(130))); init(api); const set2 = S2.layers.sets[1];
-  assert.equal(set2.nodes.filter((n) => P.api.isFileNode(n.key)).length, 120); assert.equal(set2.folded.size, 20);
+  const S = run(mk(310)), set = S.layers.sets[1]; assert.equal(set.nodes.filter((n) => api.isFileNode(n.key)).length, 310); assert.equal(set.nodes.filter((n) => !api.isFileNode(n.key)).length, 310); assert.equal(set.folded.size, 0);
 });
 
-test("satellites: flags (up to 8 per command), functions of an edit, test cases of a test file", () => {
+test("satellites: flags (no cap), functions of an edit, test cases of a test file", () => {
   const S = run([pre(100, "Bash", { command: "tool -a -b -c -d -e -f -g -h -i -j" }, "a")]);
-  assert.equal(S.layers.sats.filter((x) => x.tool === "sh:tool").length, 8);
+  assert.equal(S.layers.sats.filter((x) => x.tool === "sh:tool").length, 10);
   const code = "#[test]\nfn refresh_rotates() {}\nfn rotate_token() {}\n";
   const S2 = run([pre(100, "Write", { file_path: "/r/tests/auth_test.rs", content: code }, "w"), pre(110, "Edit", { file_path: "/r/src/t.rs", old_string: "", new_string: "fn issue_pair() {}\n" }, "e")]);
   assert.equal(sat(S2, "f:tests/auth_test.rs|refresh_rotates").kind, "tc"); assert.equal(sat(S2, "f:tests/auth_test.rs|rotate_token").kind, "fn"); assert.equal(sat(S2, "f:src/t.rs|issue_pair").kind, "fn");
@@ -220,6 +219,14 @@ test("files: read/write colour, pairs used together, deletions, satellites stay,
   const bg = S.layers.sets[1].nodes.find((n) => n.key.startsWith("bg:")); assert.ok(bg && bg.bg.id === "bx1" && bg.bg.end != null, "stopped background process");
 });
 
+test("spires: successive signals alternate between Claude's spires", () => {
+  const S = run([ev(100, "UserPromptSubmit", { prompt: Array(40).fill("word").join(" ") })]);
+  const ps = S.talk.waves.filter((w) => w.to[0] === "c"); assert.ok(ps.length >= 6);
+  const used = ps.map((w) => api.routeOf(w).find((r) => r[0] === "p")[1]);
+  for (let i = 1; i < used.length; i++) assert.notEqual(used[i], used[i - 1]);
+  assert.ok(new Set(used).size >= 3);
+});
+
 test("file layer: folder hubs light when a file inside is touched, nest, and link to their files", () => {
   const S = run([pre(100, "Read", { file_path: "/r/src/a/b/x.rs" }, "a"), pre(110, "Edit", { file_path: "/r/src/a/y.rs", old_string: "a", new_string: "b" }, "b")]);
   const hub = node(S, "d:src/a/b"), up = node(S, "d:src/a");
@@ -268,9 +275,9 @@ test("file layer: a build's output files hang on its command and fade", () => {
   assert.ok(routes(S).some((r) => r.join() === "C,sh:npm,bo:dist/index.html"));
   assert.ok(!node(S, "bo:dist/index.html") || !node(S, "f:dist/index.html"), "not a file node");
 });
-test("file layer: the new kinds fold into +N past their own cap", () => {
+test("file layer: packages are never folded away", () => {
   const pairs = []; for (let i = 0; i < 130; i++) pairs.push(pre(100 + i, "Write", { file_path: `/r/a.ts`, content: `import x from 'pkg${i}'` }, "w" + i));
   const S = run(pairs), pk = S.layers.sets[1].nodes.filter((n) => n.kind === "pk");
-  assert.equal(pk.length, 80); assert.ok(S.layers.sets[1].folded.size >= 50);
+  assert.equal(pk.length, 130); assert.equal(S.layers.sets[1].folded.size, 0);
   const P2 = api.build(session(pairs)); assert.ok(P2);
 });

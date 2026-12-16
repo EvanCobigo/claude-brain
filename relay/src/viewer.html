@@ -229,12 +229,13 @@ function summary(tool, input) {
 const IS_PHONE = (() => { const f = globalThis.__CB_PHONE; if (f !== undefined) return !!f; try { return /iPhone|iPod/.test(navigator.userAgent) || innerWidth < 600; } catch (e) { return false; } })();
 const HOP_DELAY = .1;        // seconds a light waits at every node on its way (the one tunable for the pause)
 const HOP_TRAVEL = .5;       // seconds a light takes to cross one hop
-const MAX_SATS = 8;          // satellites one parent shows; the rest are counted as "+N"
-const CAP_KIND = IS_PHONE ? 120 : 300;   // tools and files each hold this many nodes before folding into "+N"
+const MAX_SATS = 40;          // satellites one parent shows; the rest are counted as "+N"
+const CAP_KIND = IS_PHONE ? 1200 : 3000;   // no "+N" nodes and no cap in practice: this is only a ceiling so the physics stays smooth
+//   // tools and files each hold this many nodes before folding into "+N"
 const YOU_CAPS = { todo: 30, prompt: 20, appr: 20, ask: 10, pr: 10 };
-const youCap = (key) => Math.max(3, Math.round((YOU_CAPS[String(key).split(":")[0]] || 24) * (IS_PHONE ? .5 : 1)));
+const youCap = () => 1000;
 const isFileNode = (k) => /^(f|d|pk|u|bo):/.test(String(k));   // everything on the files plane: files, folder hubs, packages, web pages, build outputs
-const CAP_AUX = IS_PHONE ? 40 : 80;   // folder hubs, packages, web pages and build outputs each hold this many before folding into "+N"
+const CAP_AUX = 3000;   // folder hubs, packages, web pages and build outputs each hold this many before folding into "+N"
 const PKG_RGB = [190, 150, 255], PAGE_RGB = [130, 175, 215], BUILD_RGB = [190, 165, 130];   // packages violet squares, web pages blue-grey rings (flash cyan), build outputs faint tan
 const TOOL_RGB = [255, 176, 60], FILE_RGB = [110, 150, 255];   // tools: warm, files: cool (the legend uses the same)
 const READ_RGB = [60, 225, 255], WRITE_RGB = [255, 150, 40];   // a file flashes cyan when read and amber when written; its resting colour drifts toward whichever it gets more
@@ -511,7 +512,7 @@ function build(sess) {
     const grp = (k) => !isFileNode(k) ? "t" : k.startsWith("f:") ? "f" : kindOfKey(k), pool = l === 1 ? set.nodes.filter((x) => grp(x.key) === grp(key)) : l === 3 ? set.nodes.filter((x) => x.kind === n.kind) : set.nodes, cap = l === 1 ? (/^[tf]$/.test(grp(key)) ? CAP_KIND : CAP_AUX) : l === 3 ? youCap(key) : CAP_BOT;
     if (pool.length < cap) { set.nodes.push(n); placeNew(set, l, n); return set.nodes.length - 1; }
     let victim = pool[0]; for (const x of pool) { if (l === 3 ? x.lastTs < victim.lastTs : (x.count < victim.count || (x.count === victim.count && x.lastTs < victim.lastTs))) victim = x; }
-    const v = set.nodes.indexOf(victim), old = victim; set.nodes[v] = n; placeNew(set, l, n); set.more.count += old.count; set.more.lastTs = Math.max(set.more.lastTs, old.lastTs); set.folded.add(old.key);
+    const v = set.nodes.indexOf(victim), old = victim; set.nodes[v] = n; placeNew(set, l, n); 
     return v;
   };
   const markRW = (n, m, ts) => { if (!n || !m) return; if (m === "r") n.rd = (n.rd || 0) + 1; else { n.wr = (n.wr || 0) + 1; n.deleted = null; } n.mode = m; n.modeT = ts + 2 * HOP; };
@@ -527,7 +528,8 @@ function build(sess) {
     }
     L.subs.push(fresh); return L.subs.length - 1;
   };
-  const lpush = (p) => { L.pulses.push(p); if (L.pulses.length > 160) L.pulses.splice(0, L.pulses.length - 160); };
+  let rr = 0;   // every signal gets a running number, so successive ones take the spires in turn
+  const lpush = (p) => { p.seq = rr++; L.pulses.push(p); if (L.pulses.length > 160) L.pulses.splice(0, L.pulses.length - 160); };
   const act_ = (l, key, label, what, tag, inbound, test) => ({ l, key, label, what, tag, inbound: !!inbound, test: !!test, after: null, laser: false, pattern: null });
   // things that carry what you want live on the you layer: CLAUDE.md, DESIGN.md, PLAN.md and plan-mode files
   const intentOf = (path) => { const p = String(path).replace(/\\/g, "/"), name = base(p); if (p.includes("/.claude/plans/") || p.startsWith(".claude/plans/")) return ["intent:plan:" + name, name];
@@ -668,11 +670,11 @@ function build(sess) {
   const noteRead = (key, ts) => { L.reads = L.reads.filter(([k]) => k !== key); L.reads.push([key, ts]); if (L.reads.length > 40) L.reads.shift(); };
   // a pattern was used: its satellite appears (hidden until used) or is refreshed
   const touchSat = (tool, pattern, ts, kind, label) => {
-    const key = tool + "|" + pattern, used = L.sats.filter((x) => x.tool === tool && x.slot != null).map((x) => x.slot); let free = null; for (let k = 0; k < SAT_MAX; k++) if (!used.includes(k)) { free = k; break; }
+    const key = tool + "|" + pattern, used = L.sats.filter((x) => x.tool === tool && x.slot != null).map((x) => x.slot); let free = null; for (let k = 0; k < 5000; k++) if (!used.includes(k)) { free = k; break; }
     const takeSlot = () => { if (free != null) return free; let old = null; for (const x of L.sats) if (x.tool === tool && x.slot != null && x.key !== key && (!old || x.last < old.last)) old = x; if (!old) return null; const k = old.slot; old.slot = null; return k; };   // satellites never vanish: the least recently used one folds into "+N" when all eight spots are taken
     const sat = L.sats.find((x) => x.key === key);
     if (sat) { sat.count++; sat.last = ts; sat.level = Math.min(1, satAct(sat, ts) + .8); sat.lt = ts; if (sat.slot == null) sat.slot = takeSlot(); }
-    else { L.sats.push({ key, tool, pattern, kind: kind || "pt", label: label || oneLine(pattern, 16), count: 1, last: ts, level: .8, lt: ts, slot: null, files: [], state: null }); L.sats[L.sats.length - 1].slot = takeSlot(); if (L.sats.length > 400) L.sats.shift(); }
+    else { L.sats.push({ key, tool, pattern, kind: kind || "pt", label: label || oneLine(pattern, 16), count: 1, last: ts, level: .8, lt: ts, slot: null, files: [], state: null }); L.sats[L.sats.length - 1].slot = takeSlot(); if (L.sats.length > 2000) L.sats.shift(); }
     return key; };
   const satMode = (sk, m, ts) => { const so = L.sats.find((x) => x.key === sk); if (so && m) { so.mode = m; so.modeT = ts + 2 * HOP; } };   // a function flashes cyan or amber like its file
   const mkPulse = (path, start, tag, color) => ({ from: path[0], to: path[path.length - 1], via: path.slice(1, -1), start, tag, color, laser: false });
@@ -751,11 +753,12 @@ function build(sess) {
     else if (tool === "Bash") { for (const p of segs) if (FETCHERS.includes(p.prog)) for (const t of p.toks) add(String(t).replace(/^["'`]+|["'`]+$/g, "")); }
     else if (tool.startsWith("mcp__") && /browser|playwright|puppeteer|chrome|navigate/i.test(tool)) add(input.url);
     return out; };
+  // the folder hub a file sits under (if it has one yet): signals to the file route through it
+  const hubRef = (fileKey) => { const parts = fileKey.slice(2).split("/"); parts.pop(); if (!parts.length) return null; const j = L.sets[1].nodes.findIndex((n) => n.key === "d:" + parts.join("/")); return j >= 0 ? ["n", 1, j] : null; };
   const fileLayer = (e, tool, acts, at, head, post, ts, color, ag) => {
     const input = e.tool_input || {}, origin = ag === "main" ? ["c"] : ["s", ag], segs = tool === "Bash" ? shSplit(String(input.command || "")).map(parseSeg).filter(Boolean) : [];
     acts.forEach((a, i) => {
       if (!at[i] || at[i][0] !== "n" || !a.key.startsWith("f:")) return;
-      if (!post) hubFor(a.key, actMode(a, tool), ts, color);
       if (/^read/.test(a.what) !== post || !a.code) return;   // a read shows its imports when the result is in, an edit when it is made
       let n = 0;
       for (const pk of importsOf(a.code)) { const j = touch(1, "pk:" + pk, pk, "imported by " + base(a.key.slice(2)), ts, color, origin); if (j < 0) continue;
@@ -831,7 +834,7 @@ function build(sess) {
         for (const f of (Array.isArray(e.tool_response?.filenames) ? e.tool_response.filenames : []).slice(0, 40)) { const key = "f:" + R(f), j = L.sets[1].nodes.findIndex((n) => n.key === key); if (j >= 0 && !hit.some((h) => h[0] === key)) hit.push([key, j]); }
         for (const [key, j] of hit.slice(0, 8)) { markRW(L.sets[1].nodes[j], "r", ts); hubFor(key, "r", ts, color); }
         grepFns(respText(e.tool_response), hit, ts, R);
-        for (const [key, j] of hit.slice(0, 8)) lpush(mkPulse([head, at[i], sat, ["n", 1, j]], ts, base(key.slice(2)), color));
+        for (const [key, j] of hit.slice(0, 8)) { const h = hubRef(key); lpush(mkPulse([head, at[i], sat, ...(h ? [h] : []), ["n", 1, j]], ts, base(key.slice(2)), color)); }
         const sObj = L.sats.find((x) => x.key === sk); if (sObj) sObj.files = hit.map((h) => h[0]);
       });
       // flags: Claude -> command -> flag -> file (one light per flag), and the result returns the same way; functions and test cases hang on their file
@@ -847,6 +850,7 @@ function build(sess) {
           if (post) { const sk2 = touchSat(a.key, nm, ts, k2); if (k2 === "fn") satMode(sk2, a.fnMode, ts); else L.tcOwner.set(nm, a.key); }
           const sk = a.key + "|" + nm; if (L.sats.some((x) => x.key === sk) && n++ < 4) lpush(mkPulse([...head, at[i], ["t", sk]], ts, k2 === "fn" ? nm : "", color)); } }
       });
+      if (!post) acts.forEach((a, i) => { if (at[i] && at[i][0] === "n" && a.key.startsWith("f:")) hubFor(a.key, actMode(a, tool), ts, color); });
       for (const [i, steps] of buildPaths(ag, acts, lead)) {
         const a = acts[i], path = [];
         if (!post && a.pattern) continue; // its path was drawn above
@@ -857,6 +861,7 @@ function build(sess) {
           else path.push(st);
         }
         if (path.length < 2 || !at[i]) continue;
+        if (a.l === 1 && a.key.startsWith("f:")) { const h = hubRef(a.key); if (h) path.splice(path.length - 1, 0, h); }   // Claude -> folder hub -> file
         if (post) {
           // what came back: a token count flowing in to the agent, the way it went out
           if (toks < 25 || (!a.inbound && a.l === 2)) continue;
@@ -891,6 +896,7 @@ function build(sess) {
 
   // ---- the conversation: prompt packets, reply lasers, permission gate, interrupt, waiting (same rules as src/talk.rs) ----
   const T = S.talk = { packets: [], waves: [], lasers: [], gateAt: null, snapAt: null, waitSince: null, lastTyped: null };
+  for (const arr of [T.waves, T.packets]) { const push = arr.push; arr.push = function (...xs) { for (const x of xs) x.seq = rr++; return push.apply(this, xs); }; }
   // Claude's reply, the way your prompt goes the other way: phrase packets (2 to 5 words each) run from Claude down to a user node, staggered, in their own colour
   const laser = (ts, power, words) => { const node = Number(fnv(ts + "L") % 6n); let at = ts;
     phraseSizes(Math.max(1, words || 1), "r" + ts).forEach((_, k) => { T.waves.push({ from: ["c"], to: ["u", node], start: at, rgb: REPLY_RGB, dur: 1, power, tag: "" }); at += .1 + .08 * Number(fnv("r" + ts + "s" + k) % 100n) / 100; });
@@ -1350,7 +1356,7 @@ function neuronRGB(S, n, t) {
 }
 
 // ---------- uses nodes: scattered across the middle layer's band, drifting slowly ----------
-const CAP_BOT = 11;           // nodes before "+N" (the PC view holds 40 in the middle layer)
+const CAP_BOT = 1000;           // nodes before "+N" (the PC view holds 40 in the middle layer)
 const BAND_MIN = .34, BAND_MAX = .80, SEP = .11, SEP_HARD = .075, IDLE_HALF = 240, LINK_HALF = 150;
 const linkStrength = (l, t) => l.level * Math.pow(.5, Math.max(0, t - l.lt) / LINK_HALF);
 const kindOf = (key) => key.split(":")[0];
@@ -1398,7 +1404,7 @@ function seedNode(S, set, n) {
 // the new you nodes sit among PR #9's ring slots and user ring without touching them
 function seedYou(S, n) {
   let p = S.phys.get(n.key);
-  if (!p) { const others = []; for (let s = 0; s < 12; s++) { const a = 2 * Math.PI * s / 12 + 15 * Math.PI / 180; others.push({ x: .76 * Math.cos(a), z: .76 * Math.sin(a) }); } for (let i = 0; i < 6; i++) { const a = 2 * Math.PI * i / 6 + .3; others.push({ x: .3 * Math.cos(a), z: .3 * Math.sin(a) }); }
+  if (!p) { const others = []; for (let s = 0; s < 12; s++) { const a = 2 * Math.PI * s / 12 + 15 * Math.PI / 180; others.push({ x: .76 * Math.cos(a), z: .76 * Math.sin(a) }); } for (let i = 0; i < 6; i++) { const a = 2 * Math.PI * i / 6 + .3; others.push({ x: .18 * Math.cos(a), z: .18 * Math.sin(a) }); }
     for (const q of S.phys.values()) if (q.you) others.push(q); const xz = placeYou(n.key, others); p = { x: xz.x, z: xz.z, vx: 0, vz: 0, you: true }; S.phys.set(n.key, p); }
   n.pos = p;
 }
@@ -1445,7 +1451,7 @@ const nodePos = (S, l, slot) => {
   if (l === 3 && n && n.pos) return [n.pos.x, -.7 + off * .6, n.pos.z];
   const p = slotPos(l, slot); return [p[0], p[1] + off, p[2]];
 };
-const READ_WIN = 120, TRACE_SECS = 24, TRACE_TRAVEL = 4, FIX_OPEN = 300, FIX_GREEN = 1.5, FIX_FADE = 4, SAT_MAX = 8, SAT_SECS = 60, SAT_R = .085;
+const READ_WIN = 120, TRACE_SECS = 24, TRACE_TRAVEL = 4, FIX_OPEN = 300, FIX_GREEN = 1.5, FIX_FADE = 4, SAT_MAX = 8, SAT_SECS = 60, SAT_R = .17, SAT_SPIN = .22;
 const traceStrength = (tr, t) => { const age = Math.max(0, t - tr.start); return tr.kind === "fix" ? (tr.resolved != null ? Math.max(0, 1 - Math.max(0, t - tr.resolved) / FIX_FADE) : Math.max(0, 1 - age / FIX_OPEN)) : Math.max(0, 1 - age / TRACE_SECS); };
 const traceGreen = (tr, t) => tr.resolved != null ? Math.max(0, 1 - Math.max(0, t - tr.resolved) / FIX_GREEN) : 0;
 const satPhaseMemo = new Map(), satPhase = (tool) => { let v = satPhaseMemo.get(tool); if (v === undefined) { v = unit(fnv(tool), 9); satPhaseMemo.set(tool, v); } return v; };
@@ -1453,7 +1459,7 @@ const satAct = (x, t) => x.level * Math.pow(.5, Math.max(0, t - x.lt) / 3);
 const satFade = () => 1;   // satellites never fade out: they keep the same minimum brightness as other nodes
 // a satellite sits on its own spot around its search tool's node (on the node itself while it has none)
 const satPos = (S, x) => { const i = S.layers.sets[1].nodes.findIndex((n) => n.key === x.tool); if (i < 0) return null; const p = nodePos(S, 1, i); if (x.slot == null) return p;
-  const a = 2 * Math.PI * (x.slot / SAT_MAX + satPhase(x.tool)), r = x.kind === "pt" ? SAT_R : SAT_R * .7; return [p[0] + r * Math.cos(a), p[1] + hOff(x.pattern) * .3, p[2] + r * Math.sin(a)]; };
+  const a = x.slot * 2.399963 + 6.2832 * satPhase(x.tool) + curT * SAT_SPIN * (satPhase(x.tool) > .5 ? 1 : -1), r = (x.kind === "pt" ? SAT_R : SAT_R * .7) * (1 + .45 * Math.floor(x.slot / 10)); return [p[0] + r * Math.cos(a), p[1] + hOff(x.pattern) * .3, p[2] + r * Math.sin(a)]; };
 const fnRGB = (x) => { let c = FILE_RGB; if (x.modeT != null) { const age = curT - x.modeT; if (age >= 0 && age < 2.5) { const f = Math.exp(-age / .9) * .9, fc = x.mode === "r" ? READ_RGB : WRITE_RGB; c = c.map((v, i) => v + (fc[i] - v) * f); } } return c; };   // a function flashes cyan when read and amber when edited, like its file
 const boFade = (n, t) => Math.max(0, 1 - Math.max(0, t - n.lastTs) / 150);   // build outputs are faint and fade out slowly after their build
 const satRGB = (x) => x.kind === "tc" ? (x.state === "pass" ? [90, 255, 140] : x.state === "fail" ? [255, 85, 70] : FILE_RGB) : x.kind === "fn" ? fnRGB(x) : TOOL_RGB;   // functions and test cases belong to a file, flags, patterns and commits to a tool
@@ -1465,8 +1471,8 @@ const stale = (n, t) => 1 - Math.pow(.5, Math.max(0, t - n.lastTs) / IDLE_HALF);
 const LAYER_RGB = [[90, 255, 215], [255, 196, 70], [130, 210, 255]], GREEN = [90, 255, 140], VIOLET = [190, 140, 255], GREY = [140, 150, 150], RED = [255, 85, 70], USER = LAYER_RGB[2], AMBER = LAYER_RGB[1], LASER = [150, 255, 235];
 const layerY = (l) => [.7, 0, -.7, -.7][l];
 // the user layer: handed-over nodes on an outer ring, the user nodes on a small ring around "you"
-const slotPos = (l, s) => { if (s < 0) s = 11; if (l === 3) return [0, -.7, -.88]; if (l === 1 && s === 11) return [.9, 0, 0]; const a = 2 * Math.PI * s / 12 + (l === 2 ? 15 * Math.PI / 180 : 0), r = l === 2 ? .76 : .72; return [r * Math.cos(a), layerY(l), r * Math.sin(a)]; };
-const userPos = (i) => { const a = 2 * Math.PI * (i % 6) / 6 + .3; return [.3 * Math.cos(a), -.7 + hOff("user" + i), .3 * Math.sin(a)]; };
+const slotPos = (l, s) => { if (s < 0) s = 11; if (l === 3) return [0, -.7, -.88]; if (l === 1 && s === 11) return [.9, 0, 0]; const a = 2 * Math.PI * s / 12 + (l === 2 ? 15 * Math.PI / 180 : 0), r = (l === 2 ? .76 : .72) + .05 * Math.floor(s / 12); return [r * Math.cos(a), layerY(l), r * Math.sin(a)]; };
+const userPos = (i) => { const a = 2 * Math.PI * (i % 6) / 6 + .3; return [.18 * Math.cos(a), -.7 + hOff("user" + i), .18 * Math.sin(a)]; };
 // the two looks: tools are small bright diamonds in a warm colour, files larger soft circles in a cool one
 function diamond(p, col, r, glow) { if (glow > 1) { ctx.shadowColor = col; ctx.shadowBlur = glow * .7; } ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(p[0], p[1] - r); ctx.lineTo(p[0] + r * .85, p[1]); ctx.lineTo(p[0], p[1] + r); ctx.lineTo(p[0] - r * .85, p[1]); ctx.closePath(); ctx.fill(); if (glow > 1) ctx.shadowBlur = 0; }
 function softCircle(p, c, k, r, glow) { ctx.fillStyle = rgba(c, k * .28); ctx.beginPath(); ctx.arc(p[0], p[1], r * 1.9, 0, 7); ctx.fill(); const col = rgba(c, k); if (glow > 1) { ctx.shadowColor = col; ctx.shadowBlur = glow * .7; } ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fill(); if (glow > 1) ctx.shadowBlur = 0; }
@@ -1496,10 +1502,10 @@ const SPIRES = 4, spirePos = (i) => { const a = (45 + 90 * i) * Math.PI / 180; r
 const isSpire = (r) => r[0] === "p" || r[0] === "s";
 function routeOf(pl) {
   if (pl._rt) return pl._rt;
-  const h = fnv(String(pl.start) + "|" + pl.to.join(":") + "|" + pl.from.join(":")); let ns = [pl.from, ...(pl.via || []), pl.to];
-  if (ns[0][0] === "c" && ns.length > 1 && !isSpire(ns[1])) ns.splice(1, 0, ["p", Number(h % BigInt(SPIRES))]);
-  if (ns[ns.length - 1][0] === "c" && ns.length > 1 && !isSpire(ns[ns.length - 2])) ns.splice(ns.length - 1, 0, ["p", Number((h >> 8n) % BigInt(SPIRES))]);
-  const y = ns.findIndex((r, k) => r[0] === "y" && k > 0 && ns[k + 1] && isSpire(ns[k + 1])); if (y > 0) ns.splice(y + 1, 0, ["u", Number((h >> 16n) % 6n)]);   // prompt: node -> you -> one of your small nodes -> a spire -> Claude
+  const h = fnv(String(pl.start) + "|" + pl.to.join(":") + "|" + pl.from.join(":")), raw = [pl.from, ...(pl.via || []), pl.to], ns = [raw[0]]; let q = 0n;
+  // a signal arriving at Claude or at you goes in through one of that node's spires (random); what they send leaves straight from the node
+  for (let k = 1; k < raw.length; k++) { const r = raw[k], prev = ns[ns.length - 1], pick = (m) => pl.seq != null ? (pl.seq + Number(q++)) % m : Number((h >> (8n * q++)) % BigInt(m));
+    if (r[0] === "c" && !isSpire(prev)) ns.push(["p", pick(SPIRES)]); else if (r[0] === "y" && prev[0] !== "u") ns.push(["u", pick(6)]); ns.push(r); }
   return pl._rt = ns;
 }
 const pulseNodes = routeOf;
@@ -1530,6 +1536,7 @@ function pulseEdges(pl) {
   const ns = pulseNodes(pl); if (!stepping(pl)) return ns.slice(1).map((z, k) => [ns[k], z, pl.start]);
   return ns.slice(1).map((z, k) => [ns[k], z, pl.start + k * HOP]);
 }
+const SIGNAL_RGB = [175, 205, 200];   // signals are one neutral colour (no rainbow)
 const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${Math.max(0, Math.min(1, a))})`;
 function ptOf(S, r, t) {
   const L = S.layers;
@@ -1655,7 +1662,7 @@ function drawPrism(S, R, o) {
   }
   // search pattern satellites: small nodes around their tool's node, on a thread to it
   for (const x of L.sats) { const f = satFade(x, t), sp = x.slot != null && f > 0 ? satPos(S, x) : null, ti = loc.get(x.tool); if (!sp || !ti) continue;
-    const act = satAct(x, t); ctx.strokeStyle = rgba(satRGB(x), (.07 + .2 * act) * f * k0); line(P(nodePos(S, 1, ti[1])), P(sp));
+    const act = satAct(x, t), pn = L.sets[1].nodes[ti[1]], pa = pn ? Math.max(nodeAct(pn, t), pass.get("1:" + ti[1]) || 0) : 0; ctx.strokeStyle = rgba(satRGB(x), (.07 + .2 * act + .6 * pa) * f * k0);   // every connector lights up with its main node line(P(nodePos(S, 1, ti[1])), P(sp));
     for (const fk of x.files) { const fl = loc.get(fk); if (fl && (act > .05 || x.kind === "cm")) { ctx.strokeStyle = rgba(TOOL_RGB, (x.kind === "cm" ? .1 : .1 * Math.min(1, act)) * f * k0); line(P(sp), P(nodePos(S, fl[0], fl[1]))); } } }
   // folder hubs: a thin line to everything inside (files and sub-folder hubs); packages: to each file that imports them; build outputs: to the command that made them
   for (const n of L.sets[1].nodes) { if (!n.kind || !["d", "pk", "bo"].includes(n.kind)) continue; const hi = loc.get(n.key); if (!hi) continue; const na = nodeAct(n, t), bf = n.kind === "bo" ? boFade(n, t) : 1; if (bf < .02) continue;
@@ -1666,21 +1673,21 @@ function drawPrism(S, R, o) {
     tr.slice(1).forEach((j, n) => { const i = tr[n]; if (i === j) return; ctx.strokeStyle = rgba(hotMix(LAYER_RGB[1], .15), (.06 + .15 * (n + 1) / tr.length) * k0); line(P(nodePos(S, 1, i)), P(nodePos(S, 1, j))); }); }
   ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineWidth = LINE; ctx.lineCap = "butt";
   // your prompt's phrase packets run from the user nodes up to Claude: just waves, the words are never shown
-  const packetWaves = [...T.packets.map((k) => ({ from: ["u", k.node], via: [["y"]], to: ["c"], start: k.start, rgb: USER, tag: "" })), ...(T.waves || [])];   // a prompt goes you -> Claude along the line between them
+  const packetWaves = [...T.packets.map((k) => ({ from: ["u", k.node], via: [["y"]], to: ["c"], start: k.start, seq: k.seq, rgb: USER, tag: "" })), ...(T.waves || [])];   // a prompt goes you -> Claude along the line between them
   const writes = [], allPulses = [...L.pulses, ...packetWaves], lit2 = .5 + .5 * lit;
   // the connections a signal has passed: bright for a blink, then a slow fade; each runs from one node's colour to the other's
   { const edges = new Map();
     for (const pl of allPulses) { const age = t - pl.start; if (age < 0 || age > pulseSecs(pl) + BLINK + FADE) continue;
       for (const [a, z, t0] of pulseEdges(pl)) { const g = edgeGlow(t - t0); if (g < .02) continue; const ka = a.join(":"), kz = z.join(":"), key = ka < kz ? ka + ">" + kz : kz + ">" + ka, old = edges.get(key); if (!old || old[0] < g) edges.set(key, [g, a, z]); } }
     for (const [g, a, z] of edges.values()) { const p = P(ptOf(S, a, t)), q = P(ptOf(S, z, t)), c1 = refRGB(S, a), c2 = refRGB(S, z), gr = ctx.createLinearGradient(p[0], p[1], q[0], q[1]);
-      for (let k = 0; k <= 4; k++) gr.addColorStop(k / 4, rgba(hotMix(hueMix(c1, c2, k / 4), g > .95 ? .45 : 0), (.12 + .75 * g) * lit2));
+      for (let k = 0; k <= 4; k++) gr.addColorStop(k / 4, rgba(hotMix(SIGNAL_RGB, g > .95 ? .45 : 0), (.12 + .75 * g) * lit2));
       ctx.strokeStyle = gr; ctx.lineWidth = LINE * (1 + (g > .95 ? .6 : 0)); line(p, q); }
     ctx.lineWidth = LINE; }
   for (const pl of allPulses) {
     const age = t - pl.start; if (age < 0 || age > pulseSecs(pl)) continue;
     if (pl.laser) { writes.push(pl); continue; }
     const leg = pulseLeg(pl, age);
-    const u = leg.u, a = ptOf(S, leg.a, t), z = ptOf(S, leg.z, t), c = pl.rgb || hueMix(refRGB(S, leg.a), refRGB(S, leg.z), u), at = (w) => P(along(a, z, w)), tail = .35 * (1 - leg.dwell);
+    const u = leg.u, a = ptOf(S, leg.a, t), z = ptOf(S, leg.z, t), c = pl.rgb || SIGNAL_RGB, at = (w) => P(along(a, z, w)), tail = .35 * (1 - leg.dwell);
     for (let k = 0; k < 14; k++) { const f = (k + 1) / 14, w0 = u - tail * (1 - k / 14), w1 = u - tail * (1 - f); if (w1 < 0 || w0 > 1) continue;
       ctx.strokeStyle = rgba(hotMix(c, .6 * f * f), (.15 + .8 * f) * (.5 + .5 * lit)); line(at(Math.max(0, w0)), at(Math.min(1, w1))); }
     if (pl.tag && u < .95) tags.push([at(Math.min(1, u)), pl.tag, c, 1 - u]);
@@ -1688,7 +1695,7 @@ function drawPrism(S, R, o) {
   // Claude writing to something of yours (a plan, CLAUDE.md, a ticked todo): a laser straight down to it
   ctx.lineCap = "round";
   for (const pl of writes) { const age = t - pl.start; if (age > 1.1) continue;
-    const rt = routeOf(pl), a = P(ptOf(S, pl.from[0] === "c" ? rt[1] : pl.from, t)), z = P(ptOf(S, pl.to, t)), head = Math.min(1, age / .07), fade = age < .07 ? 1 : Math.exp(-(age - .07) / .3), tip = lerp(a, z, head);
+    const a = P(ptOf(S, pl.from, t)), z = P(ptOf(S, pl.to, t)), head = Math.min(1, age / .07), fade = age < .07 ? 1 : Math.exp(-(age - .07) / .3), tip = lerp(a, z, head);
     ctx.strokeStyle = rgba(hotMix(LASER, .2 + .5 * fade), (.35 + .5 * fade) * (.5 + .5 * lit)); ctx.lineWidth = .9; line(a, tip);
     if (pl.tag && age < .8) tags.push([tip, pl.tag, LASER, 1 - age / .8]); }
   // replies: a sharp, bright, straight laser from Claude to a user node; it appears at once and fades
@@ -1751,7 +1758,7 @@ function drawPrism(S, R, o) {
       const bof = l === 1 && n.kind === "bo" ? boFade(n, t) : 1; if (bof < .02) continue;   // a deleted file: cracks apart, then fades out
       const bgp = l === 1 && n.bg ? Math.max(0, (.5 + .5 * Math.sin(t * 1.8)) * (n.bg.end != null && t > n.bg.end ? Math.exp(-(t - n.bg.end) / 3) : 1)) : 0;   // a background process pulses slowly while it runs and settles when it stops
       const p = P(nodePos(S, l, slot)), a = Math.max(nodeAct(n, t), pass.get(l + ":" + slot) || 0, bgp * .5), g = nodeGlow(n, t), sc = scarLevel(n, t), c0 = hotMix(baseRGB(l, n), Math.min(.9, a * .7)), c = c0.map((x, q) => Math.round(x + (RED[q] - x) * .65 * sc)), k = nodeAlpha(g, a, p[2], lit, stale(n, t)) * (l === 3 && n.state === "pending" ? .7 : 1) * (bof < 1 ? .5 * bof : 1);
-      const rr = (isMore ? 2.2 : l === 1 ? (isFileNode(n.key) ? (FILE_CORE + .45 * g + .95 * a) * ({ d: 1.9, pk: .75, u: .8, bo: .85 }[n.kind] || 1) : 2 + .8 * g + 1.3 * a) : 1.6 + 1.4 * g + 2 * a) * (.8 + .4 * p[2]) * (W < 520 && l === 1 ? .85 : 1);
+      const rr = (isMore ? 2.2 : l === 1 ? (isFileNode(n.key) ? (FILE_CORE + .45 * g + .95 * a) * ({ d: 1.1, pk: .75, u: .8, bo: .85 }[n.kind] || 1) : 2 + .8 * g + 1.3 * a) : 1.6 + 1.4 * g + 2 * a) * (.8 + .4 * p[2]) * (W < 520 && l === 1 ? .85 : 1);
       if (dead >= 0) { const u = Math.min(1, dead / .9), ax = unit(fnv(n.key), 5) * Math.PI, fadeK = dead < .9 ? 1 : Math.max(0, 1 - (dead - .9) / 2.1);
         for (const sg of [-1, 1]) { ctx.fillStyle = rgba(c, k * fadeK * .9); ctx.beginPath(); ctx.arc(p[0] + sg * Math.cos(ax + 1.57) * u * 5, p[1] + sg * Math.sin(ax + 1.57) * u * 5, rr, ax + (sg > 0 ? 0 : Math.PI), ax + (sg > 0 ? Math.PI : 2 * Math.PI)); ctx.fill(); }
         if (dead < 1.2) { ctx.strokeStyle = rgba([255, 235, 200], (1 - dead / 1.2) * .9); ctx.lineWidth = .8; ctx.beginPath(); for (let j = -3; j <= 3; j++) { const q = j / 3 * rr * 1.5, w = j % 2 ? 1.3 : -1.3; ctx.lineTo(p[0] + Math.cos(ax) * q - Math.sin(ax) * w, p[1] + Math.sin(ax) * q + Math.cos(ax) * w); } ctx.stroke(); }
@@ -1770,7 +1777,7 @@ function drawPrism(S, R, o) {
   }
   // satellite dots, their patterns (shortened to 16 characters) when just used, and "+N" for a tool's extra ones
   for (const x of L.sats) { const f = satFade(x, t), sp = x.slot != null && f > 0 ? satPos(S, x) : null; if (!sp) continue; const p = P(sp), act = satAct(x, t);
-    dot(p, rgba(hotMix(satRGB(x), Math.min(.8, act * .6)), (.6 + .4 * act) * f * (.5 + .5 * lit)), (x.kind === "cm" ? 1.5 : 1) + .8 * act, act * 5);
+    dot(p, rgba(hotMix(satRGB(x), Math.min(.8, act * .6)), (.6 + .4 * act) * f * (.5 + .5 * lit)), (x.kind === "cm" ? 3.4 : 3) + .9 * act, act * 5);
     if (!compact && act > .25) labels.push([act * 3, p, x.label, satRGB(x), false, .5 * f]); }
   if (!compact) { const more = new Map(); for (const x of L.sats) if (x.slot == null) more.set(x.tool, (more.get(x.tool) || 0) + 1);
     for (const [tool, n] of more) { const ti = loc.get(tool); if (ti) { const p = P(nodePos(S, 1, ti[1])); labels.push([1, [p[0], p[1] - 10, p[2]], "+" + n, LAYER_RGB[1], false, .5]); } } }
