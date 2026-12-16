@@ -767,6 +767,9 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
         .collect();
     Canvas::default().marker(Marker::Braille).x_bounds([0.0, 1.0]).y_bounds([0.0, 1.0]).paint(move |ctx| {
         let lit = v.lit.clamp(0.0, 1.0);
+        // Thinking: a slow, steady pulse (one beat every 2.4 s) while Claude is between tool calls.
+        let thinking_since = m.thinking.filter(|_| m.is_live(now));
+        let beat = 0.5 + 0.5 * (now * std::f64::consts::TAU / 2.4).sin();
         // Label bookkeeping: one cell per character, so text never lands on text.
         let (cols, rows) = (v.cols.max(1) as usize, v.rows.max(1) as usize);
         let mut occ = vec![false; cols * rows];
@@ -827,7 +830,7 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
         let claude = m.brain.clusters.iter().position(|c| c.agent == MAIN);
         if let Some(ci) = claude {
             let c = &m.brain.clusters[ci];
-            let act = c.activation as f64;
+            let act = if thinking_since.is_some() { (c.activation as f64).max(0.3 + 0.45 * beat) } else { c.activation as f64 };
             let base = TOP_RGB;
             let cen = pr(c.center);
             for n in &c.nodes {
@@ -849,14 +852,24 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
             }
         }
         ctx.layer();
-        // Firing lines and transfer waves between an agent and the node it uses.
+        // Each node hangs on a line to whoever last used it. Transfers are waves that
+        // travel along these lines, drawn as dots of the same width as the line.
+        for l in LAYERS {
+            let set = ly.set(l);
+            let items = set.nodes.iter().enumerate().map(|(i, n)| (i, n)).chain((set.folded() > 0).then_some((SLOTS - 1, &set.more)));
+            for (slot, n) in items {
+                let Some(via) = &n.via else { continue };
+                let (a, z) = (pr(ly.point(via)), pr(slot_pos(l, slot)));
+                let k = 0.07 + 0.25 * n.glow(now).max(n.act(now));
+                ctx.draw(&CLine { x1: a.0, y1: a.1, x2: z.0, y2: z.1, color: rgb(agent_rgb(n.color), k * (0.4 + 0.6 * lit)) });
+            }
+        }
+        // Transfer waves.
         let mut tags = vec![];
         for p in &ly.pulses {
             let t = ((now - p.start) / crate::layers::PULSE_SECONDS).clamp(0.0, 1.0);
             let (a, c) = (ly.point(&p.from), ly.point(&p.to));
-            let (pa, pc) = (pr(a), pr(c));
             let base = agent_rgb(p.color);
-            ctx.draw(&CLine { x1: pa.0, y1: pa.1, x2: pc.0, y2: pc.1, color: rgb(base, (0.08 + 0.3 * (1.0 - t)) * (0.4 + 0.6 * lit)) });
             for k in 0..14 {
                 let f = k as f64 / 13.0;
                 let tt = t - 0.35 * (1.0 - f);
@@ -886,16 +899,21 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
         // Claude's node.
         if let Some(ci) = claude {
             let c = &m.brain.clusters[ci];
-            let act = c.activation as f64;
+            let act = if thinking_since.is_some() { (c.activation as f64).max(0.3 + 0.45 * beat) } else { c.activation as f64 };
             let cen = pr(c.center);
             for (j, n) in c.nodes.iter().enumerate() {
                 let n = pr(*n);
-                let flick = act > 0.15 && ((now * 6.0) as usize + j) % CLUSTER_NODES < 2;
+                let flick = c.activation as f64 > 0.15 && ((now * 6.0) as usize + j) % CLUSTER_NODES < 2;
                 let col = rgb(hot(TOP_RGB, if flick { 0.7 } else { act * 0.5 }), (0.45 + 0.55 * act) * (0.6 + 0.4 * n.2) * (0.5 + 0.5 * lit));
                 ctx.print(n.0, n.1, Span::styled(if flick || act > 0.6 { "●" } else { "•" }, Style::new().fg(col)));
             }
             let calls = m.usage.per_agent.get(MAIN).map(|a| a.calls).unwrap_or(0);
             labels.push((9.0, cen, vec![Span::styled(format!("<Claude>×{calls}"), Style::new().fg(rgb(TOP_RGB, 0.95)).add_modifier(Modifier::BOLD))]));
+            // The thought line, with a timer, so the view never looks dead.
+            if let (Some(since), false) = (thinking_since, v.compact) {
+                let line = format!("> thinking {}", dur(now - since));
+                labels.push((20.0, (cen.0, cen.1 - 0.06, cen.2), vec![Span::styled(line, Style::new().fg(rgb(TOP_RGB, 0.55 + 0.4 * beat)))]));
+            }
         } else {
             ctx.print(center.0, center.1, Span::styled("•", Style::new().fg(rgb(TOP_RGB, 0.4))));
         }
@@ -1067,7 +1085,7 @@ fn draw_fleet(f: &mut Frame, app: &mut App, area: Rect) {
         let cells = Layout::horizontal(chunk.iter().map(|&i| Constraint::Fill(weight(i))).collect::<Vec<_>>()).split(row_areas[r]);
         for (c, &i) in chunk.iter().enumerate() {
             let m = &app.sessions[i];
-            let act = (m.layers.activity(app.clock) * 1.6 + m.brain.clusters.iter().map(|c| c.activation as f64).fold(0.0, f64::max) * 0.6).min(1.0);
+            let act = (m.layers.activity(app.clock) * 1.6 + if m.thinking.is_some() { 0.25 } else { 0.0 } + m.brain.clusters.iter().map(|c| c.activation as f64).fold(0.0, f64::max) * 0.6).min(1.0);
             let goal = m.goal.current().map(|g| g.prompt.clone()).unwrap_or_else(|| "no prompt yet".into());
             let title = format!(
                 "{} · ${:.2} · {} sub · {}",

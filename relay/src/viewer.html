@@ -265,11 +265,11 @@ function build(sess) {
   const L = S.layers = { sets: [0, 1, 2].map(() => ({ nodes: [], folded: new Set(), more: newNode("+", "+", 0) })), subs: [], pulses: [], known: new Set() };
   const nAct = (n, t) => n.level * Math.pow(.5, Math.max(0, t - n.lt) / 3);
   const fire = (n, ts, amt) => { n.level = Math.min(1, nAct(n, ts) + amt); n.lt = ts; n.lastTs = ts; n.count++; };
-  const touch = (l, key, label, what, ts, color) => {
+  const touch = (l, key, label, what, ts, color, via) => {
     const set = L.sets[l]; let n = set.nodes.find((x) => x.key === key);
-    if (n) { fire(n, ts, .8); n.what = what; n.color = color; return set.nodes.indexOf(n); }
-    n = newNode(key, label, ts); n.what = what; n.color = color;
-    if (set.folded.has(key)) { fire(set.more, ts, .8); set.more.what = label + " " + what; return -1; }
+    if (n) { fire(n, ts, .8); n.what = what; n.color = color; n.via = via; return set.nodes.indexOf(n); }
+    n = newNode(key, label, ts); n.what = what; n.color = color; n.via = via;
+    if (set.folded.has(key)) { fire(set.more, ts, .8); set.more.via = via; set.more.what = label + " " + what; return -1; }
     fire(n, ts, .8);
     if (set.nodes.length < 11) { set.nodes.push(n); return set.nodes.length - 1; }
     let v = 0; set.nodes.forEach((x, i) => { const y = set.nodes[v]; if (x.count < y.count || (x.count === y.count && x.lastTs < y.lastTs)) v = i; });
@@ -360,7 +360,7 @@ function build(sess) {
       const i = subIndex(ag, e.agent_type, ts); if (e.agent_type) L.subs[i].kind = e.agent_type;
       lpush({ from: ["c"], to: ["s", ag], start: ts, tag: oneLine(L.subs[i].kind, 12), color });
     } else if (kind === "Typed") {
-      const w = e.words || 0, i = touch(0, "text", "text", `wrote ${w} words`, ts, color);
+      const w = e.words || 0, i = touch(0, "text", "text", `wrote ${w} words`, ts, color, ["c"]);
       lpush({ from: ["c"], to: i >= 0 ? ["n", 0, i] : ["m", 0], start: ts, tag: w + "w", color });
     } else if (kind === "PreToolUse" || kind === "PostToolUse") {
       const post = kind === "PostToolUse", acts = classify(e.tool_name || "", e.tool_input, e.cwd || "", R, post);
@@ -373,7 +373,7 @@ function build(sess) {
           const i = L.sets[a.l].nodes.findIndex((n) => n.key === a.key); if (i < 0) continue;
           lpush({ from: ["n", a.l, i], to: origin, start: ts, tag: toks >= 1000 ? `~${(toks / 1000).toFixed(1)}k tok` : `~${toks} tok`, color }); continue;
         }
-        const i = touch(a.l, a.key, a.label, a.what, ts, color), node = i >= 0 ? ["n", a.l, i] : ["m", a.l];
+        const i = touch(a.l, a.key, a.label, a.what, ts, color, origin), node = i >= 0 ? ["n", a.l, i] : ["m", a.l];
         lpush(a.inbound ? { from: node, to: origin, start: ts, tag: a.tag, color } : { from: origin, to: node, start: ts, tag: a.tag, color });
       }
     }
@@ -383,6 +383,8 @@ function build(sess) {
   for (const { ts, event: e } of evs) {
     const kind = e.hook_event_name, ag = e.agent_id || "main", tool = e.tool_name || "", input = e.tool_input || {};
     if (!sess.root && e.cwd) sess.root = e.cwd;
+    // Thinking: from a prompt or a finished tool until the next tool call or Stop.
+    if (ag === "main") { if (["UserPromptSubmit", "PostToolUse", "PostToolUseFailure"].includes(kind)) S.thinking = ts; else if (["PreToolUse", "Stop", "StopFailure", "SessionEnd", "Interrupt"].includes(kind)) S.thinking = null; }
     const R = (p) => rel(sess.root, p);
     if (kind === "Usage") {
       if (e.message_id && S.seen.has(e.message_id)) continue;
@@ -706,7 +708,7 @@ function ptOf(S, r, t) {
   return slotPos(r[1], r[0] === "m" ? 11 : r[2]);
 }
 function sessionActivity(S, t) {
-  let s = 0; for (const set of S.layers.sets) for (const n of [...set.nodes, set.more]) s += nodeAct(n, t);
+  let s = S.thinking && t - S.thinking < 600 ? .5 : 0; for (const set of S.layers.sets) for (const n of [...set.nodes, set.more]) s += nodeAct(n, t);
   const main = S.clusters.find((c) => c.agent === "main");
   return Math.min(1, s / 3 * 1.6 + (main ? S.act(main, t) * .6 : 0));
 }
@@ -739,7 +741,7 @@ function drawPrism(S, R, o) {
   // Claude: the neuron cluster, thinking connections blinking inside it
   const mi = S.clusters.findIndex((c) => c.agent === "main"), mc = S.clusters[mi];
   if (mc) {
-    const a = Math.min(1, S.act(mc, t)), c0 = P(mc.center);
+    const think = S.thinking && t - S.thinking < 600 && o.live !== false, beat = .5 + .5 * Math.sin(Date.now() / 1000 * 2 * Math.PI / 2.4), a = think ? Math.max(Math.min(1, S.act(mc, t)), .3 + .45 * beat) : Math.min(1, S.act(mc, t)), c0 = P(mc.center);
     ctx.strokeStyle = rgba(hotMix(LAYER_RGB[0], a * .6), (.3 + .5 * a) * k0);
     for (const n of mc.nodes) line(c0, P(n));
     ctx.save(); ctx.globalCompositeOperation = "lighter";
@@ -747,26 +749,31 @@ function drawPrism(S, R, o) {
       const [r, g, b] = hsv(phosphor(f.hue), .7 - .55 * lv, 1); ctx.strokeStyle = `rgba(${r | 0},${g | 0},${b | 0},${.7 * lv})`; ctx.lineWidth = .8 + 1.4 * lv; line(P(endPoint(S, f.a)), P(endPoint(S, f.b))); }
     ctx.restore();
   }
-  // firing lines and transfer waves
-  ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineWidth = .8;
-  const tags = [];
+  // Each node hangs on a line to whoever last used it; transfers are waves that travel
+  // along these lines, drawn with the same stroke width as the line.
+  const LINE = .9, tags = [];
+  ctx.lineWidth = LINE;
+  for (let l = 0; l < 3; l++) {
+    const set = L.sets[l], items = set.nodes.map((n, i) => [i, n]); if (set.folded.size) items.push([11, set.more]);
+    for (const [slot, n] of items) { if (!n.via) continue; ctx.strokeStyle = rgba(PALETTE[(n.color || 0) % 8], (.07 + .25 * Math.max(nodeGlow(n, t), nodeAct(n, t))) * k0); line(P(ptOf(S, n.via, t)), P(slotPos(l, slot))); }
+  }
+  ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineWidth = LINE; ctx.lineCap = "butt";
   for (const pl of L.pulses) {
     const age = t - pl.start; if (age < 0 || age > 1.1) continue;
-    const u = age / 1.1, a = ptOf(S, pl.from, t), z = ptOf(S, pl.to, t), c = PALETTE[pl.color % 8];
-    ctx.strokeStyle = rgba(c, (.06 + .24 * (1 - u)) * k0); line(P(a), P(z));
-    for (let k = 0; k < 14; k++) { const f = k / 13, w = u - .35 * (1 - f); if (w < 0 || w > 1) continue;
-      const m = P([a[0] + (z[0] - a[0]) * w, a[1] + (z[1] - a[1]) * w, a[2] + (z[2] - a[2]) * w]);
-      ctx.fillStyle = rgba(hotMix(c, .6 * f * f), (.2 + .7 * f) * (.5 + .5 * lit)); ctx.beginPath(); ctx.arc(m[0], m[1], .7 + 1.8 * f, 0, 7); ctx.fill(); }
-    if (pl.tag && u < .95) tags.push([P([a[0] + (z[0] - a[0]) * u, a[1] + (z[1] - a[1]) * u, a[2] + (z[2] - a[2]) * u]), pl.tag, c, 1 - u]);
+    const u = age / 1.1, a = ptOf(S, pl.from, t), z = ptOf(S, pl.to, t), c = PALETTE[pl.color % 8], at = (w) => P([a[0] + (z[0] - a[0]) * w, a[1] + (z[1] - a[1]) * w, a[2] + (z[2] - a[2]) * w]);
+    for (let k = 0; k < 14; k++) { const f = (k + 1) / 14, w0 = u - .35 * (1 - k / 14), w1 = u - .35 * (1 - f); if (w1 < 0 || w0 > 1) continue;
+      ctx.strokeStyle = rgba(hotMix(c, .6 * f * f), (.15 + .8 * f) * (.5 + .5 * lit)); line(at(Math.max(0, w0)), at(Math.min(1, w1))); }
+    if (pl.tag && u < .95) tags.push([at(u), pl.tag, c, 1 - u]);
   }
   ctx.restore();
   // nodes
   const labels = [];
   const dot = (p, col, r, glow) => { r *= W < 520 ? .8 : 1; glow *= .7; ctx.fillStyle = col; if (glow) { ctx.shadowColor = col; ctx.shadowBlur = glow; } ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fill(); ctx.shadowBlur = 0; };
   if (mc) {
-    const a = Math.min(1, S.act(mc, t));
-    mc.nodes.forEach((n, j) => { const p = P(n), flick = a > .15 && (Math.floor(Date.now() / 166) + j) % 6 < 2; dot(p, rgba(hotMix(LAYER_RGB[0], flick ? .7 : a * .5), (.45 + .55 * a) * (.5 + .5 * lit)), (flick ? 2.4 : 1.7) * (.8 + .4 * p[2]), a * 8); });
+    const think = S.thinking && t - S.thinking < 600, beat = .5 + .5 * Math.sin(Date.now() / 1000 * 2 * Math.PI / 2.4), raw = Math.min(1, S.act(mc, t)), a = think ? Math.max(raw, .3 + .45 * beat) : raw;
+    mc.nodes.forEach((n, j) => { const p = P(n), flick = raw > .15 && (Math.floor(Date.now() / 166) + j) % 6 < 2; dot(p, rgba(hotMix(LAYER_RGB[0], flick ? .7 : a * .5), (.45 + .55 * a) * (.5 + .5 * lit)), (flick ? 2.4 : 1.7) * (.8 + .4 * p[2]), a * 8); });
     if (!compact) labels.push([9, cen, "Claude ×" + (S.usage.get("main")?.calls || 0), LAYER_RGB[0], true]);
+    if (!compact && think) { const secs = Math.max(0, Math.floor(t - S.thinking)); labels.push([20, [cen[0], cen[1] - 13, cen[2]], `> thinking ${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`, LAYER_RGB[0], true, .55 + .4 * beat]); }
   } else dot(cen, rgba(LAYER_RGB[0], .4), 2, 0);
   for (let k = 0; k < nSub; k++) {
     const s = L.subs[k], p = P(subPos(k)), failed = status(s.id) === "failed", run = runningS(s.id), base = failed ? RED : PALETTE[(S.agents.get(s.id)?.color ?? 0) % 8];

@@ -298,7 +298,10 @@ impl App {
         let (Some(tx), Some(sid), Some(path)) = (&self.tail_tx, ev.str("session_id"), ev.str("transcript_path")) else {
             return;
         };
-        if self.tailed.insert(sid.to_string()) {
+        // The first event starts the tailer; every finished tool call pokes it, so token
+        // counts follow each call instead of waiting for the next poll or Stop.
+        let poke = matches!(ev.kind(), "PostToolUse" | "PostToolUseFailure" | "Stop" | "SubagentStop");
+        if self.tailed.insert(sid.to_string()) || poke {
             let _ = tx.send((sid.to_string(), PathBuf::from(path)));
         }
     }

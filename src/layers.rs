@@ -40,6 +40,8 @@ pub struct Node {
     level: f64,
     lt: f64,
     pub color: usize,
+    /// Who last used it: the line this node hangs on, and where its waves run.
+    pub via: Option<Ref>,
 }
 
 impl Node {
@@ -75,17 +77,19 @@ impl LayerSet {
     }
 
     /// Fire the node for `key`. Returns its index, or None when it was folded into "+N".
-    fn touch(&mut self, key: &str, label: &str, last: String, ts: f64, color: usize) -> Option<usize> {
+    fn touch(&mut self, key: &str, label: &str, last: String, ts: f64, color: usize, via: &Ref) -> Option<usize> {
         if let Some(i) = self.nodes.iter().position(|n| n.key == key) {
             let n = &mut self.nodes[i];
             n.fire(ts, 0.8);
             n.last = last;
             n.color = color;
+            n.via = Some(via.clone());
             return Some(i);
         }
-        let mut fresh = Node { key: key.into(), label: label.into(), last, color, last_ts: ts, ..Default::default() };
+        let mut fresh = Node { key: key.into(), label: label.into(), last, color, last_ts: ts, via: Some(via.clone()), ..Default::default() };
         if self.folded.contains(key) {
             self.more.fire(ts, 0.8);
+            self.more.via = Some(via.clone());
             self.more.last = format!("{} {}", fresh.label, fresh.last);
             return None;
         }
@@ -377,7 +381,7 @@ impl Layers {
                 // Claude's typed words, read from the transcript at Stop.
                 let words = ev.data["words"].as_u64().unwrap_or(0);
                 let tag = format!("{words}w");
-                let idx = self.sets[0].touch("text", "text", format!("wrote {words} words"), ts, color);
+                let idx = self.sets[0].touch("text", "text", format!("wrote {words} words"), ts, color, &Ref::Claude);
                 let to = idx.map(|i| Ref::Node(Layer::Top, i)).unwrap_or(Ref::More(Layer::Top));
                 self.push(Pulse { from: Ref::Claude, to, start: ts, tag, color });
             }
@@ -402,7 +406,7 @@ impl Layers {
                         self.push(Pulse { from: Ref::Node(a.layer, i), to: origin.clone(), start: ts, tag, color });
                         continue;
                     }
-                    let idx = self.sets[a.layer as usize].touch(&a.key, &a.label, a.last.clone(), ts, color);
+                    let idx = self.sets[a.layer as usize].touch(&a.key, &a.label, a.last.clone(), ts, color, &origin);
                     let node = idx.map(|i| Ref::Node(a.layer, i)).unwrap_or(Ref::More(a.layer));
                     let (from, to) = if a.inbound { (node, origin.clone()) } else { (origin.clone(), node) };
                     self.push(Pulse { from, to, start: ts, tag: a.tag, color });
@@ -483,10 +487,10 @@ mod tests {
     fn caps_and_folds() {
         let mut l = LayerSet::default();
         for i in 0..20 {
-            l.touch(&format!("k{i}"), "n", "x".into(), i as f64, 0);
+            l.touch(&format!("k{i}"), "n", "x".into(), i as f64, 0, &Ref::Claude);
         }
         assert_eq!(l.nodes.len(), CAP);
         assert_eq!(l.folded(), 9);
-        assert!(l.touch("k0", "n", "x".into(), 30.0, 0).is_none());
+        assert!(l.touch("k0", "n", "x".into(), 30.0, 0, &Ref::Claude).is_none());
     }
 }

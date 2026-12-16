@@ -89,6 +89,10 @@ impl Sim {
 
     /// A tool call: PreToolUse, a pause, PostToolUse.
     fn tool(&mut self, agent: Option<(&str, &str)>, name: &str, input: Value, resp: Value) -> bool {
+        if agent.is_none() {
+            // Claude thinks between a finished tool and the next call.
+            self.pause(0.5, 2.2);
+        }
         self.usage(agent);
         self.n += 1;
         let id = format!("toolu_demo_{}", self.n);

@@ -23,6 +23,9 @@ pub struct Model {
     pub layers: Layers,
     /// Time of the newest event, for the fleet view's 10-minute drop-off.
     pub last_ts: f64,
+    /// Since when Claude (the main agent) has been thinking: set by a prompt or a
+    /// finished tool, cleared by the next tool call or Stop.
+    pub thinking: Option<f64>,
 }
 
 impl Model {
@@ -43,6 +46,7 @@ impl Model {
             ended_at: None,
             layers: Layers::default(),
             last_ts: 0.0,
+            thinking: None,
         }
     }
 
@@ -72,6 +76,13 @@ impl Model {
             "SessionEnd" => self.ended_at = Some(ev.ts),
             "SessionStart" | "UserPromptSubmit" => self.ended_at = None,
             _ => {}
+        }
+        if ev.agent() == MAIN {
+            match ev.kind() {
+                "UserPromptSubmit" | "PostToolUse" | "PostToolUseFailure" => self.thinking = Some(ev.ts),
+                "PreToolUse" | "Stop" | "StopFailure" | "SessionEnd" | "Interrupt" => self.thinking = None,
+                _ => {}
+            }
         }
         self.usage.apply(ev);
         if ev.kind() == "Usage" {
