@@ -208,6 +208,14 @@ impl Sim {
                 return false;
             }
         }
+        // The main agent keeps rewriting one file, then asks permission.
+        for _ in 0..5 {
+            self.edit(None, "src/auth/token.rs");
+        }
+        self.send("PermissionRequest", None, json!({"tool_name": "Bash", "tool_input": {"command": "cargo test"}}));
+        self.pause(3.0, 3.5);
+        self.send("Notification", None, json!({"message": "Claude needs your permission to use Bash", "notification_type": "permission_prompt"}));
+        self.pause(3.0, 3.5);
         self.todos(&plan, 3);
 
         // A test runner.
@@ -218,6 +226,8 @@ impl Sim {
         self.send("SubagentStart", tr_a, json!({}));
         self.read(tr_a, "tests/common/mod.rs");
         self.edit(tr_a, "tests/auth_test.rs");
+        self.tool(tr_a, "Bash", json!({"command": "cargo test auth"}), json!({"error": "1 test failed", "exit_code": 101}));
+        self.read(tr_a, "src/auth/token.rs");
         self.tool(tr_a, "Bash", json!({"command": "cargo test auth"}), json!({"error": "1 test failed", "exit_code": 101}));
         self.read(tr_a, "src/auth/token.rs");
         self.tool(tr_a, "Bash", json!({"command": "cargo test auth"}), json!({"error": "1 test failed", "exit_code": 101}));

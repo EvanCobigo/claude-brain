@@ -47,6 +47,8 @@ pub mod theme {
     pub const ACCENT: Color = Color::Rgb(90, 255, 215);
     pub const AMBER: Color = Color::Rgb(255, 196, 70);
     pub const RED: Color = Color::Rgb(255, 85, 70);
+    pub const RED_RGB: (u8, u8, u8) = (255, 85, 70);
+    pub const AMBER_RGB: (u8, u8, u8) = (255, 196, 70);
     pub const BG: Color = Color::Rgb(0, 0, 0);
     /// Every other row is a shade lighter: light scanlines.
     pub const SCAN: Color = Color::Rgb(0, 13, 5);
@@ -394,6 +396,8 @@ struct BrainView<'a> {
     aspect: f64,
     /// One entry per `b.clusters`.
     clusters: Vec<ClusterInfo>,
+    /// Wireframe tint: a colour and how far to blend toward it (error flash, waiting pulse).
+    tint: Option<((u8, u8, u8), f64)>,
 }
 
 fn rgb(c: (u8, u8, u8), k: f64) -> Color {
@@ -451,6 +455,13 @@ fn brain_canvas<'a>(v: BrainView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widget
     let frame_rgb = {
         let (r, g, bb) = hsv(phosphor(b.pen_hue), 0.75, 0.95);
         (r as u8, g as u8, bb as u8)
+    };
+    let frame_rgb = match v.tint {
+        Some((c, w)) => {
+            let m = |a: u8, b: u8| (a as f64 + (b as f64 - a as f64) * w.clamp(0.0, 1.0)) as u8;
+            (m(frame_rgb.0, c.0), m(frame_rgb.1, c.1), m(frame_rgb.2, c.2))
+        }
+        None => frame_rgb,
     };
     let edges: Vec<((f64, f64, f64), (f64, f64, f64))> = hex_edges()
         .into_iter()
@@ -656,10 +667,26 @@ fn draw_brain(f: &mut Frame, app: &mut App, area: Rect) {
     } else {
         "NETWORK · clusters = agents, colour = letters written, white = most used".to_string()
     };
-    let block = pane(&title, focused);
+    let sig = &app.m().signals;
+    let waiting = sig.waiting_at.is_some();
+    // Waiting: the whole pane breathes amber. Error: the wireframe flickers red.
+    let breathe = 0.5 + 0.5 * (app.clock * 5.0).sin();
+    let err = sig.error_level(app.clock);
+    let tint = if err > 0.0 {
+        Some((theme::RED_RGB, err * if (app.clock * 14.0) as i64 % 2 == 0 { 1.0 } else { 0.35 }))
+    } else if waiting {
+        Some((theme::AMBER_RGB, 0.15 + 0.6 * breathe))
+    } else {
+        None
+    };
+    let mut block = pane(&title, focused);
+    if waiting {
+        block = block.border_style(Style::new().fg(rgb(theme::AMBER_RGB, 0.35 + 0.65 * breathe)));
+    }
     let inner = block.inner(area);
     f.render_widget(block, area);
-    let [canvas_area, info_area] = Layout::vertical([Constraint::Min(3), Constraint::Length(2)]).areas(inner);
+    let [canvas_area, now_area, info_area] =
+        Layout::vertical([Constraint::Min(3), Constraint::Length(1), Constraint::Length(2)]).areas(inner);
     app.brain_aspect = canvas_area.width as f64 / (canvas_area.height.max(1) as f64 * 2.0);
     let b = &app.m().brain;
     let sel = app.neuron_sel;
@@ -674,8 +701,10 @@ fn draw_brain(f: &mut Frame, app: &mut App, area: Rect) {
         angle: app.spin(),
         aspect: app.brain_aspect,
         clusters: cluster_infos(app.m()),
+        tint,
     };
     f.render_widget(brain_canvas(view), canvas_area);
+    f.render_widget(Paragraph::new(now_line(app, now_area.width as usize)), now_area);
 
     let mut info = vec![];
     if let Some(n) = sel.and_then(|i| b.neurons.get(i)) {
@@ -722,6 +751,36 @@ fn draw_brain(f: &mut Frame, app: &mut App, area: Rect) {
     f.render_widget(Paragraph::new(info), info_area);
 }
 
+/// The line under the prism: what Claude is doing now, plus the waiting and loop badges.
+fn now_line(app: &App, w: usize) -> Line<'static> {
+    let sig = &app.m().signals;
+    let mut badges: Vec<Span> = vec![];
+    let mut used = 0;
+    if let Some(l) = &sig.loop_msg {
+        let t = format!(" LOOP? {l} ");
+        used += t.chars().count() + 1;
+        badges.push(Span::styled(t, Style::new().fg(Color::White).bg(Color::Red).add_modifier(Modifier::BOLD)));
+        badges.push(Span::raw(" "));
+    }
+    if sig.waiting_at.is_some() {
+        let on = (app.clock * 2.0) as i64 % 2 == 0;
+        let st = if on { Style::new().fg(Color::Black).bg(Color::Yellow) } else { Style::new().fg(Color::Yellow) };
+        used += 16;
+        badges.push(Span::styled(" AWAITING INPUT ", st.add_modifier(Modifier::BOLD)));
+    }
+    let text = if sig.doing.is_empty() { "idle".to_string() } else { sig.doing.clone() };
+    let mut spans = vec![
+        Span::styled("> ", Style::new().fg(Color::Green)),
+        Span::styled(one_line(&text, w.saturating_sub(used + 3)), Style::new().fg(Color::White)),
+    ];
+    if !badges.is_empty() {
+        let shown: usize = spans.iter().map(|s| s.width()).sum();
+        spans.push(Span::raw(" ".repeat(w.saturating_sub(shown + used))));
+        spans.extend(badges);
+    }
+    Line::from(spans)
+}
+
 /// All sessions side by side as small brains.
 fn draw_multi(f: &mut Frame, app: &mut App, area: Rect) {
     let n = app.sessions.len().max(1);
@@ -759,6 +818,7 @@ fn draw_multi(f: &mut Frame, app: &mut App, area: Rect) {
                 angle: app.spin() + i as f64 * 0.7,
                 aspect: inner.width as f64 / (inner.height.max(1) as f64 * 2.0),
                 clusters: cluster_infos(m),
+                tint: None,
             };
             f.render_widget(brain_canvas(view), inner);
         }
