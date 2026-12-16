@@ -17,6 +17,14 @@
 //! subagent's command, a web page reached from a search result or from another page (see
 //! `build_paths`). Anything else stays a single line.
 //!
+//! Lines between nodes that show where something came from (all drawn only between nodes that are
+//! on screen, only for something that really happened, and fading with the nodes):
+//!   screenshot node -> "you"   a faint line while the screenshot node is visible; lit when it lands
+//!   read -> edit               each file read in the 2 minutes before an edit, to the edited file
+//!   error -> fix               a failed command to each file edited before it ran again; red until
+//!                              the re-run passes, then it flashes green and fades
+//!   search patterns            each Grep/Glob pattern is a small satellite of its search tool's node
+//!
 //! The same classification is written again in relay/src/viewer.html; keep them in step.
 
 use std::collections::HashSet;
@@ -194,6 +202,8 @@ pub enum Ref {
     You,
     /// One of the USER_NODES ring nodes around it.
     User(usize),
+    /// A search pattern's satellite, by its key (`tool|pattern`).
+    Sat(String),
 }
 
 #[derive(Clone, Debug)]
@@ -307,6 +317,16 @@ pub struct Layers {
     leads: Vec<(String, Vec<String>)>,
     /// Web domains in the order they were fetched (node keys), for the search trail.
     pub trail: Vec<String>,
+    /// Read -> edit and error -> fix lines.
+    pub traces: Vec<Trace>,
+    /// Files read recently (node key, time), for read -> edit.
+    reads: Vec<(String, f64)>,
+    /// Commands that failed and haven't run again: (the command, its node key, when).
+    open_fail: Vec<(String, String, f64)>,
+    /// Re-runs in flight: tool call id -> the command.
+    reruns: std::collections::HashMap<String, String>,
+    /// Search pattern satellites.
+    pub sats: Vec<Sat>,
 }
 
 /// A co-use line between two middle-layer nodes (by key, so it outlives folding and slot changes).
@@ -322,6 +342,94 @@ impl Link {
     /// Brightness right now: a bit more with every joint use, halving every LINK_HALF seconds.
     pub fn strength(&self, now: f64) -> f64 {
         self.level * 0.5f64.powf((now - self.lt).max(0.0) / LINK_HALF)
+    }
+}
+
+/// How long a light along a trace takes (slower than the 1.1 s of a tool path), and how long a
+/// read -> edit trace stays.
+pub const TRACE_TRAVEL: f64 = 4.0;
+pub const TRACE_SECONDS: f64 = 24.0;
+/// Files read this long before an edit count as where the edit came from.
+pub const READ_WINDOW: f64 = 120.0;
+/// An error -> fix line stays red this long if the command is never run again; once it passes it flashes green and fades.
+pub const FIX_OPEN_SECONDS: f64 = 300.0;
+const FIX_GREEN: f64 = 1.5;
+const FIX_FADE: f64 = 4.0;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TraceKind {
+    ReadEdit,
+    Fix,
+}
+
+/// A line between two nodes (by key, so it outlives folding and slot changes) that says where a change came from.
+#[derive(Clone, Debug)]
+pub struct Trace {
+    pub kind: TraceKind,
+    pub from: String,
+    pub to: String,
+    pub start: f64,
+    /// Error -> fix: when the command passed on its re-run.
+    pub resolved: Option<f64>,
+    cmd: String,
+}
+
+impl Trace {
+    /// How bright the line is, 1 new .. 0 gone.
+    pub fn strength(&self, now: f64) -> f64 {
+        let age = (now - self.start).max(0.0);
+        match (self.kind, self.resolved) {
+            (TraceKind::ReadEdit, _) => (1.0 - age / TRACE_SECONDS).clamp(0.0, 1.0),
+            (TraceKind::Fix, None) => (1.0 - age / FIX_OPEN_SECONDS).clamp(0.0, 1.0),
+            (TraceKind::Fix, Some(t)) => (1.0 - (now - t).max(0.0) / FIX_FADE).clamp(0.0, 1.0),
+        }
+    }
+    /// A passed fix flashes green: 1 at the pass, 0 after 1.5 s.
+    pub fn green(&self, now: f64) -> f64 {
+        self.resolved.map_or(0.0, |t| (1.0 - (now - t).max(0.0) / FIX_GREEN).clamp(0.0, 1.0))
+    }
+    /// The slow light travelling from `from` to `to` once, as 0..1 of the way (None before and after).
+    pub fn light(&self, now: f64) -> Option<f64> {
+        let u = (now - self.start) / TRACE_TRAVEL;
+        (0.0..1.0).contains(&u).then_some(u)
+    }
+}
+
+/// Satellites shown around one search tool, and how long one stays after its pattern was last used.
+pub const SAT_MAX: usize = 8;
+pub const SAT_SECONDS: f64 = 60.0;
+/// Distance of a satellite from its tool's node, in prism units.
+pub const SAT_R: f64 = 0.085;
+
+/// One Grep or Glob pattern, a small node clustered around its search tool's node. It exists only
+/// once the pattern has been used, and goes after SAT_SECONDS without use.
+#[derive(Clone, Debug)]
+pub struct Sat {
+    /// The search tool's node key (`find:Grep`).
+    pub tool: String,
+    pub pattern: String,
+    /// The pattern shortened to about 16 characters.
+    pub label: String,
+    pub count: usize,
+    pub last_ts: f64,
+    level: f64,
+    lt: f64,
+    /// Which of the SAT_MAX spots around the tool it sits on; None while the tool already has SAT_MAX (counted in "+N").
+    pub slot: Option<usize>,
+    /// Matched files (node keys) from its latest result.
+    pub files: Vec<String>,
+}
+
+impl Sat {
+    pub fn key(&self) -> String {
+        format!("{}|{}", self.tool, self.pattern)
+    }
+    pub fn act(&self, now: f64) -> f64 {
+        self.level * 0.5f64.powf((now - self.lt).max(0.0) / ACT_HALF_LIFE)
+    }
+    /// 1 for the first 40 s after use, then it fades out over the last 20 of the minute.
+    pub fn fade(&self, now: f64) -> f64 {
+        ((SAT_SECONDS - (now - self.last_ts)) / 20.0).clamp(0.0, 1.0)
     }
 }
 
@@ -341,10 +449,12 @@ struct Act {
     after: Option<usize>,
     /// Claude writes to it (an edit, a ticked todo): drawn as a laser down to the node, not a wave.
     laser: bool,
+    /// A search tool's pattern: it becomes a satellite of the tool's node.
+    pattern: Option<String>,
 }
 
 fn act(layer: Layer, key: impl Into<String>, label: impl Into<String>, last: impl Into<String>, tag: impl Into<String>, inbound: bool) -> Act {
-    Act { layer, key: key.into(), label: label.into(), last: last.into(), tag: tag.into(), inbound, test: false, after: None, laser: false }
+    Act { layer, key: key.into(), label: label.into(), last: last.into(), tag: tag.into(), inbound, test: false, after: None, laser: false, pattern: None }
 }
 
 pub fn host_of(url: &str) -> String {
@@ -488,6 +598,16 @@ fn bash_acts(cmd: &str, cwd: &str, rel: &dyn Fn(&str) -> String) -> Vec<Act> {
     out
 }
 
+/// A command with its whitespace collapsed, to tell whether the same command ran again.
+fn cmd_sig(input: &Value) -> String {
+    input.get("command").and_then(Value::as_str).unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A node that is a file: a local file, or one of the files that carry your intent.
+fn is_file_key(k: &str) -> bool {
+    k.starts_with("f:") || (k.starts_with("intent:") && k != "intent:todo" && k != "intent:plan")
+}
+
 /// The repo and the page a connector call names in its input (and nothing it merely might touch).
 fn mcp_targets(input: &Value, tool: &str) -> Vec<Act> {
     let s = |k: &str| input.get(k).and_then(Value::as_str).unwrap_or("");
@@ -616,7 +736,11 @@ fn classify(tool: &str, input: &Value, cwd: &str, rel: &dyn Fn(&str) -> String) 
             a.laser = true;
             out.push(a);
         }
-        "Grep" | "Glob" => out.push(act(Layer::Mid, format!("find:{tool}"), tool.to_lowercase(), format!("{} {}", tool.to_lowercase(), one_line(s("pattern"), 20)), one_line(s("pattern"), 14), true)),
+        "Grep" | "Glob" => {
+            let mut a = act(Layer::Mid, format!("find:{tool}"), tool.to_lowercase(), format!("{} {}", tool.to_lowercase(), one_line(s("pattern"), 20)), one_line(s("pattern"), 14), true);
+            a.pattern = Some(s("pattern").trim().to_string()).filter(|p| !p.is_empty());
+            out.push(a);
+        }
         "Bash" => out = bash_acts(s("command"), cwd, rel),
         "WebFetch" => {
             let h = host_of(s("url"));
@@ -717,6 +841,8 @@ impl Layers {
         }
         self.pulses.retain(|p| now - p.start < p.seconds() && now >= p.start);
         self.links.retain(|l| l.strength(now) > 0.02 || now < l.lt);
+        self.traces.retain(|t| t.strength(now) > 0.01 || now < t.start);
+        self.sats.retain(|s| now - s.last_ts < SAT_SECONDS || now < s.last_ts);
         let dt = match self.stepped {
             Some(t) if now >= t => (now - t).min(0.5),
             _ => 0.0,
@@ -735,6 +861,12 @@ impl Layers {
                 }
             }
             Ref::More(l) => self.sets[*l as usize].more.pass(ts),
+            Ref::Sat(k) => {
+                if let Some(s) = self.sats.iter_mut().find(|s| s.key() == *k) {
+                    s.level = (s.act(ts) + 0.5).min(1.0);
+                    s.lt = ts;
+                }
+            }
             _ => {}
         }
     }
@@ -788,6 +920,97 @@ impl Layers {
                 n.scar = Some((ev.ts, first.clone()));
             }
         }
+        // A failed command waits for the edit that fixes it.
+        self.reruns.remove(&ev.tool_use_id());
+        if ev.tool() == "Bash" {
+            let cmd = cmd_sig(ev.input());
+            let node = classify(ev.tool(), ev.input(), cwd, rel).into_iter().find(|a| a.layer == Layer::Mid && a.after.is_none()).map(|a| a.key);
+            if let (false, Some(node)) = (cmd.is_empty(), node) {
+                self.open_fail.retain(|f| f.0 != cmd);
+                self.open_fail.push((cmd, node, ev.ts));
+                if self.open_fail.len() > 8 {
+                    self.open_fail.remove(0);
+                }
+            }
+        }
+    }
+
+    /// A file was edited: draw a line from each file read in the last READ_WINDOW seconds, and from each
+    /// command that failed and hasn't run again, to it.
+    fn on_edit(&mut self, key: &str, ts: f64) {
+        self.reads.retain(|(_, t)| ts - t <= READ_WINDOW);
+        let from: Vec<String> = self.reads.iter().rev().filter(|(k, t)| k != key && *t <= ts).take(6).map(|(k, _)| k.clone()).collect();
+        for f in from {
+            self.add_trace(TraceKind::ReadEdit, f, key, String::new(), ts);
+        }
+        for (cmd, node, _) in self.open_fail.clone() {
+            self.add_trace(TraceKind::Fix, node, key, cmd, ts);
+        }
+    }
+
+    fn note_read(&mut self, key: &str, ts: f64) {
+        self.reads.retain(|(k, _)| k != key);
+        self.reads.push((key.to_string(), ts));
+        if self.reads.len() > 40 {
+            self.reads.remove(0);
+        }
+    }
+
+    fn add_trace(&mut self, kind: TraceKind, from: String, to: &str, cmd: String, ts: f64) {
+        if from == to {
+            return;
+        }
+        match self.traces.iter_mut().find(|t| t.kind == kind && t.from == from && t.to == to && t.cmd == cmd && t.resolved.is_none()) {
+            Some(t) => t.start = ts,
+            None => {
+                self.traces.push(Trace { kind, from, to: to.to_string(), start: ts, resolved: None, cmd });
+                if self.traces.len() > 120 {
+                    self.traces.remove(0);
+                }
+            }
+        }
+    }
+
+    /// A pattern was used: its satellite appears (hidden until used) or is refreshed. Returns its key.
+    fn touch_sat(&mut self, tool: &str, pattern: &str, ts: f64) -> String {
+        self.sats.retain(|s| ts - s.last_ts < SAT_SECONDS);
+        let key = format!("{tool}|{pattern}");
+        let used: Vec<usize> = self.sats.iter().filter(|s| s.tool == tool).filter_map(|s| s.slot).collect();
+        let free = (0..SAT_MAX).find(|k| !used.contains(k));
+        match self.sats.iter_mut().find(|s| s.key() == key) {
+            Some(s) => {
+                s.count += 1;
+                s.last_ts = ts;
+                s.level = (s.act(ts) + 0.8).min(1.0);
+                s.lt = ts;
+                if s.slot.is_none() {
+                    s.slot = free;
+                }
+            }
+            None => {
+                let sat = Sat { tool: tool.into(), pattern: pattern.into(), label: one_line(pattern, 16), count: 1, last_ts: ts, level: 0.8, lt: ts, slot: free, files: vec![] };
+                self.sats.push(sat);
+                if self.sats.len() > 60 {
+                    self.sats.remove(0);
+                }
+            }
+        }
+        key
+    }
+
+    /// Satellites of a search tool that are over the SAT_MAX it shows: the "+N".
+    pub fn sat_more(&self, tool: &str, now: f64) -> usize {
+        self.sats.iter().filter(|s| s.tool == tool && s.slot.is_none() && now - s.last_ts < SAT_SECONDS).count()
+    }
+
+    /// Where a satellite sits: on its own spot around its tool's node (the tool's node itself if it has none).
+    pub fn sat_point(&self, key: &str) -> (f64, f64, f64) {
+        let Some(s) = self.sats.iter().find(|s| s.key() == key) else { return (0.0, layer_y(Layer::Mid), 0.0) };
+        let Some(i) = self.sets[1].nodes.iter().position(|n| n.key == s.tool) else { return (0.0, layer_y(Layer::Mid), 0.0) };
+        let (x, y, z) = self.node_point(Layer::Mid, i);
+        let Some(slot) = s.slot else { return (x, y, z) };
+        let a = std::f64::consts::TAU * (slot as f64 / SAT_MAX as f64 + unit(fnv(&s.tool), 9));
+        (x + SAT_R * a.cos(), y + height_offset(&s.pattern) * 0.3, z + SAT_R * a.sin())
     }
 
     /// Two nodes were touched by one action: draw (or brighten) a faint line between them.
@@ -833,6 +1056,20 @@ impl Layers {
             }
             k @ ("PreToolUse" | "PostToolUse") => {
                 let post = k == "PostToolUse";
+                if ev.tool() == "Bash" {
+                    let sig = cmd_sig(ev.input());
+                    if post {
+                        // The re-run of a failed command passed: its fix lines flash green and fade.
+                        if let Some(c) = self.reruns.remove(&ev.tool_use_id()) {
+                            for t in self.traces.iter_mut().filter(|t| t.kind == TraceKind::Fix && t.cmd == c && t.resolved.is_none()) {
+                                t.resolved = Some(ev.ts);
+                            }
+                        }
+                    } else if let Some(p) = self.open_fail.iter().position(|f| f.0 == sig) {
+                        self.open_fail.remove(p);
+                        self.reruns.insert(ev.tool_use_id(), sig);
+                    }
+                }
                 let cwd = ev.str("cwd").unwrap_or("").to_string();
                 let acts = classify(ev.tool(), ev.input(), &cwd, rel);
                 if acts.is_empty() {
@@ -870,10 +1107,51 @@ impl Layers {
                             }
                         }
                     }
-                    at.push(Some(idx.map(|i| Ref::Node(a.layer, i)).unwrap_or(Ref::More(a.layer))));
+                    let me = idx.map(|i| Ref::Node(a.layer, i)).unwrap_or(Ref::More(a.layer));
+                    // A screenshot lands: the faint line from its node to "you" lights up.
+                    if a.key == "screenshot" && idx.is_some() {
+                        self.push(Pulse::direct(me.clone(), Ref::You, ts, "", color));
+                    }
+                    if let Some(pat) = &a.pattern {
+                        self.touch_sat(&a.key, pat, ts);
+                    }
+                    at.push(Some(me));
+                }
+                // Search patterns: Claude -> search tool -> pattern, then (once the result is in) on to each matched file that has a node.
+                for (i, a) in acts.iter().enumerate() {
+                    let (Some(pat), Some(tool_ref)) = (&a.pattern, at[i].clone()) else { continue };
+                    let sat = Ref::Sat(format!("{}|{pat}", a.key));
+                    if !self.sats.iter().any(|s| s.key() == format!("{}|{pat}", a.key)) {
+                        continue;
+                    }
+                    let head = if agent == MAIN { Ref::Claude } else { Ref::Sub(agent.clone()) };
+                    if !post {
+                        self.push(Pulse::along(vec![head, tool_ref, sat], ts, one_line(pat, 14), color));
+                        continue;
+                    }
+                    let mut hit = vec![];
+                    for f in knowledge::result_files(&ev.data["tool_response"]).iter().take(40) {
+                        let key = format!("f:{}", rel(f));
+                        if let Some(j) = self.sets[1].nodes.iter().position(|n| n.key == key) {
+                            if !hit.iter().any(|(k, _)| *k == key) {
+                                hit.push((key, j));
+                            }
+                        }
+                    }
+                    for (key, j) in hit.iter().take(8) {
+                        let name = basename(key.trim_start_matches("f:")).to_string();
+                        self.push(Pulse::along(vec![head.clone(), tool_ref.clone(), sat.clone(), Ref::Node(Layer::Mid, *j)], ts, name, color));
+                    }
+                    if let Some(s) = self.sats.iter_mut().find(|s| s.key() == format!("{}|{pat}", a.key)) {
+                        s.files = hit.into_iter().map(|(k, _)| k).collect();
+                    }
                 }
                 for (i, steps) in build_paths(&agent, &acts, &lead) {
                     let a = &acts[i];
+                    // A search pattern's path was drawn above.
+                    if !post && a.pattern.is_some() {
+                        continue;
+                    }
                     let mut path: Vec<Ref> = vec![];
                     for st in &steps {
                         match st {
@@ -906,6 +1184,16 @@ impl Layers {
                     self.learn_leads(ev);
                 }
                 if !post {
+                    // Lines that say where a change came from: read -> edit, and error -> fix.
+                    for a in &acts {
+                        let wrote = is_file_key(&a.key) && (a.laser || (a.key.starts_with("f:") && !a.inbound && (a.last.starts_with("edit") || a.last.starts_with("write"))));
+                        if wrote {
+                            self.on_edit(&a.key, ts);
+                        }
+                    }
+                    for a in acts.iter().filter(|a| a.inbound && is_file_key(&a.key)) {
+                        self.note_read(&a.key, ts);
+                    }
                     // A test run with no file named belongs to the file Claude edited just before.
                     if test_run && !together.iter().any(|k| k.starts_with("f:")) {
                         if let Some((k, t)) = &self.recent_edit {
@@ -1133,6 +1421,7 @@ impl Layers {
             Ref::More(l) => slot_pos(*l, MORE),
             Ref::You => (0.0, layer_y(Layer::Bot), 0.0),
             Ref::User(i) => user_pos(*i),
+            Ref::Sat(k) => self.sat_point(k),
         }
     }
 
@@ -1437,6 +1726,162 @@ mod tests {
         assert!(ys.iter().all(|y| y.abs() <= HEIGHT_SPREAD + 1e-9) && ys.iter().any(|y| y.abs() > 0.01));
         assert_eq!(height_offset("a.rs"), height_offset("a.rs"));
         assert!((0..USER_NODES).all(|i| (user_pos(i).1 - layer_y(Layer::Bot)).abs() <= HEIGHT_SPREAD + 1e-9));
+    }
+
+    fn go(ly: &mut Layers, t: f64, kind: &str, tool: &str, input: Value, resp: Value) {
+        ly.apply(&ev(t, kind, None, tool, input, resp), &|p| p.to_string(), 0);
+    }
+    fn read(ly: &mut Layers, t: f64, f: &str) {
+        go(ly, t, "PreToolUse", "Read", json!({"file_path": f}), json!(null));
+    }
+    fn edit(ly: &mut Layers, t: f64, f: &str) {
+        go(ly, t, "PreToolUse", "Edit", json!({"file_path": f, "old_string": "a", "new_string": "b"}), json!(null));
+    }
+    fn lines(ly: &Layers, kind: TraceKind) -> Vec<(String, String)> {
+        ly.traces.iter().filter(|t| t.kind == kind).map(|t| (t.from.clone(), t.to.clone())).collect()
+    }
+
+    #[test]
+    fn an_edit_links_back_to_the_files_read_in_the_two_minutes_before() {
+        let mut ly = Layers::default();
+        read(&mut ly, 0.0, "old.rs");
+        read(&mut ly, 100.0, "a.rs");
+        read(&mut ly, 150.0, "b.rs");
+        edit(&mut ly, 160.0, "c.rs");
+        // a.rs and b.rs are within 2 minutes; old.rs (160 s ago) is not.
+        assert_eq!(lines(&ly, TraceKind::ReadEdit), [("f:b.rs".into(), "f:c.rs".into()), ("f:a.rs".into(), "f:c.rs".into())]);
+        // Reads after the edit don't point at it, and a file read then edited gets no line to itself.
+        read(&mut ly, 170.0, "later.rs");
+        edit(&mut ly, 175.0, "a.rs");
+        assert!(!lines(&ly, TraceKind::ReadEdit).contains(&("f:later.rs".into(), "f:c.rs".into())));
+        assert!(!lines(&ly, TraceKind::ReadEdit).iter().any(|(f, t)| f == t));
+        // Nothing read, nothing drawn: an edit with no reads in the window makes no line.
+        let mut quiet = Layers::default();
+        edit(&mut quiet, 10.0, "x.rs");
+        assert!(quiet.traces.is_empty());
+        // A command that merely names a file reads it too; a slow light runs along a new line, and it fades with time.
+        let mut b = Layers::default();
+        go(&mut b, 1.0, "PreToolUse", "Bash", json!({"command": "cat notes.md"}), json!(null));
+        edit(&mut b, 5.0, "y.rs");
+        let t = &b.traces[0];
+        assert_eq!((t.from.as_str(), t.to.as_str()), ("f:notes.md", "f:y.rs"));
+        assert!(t.light(5.0).is_some_and(|u| u < 0.01) && t.light(7.0).is_some_and(|u| (u - 0.5).abs() < 0.01) && t.light(5.0 + TRACE_TRAVEL + 0.1).is_none());
+        assert!(TRACE_TRAVEL > PULSE_SECONDS * 2.0, "slower than a tool path");
+        assert!(t.strength(5.0) > t.strength(15.0) && t.strength(5.0 + TRACE_SECONDS) == 0.0);
+        b.tick(5.0 + TRACE_SECONDS + 1.0);
+        assert!(b.traces.is_empty());
+    }
+
+    #[test]
+    fn a_failed_command_links_to_the_edits_that_fix_it() {
+        let mut ly = Layers::default();
+        let cmd = json!({"command": "cargo test  auth"});
+        // Edits before any failure are not fixes.
+        edit(&mut ly, 1.0, "early.rs");
+        go(&mut ly, 2.0, "PreToolUse", "Bash", cmd.clone(), json!(null));
+        go(&mut ly, 3.0, "PostToolUseFailure", "Bash", cmd.clone(), json!({"error": "1 test failed"}));
+        assert!(lines(&ly, TraceKind::Fix).is_empty());
+        // Edits after it fails, before it runs again: red lines from the command's node to each file.
+        edit(&mut ly, 10.0, "token.rs");
+        edit(&mut ly, 12.0, "login.rs");
+        assert_eq!(lines(&ly, TraceKind::Fix), [("sh:cargo".into(), "f:token.rs".into()), ("sh:cargo".into(), "f:login.rs".into())]);
+        assert!(ly.traces.iter().filter(|t| t.kind == TraceKind::Fix).all(|t| t.resolved.is_none() && t.green(13.0) == 0.0 && t.strength(13.0) > 0.9));
+        // A different command running doesn't count as the re-run.
+        go(&mut ly, 14.0, "PreToolUse", "Bash", json!({"command": "cargo build"}), json!(null));
+        go(&mut ly, 15.0, "PostToolUse", "Bash", json!({"command": "cargo build"}), json!("ok"));
+        assert!(ly.traces.iter().all(|t| t.resolved.is_none()));
+        // The same command (whitespace aside) runs again and passes: green flash, then it fades away.
+        go(&mut ly, 20.0, "PreToolUse", "Bash", json!({"command": "cargo test auth"}), json!(null));
+        // An edit now, while the re-run is in flight, is no longer a fix for the old failure.
+        edit(&mut ly, 20.5, "other.rs");
+        assert_eq!(lines(&ly, TraceKind::Fix).len(), 2);
+        go(&mut ly, 21.0, "PostToolUse", "Bash", json!({"command": "cargo test auth"}), json!("ok"));
+        let t = ly.traces.iter().find(|t| t.kind == TraceKind::Fix).unwrap();
+        assert_eq!(t.resolved, Some(21.0));
+        assert!(t.green(21.0) == 1.0 && t.green(21.0 + FIX_GREEN + 0.1) == 0.0);
+        assert!(t.strength(22.0) > 0.0 && t.strength(21.0 + FIX_FADE + 0.1) == 0.0);
+        ly.tick(21.0 + FIX_FADE + 1.0);
+        assert!(lines(&ly, TraceKind::Fix).is_empty());
+        // If the re-run fails again the lines stay red, and later edits link to the new failure.
+        let mut again = Layers::default();
+        go(&mut again, 1.0, "PostToolUseFailure", "Bash", cmd.clone(), json!("boom"));
+        edit(&mut again, 2.0, "a.rs");
+        go(&mut again, 3.0, "PreToolUse", "Bash", cmd.clone(), json!(null));
+        go(&mut again, 4.0, "PostToolUseFailure", "Bash", cmd.clone(), json!("boom"));
+        edit(&mut again, 5.0, "b.rs");
+        assert!(again.traces.iter().all(|t| t.resolved.is_none()));
+        assert_eq!(lines(&again, TraceKind::Fix), [("sh:cargo".into(), "f:a.rs".into()), ("sh:cargo".into(), "f:b.rs".into())]);
+        // An interrupt is not a failure.
+        let mut brk = Layers::default();
+        let mut e = ev(1.0, "PostToolUseFailure", None, "Bash", cmd, json!(null));
+        e.data["is_interrupt"] = json!(true);
+        brk.apply(&e, &|p| p.to_string(), 0);
+        edit(&mut brk, 2.0, "a.rs");
+        assert!(brk.traces.is_empty());
+    }
+
+    #[test]
+    fn search_patterns_are_satellites_of_their_tool() {
+        let mut ly = Layers::default();
+        read(&mut ly, 0.0, "src/a.rs");
+        read(&mut ly, 0.5, "src/b.rs");
+        let grep = |ly: &mut Layers, t: f64, pat: &str, hits: &[&str]| {
+            go(ly, t, "PreToolUse", "Grep", json!({"pattern": pat}), json!(null));
+            go(ly, t + 0.2, "PostToolUse", "Grep", json!({"pattern": pat}), json!({"filenames": hits}));
+        };
+        // Hidden until used: nothing exists before the first pattern.
+        assert!(ly.sats.is_empty());
+        grep(&mut ly, 1.0, "fn refresh_token_rotation_v2", &["src/a.rs", "src/b.rs", "src/never_read.rs"]);
+        assert_eq!(ly.sats.len(), 1);
+        assert_eq!(ly.sats[0].label.chars().count(), 16);
+        assert!(ly.sats[0].label.ends_with('…') && ly.sats[0].label.starts_with("fn refresh_"));
+        // Claude -> Grep -> pattern when it runs, and on to each matched file that has a node (not the unread one).
+        let mine: Vec<&Pulse> = ly.pulses.iter().filter(|p| p.laser == false && matches!(p.to, Ref::Sat(_)) || (p.via.len() == 2)).collect();
+        let to_pat = mine.iter().find(|p| matches!(p.to, Ref::Sat(_))).unwrap();
+        assert_eq!((to_pat.from.clone(), to_pat.via.len()), (Ref::Claude, 1));
+        let to_files: Vec<&&Pulse> = mine.iter().filter(|p| p.via.len() == 2).collect();
+        assert_eq!(to_files.len(), 2, "only files that have a node");
+        assert!(to_files.iter().all(|p| p.from == Ref::Claude && matches!(p.via[1], Ref::Sat(_)) && matches!(p.to, Ref::Node(Layer::Mid, _))));
+        assert_eq!(ly.sats[0].files, ["f:src/a.rs", "f:src/b.rs"]);
+        // The satellite sits next to its tool's node, never on it.
+        let tool = ly.sets[1].nodes.iter().position(|n| n.key == "find:Grep").unwrap();
+        let (tp, sp) = (ly.node_point(Layer::Mid, tool), ly.sat_point(&ly.sats[0].key()));
+        let d = ((tp.0 - sp.0).powi(2) + (tp.2 - sp.2).powi(2)).sqrt();
+        assert!((d - SAT_R).abs() < 1e-9);
+        // The same pattern again is the same satellite; Glob patterns cluster around the Glob node instead.
+        grep(&mut ly, 5.0, "fn refresh_token_rotation_v2", &[]);
+        assert_eq!((ly.sats.len(), ly.sats[0].count), (1, 2));
+        go(&mut ly, 6.0, "PreToolUse", "Glob", json!({"pattern": "**/*.rs"}), json!(null));
+        assert_eq!(ly.sats[1].tool, "find:Glob");
+        // Up to 8 around a tool, each on its own spot; the rest are counted in "+N".
+        for k in 0..10 {
+            grep(&mut ly, 10.0 + k as f64, &format!("pat{k}"), &[]);
+        }
+        let shown: Vec<usize> = ly.sats.iter().filter(|s| s.tool == "find:Grep").filter_map(|s| s.slot).collect();
+        let mut uniq = shown.clone();
+        uniq.sort();
+        uniq.dedup();
+        assert_eq!((shown.len(), uniq.len()), (SAT_MAX, SAT_MAX));
+        assert_eq!(ly.sat_more("find:Grep", 20.0), 3);
+        // The one-minute rule: a pattern not used for a minute fades, then goes; its spot is free again.
+        let first = &ly.sats[0];
+        assert!(first.fade(first.last_ts + 30.0) == 1.0 && first.fade(first.last_ts + 50.0) < 1.0 && first.fade(first.last_ts + SAT_SECONDS) == 0.0);
+        ly.tick(5.0 + SAT_SECONDS + 1.0);
+        assert!(!ly.sats.iter().any(|s| s.pattern == "fn refresh_token_rotation_v2"));
+        ly.tick(200.0);
+        assert!(ly.sats.is_empty());
+    }
+
+    #[test]
+    fn a_screenshot_lights_its_line_to_you() {
+        let mut ly = Layers::default();
+        go(&mut ly, 1.0, "PreToolUse", "mcp__playwright__browser_take_screenshot", json!({}), json!(null));
+        let shot = ly.sets[2].nodes.iter().position(|n| n.key == "screenshot").unwrap();
+        let p = ly.pulses.iter().find(|p| p.to == Ref::You).expect("a light from the screenshot node to you");
+        assert_eq!(p.from, Ref::Node(Layer::Bot, shot));
+        // The node glows when it lands and fades with time, and so does the line drawn from that.
+        let n = &ly.sets[2].nodes[shot];
+        assert!(n.act(1.0) > 0.7 && n.act(10.0) < 0.2 && n.glow(1.0) > n.glow(600.0));
     }
 
     #[test]

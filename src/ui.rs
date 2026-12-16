@@ -893,6 +893,8 @@ const MID_RGB: (u8, u8, u8) = (255, 196, 70);
 const USER_RGB: (u8, u8, u8) = (130, 210, 255);
 /// The reply laser at its peak.
 const LASER_RGB: (u8, u8, u8) = (150, 255, 235);
+/// Read -> edit lines: a soft warm white, apart from the agents' tool-path colours.
+const READ_RGB: (u8, u8, u8) = (235, 215, 170);
 const RED_RGB: (u8, u8, u8) = (255, 85, 70);
 
 fn layer_rgb(l: crate::layers::Layer) -> (u8, u8, u8) {
@@ -1135,6 +1137,56 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
             }
             let (a, z) = (pr(ly.node_point(Layer::Mid, i)), pr(ly.node_point(Layer::Mid, j)));
             ctx.draw(&CLine { x1: a.0, y1: a.1, x2: z.0, y2: z.1, color: rgb(MID_RGB, (0.1 + 0.4 * k) * (0.4 + 0.6 * lit)) });
+        }
+        // Where nodes are, by key, on the layers that hold them: lines between nodes only draw between nodes that are on screen.
+        let loc: std::collections::HashMap<&str, (Layer, usize)> = [Layer::Mid, Layer::Bot].into_iter().flat_map(|l| ly.set(l).nodes.iter().enumerate().map(move |(i, n)| (n.key.as_str(), (l, i)))).collect();
+        let node_k = |l: Layer, i: usize| 0.35 + 0.65 * ly.set(l).nodes[i].glow(now).max(ly.set(l).nodes[i].act(now));
+        // A screenshot node keeps a faint line to "you" while it is visible; it lights when the screenshot lands and fades with the node.
+        for (i, n) in ly.set(Layer::Bot).nodes.iter().enumerate().filter(|(_, n)| n.key.starts_with("screenshot")) {
+            let a = pr(ly.node_point(Layer::Bot, i));
+            let k = 0.05 + 0.3 * n.glow(now).max(n.act(now));
+            ctx.draw(&CLine { x1: a.0, y1: a.1, x2: you.0, y2: you.1, color: rgb(USER_RGB, k * (0.4 + 0.6 * lit)) });
+        }
+        // Where a change came from, drawn slower and dimmer than a tool path: a file read before an edit -> the edited file,
+        // and a failed command -> the file edited to fix it (red; green when the re-run passes).
+        for t in &ly.traces {
+            let (Some(&(la, ia)), Some(&(lb, ib))) = (loc.get(t.from.as_str()), loc.get(t.to.as_str())) else { continue };
+            let st = t.strength(now);
+            if st < 0.02 {
+                continue;
+            }
+            let (pa, pb) = (ly.node_point(la, ia), ly.node_point(lb, ib));
+            let (a, z) = (pr(pa), pr(pb));
+            let nk = node_k(la, ia).min(node_k(lb, ib));
+            let (base, alpha) = match t.kind {
+                crate::layers::TraceKind::ReadEdit => (READ_RGB, (0.07 + 0.2 * st) * nk),
+                crate::layers::TraceKind::Fix => {
+                    let g = t.green(now);
+                    (mix(RED_RGB, (90, 255, 140), g), (0.1 + 0.3 * st + 0.5 * g) * nk)
+                }
+            };
+            ctx.draw(&CLine { x1: a.0, y1: a.1, x2: z.0, y2: z.1, color: rgb(base, alpha.min(1.0) * (0.4 + 0.6 * lit)) });
+            if let Some(u) = t.light(now) {
+                for k in 0..6 {
+                    let f = k as f64 / 5.0;
+                    let q = pr(along(pa, pb, (u - 0.08 * (1.0 - f)).max(0.0), false));
+                    ctx.draw(&Points { coords: &[(q.0, q.1)], color: rgb(hot(base, 0.3 * f), (0.15 + 0.3 * f) * nk * (0.5 + 0.5 * lit)) });
+                }
+            }
+        }
+        // Search pattern satellites: small nodes around their search tool's node, on a thread to it.
+        for sat in &ly.sats {
+            let (Some(_), Some(&(_, ti))) = (sat.slot, loc.get(sat.tool.as_str())) else { continue };
+            let fade = sat.fade(now);
+            if fade <= 0.0 {
+                continue;
+            }
+            let (parent, p) = (pr(ly.node_point(Layer::Mid, ti)), pr(ly.sat_point(&sat.key())));
+            ctx.draw(&CLine { x1: parent.0, y1: parent.1, x2: p.0, y2: p.1, color: rgb(MID_RGB, (0.08 + 0.25 * sat.act(now)) * fade * (0.4 + 0.6 * lit)) });
+            for f in sat.files.iter().filter_map(|k| loc.get(k.as_str())).filter(|_| sat.act(now) > 0.05) {
+                let z = pr(ly.node_point(f.0, f.1));
+                ctx.draw(&CLine { x1: p.0, y1: p.1, x2: z.0, y2: z.1, color: rgb(MID_RGB, 0.12 * sat.act(now).min(1.0) * fade * (0.4 + 0.6 * lit)) });
+            }
         }
         // The search trail: the web pages Claude visited, joined in the order it visited them, dim.
         let trail: Vec<usize> = ly.trail.iter().filter_map(|k| at_key.get(k.as_str()).copied()).collect();
@@ -1404,6 +1456,34 @@ fn layers_canvas<'a>(v: LayersView<'a>) -> Canvas<'a, impl Fn(&mut ratatui::widg
                 }
                 let pri = if selected { 100.0 } else { 0.0 } + act * 4.0 + glow + (n.count as f64).ln_1p() * 0.1 + if p.2 > 0.5 { 0.3 } else { 0.0 };
                 labels.push((pri, p, vec![Span::styled(text, Style::new().fg(rgb(hotter, 0.45 + 0.5 * act.max(glow * 0.6))))]));
+            }
+        }
+        // Satellite dots and their patterns (shortened to 16 characters), and "+N" for the tool's extra ones.
+        for sat in &ly.sats {
+            let (Some(_), Some(&(_, ti))) = (sat.slot, loc.get(sat.tool.as_str())) else { continue };
+            let fade = sat.fade(now);
+            if fade <= 0.0 {
+                continue;
+            }
+            let p = pr(ly.sat_point(&sat.key()));
+            let act = sat.act(now);
+            let col = rgb(hot(MID_RGB, (act * 0.6).min(0.8)), (0.3 + 0.5 * act) * fade * (0.55 + 0.45 * p.2) * (0.45 + 0.55 * lit));
+            ctx.print(p.0, p.1, Span::styled(if act > 0.3 { "•" } else { "·" }, Style::new().fg(col)));
+            if !v.compact && act > 0.12 {
+                labels.push((act * 3.0, p, vec![Span::styled(sat.label.clone(), Style::new().fg(rgb(MID_RGB, (0.35 + 0.5 * act) * fade)))]));
+            }
+            let _ = ti;
+        }
+        if !v.compact {
+            let mut tools: Vec<&str> = ly.sats.iter().map(|s| s.tool.as_str()).collect();
+            tools.sort_unstable();
+            tools.dedup();
+            for t in tools {
+                let more = ly.sat_more(t, now);
+                if let (true, Some(&(_, ti))) = (more > 0, loc.get(t)) {
+                    let p = pr(ly.node_point(Layer::Mid, ti));
+                    labels.push((1.0, (p.0, p.1 - 0.035, p.2), vec![Span::styled(format!("+{more}"), Style::new().fg(rgb(MID_RGB, 0.6)))]));
+                }
             }
         }
         labels.sort_by(|a, b| b.0.total_cmp(&a.0));

@@ -218,6 +218,23 @@ impl Sim {
         self.tool(None, "mcp__github__get_file_contents", json!({"owner": "acme", "repo": "oauth-api", "path": "src/auth/token.rs"}), json!({"stdout": big}));
         self.tool(None, "mcp__notion__fetch", json!({"url": "https://www.notion.so/acme/Auth-design-9f3"}), json!({"stdout": big}));
         self.tool(None, "Bash", json!({"command": "cargo test --all"}), json!({"stdout": big, "exit_code": 0}));
+        // Search patterns: each Grep/Glob pattern becomes a satellite of its search tool (more than 8 show "+N");
+        // the matches that have a node are joined to it.
+        let hot = ["src/auth/token.rs", "src/routes/login.rs", "src/db/users.rs"];
+        for pat in ["refresh_token", "fn rotate", "TODO|FIXME", "Session::new", "impl .* for Token", "oauth_client_id", "pub async fn login", "#[derive(Debug)]", "expires_at", "revoke_family"] {
+            self.grep(None, pat, &hot);
+        }
+        self.tool(None, "Glob", json!({"pattern": "src/**/*.rs"}), json!({"filenames": hot.iter().map(|f| format!("{ROOT}/{f}")).collect::<Vec<_>>()}));
+        // Read -> edit: the files read in the last two minutes are where this edit came from.
+        self.read(None, "src/config.rs");
+        self.read(None, "src/db/schema.rs");
+        self.edit(None, "src/auth/session.rs");
+        // Error -> fix: a command fails, Claude edits a file, runs it again and it passes (the red line flashes green).
+        let build = json!({"command": "cargo build --release"});
+        self.tool(None, "Bash", build.clone(), json!({"error": "error[E0382]: borrow of moved value: `token`\n  --> src/auth/token.rs:41:9", "exit_code": 101}));
+        self.edit(None, "src/auth/token.rs");
+        self.edit(None, "src/auth/oauth.rs");
+        self.tool(None, "Bash", build, json!({"stdout": "Finished release", "exit_code": 0}));
         // Things of yours on the you layer: read CLAUDE.md, plan, tick todos, write the plan file.
         self.tool(None, "Read", json!({"file_path": format!("{ROOT}/CLAUDE.md")}), json!({"stdout": big}));
         self.tool(None, "Write", json!({"file_path": "/root/.claude/plans/rotate-tokens.md", "content": "# Plan\n1. rotate\n2. test\n"}), json!({}));
@@ -226,6 +243,7 @@ impl Sim {
         self.cold = true;
         // Handed to you: a screenshot, an artifact, a file, a message.
         self.tool(None, "mcp__playwright__browser_take_screenshot", json!({"filename": "login.png"}), json!({}));
+        self.tool(None, "mcp__playwright__browser_take_screenshot", json!({"filename": "login-error.png"}), json!({}));
         self.tool(None, "mcp__claude-artifacts__publish_version", json!({"title": "Auth flow"}), json!({"stdout": "published"}));
         self.tool(None, "SendUserFile", json!({"files": [format!("{ROOT}/docs/auth.md")]}), json!({}));
         self.tool(None, "PushNotification", json!({"message": "tests pass"}), json!({}));
