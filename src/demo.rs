@@ -37,6 +37,8 @@ struct Sim {
     cold: bool,
     /// Stop sending after the first episode and end the session, so the prism's replay can be seen.
     idle_after: bool,
+    /// The main agent's model; it switches part way through the first episode (a model-switch marker).
+    model: &'static str,
 }
 
 impl Sim {
@@ -67,7 +69,7 @@ impl Sim {
     /// Token usage for one model call, as the transcript would report it.
     fn usage(&mut self, agent: Option<(&str, &str)>) {
         let model = match agent.map(|a| a.1) {
-            None => "claude-opus-5-5",
+            None => self.model,
             Some("Explore") => "claude-haiku-5-5",
             Some(_) => "claude-sonnet-5-5",
         };
@@ -131,7 +133,13 @@ impl Sim {
     }
 
     fn edit(&mut self, agent: Option<(&str, &str)>, f: &str) -> bool {
-        let new = "fn refresh() {\n    // new\n}\n".repeat(1 + (self.rand() * 3.0) as usize);
+        // A few functions per edit, so the file's function satellites show what each edit changed.
+        let names = ["rotate_token", "revoke_family", "verify_signature", "issue_pair", "hash_secret", "refresh", "expire_session"];
+        let first = (self.rand() * names.len() as f64) as usize;
+        let mut new = String::new();
+        for k in 0..1 + (self.rand() * 2.0) as usize {
+            new += &format!("fn {}() {{\n    // new\n}}\n", names[(first + k) % names.len()]);
+        }
         self.tool(
             agent,
             "Edit",
@@ -250,6 +258,70 @@ impl Sim {
         self.typed();
     }
 
+
+    /// Claude asks you something and waits: the question node stays lit until you answer.
+    fn question(&mut self) {
+        self.pause(0.5, 1.0);
+        self.usage(None);
+        self.n += 1;
+        let id = format!("toolu_demo_{}", self.n);
+        let input = json!({"questions": [{"question": "Rotate the refresh token on every use, or only on refresh?", "header": "Rotation", "options": []}]});
+        self.send("PreToolUse", None, json!({"tool_name": "AskUserQuestion", "tool_input": input, "tool_use_id": id}));
+        // You take a while to answer.
+        self.pause(6.0, 7.0);
+        self.send("PostToolUse", None, json!({"tool_name": "AskUserQuestion", "tool_input": input, "tool_use_id": id, "tool_response": {"answers": {"Rotation": "On every use"}}}));
+    }
+
+    /// A permission prompt you answer: allowed (the tool runs) or denied (the PermissionDenied hook, then the tool fails).
+    fn approval(&mut self, tool: &str, input: Value, allow: bool) {
+        self.pause(0.5, 1.0);
+        self.usage(None);
+        self.n += 1;
+        let id = format!("toolu_demo_{}", self.n);
+        self.send("PreToolUse", None, json!({"tool_name": tool, "tool_input": input, "tool_use_id": id}));
+        self.send("PermissionRequest", None, json!({"tool_name": tool, "tool_input": input, "tool_use_id": id}));
+        self.send("Notification", None, json!({"message": format!("Claude needs your permission to use {tool}"), "notification_type": "permission_prompt"}));
+        self.pause(3.0, 4.0);
+        if allow {
+            self.send("PostToolUse", None, json!({"tool_name": tool, "tool_input": input, "tool_use_id": id, "tool_response": {"stdout": "ok"}}));
+        } else {
+            self.send("PermissionDenied", None, json!({"tool_name": tool, "tool_use_id": id}));
+            self.send("PostToolUseFailure", None, json!({"tool_name": tool, "tool_input": input, "tool_use_id": id, "tool_response": {"error": "The user doesn't want to proceed with this tool use."}}));
+        }
+    }
+
+    /// Flags, packages, local servers, test cases, git branches and commits, a question and approvals.
+    fn work_round(&mut self, round: usize) {
+        // Flags: each flag of a command is a small satellite around it; `python -abc x.py` goes Claude, python, -abc, x.py.
+        self.tool(None, "Bash", json!({"command": "python -abc scripts/check.py"}), json!({"stdout": "checked 12 files"}));
+        self.tool(None, "Bash", json!({"command": "rg -n --no-heading rotate src/routes/login.rs"}), json!({"stdout": "fn rotate()"}));
+        // Packages and local servers.
+        self.tool(None, "Bash", json!({"command": "npm install lodash express@4"}), json!({"stdout": "added 57 packages"}));
+        self.tool(None, "Bash", json!({"command": "cargo add serde tokio"}), json!({"stdout": "Adding serde"}));
+        self.tool(None, "Bash", json!({"command": "npm run dev -- --port 5173"}), json!({"stdout": "ready in 310 ms"}));
+        self.tool(None, "Bash", json!({"command": "curl -s localhost:3000/health"}), json!({"stdout": "{\"ok\":true}"}));
+        // Test cases in a test file: green for a pass, red for a fail.
+        let tests = "#[test]\nfn refresh_rotates() {}\n\n#[test]\nfn reuse_revokes_family() {}\n\n#[test]\nfn expired_token_is_rejected() {}\n";
+        self.tool(None, "Write", json!({"file_path": format!("{ROOT}/tests/auth_test.rs"), "content": tests}), json!({}));
+        let run = json!({"command": "cargo test --test auth_test"});
+        self.tool(None, "Bash", run.clone(), json!({"error": "test refresh_rotates ... ok\ntest reuse_revokes_family ... FAILED\ntest expired_token_is_rejected ... ok\n\ntest result: FAILED. 2 passed; 1 failed", "exit_code": 101}));
+        self.edit(None, "src/auth/token.rs");
+        self.tool(None, "Bash", run, json!({"stdout": "test refresh_rotates ... ok\ntest reuse_revokes_family ... ok\ntest expired_token_is_rejected ... ok\n\ntest result: ok. 3 passed", "exit_code": 0}));
+        // Git: a branch, then commits (each a satellite of the branch, with faint lines to the files it included).
+        self.tool(None, "Bash", json!({"command": "git checkout -b claude/oauth-refresh"}), json!({"stdout": "Switched to a new branch 'claude/oauth-refresh'"}));
+        self.edit(None, "src/auth/oauth.rs");
+        self.tool(None, "Bash", json!({"command": "git add src/auth/token.rs src/auth/oauth.rs"}), json!({}));
+        let h1 = format!("{:07x}", 0xa1b2c3d + round as u64 * 4099);
+        self.tool(None, "Bash", json!({"command": "git commit -m 'Rotate refresh tokens on every use'"}), json!({"stdout": format!("[claude/oauth-refresh {h1}] Rotate refresh tokens on every use\n 2 files changed, 41 insertions(+)")}));
+        self.edit(None, "docs/api.md");
+        let h2 = format!("{:07x}", 0xd4e5f60 + round as u64 * 4099);
+        self.tool(None, "Bash", json!({"command": "git commit -am 'Document token rotation'"}), json!({"stdout": format!("[claude/oauth-refresh {h2}] Document token rotation\n 1 file changed, 9 insertions(+)")}));
+        // A question, then one permission you allow and one you deny.
+        self.question();
+        self.approval("Bash", json!({"command": "cargo publish --dry-run"}), true);
+        self.approval("Write", json!({"file_path": format!("{ROOT}/.env"), "content": "SECRET=1\n"}), false);
+    }
+
     /// Lots of small uses: many files, shell commands, web domains and connector tools, with
     /// commands that touch a file (co-use lines) and a test run tied to the file just edited.
     fn browse(&mut self, round: usize) {
@@ -325,6 +397,7 @@ impl Sim {
         if !self.send("UserPromptSubmit", None, json!({"prompt": goal})) {
             return false;
         }
+        self.model = "claude-opus-5-5";
         self.git(2 + round * 3 % 7);
         self.pause(0.5, 1.0);
         self.todos(&plan, 0);
@@ -368,6 +441,10 @@ impl Sim {
         self.send("SubagentStop", pl_a, json!({"last_assistant_message": "Plan: add rotate() in token.rs, wire it into login.rs, persist in db/users.rs."}));
         self.finish_spawn(&t2, "Plan", "Design token refresh", "Plan ready.");
         self.todos(&plan, 2);
+        if self.many {
+            // The main agent switches model part way through (a marker around the Claude node).
+            self.model = "claude-sonnet-5-5";
+        }
         self.say(17, "The plan is clear: rotate the refresh token on every use, then wire it into the login route.");
 
         // Main agent edits.
@@ -410,6 +487,7 @@ impl Sim {
         self.finish_spawn(&t4, "test-runner", "Write and run refresh tests", "All tests pass.");
         self.todos(&plan, 4);
         self.layers_round(round);
+        self.work_round(round);
         // The context fills up and Claude compacts it (session 1 every round).
         if self.many {
             self.send("PreCompact", None, json!({}));
@@ -421,6 +499,7 @@ impl Sim {
         self.read(None, "docs/auth.md");
         self.edit(None, "docs/auth.md");
         self.todos(&plan, 5);
+        self.tool(None, "Bash", json!({"command": "gh pr merge 12 --squash --repo acme/oauth-api"}), json!({"stdout": "Squashed and merged pull request acme/oauth-api#12"}));
         self.typed_words(6);
         self.send("Stop", None, json!({}));
         // You think of something else, send it, and press Esc while Claude works on it.
@@ -457,7 +536,7 @@ pub fn spawn(tx: Sender<Event>, speed: f64, k: usize) {
 pub fn spawn_with(tx: Sender<Event>, speed: f64, k: usize, idle: bool) {
     thread::spawn(move || {
         let sid = format!("demo{}", k + 1);
-        let mut sim = Sim { tx, rng: 0x9e3779b97f4a7c15 ^ (k as u64 * 0x51ed27), n: 0, speed, sid, ctx: 30_000, many: k == 0, cold: false, idle_after: idle };
+        let mut sim = Sim { tx, rng: 0x9e3779b97f4a7c15 ^ (k as u64 * 0x51ed27), n: 0, speed, sid, ctx: 30_000, many: k == 0, cold: false, idle_after: idle, model: "claude-opus-5-5" };
         // Stagger the sessions so they don't move in lockstep.
         thread::sleep(Duration::from_secs_f64(k as f64 * 2.5 / speed));
         sim.send("SessionStart", None, json!({}));
