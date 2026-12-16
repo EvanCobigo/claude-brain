@@ -292,12 +292,12 @@ function stepGravity(S, tNow, dt) {
 }
 
 // ---- hidden until used: visible for a minute after the last signal, then fading out over a few seconds ----
-function visOf(n, t) {
+function visOf(n, t, floor = VIS_GHOST) {
   if (n.last == null || n.first == null || n.first > t) return 0;
   if (n.open) return 1;                                           // open items stay lit until resolved
   if (n.scar && n.scar[0] <= t && t - n.scar[0] < SCAR_SECS) return 1;   // an error scar keeps its node
   const age = Math.max(0, t - n.last);
-  return age <= VIS_SECS ? 1 : Math.max(VIS_GHOST, 1 - (age - VIS_SECS) / VIS_FADE);
+  return age <= VIS_SECS ? 1 : Math.max(floor, 1 - (age - VIS_SECS) / VIS_FADE);
 }
 
 // ---- hop by hop: the light crosses one hop, waits HOP_DELAY at the node (which flashes), crosses the next ----
@@ -1309,7 +1309,7 @@ function refPos(S, r) {
 }
 // each frame: how visible every node is (a satellite never outlives its parent)
 function frameVis(S, t) {
-  for (const l of [1, 2, 3]) { const set = S.layers.sets[l]; set.more.v = visOf(set.more, t); for (const n of set.nodes) { n.v = visOf(n, t); for (const s of n.sats) s.v = Math.min(visOf(s, t), n.v); } }
+  for (const l of [1, 2, 3]) { const set = S.layers.sets[l]; set.more.v = visOf(set.more, t); for (const n of set.nodes) { n.v = visOf(n, t); for (const s of n.sats) s.v = Math.min(visOf(s, t, 0), n.v);   // satellites (flags, patterns, commits...) really go after their minute; only nodes leave a ghost } }
 }
 function sessionActivity(S, t) {
   let s = S.thinking && t - S.thinking < 600 ? .5 : 0; for (const set of S.layers.sets) for (const n of set.nodes) if (n.v > .5) s += nodeAct(n, t) * .5;
@@ -1549,7 +1549,7 @@ function hoverStep() {
 }
 function nodeCard() {
   const el = $("nodecard"), S = state, pick_ = selNode || hoverNode;
-  const n = pick_ && S ? (pick_.marker ? pick_ : S.layers.by.get(pick_.key)) : null, show = !!n && n.hist.length > 0 && !fleetOn && !diffOn && !ambientOn && (n.marker || n.v > .02);
+  const n = pick_ && S ? (pick_.marker ? pick_ : S.layers.by.get(pick_.key)) : null, show = !!n && n.hist.length > 0 && !fleetOn && !diffOn && !ambientOn && (n.marker || n.v > .3);
   // the card is rebuilt only when the node under the pointer (or what it shows) changes, never on every frame or every move
   const sig = show ? [n.key, n.hist.length, n.hist[n.hist.length - 1][0], n.count, n.state, n.label, n.scar ? n.scar[0] : 0].join("|") : "";
   if (sig === cardSig) return; cardSig = sig;

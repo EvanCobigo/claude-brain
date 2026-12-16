@@ -6,12 +6,12 @@ import http from "node:http";
 import fs from "node:fs";
 
 const port = +(process.argv[2] || 8787), rows = [];
-const viewer = new URL("./src/viewer.html", import.meta.url), extra = Object.fromEntries(process.argv.slice(3).map((a) => a.split("=")));
+const viewer = new URL("./src/viewer.html", import.meta.url), extra = new Map(process.argv.slice(3).map((a) => [a.slice(0, a.indexOf("=")), a.slice(a.indexOf("=") + 1)]));
 http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
   const json = (data, status = 200) => { res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(data)); };
   if (req.method === "GET" && url.pathname === "/") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }); return res.end(fs.readFileSync(viewer)); }
-  if (req.method === "GET" && extra[url.pathname.slice(1)]) { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }); return res.end(fs.readFileSync(extra[url.pathname.slice(1)])); }
+  if (req.method === "GET" && extra.has(url.pathname.slice(1))) { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }); return res.end(fs.readFileSync(extra.get(url.pathname.slice(1)))); }
   if (req.method === "POST" && url.pathname === "/event") {
     let body = ""; req.on("data", (c) => (body += c)); req.on("end", () => {
       try { const data = JSON.parse(body), now = Date.now() / 1000;
