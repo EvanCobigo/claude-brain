@@ -65,9 +65,9 @@ test("hop delay: the light waits HOP_DELAY (0.1 s, one constant) at every node",
   assert.equal(api.pulseLeg(pl, api.HOP + .01 * api.HOP).a[0], "n");      // then it is on the second hop
 });
 
-test("spires: nothing connects straight into Claude; a prompt goes node -> you -> your small node -> spire -> Claude", () => {
+test("spires: nothing connects straight into Claude; a prompt goes node -> you (directly) -> your spire -> a Claude spire -> Claude", () => {
   const r = api.routeOf({ from: ["c"], via: [["n", 1, 0]], to: ["n", 1, 1], start: 5 }); assert.equal(r.map((x) => x[0]).join(), ["c", "n", "n"].join());
-  const q = api.routeOf({ from: ["n", 3, 0], via: [["y"]], to: ["c"], start: 7 }); assert.equal(q.map((x) => x[0]).join(), ["n", "u", "y", "p", "c"].join());
+  const q = api.routeOf({ from: ["n", 3, 0], via: [["y"]], to: ["c"], start: 7 }); assert.equal(q.map((x) => x[0]).join(), ["n", "y", "u", "p", "c"].join());
   const inb = api.routeOf({ from: ["n", 1, 0], via: [], to: ["c"], start: 3 }); assert.equal(inb.map((x) => x[0]).join(), ["n", "p", "c"].join());
   const sub = api.routeOf({ from: ["c"], via: [["s", "a1"]], to: ["n", 1, 1], start: 5 }); assert.equal(sub.map((x) => x[0]).join(), ["c", "s", "n"].join());
 });
@@ -280,4 +280,11 @@ test("file layer: packages are never folded away", () => {
   const S = run(pairs), pk = S.layers.sets[1].nodes.filter((n) => n.kind === "pk");
   assert.equal(pk.length, 130); assert.equal(S.layers.sets[1].folded.size, 0);
   const P2 = api.build(session(pairs)); assert.ok(P2);
+});
+
+test("folder hubs are parents: their files surround them and sit slightly below", () => {
+  const S = run([pre(100, "Read", { file_path: "/r/src/a.rs" }, "a"), pre(101, "Read", { file_path: "/r/src/b.rs" }, "b")]);
+  const hub = node(S, "d:src"), f = node(S, "f:src/a.rs"); assert.ok(hub && f.hubNode === hub && node(S, "f:src/b.rs").hubNode === hub);
+  for (let i = 0; i < 80; i++) api.stepNodes(S, 100 + i);
+  assert.ok(api.nodePos(S, 1, S.layers.sets[1].nodes.indexOf(f))[1] < api.nodePos(S, 1, S.layers.sets[1].nodes.indexOf(hub))[1], "below the hub");
 });
