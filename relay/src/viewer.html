@@ -1339,7 +1339,7 @@ const nodePos = (S, l, slot) => {
   if (l === 3 && n && n.pos) return [n.pos.x, -.7 + off * .6, n.pos.z];
   const p = slotPos(l, slot); return [p[0], p[1] + off, p[2]];
 };
-const READ_WIN = 120, TRACE_SECS = 24, TRACE_TRAVEL = 4, FIX_OPEN = 300, FIX_GREEN = 1.5, FIX_FADE = 4, SAT_MAX = 8, SAT_SECS = 60, SAT_R = .13;
+const READ_WIN = 120, TRACE_SECS = 24, TRACE_TRAVEL = 4, FIX_OPEN = 300, FIX_GREEN = 1.5, FIX_FADE = 4, SAT_MAX = 8, SAT_SECS = 60, SAT_R = .17, SAT_SPIN = .22;
 const traceStrength = (tr, t) => { const age = Math.max(0, t - tr.start); return tr.kind === "fix" ? (tr.resolved != null ? Math.max(0, 1 - Math.max(0, t - tr.resolved) / FIX_FADE) : Math.max(0, 1 - age / FIX_OPEN)) : Math.max(0, 1 - age / TRACE_SECS); };
 const traceGreen = (tr, t) => tr.resolved != null ? Math.max(0, 1 - Math.max(0, t - tr.resolved) / FIX_GREEN) : 0;
 const satPhaseMemo = new Map(), satPhase = (tool) => { let v = satPhaseMemo.get(tool); if (v === undefined) { v = unit(fnv(tool), 9); satPhaseMemo.set(tool, v); } return v; };
@@ -1347,7 +1347,7 @@ const satAct = (x, t) => x.level * Math.pow(.5, Math.max(0, t - x.lt) / 3);
 const satFade = () => 1;   // satellites never fade out: they keep the same minimum brightness as other nodes
 // a satellite sits on its own spot around its search tool's node (on the node itself while it has none)
 const satPos = (S, x) => { const i = S.layers.sets[1].nodes.findIndex((n) => n.key === x.tool); if (i < 0) return null; const p = nodePos(S, 1, i); if (x.slot == null) return p;
-  const a = 2 * Math.PI * (x.slot / SAT_MAX + satPhase(x.tool)), r = x.kind === "pt" ? SAT_R : SAT_R * .7; return [p[0] + r * Math.cos(a), p[1] + hOff(x.pattern) * .3, p[2] + r * Math.sin(a)]; };
+  const a = 2 * Math.PI * (x.slot / SAT_MAX + satPhase(x.tool)) + curT * SAT_SPIN * (satPhase(x.tool) > .5 ? 1 : -1), r = x.kind === "pt" ? SAT_R : SAT_R * .7; return [p[0] + r * Math.cos(a), p[1] + hOff(x.pattern) * .3, p[2] + r * Math.sin(a)]; };
 const satRGB = (x) => x.kind === "tc" ? (x.state === "pass" ? [90, 255, 140] : x.state === "fail" ? [255, 85, 70] : FILE_RGB) : x.kind === "fn" ? FILE_RGB : TOOL_RGB;   // functions and test cases belong to a file, flags, patterns and commits to a tool
 const scarLevel = (n, t) => n.scar ? Math.max(0, 1 - (t - n.scar[0]) / 600) : 0;   // a failed command or edit: red mark, gone in ten minutes
 const depthOf = (S, t) => { const l = S.think && S.think[S.think.length - 1]; return l ? Math.min(1, Math.log1p(l[1]) / Math.log1p(8000)) * Math.pow(.5, Math.max(0, t - l[0]) / 90) : 0; };
@@ -1548,7 +1548,7 @@ function drawPrism(S, R, o) {
   }
   // search pattern satellites: small nodes around their tool's node, on a thread to it
   for (const x of L.sats) { const f = satFade(x, t), sp = x.slot != null && f > 0 ? satPos(S, x) : null, ti = loc.get(x.tool); if (!sp || !ti) continue;
-    const act = satAct(x, t); ctx.strokeStyle = rgba(satRGB(x), (.07 + .2 * act) * f * k0); line(P(nodePos(S, 1, ti[1])), P(sp));
+    const act = satAct(x, t), pn = L.sets[1].nodes[ti[1]], pa = pn ? Math.max(nodeAct(pn, t), pass.get("1:" + ti[1]) || 0) : 0; ctx.strokeStyle = rgba(satRGB(x), (.07 + .2 * act + .6 * pa) * f * k0);   // every connector lights up with its main node line(P(nodePos(S, 1, ti[1])), P(sp));
     for (const fk of x.files) { const fl = loc.get(fk); if (fl && (act > .05 || x.kind === "cm")) { ctx.strokeStyle = rgba(TOOL_RGB, (x.kind === "cm" ? .1 : .1 * Math.min(1, act)) * f * k0); line(P(sp), P(nodePos(S, fl[0], fl[1]))); } } }
   // the search trail: the pages visited, joined in the order they were visited, dim
   { const idx = new Map(L.sets[1].nodes.map((n, i) => [n.key, i])), tr = L.trail.map((k) => idx.get(k)).filter((i) => i !== undefined);
@@ -1655,7 +1655,7 @@ function drawPrism(S, R, o) {
   }
   // satellite dots, their patterns (shortened to 16 characters) when just used, and "+N" for a tool's extra ones
   for (const x of L.sats) { const f = satFade(x, t), sp = x.slot != null && f > 0 ? satPos(S, x) : null; if (!sp) continue; const p = P(sp), act = satAct(x, t);
-    dot(p, rgba(hotMix(satRGB(x), Math.min(.8, act * .6)), (.6 + .4 * act) * f * (.5 + .5 * lit)), (x.kind === "cm" ? 2.5 : 2) + .9 * act, act * 5);
+    dot(p, rgba(hotMix(satRGB(x), Math.min(.8, act * .6)), (.6 + .4 * act) * f * (.5 + .5 * lit)), (x.kind === "cm" ? 3.4 : 3) + .9 * act, act * 5);
     if (!compact && act > .25) labels.push([act * 3, p, x.label, satRGB(x), false, .5 * f]); }
   if (!compact) { const more = new Map(); for (const x of L.sats) if (x.slot == null) more.set(x.tool, (more.get(x.tool) || 0) + 1);
     for (const [tool, n] of more) { const ti = loc.get(tool); if (ti) { const p = P(nodePos(S, 1, ti[1])); labels.push([1, [p[0], p[1] - 10, p[2]], "+" + n, LAYER_RGB[1], false, .5]); } } }
