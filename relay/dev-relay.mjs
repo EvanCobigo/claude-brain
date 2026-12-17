@@ -13,7 +13,7 @@ http.createServer((req, res) => {
   if (req.method === "GET" && url.pathname === "/") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }); return res.end(fs.readFileSync(viewer)); }
   if (req.method === "GET" && extra[url.pathname.slice(1)]) { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }); return res.end(fs.readFileSync(extra[url.pathname.slice(1)])); }
   if (req.method === "POST" && url.pathname === "/event") {
-    let body = ""; req.on("data", (c) => (body += c)); req.on("end", () => {
+    let body = ""; req.on("data", (c) => { body += c; if (body.length > 1e6) req.destroy(); }); req.on("end", () => {
       try { const data = JSON.parse(body), now = Date.now() / 1000;
         for (const it of Array.isArray(data) ? data : [data]) { const event = it.event && typeof it.event === "object" ? it.event : it; rows.push({ seq: rows.length + 1, ts: typeof it.ts === "number" && it.event ? it.ts : now, event }); }
         json({ stored: rows.length }); } catch { json({ error: "bad json" }, 400); }

@@ -13,6 +13,20 @@ import viewer from "./viewer.html";
 const RETENTION_SECONDS = 7 * 24 * 3600;
 const MAX_BODY_BYTES = 1_000_000;
 const MAX_EVENT_BYTES = 64_000;
+const MAX_ROWS = 200_000;          // hard cap on stored events: the oldest go first, so a leaked POST key cannot fill storage
+const enc = new TextEncoder();
+const bytes = (s) => enc.encode(s).byteLength;
+
+// the page has one inline script and no inline handlers, so the CSP allows exactly that script by hash instead of 'unsafe-inline'
+let cspPromise;
+function viewerCsp() {
+  cspPromise ||= (async () => {
+    const m = /<script>([\s\S]*?)<\/script>/.exec(viewer);
+    const hash = m ? btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(m[1]))))) : "";
+    return `default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+  })();
+  return cspPromise;
+}
 
 export class Store extends DurableObject {
   constructor(ctx, env) {
@@ -31,8 +45,10 @@ export class Store extends DurableObject {
     for (const r of rows) {
       this.sql.exec("INSERT INTO events (ts, session, body) VALUES (?, ?, ?)", r.ts, r.session, r.body);
     }
-    if (Math.random() < 0.02) {
+    if (rows.length && (this.since = (this.since || 0) + rows.length) >= 200) {   // purge every ~200 writes: old events, then anything over the cap
+      this.since = 0;
       this.sql.exec("DELETE FROM events WHERE ts < ?", Date.now() / 1000 - RETENTION_SECONDS);
+      this.sql.exec("DELETE FROM events WHERE seq <= (SELECT MAX(seq) FROM events) - ?", MAX_ROWS);
     }
     return rows.length;
   }
@@ -66,7 +82,7 @@ function same(a, b) {
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
   });
 }
 
@@ -80,8 +96,10 @@ export default {
         headers: {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-cache",
-          "Content-Security-Policy": "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'",
+          "Content-Security-Policy": await viewerCsp(),
           "Referrer-Policy": "no-referrer",
+          "X-Content-Type-Options": "nosniff",
+          "X-Frame-Options": "DENY",
         },
       });
     }
@@ -89,7 +107,7 @@ export default {
     if (url.pathname === "/event" && request.method === "POST") {
       if (!env.POST_KEY || !same(bearer(request), env.POST_KEY)) return json({ error: "unauthorized" }, 401);
       const text = await request.text();
-      if (text.length > MAX_BODY_BYTES) return json({ error: "too large" }, 413);
+      if (bytes(text) > MAX_BODY_BYTES) return json({ error: "too large" }, 413);
       let data;
       try {
         data = JSON.parse(text);
@@ -106,7 +124,7 @@ export default {
         let ts = typeof it.ts === "number" && it.event ? it.ts : now;
         if (!(ts > now - RETENTION_SECONDS && ts < now + 300)) ts = now;
         const body = JSON.stringify({ ts, event });
-        if (body.length > MAX_EVENT_BYTES) continue;
+        if (bytes(body) > MAX_EVENT_BYTES) continue;
         rows.push({ ts, session: String(event.session_id || "default").slice(0, 100), body });
       }
       const n = await store.append(rows);

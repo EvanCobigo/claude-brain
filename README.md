@@ -226,6 +226,15 @@ Live events are logged to `.claude/claude-brain/events.jsonl` in the project. Th
 | ? | help |
 | q | quit |
 
+## Security notes
+
+- The relay stores prompts, commands, file paths and reply text for 7 days, in plain text, behind two bearer keys (POST and READ). Don't paste secrets into sessions you forward.
+- The worker keeps at most 200,000 events (oldest dropped first), purges every ~200 writes and measures sizes in bytes.
+- The viewer is served with a CSP that allows only its own inline script by SHA-256 hash (no `'unsafe-inline'` scripts), no framing, `nosniff`. Everything shown from events goes through `esc()`, which also escapes `'` and a backtick.
+- The read key lives in the browser's `localStorage` (so a phone stays signed in) and is removed from the URL as soon as it is read. Clear site data to sign out.
+- `claude-brain.exe.sha256` holds the checksum of the committed exe: `sha256sum -c claude-brain.exe.sha256`.
+- Not changed: the local hook endpoint on 127.0.0.1:7878 has no authentication (the Rust collector is frozen), and `.claude/hooks/claude_brain_relay.py` and `cloud/claude_brain_relay.py` are intentionally identical copies.
+
 ## Layout
 
 ```
