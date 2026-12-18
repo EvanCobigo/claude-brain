@@ -16,7 +16,7 @@ claude-brain is a read-only live visualizer for Claude Code sessions. The web vi
 ## The prism
 Three layers as in PR #9, the middle one split into two planes.
 
-1. Claude: neuron cluster, thinking pulse and timer, a glow that deepens with thinking tokens, and the subagent hexagon. No other nodes.
+1. Claude: neuron cluster, thinking pulse and timer, a glow that deepens with thinking tokens, and the subagent hexagon. No other nodes, except in ultracode (a prompt saying `ultracode` or `/effort ultracode`): a coordinator node above Claude, which subagent starts pass through (Claude → coordinator → corner), with a line to each running corner that flares when that subagent acts; the hexagon then holds up to 18 corners. Outside ultracode nothing changes.
 2. Tools and files (PR #9's "uses" layer, as two planes):
    - Tools, the upper plane: shell command names, web domains, connectors, skills, repos and git branches. One node per name. Tools are small bright warm diamonds packed tightly into a small clump near the centre of the plane (about a third of its radius), one clump per type, spread evenly up and down the plane with some random variation (Bash, Grep/Glob, web, MCP and skills). Read/Edit/Write make no tool node: they go straight to the file.
    - Files, the lower plane: one node per file read, edited, created or named in a command, as soft cool circles (core radius a third smaller than first, still larger than a tool diamond with its halo), spread all around the layer with some randomness and drifting as PR #9's nodes did.
