@@ -41,6 +41,26 @@ struct Sim {
     model: &'static str,
 }
 
+/// The areas an ultracode swarm splits the work into: one subagent each.
+const ULTRA_JOBS: &[(&str, &str, &str)] = &[
+    ("Explore", "Map every route", "src/routes/mod.rs"),
+    ("general-purpose", "Migrate the login route", "src/routes/login.rs"),
+    ("general-purpose", "Migrate the users route", "src/routes/users.rs"),
+    ("general-purpose", "Migrate the health route", "src/routes/health.rs"),
+    ("general-purpose", "Move token checks into middleware", "src/auth/mod.rs"),
+    ("general-purpose", "Update the session store", "src/auth/session.rs"),
+    ("general-purpose", "Update the OAuth client", "src/auth/oauth.rs"),
+    ("general-purpose", "Update the user queries", "src/db/users.rs"),
+    ("general-purpose", "Add a schema migration", "src/db/migrations.rs"),
+    ("test-runner", "Tests for the login route", "tests/auth_test.rs"),
+    ("test-runner", "Tests for the other routes", "tests/routes_test.rs"),
+    ("test-runner", "Shared test helpers", "tests/common/mod.rs"),
+    ("general-purpose", "Update the web client", "web/src/api.ts"),
+    ("doc-writer", "Document the API changes", "docs/api.md"),
+    ("doc-writer", "Document the auth flow", "docs/auth.md"),
+    ("code-reviewer", "Review the whole change", "src/lib.rs"),
+];
+
 impl Sim {
     fn rand(&mut self) -> f64 {
         self.rng ^= self.rng << 13;
@@ -385,6 +405,70 @@ impl Sim {
         }
     }
 
+    /// An ultracode run: Claude plans, then a coordinator runs sixteen subagents in parallel and merges their work.
+    fn ultracode_episode(&mut self, round: usize) -> bool {
+        let prompts = [
+            "ultracode: move every API route to the new auth middleware, with tests and docs",
+            "ultracode: add request tracing to every route and test it",
+        ];
+        if !self.send("UserPromptSubmit", None, json!({"prompt": prompts[round % prompts.len()]})) {
+            return false;
+        }
+        self.git(3);
+        let plan = ["Plan the split", "Run the swarm", "Merge and test", "Summarise"];
+        self.todos(&plan, 0);
+        self.read(None, "README.md");
+        self.grep(None, "fn handler", &["src/routes/login.rs", "src/routes/users.rs", "src/routes/health.rs"]);
+        self.tool(None, "Write", json!({"file_path": format!("{ROOT}/.claude/plans/ultracode-{round}.md"), "content": "1. split by area\n".repeat(16)}), json!({}));
+        self.todos(&plan, 1);
+        // The coordinator launches the swarm: sixteen at once.
+        let mut team: Vec<(String, String, &str, &str, &str)> = vec![];
+        for (i, (kind, desc, file)) in ULTRA_JOBS.iter().enumerate() {
+            let tuid = self.spawn(kind, desc);
+            let id = format!("{}uc{round}x{i}", self.sid);
+            self.pause(0.05, 0.15);
+            self.send("SubagentStart", Some((id.as_str(), kind)), json!({"parent_tool_use_id": tuid}));
+            team.push((id, tuid, kind, desc, file));
+        }
+        // They work side by side, in a different order each pass; some finish early.
+        let mut live: Vec<usize> = (0..team.len()).collect();
+        for pass in 0..6 {
+            let mut order = live.clone();
+            for k in (1..order.len()).rev() {
+                let j = (self.rand() * (k + 1) as f64) as usize;
+                order.swap(k, j.min(k));
+            }
+            for &i in &order {
+                let (id, _, kind, _, file) = team[i].clone();
+                let a = Some((id.as_str(), kind));
+                match (pass + i) % 4 {
+                    0 => { self.read(a, file); }
+                    1 => { self.edit(a, file); }
+                    2 => { self.grep(a, "authorize", &[file, "src/auth/mod.rs"]); }
+                    _ => { self.tool(a, "Bash", json!({"command": "cargo test --quiet"}), json!({"stdout": "test result: ok"})); }
+                }
+            }
+            if pass >= 2 {
+                let done: Vec<usize> = live.iter().copied().filter(|i| (i + pass) % 4 == 0 || pass == 5).collect();
+                for i in done {
+                    let (id, tuid, kind, desc, _) = team[i].clone();
+                    let fail = i == 8 && pass < 5;
+                    let msg = if fail { "Could not finish: a migration conflict." } else { "Done." };
+                    self.send("SubagentStop", Some((id.as_str(), kind)), json!({"last_assistant_message": msg}));
+                    self.finish_spawn_as(&tuid, kind, desc, msg, fail);
+                    live.retain(|x| *x != i);
+                }
+            }
+        }
+        self.todos(&plan, 2);
+        self.tool(None, "Bash", json!({"command": "cargo test"}), json!({"stdout": "test result: ok. 48 passed; 0 failed", "exit_code": 0}));
+        self.todos(&plan, 3);
+        self.say(40, "Done: all routes use the new auth middleware. Sixteen subagents split the work; one hit a migration conflict, which I fixed when merging. 48 tests pass.");
+        self.send("Stop", None, json!({}));
+        self.pause(8.0, 10.0);
+        true
+    }
+
     fn episode(&mut self, round: usize) -> bool {
         let goals = [
             "Add OAuth login to the API, with token refresh and tests",
@@ -526,6 +610,20 @@ impl Sim {
         self.pause(12.0, 14.0);
         true
     }
+}
+
+/// A session that runs at `/effort ultracode`: each round a coordinator runs a swarm of sixteen subagents.
+pub fn spawn_ultracode(tx: Sender<Event>, speed: f64, k: usize) {
+    thread::spawn(move || {
+        let sid = format!("ultra{}", k + 1);
+        let mut sim = Sim { tx, rng: 0x2545f4914f6cdd1d ^ (k as u64 * 0x9e37), n: 0, speed, sid, ctx: 30_000, many: false, cold: false, idle_after: false, model: "claude-opus-5-5" };
+        sim.send("SessionStart", None, json!({}));
+        sim.send("Effort", None, json!({"effort": "ultracode"}));
+        let mut round = 0;
+        while sim.ultracode_episode(round) {
+            round += 1;
+        }
+    });
 }
 
 pub fn spawn(tx: Sender<Event>, speed: f64, k: usize) {

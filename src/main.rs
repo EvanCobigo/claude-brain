@@ -100,6 +100,9 @@ enum Cmd {
         speed: f64,
         #[arg(long, default_value_t = 1)]
         sessions: usize,
+        /// Add a session that runs ultracode: a coordinator and a swarm of sixteen parallel subagents.
+        #[arg(long)]
+        ultracode: bool,
     },
     /// Export a GIF of a session's brain lighting up.
     Reel {
@@ -230,10 +233,13 @@ fn main() -> Result<()> {
             app.show_all = true;
             run_tui(configure(app, cli.budget.or(Some(demo::BUDGET)), cli.context_window))
         }
-        Cmd::DemoFeed { url, key, speed, sessions } => {
+        Cmd::DemoFeed { url, key, speed, sessions, ultracode } => {
             let (tx, rx) = mpsc::channel();
             for k in 0..sessions.clamp(1, 6) {
                 demo::spawn(tx.clone(), speed.max(0.1), k);
+            }
+            if ultracode {
+                demo::spawn_ultracode(tx.clone(), speed.max(0.1), 0);
             }
             drop(tx);
             relay::feed(&url, &key, rx)

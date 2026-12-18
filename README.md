@@ -9,6 +9,7 @@ Try it without Claude or Cloudflare:
 ```
 cd relay && node dev-relay.mjs 8787                       # a local relay; open http://127.0.0.1:8787/#key=x
 claude-brain demo-feed http://127.0.0.1:8787 --key x --speed 6   # the scripted demo with every node type below
+claude-brain demo-feed http://127.0.0.1:8787 --key x --ultracode   # adds an ultracode session: a coordinator and a swarm of 16 parallel subagents
 cd relay && npm test                                      # tests of the viewer's logic (Node 20+, no dependencies)
 ```
 `node dev-relay.mjs 8787 old=path/to/other-viewer.html` also serves another viewer file at `/old`, to compare versions on the same events.
@@ -60,6 +61,7 @@ A terminal dashboard that runs beside Claude Code and shows, live, what Claude i
   - Each node hangs on a thin line to whoever used it last (Claude or a subagent). Transfers are waves that travel along these lines, drawn no thicker than the line, tagged with what moved (a file name, `~1.2k tok`).
   - **Thinking**: from a prompt or a finished tool until the next tool call or Stop, the main Claude node pulses slowly and steadily, with a `> thinking 00:07` line and timer beside it, so the view never looks dead.
   - **Subagent hexagon**: when Claude starts a subagent, a line leaves the Claude node and draws a hexagon on the top face. Each corner is one subagent, labelled with its type, in start order. Past 6, a larger hexagon grows around the first (12 corners; after that a new subagent reuses the oldest finished corner). A corner pulses while it runs, dims when done and turns red if it fails, and fires its own lines to the nodes it uses.
+  - **Ultracode**: when a prompt says `ultracode` or the session runs at `/effort ultracode` (Claude Code's mode where Claude plans the work and a coordinating script runs up to 16 subagents in parallel), a **coordinator** node appears just above Claude, ringed with a turning dashed circle and labelled `ultracode · 12/16 running`. Each subagent start goes Claude → coordinator → its hexagon corner, and a line from the coordinator to every running corner flares for a moment whenever that subagent makes a tool call, so the swarm visibly lights up in parallel. In ultracode the hexagon takes up to 18 corners (a third ring) before reusing finished ones; outside it, nothing changes. The coordinator shows while an ultracode turn runs (or any of its subagents is still running) and goes when it ends. It only knows the mode from the prompt or a `/effort ultracode` in the transcript.
   - **Your prompts and Claude's replies** travel between the two ends of a thin line joining `you` and Claude. The words are never shown, only their size:
     - A prompt is cut into phrase packets of 2 to 5 words. Each packet leaves a randomly chosen user node as its own wave and runs up to Claude, a fraction of a second after the last, so a prompt arrives as a short burst (a longer prompt means more waves, up to 12).
     - A reply (read from the transcript at `Stop`) comes back as a laser: a sharp, bright, straight beam that appears at once from Claude and fades as it lands on a random user node. Longer replies burn brighter.

@@ -11,7 +11,7 @@ const ev = (ts, kind, extra = {}) => [ts, { hook_event_name: kind, ...extra }];
 const run = (pairs) => api.build(session(pairs));
 const same = (a, b) => assert.equal(JSON.stringify(a), JSON.stringify(b));   // values from the viewer's vm have other prototypes
 // a pulse as the nodes it passes through: C = Claude, S:id = a subagent, key = a node, sat:key = a satellite
-const name = (S, r) => r[0] === "c" ? "C" : r[0] === "s" ? "S:" + r[1] : r[0] === "t" ? "sat:" + r[1] : r[0] === "y" ? "Y" : r[0] === "m" ? "+" + r[1] : S.layers.sets[r[1]].nodes[r[2]]?.key;
+const name = (S, r) => r[0] === "c" ? "C" : r[0] === "o" ? "O" : r[0] === "s" ? "S:" + r[1] : r[0] === "t" ? "sat:" + r[1] : r[0] === "y" ? "Y" : r[0] === "m" ? "+" + r[1] : S.layers.sets[r[1]].nodes[r[2]]?.key;
 const routes = (S, o = {}) => S.layers.pulses.filter((p) => o.laser === undefined || !!p.laser === o.laser).map((p) => [p.from, ...p.via, p.to].map((r) => name(S, r)));
 const node = (S, key) => { for (const set of S.layers.sets) { const n = set.nodes.find((x) => x.key === key); if (n) return n; } };
 const sat = (S, key) => S.layers.sats.find((x) => x.key === key);
@@ -290,4 +290,35 @@ test("spires: reply packets leave through Claude spires and go straight into you
   const ps = S.talk.waves.filter((w) => w.from[0] === "c" && w.to[0] === "y"); assert.ok(ps.length >= 6);
   const rts = ps.map((w) => api.routeOf(w)); assert.ok(rts.every((r) => r.map((x) => x[0]).join() === "c,p,y"));
   assert.ok(new Set(rts.map((r) => r[1][1])).size >= 2);
+});
+
+// ultracode: a coordinator fans out to a swarm of parallel subagents
+const swarm = (n, prompt, extra = []) => { const out = [ev(100, "UserPromptSubmit", { prompt }), ...extra];
+  for (let i = 0; i < n; i++) out.push(pre(101 + i * .1, "Agent", { subagent_type: "general-purpose", description: "job " + i }, "sp" + i), [101.05 + i * .1, { hook_event_name: "SubagentStart", agent_id: "w" + i, agent_type: "general-purpose" }]);
+  return out; };
+test("ultracode: a prompt that says ultracode sends each subagent start through the coordinator; others go straight as before", () => {
+  const U = run(swarm(3, "ultracode: migrate every route")), N = run(swarm(3, "migrate every route"));
+  assert.equal(U.ultra, true); assert.equal(N.ultra, false);
+  same(routes(U).filter((r) => r.some((x) => x && x.startsWith("S:"))), [["C", "O", "S:w0"], ["C", "O", "S:w1"], ["C", "O", "S:w2"]]);
+  same(routes(N).filter((r) => r.some((x) => x && x.startsWith("S:"))), [["C", "S:w0"], ["C", "S:w1"], ["C", "S:w2"]]);
+});
+test("ultracode: /effort ultracode turns it on for the session; the next plain prompt keeps it, a new effort level ends it", () => {
+  const a = run([ev(90, "Effort", { effort: "ultracode" }), ev(100, "UserPromptSubmit", { prompt: "tidy up" })]);
+  assert.equal(a.ultra, true); assert.equal(a.ultraAt, 90);
+  const b = run([ev(90, "Effort", { effort: "ultracode" }), ev(95, "Effort", { effort: "high" })]);
+  assert.equal(b.ultra, false);
+  const c = run([ev(90, "UserPromptSubmit", { prompt: "ultracode this" }), ev(100, "UserPromptSubmit", { prompt: "now just the docs" })]);
+  assert.equal(c.ultra, false);
+});
+test("ultracode: sixteen subagents at once each get their own place on the hexagon (a third ring), none hidden", () => {
+  const S = run(swarm(16, "ultracode: add tests everywhere")), subPos = D.get("subPos");
+  assert.equal(S.layers.subs.length, 16);
+  const pts = S.layers.subs.map((_, k) => subPos(k).map((x) => x.toFixed(3)).join());
+  assert.equal(new Set(pts).size, 16);
+  // the first twelve sit exactly where they did before
+  same(subPos(0).map((x) => +x.toFixed(3)), [0, .7, -.36]); same(subPos(6).map((x) => +x.toFixed(3)), [.31, .7, -.537]);
+});
+test("ultracode: a subagent's tool call stamps when it last acted (the swarm lights by it)", () => {
+  const S = run([...swarm(2, "ultracode go"), [110, { hook_event_name: "PreToolUse", agent_id: "w1", agent_type: "general-purpose", tool_name: "Read", tool_input: { file_path: "/r/a.rs" }, tool_use_id: "r1" }]]);
+  assert.equal(S.agents.get("w1").lastAt, 110); assert.equal(S.agents.get("w0").lastAt, undefined);
 });
