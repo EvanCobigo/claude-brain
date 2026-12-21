@@ -102,7 +102,7 @@
   }
 
   // ---------- page chrome
-  const DESIGNS = [["a-assembly.html", "A · assembly line"], ["b-pipeworks.html", "B · pipe works"], ["c-swarm.html", "C · pixel swarm"], ["d-board.html", "D · pick & place"]];
+  const DESIGNS = [["a-assembly.html", "A · assembly line"], ["b-pipeworks.html", "B · pipe works"], ["c-swarm.html", "C · pixel swarm"], ["d-board.html", "D · pick & place"], ["e-chip.html", "E · chip"]];
   function chrome(title, legend) {
     const css = document.createElement("style");
     css.textContent = `html,body{margin:0;height:100%;background:#000;color:#9effb0;font:12px/1.4 ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;overflow:hidden}

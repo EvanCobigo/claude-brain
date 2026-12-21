@@ -15,15 +15,16 @@ cd relay && npm test                                      # tests of the viewer'
 
 ## Factory prototypes (experimental, `relay/src/factory/`)
 
-Four small, deliberately limited sketches of a different picture: instead of the node web, Claude's work runs a little factory that builds a computer. They share one feed (`feed.js`: a built-in demo session, or the relay's live events with `#key=…`) and the same colours (cyan read, amber write, blue prompts, pink replies). They don't touch `viewer.html`.
+Five small, deliberately limited sketches of a different picture: instead of the node web, Claude's work runs a little factory that builds a computer. They share one feed (`feed.js`: a built-in demo session, or the relay's live events with `#key=…`) and the same colours (cyan read, amber write, blue prompts, pink replies). They don't touch `viewer.html`.
 
 - **A · assembly line**: tool stations stamp parts onto a conveyor; an arm flings them into a pixel computer printed bottom-up, which boots, prints the reply packets and rolls off.
 - **B · pipe works**: Claude is a boiler; droplets run through pipes to tool machines, fill a flask per file and paint scanlines on a pixel CRT.
 - **C · pixel swarm**: Claude keeps a beat; each action sends a conga line of dancers that settle into a computer silhouette and bob as a wave; when it is full it boots in a rainbow and bursts.
 - **D · pick & place**: a laptop from above; a gantry picks parts from tool reels and places a chip per file on the motherboard around the Claude CPU, joined by copper traces.
+- **E · chip** (from a reference picture): an isometric circuit board in deep blue; Claude is the raised glowing chip with four bus lanes; districts around it (files, shell, search, web, connectors, skills, you) hold a small block per name or file, each joined to the chip by its own right-angled trace. Each action is a streak of light out along the trace and a fainter one back; a command on a file runs chip → command → file and back; prompts stream in from you, reply packets out to you in pink; faint gold streaks wander the other traces.
 
 ```
-cd relay && node dev-relay.mjs 8787      # then open http://127.0.0.1:8787/factory/  (all four side by side)
+cd relay && node dev-relay.mjs 8787      # then open http://127.0.0.1:8787/factory/  (all five side by side)
 ```
 Each page also opens straight from disk (demo only), `?speed=4` speeds the demo up, and `#key=x` on the dev relay plays live events.
 

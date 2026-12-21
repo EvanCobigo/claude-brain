@@ -60,4 +60,4 @@ Paths (a light only passes through nodes the action really went through; never i
 - The thinking label rotates Claude Code's own -ing verbs every 4 s. The replay slider rebuilds the prism from the last hour of events at a fixed lag (panels stay live); per-session history is capped at 60,000 events.
 
 ## Factory prototypes
-- `relay/src/factory/` holds four experimental "factory" views (assembly line, pipe works, pixel swarm, pick & place) on branch `claude/relaxed-ride-xhnf53`. They are sketches to choose from, not the viewer: the PR #9 baseline rules above apply to `viewer.html`, not to them. Keep them self-contained (shared `feed.js`), working on desktop and iPhone, and don't change `viewer.html` for them.
+- `relay/src/factory/` holds five experimental "factory" views (assembly line, pipe works, pixel swarm, pick & place, chip) on branch `claude/relaxed-ride-xhnf53`. They are sketches to choose from, not the viewer: the PR #9 baseline rules above apply to `viewer.html`, not to them. Keep them self-contained (shared `feed.js`), working on desktop and iPhone, and don't change `viewer.html` for them.
