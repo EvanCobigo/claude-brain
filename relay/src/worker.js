@@ -9,6 +9,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import viewer from "./viewer.html";
+import { cspFor } from "./csp.mjs";
 
 const RETENTION_SECONDS = 7 * 24 * 3600;
 const MAX_BODY_BYTES = 1_000_000;
@@ -70,17 +71,21 @@ function json(data, status = 200) {
   });
 }
 
+let viewerCsp = null;   // computed once per isolate from the viewer's own script
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const store = env.STORE.get(env.STORE.idFromName("main"));
 
     if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
+      viewerCsp = viewerCsp || (await cspFor(viewer));
       return new Response(viewer, {
         headers: {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-cache",
-          "Content-Security-Policy": "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'",
+          "Content-Security-Policy": viewerCsp,
+          "X-Content-Type-Options": "nosniff",
           "Referrer-Policy": "no-referrer",
         },
       });
