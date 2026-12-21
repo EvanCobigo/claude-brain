@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>factory A · assembly line</title></head><body>
+<script src="feed.js"></script>
+<script>
+// A · ASSEMBLY LINE. Claude is a furnace with a spinning gear. Every tool call sends a little bot down to its station,
+// the station stamps, and a part (one per action, in the station's colour) drops onto a moving belt. At the end of the belt
+// an arm flings each part into a pixel computer that is printed bottom-up. Full computer: it boots, prints Claude's reply
+// packets on its screen, then rolls off and a fresh one starts. Prompts are blue ore poured in from the "you" hopper.
+const F = Feed, { COL } = F;
+F.chrome("A · assembly line", [["prompt", "your prompt (ore)"], ["read", "read"], ["write", "write"], ["shell", "shell"], ["search", "search"], ["web", "web"], ["mcp", "connector / skill"], ["reply", "reply packets"]]);
+const S = F.stage(), ctx = S.ctx;
+const STATIONS = [["read", "READ"], ["search", "GREP"], ["shell", "$ SH"], ["web", "WEB"], ["mcp", "MCP"], ["write", "WELD"]];
+let L = {}; // layout
+function layout() {
+  const w = S.w, h = S.h, top = S.top, narrow = w < 600;
+  const u = F.clamp(Math.min(w / 900, (h - top) / 560), .45, 1.4);
+  L = { u, narrow, beltY: top + (h - top) * (narrow ? .70 : .66), x0: w * .04, x1: w * (narrow ? .96 : .74) };
+  L.claude = { x: (L.x0 + L.x1) / 2, y: top + (h - top) * .14 };
+  L.hopper = { x: L.x0 + 26 * u, y: L.beltY - 70 * u };
+  L.st = STATIONS.map(([cat, label], i) => ({ cat, label, x: F.lerp(L.x0 + 90 * u, L.x1 - 30 * u, i / (STATIONS.length - 1)), y: L.beltY - 46 * u, press: 0 }));
+  const px = Math.max(3, Math.floor((narrow ? w * .5 : w * .2) / 16));
+  L.pc = { px, x: narrow ? w / 2 - 8 * px : w * .87 - 8 * px, y: narrow ? top + (h - top) * .27 : L.beltY - 14 * px - 10 };
+  L.arm = { x: L.x1 + 6 * u, y: L.beltY };
+}
+S.onresize = layout; layout();
+
+const bots = [], parts = [], flying = [], ore = [], sparks = [], screen = [];
+let gear = 0, thinking = 0, pc = newPC(), shipping = null, now = 0;
+function newPC() { const cells = []; F.COMPUTER.forEach((row, r) => [...row].forEach((ch, c) => ch !== "." && cells.push({ r, c, ch, col: null }))); cells.sort((a, b) => b.r - a.r || a.c - b.c); return { cells, filled: 0, booted: 0 }; }
+const station = (cat) => L.st.find((s) => s.cat === (cat === "skill" ? "mcp" : cat)) || L.st[2];
+
+F.start((a) => {
+  if (a.type === "prompt") { thinking = 1; F.packets(a.text).forEach((n, k) => ore.push({ t: now + k * .12, n })); }
+  else if (a.type === "tool") {
+    thinking = .6; const st = station(a.cat), col = COL[a.cat === "shell" && a.write ? "write" : a.cat];
+    bots.push({ from: L.claude, st, t0: now, col, label: a.file || a.name });
+  } else if (a.type === "agent") { for (let k = 0; k < 3; k++) bots.push({ from: L.claude, st: L.st[k * 2], t0: now + k * .1, col: COL.agent, label: a.name }); }
+  else if (a.type === "fail") { const st = station("shell"); for (let k = 0; k < 14; k++) sparks.push({ x: st.x, y: st.y, vx: (Math.random() - .5) * 160, vy: -Math.random() * 160, t: now, col: COL.fail }); }
+  else if (a.type === "reply") F.packets(a.text).forEach((n, k) => screen.push({ t: now + k * .15, n }));
+  else if (a.type === "stop") thinking = 0;
+});
+
+function drawPC(dt) {
+  const { px, x, y } = L.pc, shipX = shipping ? (now - shipping) * 220 : 0;
+  ctx.save(); ctx.translate(shipX, 0);
+  for (const cell of pc.cells) {
+    const cx = x + cell.c * px, cy = y + cell.r * px;
+    if (!cell.col) { ctx.strokeStyle = "#0f2a16"; ctx.strokeRect(cx + .5, cy + .5, px - 1, px - 1); continue; }
+    let col = cell.col;
+    if (pc.booted && cell.ch === "s") col = "#03140a";
+    ctx.fillStyle = col; ctx.fillRect(cx, cy, px - 1, px - 1);
+  }
+  if (pc.booted) { // screen: reply packets printed as glyph blocks
+    const sx = x + px, sy = y + px, sw = 14 * px, sh = 6 * px;
+    ctx.fillStyle = COL.claude; ctx.font = `${Math.max(8, px * .9)}px ui-monospace,monospace`;
+    ctx.fillText("> ok" + (Math.floor(now * 2) % 2 ? "_" : ""), sx + 3, sy + px);
+    const shown = screen.filter((p) => p.t <= now).slice(-12); let cx = sx + 3, cy = sy + px * 2;
+    for (const p of shown) { const ww = p.n * px * .55; if (cx + ww > sx + sw) { cx = sx + 3; cy += px * .8; } if (cy > sy + sh - 2) break; ctx.fillStyle = COL.reply; ctx.fillRect(cx, cy, ww, px * .4); cx += ww + px * .4; }
+  }
+  ctx.restore();
+  if (shipping && shipX > S.w) { shipping = null; pc = newPC(); screen.length = 0; }
+}
+function frame(t) {
+  const dt = Math.min(.05, t / 1000 - now || .016); now = t / 1000;
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, S.w, S.h);
+  const u = L.u; thinking = Math.max(0, thinking - dt * .05);
+  // belt
+  ctx.strokeStyle = "#1c4a29"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(L.x0, L.beltY); ctx.lineTo(L.x1, L.beltY); ctx.moveTo(L.x0, L.beltY + 12 * u); ctx.lineTo(L.x1, L.beltY + 12 * u); ctx.stroke();
+  ctx.strokeStyle = "#2b6b3d"; ctx.setLineDash([6 * u, 10 * u]); ctx.lineDashOffset = -now * 40; ctx.beginPath(); ctx.moveTo(L.x0, L.beltY + 6 * u); ctx.lineTo(L.x1, L.beltY + 6 * u); ctx.stroke(); ctx.setLineDash([]);
+  for (let x = L.x0; x <= L.x1; x += 40 * u) { ctx.strokeStyle = "#123a1d"; ctx.beginPath(); ctx.arc(x, L.beltY + 6 * u, 5 * u, 0, 7); ctx.stroke(); }
+  // claude furnace + gear
+  gear += dt * (0.4 + thinking * 4);
+  const cl = L.claude; ctx.save(); ctx.translate(cl.x, cl.y); ctx.rotate(gear);
+  ctx.strokeStyle = COL.claude; ctx.lineWidth = 2; ctx.beginPath();
+  for (let k = 0; k < 24; k++) { const r = k % 2 ? 18 * u : 23 * u, a = k / 24 * Math.PI * 2; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); ctx.stroke();
+  ctx.restore(); ctx.fillStyle = F.rgba(COL.claude, .2 + thinking * .5 + .1 * Math.sin(now * 6)); ctx.beginPath(); ctx.arc(cl.x, cl.y, 10 * u, 0, 7); ctx.fill();
+  ctx.fillStyle = COL.hot; ctx.font = `${11 * u + 2}px ui-monospace,monospace`; ctx.textAlign = "center"; ctx.fillText("CLAUDE", cl.x, cl.y + 40 * u);
+  if (thinking > .3) { ctx.fillStyle = "#46cd69"; ctx.fillText("thinking" + ".".repeat(1 + Math.floor(now * 3) % 3), cl.x, cl.y + 54 * u); }
+  // stations
+  for (const st of L.st) {
+    st.press = Math.max(0, st.press - dt * 3); const col = COL[st.cat], drop = st.press * 18 * u;
+    ctx.strokeStyle = F.rgba(col, .45 + st.press * .5); ctx.lineWidth = 1.5;
+    ctx.strokeRect(st.x - 20 * u, st.y - 46 * u, 40 * u, 26 * u);
+    ctx.beginPath(); ctx.moveTo(st.x, st.y - 20 * u); ctx.lineTo(st.x, st.y - 8 * u + drop); ctx.stroke();
+    ctx.fillStyle = F.rgba(col, .35 + st.press * .65); ctx.fillRect(st.x - 9 * u, st.y - 8 * u + drop, 18 * u, 6 * u);
+    ctx.fillStyle = col; ctx.font = `${9 * u + 2}px ui-monospace,monospace`; ctx.fillText(st.label, st.x, st.y - 29 * u);
+    ctx.strokeStyle = F.rgba(COL.claude, .06); ctx.beginPath(); ctx.moveTo(cl.x, cl.y); ctx.lineTo(st.x, st.y - 46 * u); ctx.stroke();
+  }
+  // bots: Claude -> station (straight), then the station stamps and a part drops on the belt
+  for (let i = bots.length - 1; i >= 0; i--) {
+    const b = bots[i], k = (now - b.t0) / .55; if (k < 0) continue;
+    if (k >= 1) { b.st.press = 1; parts.push({ x: b.st.x, y: b.st.y, vy: 0, col: b.col, label: b.label, born: now }); bots.splice(i, 1); continue; }
+    const e = F.ease(k), x = F.lerp(b.from.x, b.st.x, e), y = F.lerp(b.from.y, b.st.y - 46 * u, e) - Math.sin(k * Math.PI) * 20 * u;
+    ctx.fillStyle = b.col; ctx.fillRect(x - 3, y - 3, 6, 6); ctx.fillStyle = F.rgba(b.col, .3); ctx.fillRect(x - 3 - (k * 8), y - 3, 3, 6);
+  }
+  // ore from the hopper
+  ctx.strokeStyle = F.rgba(COL.prompt, .6); ctx.lineWidth = 1.5; const hp = L.hopper;
+  ctx.beginPath(); ctx.moveTo(hp.x - 22 * u, hp.y - 22 * u); ctx.lineTo(hp.x + 22 * u, hp.y - 22 * u); ctx.lineTo(hp.x + 6 * u, hp.y); ctx.lineTo(hp.x - 6 * u, hp.y); ctx.closePath(); ctx.stroke();
+  ctx.fillStyle = COL.prompt; ctx.font = `${9 * u + 2}px ui-monospace,monospace`; ctx.fillText("YOU", hp.x, hp.y - 28 * u);
+  for (let i = ore.length - 1; i >= 0; i--) { const o = ore[i]; if (o.t > now) continue; ore.splice(i, 1); parts.push({ x: hp.x, y: hp.y, vy: 0, col: COL.prompt, size: 2 + o.n, born: now, ore: true }); }
+  // parts: fall, ride the belt, get flung at the end
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i], s = (p.size || 6) * u, rest = L.beltY - s / 2 - 1;
+    if (p.y < rest) { p.vy += 900 * dt; p.y = Math.min(rest, p.y + p.vy * dt); } else p.x += 46 * u * dt;
+    if (p.ore) { // ore rides up the chute to Claude instead of the computer
+      if (p.x > L.x0 + 60 * u) { flying.push({ x: p.x, y: p.y, tx: L.claude.x, ty: L.claude.y, t0: now, col: p.col, ore: true }); parts.splice(i, 1); continue; }
+    } else if (p.x >= L.x1) { flying.push({ x: p.x, y: p.y, t0: now, col: p.col }); parts.splice(i, 1); continue; }
+    ctx.fillStyle = p.col; ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+    if (p.label && now - p.born < 1.5) { ctx.fillStyle = F.rgba(p.col, 1 - (now - p.born) / 1.5); ctx.font = `${8 * u + 2}px ui-monospace,monospace`; ctx.fillText(p.label, p.x, p.y - 10 * u); }
+  }
+  // arm at the end of the belt
+  const armA = -Math.PI / 2 + Math.sin(now * 3) * .3 * (flying.length ? 1 : .2); ctx.strokeStyle = "#46cd69"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(L.arm.x, L.arm.y + 12 * u); ctx.lineTo(L.arm.x + Math.cos(armA) * 30 * u, L.arm.y + Math.sin(armA) * 30 * u); ctx.stroke(); ctx.lineWidth = 1;
+  // flying parts into the next empty cell of the computer
+  for (let i = flying.length - 1; i >= 0; i--) {
+    const f = flying[i], k = (now - f.t0) / (f.ore ? .9 : .7);
+    if (f.cell === undefined && !f.ore) { const idx = pc.cells.findIndex((c) => !c.col && !c.claimed); f.cell = idx; if (idx >= 0) pc.cells[idx].claimed = true; }
+    const cell = f.cell >= 0 ? pc.cells[f.cell] : null;
+    const tx = f.ore ? f.tx : cell ? L.pc.x + cell.c * L.pc.px + L.pc.px / 2 : S.w + 20, ty = f.ore ? f.ty : cell ? L.pc.y + cell.r * L.pc.px + L.pc.px / 2 : L.pc.y;
+    if (k >= 1) { flying.splice(i, 1); if (cell) { cell.col = f.col; pc.filled++; } if (f.ore) thinking = 1; continue; }
+    const x = F.lerp(f.x, tx, k), y = F.lerp(f.y, ty, k) - Math.sin(k * Math.PI) * 80 * u;
+    ctx.fillStyle = f.col; ctx.fillRect(x - 2.5, y - 2.5, 5, 5);
+  }
+  if (!pc.booted && pc.filled >= pc.cells.length) { pc.booted = now; for (let k = 0; k < 30; k++) sparks.push({ x: L.pc.x + 8 * L.pc.px, y: L.pc.y + 4 * L.pc.px, vx: (Math.random() - .5) * 300, vy: (Math.random() - .7) * 300, t: now, col: COL.claude }); }
+  if (pc.booted && !shipping && now - pc.booted > 14) shipping = now;
+  drawPC(dt);
+  ctx.fillStyle = "#3a8a52"; ctx.font = "10px ui-monospace,monospace"; ctx.textAlign = "left";
+  ctx.fillText(pc.booted ? "BOOTED · printing reply" : `assembling ${pc.filled}/${pc.cells.length}`, L.pc.x, L.pc.y + 15 * L.pc.px + 6);
+  ctx.textAlign = "center";
+  // sparks
+  for (let i = sparks.length - 1; i >= 0; i--) { const s = sparks[i], age = now - s.t; if (age > .9) { sparks.splice(i, 1); continue; } s.vy += 500 * dt; s.x += s.vx * dt; s.y += s.vy * dt; ctx.fillStyle = F.rgba(s.col, 1 - age / .9); ctx.fillRect(s.x, s.y, 2, 2); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script></body></html>

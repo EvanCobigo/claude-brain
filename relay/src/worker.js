@@ -9,6 +9,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import viewer from "./viewer.html";
+import chip from "./chip.html";
 import { cspFor } from "./csp.mjs";
 
 const RETENTION_SECONDS = 7 * 24 * 3600;
@@ -72,6 +73,7 @@ function json(data, status = 200) {
 }
 
 let viewerCsp = null;   // computed once per isolate from the viewer's own script
+let chipCsp = null;     // the same for the chip view
 
 export default {
   async fetch(request, env) {
@@ -85,6 +87,19 @@ export default {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-cache",
           "Content-Security-Policy": viewerCsp,
+          "X-Content-Type-Options": "nosniff",
+          "Referrer-Policy": "no-referrer",
+        },
+      });
+    }
+
+    if (request.method === "GET" && url.pathname === "/chip") { // the isometric chip view (docs/chip-handoff.md)
+      chipCsp = chipCsp || (await cspFor(chip));   // the same hash-based CSP as the viewer
+      return new Response(chip, {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-cache",
+          "Content-Security-Policy": chipCsp,
           "X-Content-Type-Options": "nosniff",
           "Referrer-Policy": "no-referrer",
         },

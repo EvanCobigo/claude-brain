@@ -14,6 +14,25 @@ cd relay && npm test                                      # tests of the viewer'
 ```
 `node dev-relay.mjs 8787 old=path/to/other-viewer.html` also serves another viewer file at `/old`, to compare versions on the same events.
 
+## The chip view (`/chip`, experimental)
+
+`relay/src/chip.html` grows factory sketch **E · chip** into a live view: an isometric circuit board in deep blue with Claude as the raised glowing chip in the middle. Districts around it (files, shell, search, web, connectors, skills, you) hold one block per file or tool name, each joined to the chip by its own right-angled trace. Every action is a streak of light out along the trace and back, and a command on a file goes chip → command → file and back. Subagents get their own small chips. Prompts stream in from you in blue and reply packets go out to you in pink. Tap any block for its last five actions. The top bar has the per-session tokens, dollars, context bar and cache meter, and the transcript panel is the only place message text is shown. It is served at `/chip` by the dev relay and the worker (`/chip#key=…` for live events, or no key for a demo). Design, code map and next steps: [docs/chip-handoff.md](docs/chip-handoff.md).
+
+## Factory prototypes (experimental, `relay/src/factory/`)
+
+Five small, deliberately limited sketches of a different picture: instead of the node web, Claude's work runs a little factory that builds a computer. They share one feed (`feed.js`: a built-in demo session, or the relay's live events with `#key=…`) and the same colours (cyan read, amber write, blue prompts, pink replies). They don't touch `viewer.html`.
+
+- **A · assembly line**: tool stations stamp parts onto a conveyor; an arm flings them into a pixel computer printed bottom-up, which boots, prints the reply packets and rolls off.
+- **B · pipe works**: Claude is a boiler; droplets run through pipes to tool machines, fill a flask per file and paint scanlines on a pixel CRT.
+- **C · pixel swarm**: Claude keeps a beat; each action sends a conga line of dancers that settle into a computer silhouette and bob as a wave; when it is full it boots in a rainbow and bursts.
+- **D · pick & place**: a laptop from above; a gantry picks parts from tool reels and places a chip per file on the motherboard around the Claude CPU, joined by copper traces.
+- **E · chip** (from a reference picture): an isometric circuit board in deep blue; Claude is the raised glowing chip with four bus lanes; districts around it (files, shell, search, web, connectors, skills, you) hold a small block per name or file, each joined to the chip by its own right-angled trace. Each action is a streak of light out along the trace and a fainter one back; a command on a file runs chip → command → file and back; prompts stream in from you, reply packets out to you in pink; faint gold streaks wander the other traces.
+
+```
+cd relay && node dev-relay.mjs 8787      # then open http://127.0.0.1:8787/factory/  (all five side by side)
+```
+Each page also opens straight from disk (demo only), `?speed=4` speeds the demo up, and `#key=x` on the dev relay plays live events.
+
 ## Added on top of PR #9
 
 - **Tools and files as separate layers.** PR #9's middle layer is now two planes: **tools** above (shell command names, web domains, connectors, skills, repos, git branches) as small bright warm **diamonds** packed into small clumps near the centre, one clump per type (Bash, Grep/Glob, web, MCP and skills); **files** below as soft cool **circles** (a third smaller than at first, still bigger than a diamond with their halo), spread all around the layer with some randomness and drifting as before; tools are also spread evenly up and down their plane. Nodes fade much less: the dimmest keeps about half its brightness. A legend in the view shows the same shapes. Up to 300 nodes each on a desktop and 120 on an iPhone, then `+N`. Read/Edit/Write make no tool node (they go straight to the file), so they have no clump of their own.
