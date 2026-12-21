@@ -1,0 +1,5 @@
+Read only the person's tennis dates from Google Calendar. Change nothing in the calendar. Call list_calendars, then for each calendar but the holiday ones call list_events with that calendarId, fullText "tennis", startTime 12 months ago, endTime now, pageSize 250. Do the same with fullText "restring", but with endTime 3 months ahead. A result with no "events" key means that there are none.
+sessions: one date (YYYY-MM-DD, local) for each day on which the person played: matches, practices, lessons, tournaments. Leave out cancelled or declined events, events about watching tennis on TV or as a spectator, and restring events. No date twice, oldest first, the newest 150 at the most. With none, an empty list.
+restrung: the date of the newest restring event that is today or in the past, as YYYY-MM-DD. With none, write 0000-00-00.
+booked: the date of the next restring event after today, as YYYY-MM-DD. With none, write 0000-00-00.
+Write dates only: no titles, places, names or notes of events.

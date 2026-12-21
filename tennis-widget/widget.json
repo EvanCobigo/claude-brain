@@ -1,0 +1,7 @@
+{"skill": "b2231ac8.a6e7220d", "harness": "1.1", "name": "Tennis Day", "prompt": "Create me a widget, with Tennis weather, restring reminder based on my calendar, tennis headlines. The calendar is Google Calendar, read each morning by a scheduled task.",
+"look": {"level": 3, "style": "String bed", "idea": "Can I play, are my strings due, what's new", "hero": "The temperature with a play verdict", "archetype": "picture", "palette": "hard court blue, white, ball yellow", "type": "default"},
+"hosts": ["api.open-meteo.com", "www.espn.com"], "location": true, "settings": [], "connector": null, "feed": true,
+"updates": [
+{"kind": "routine", "origin": "inferred", "cron": "CRON_TZ=America/Los_Angeles 41 5 * * *", "when": "every morning at about 5:45", "reads": ["Google Calendar"], "most": {"sessions": 150}},
+{"kind": "poll", "origin": "inferred", "minutes": 60},
+{"kind": "clock", "origin": "inferred", "every": 60}]}
