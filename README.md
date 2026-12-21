@@ -46,6 +46,10 @@ Each page also opens straight from disk (demo only), `?speed=4` speeds the demo 
 - **Idle animations.** Every node bobs gently up and down (about 1% of the prism's height, each on its own phase, a 11 s cycle) and now and then twinkles softly, so a quiet session still looks alive. Positions, sizes and the slow turn are PR #9's; the bob is only a small offset on top. The phases are hashed once per node name and the bob is worked out once per node per frame, so it costs almost nothing.
 - **Smooth on iPhone.** Bloom is drawn from a small cached glow sprite per colour instead of a new gradient for every node every frame, and only for the brightest 120 nodes of a frame (28 on an iPhone).
 
+## Deploying the relay from a phone
+
+`.github/workflows/deploy-relay.yml` runs the relay tests and `wrangler deploy` whenever a change to `relay/` lands on `main` (merge the PR in the GitHub app), or by hand: GitHub app or github.com › Actions › **Deploy relay** › **Run workflow**. It needs two repository secrets (Settings › Secrets and variables › Actions): `CLOUDFLARE_API_TOKEN` (a token made from Cloudflare's "Edit Cloudflare Workers" template) and `CLOUDFLARE_ACCOUNT_ID`. The relay's own `POST_KEY` and `READ_KEY` secrets stay in Cloudflare and are not touched.
+
 ## Panels (web viewer)
 
 All in the hacker-terminal panel style, on desktop and iPhone, and all per session (keyed by `session_id`) except where noted.
