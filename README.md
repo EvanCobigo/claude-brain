@@ -9,9 +9,29 @@ Try it without Claude or Cloudflare:
 ```
 cd relay && node dev-relay.mjs 8787                       # a local relay; open http://127.0.0.1:8787/#key=x
 claude-brain demo-feed http://127.0.0.1:8787 --key x --speed 6   # the scripted demo with every node type below
+claude-brain demo-feed http://127.0.0.1:8787 --key x --ultracode   # adds an ultracode session: a coordinator and a swarm of 16 parallel subagents
 cd relay && npm test                                      # tests of the viewer's logic (Node 20+, no dependencies)
 ```
 `node dev-relay.mjs 8787 old=path/to/other-viewer.html` also serves another viewer file at `/old`, to compare versions on the same events.
+
+## The chip view (`/chip`, experimental)
+
+`relay/src/chip.html` grows factory sketch **E · chip** into a live view: an isometric circuit board in deep blue with Claude as the raised glowing chip in the middle. Districts around it (files, shell, search, web, connectors, skills, you) hold one block per file or tool name, each joined to the chip by its own right-angled trace. Every action is a streak of light out along the trace and back, and a command on a file goes chip → command → file and back. Subagents get their own small chips. Prompts stream in from you in blue and reply packets go out to you in pink. Tap any block for its last five actions. The top bar has the per-session tokens, dollars, context bar and cache meter, and the transcript panel is the only place message text is shown. It is served at `/chip` by the dev relay and the worker (`/chip#key=…` or the key you already gave the prism view for live events, or no key for a demo). The **chip view ▸** link in the prism view's header and **◂ prism** in the chip's top bar switch between the two sections. Design, code map and next steps: [docs/chip-handoff.md](docs/chip-handoff.md).
+
+## Factory prototypes (experimental, `relay/src/factory/`)
+
+Five small, deliberately limited sketches of a different picture: instead of the node web, Claude's work runs a little factory that builds a computer. They share one feed (`feed.js`: a built-in demo session, or the relay's live events with `#key=…`) and the same colours (cyan read, amber write, blue prompts, pink replies). They don't touch `viewer.html`.
+
+- **A · assembly line**: tool stations stamp parts onto a conveyor; an arm flings them into a pixel computer printed bottom-up, which boots, prints the reply packets and rolls off.
+- **B · pipe works**: Claude is a boiler; droplets run through pipes to tool machines, fill a flask per file and paint scanlines on a pixel CRT.
+- **C · pixel swarm**: Claude keeps a beat; each action sends a conga line of dancers that settle into a computer silhouette and bob as a wave; when it is full it boots in a rainbow and bursts.
+- **D · pick & place**: a laptop from above; a gantry picks parts from tool reels and places a chip per file on the motherboard around the Claude CPU, joined by copper traces.
+- **E · chip** (from a reference picture): an isometric circuit board in deep blue; Claude is the raised glowing chip with four bus lanes; districts around it (files, shell, search, web, connectors, skills, you) hold a small block per name or file, each joined to the chip by its own right-angled trace. Each action is a streak of light out along the trace and a fainter one back; a command on a file runs chip → command → file and back; prompts stream in from you, reply packets out to you in pink; faint gold streaks wander the other traces.
+
+```
+cd relay && node dev-relay.mjs 8787      # then open http://127.0.0.1:8787/factory/  (all five side by side)
+```
+Each page also opens straight from disk (demo only), `?speed=4` speeds the demo up, and `#key=x` on the dev relay plays live events.
 
 ## Added on top of PR #9
 
@@ -84,6 +104,7 @@ A terminal dashboard that runs beside Claude Code and shows, live, what Claude i
   - Each node hangs on a thin line to whoever used it last (Claude or a subagent). Transfers are waves that travel along these lines, drawn no thicker than the line, tagged with what moved (a file name, `~1.2k tok`).
   - **Thinking**: from a prompt or a finished tool until the next tool call or Stop, the main Claude node pulses slowly and steadily, with a `> thinking 00:07` line and timer beside it, so the view never looks dead.
   - **Subagent hexagon**: when Claude starts a subagent, a line leaves the Claude node and draws a hexagon on the top face. Each corner is one subagent, labelled with its type, in start order. Past 6, a larger hexagon grows around the first (12 corners; after that a new subagent reuses the oldest finished corner). A corner pulses while it runs, dims when done and turns red if it fails, and fires its own lines to the nodes it uses.
+  - **Ultracode**: when a prompt says `ultracode` or the session runs at `/effort ultracode` (Claude Code's mode where Claude plans the work and a coordinating script runs up to 16 subagents in parallel), a **coordinator** node appears just above Claude, ringed with a turning dashed circle and labelled `ultracode · 12/16 running`. Each subagent start goes Claude → coordinator → its hexagon corner, and a line from the coordinator to every running corner flares for a moment whenever that subagent makes a tool call, so the swarm visibly lights up in parallel. In ultracode the hexagon takes up to 18 corners (a third ring) before reusing finished ones; outside it, nothing changes. The coordinator shows while an ultracode turn runs (or any of its subagents is still running) and goes when it ends. It only knows the mode from the prompt or a `/effort ultracode` in the transcript.
   - **Your prompts and Claude's replies** travel between the two ends of a thin line joining `you` and Claude. The words are never shown, only their size:
     - A prompt is cut into phrase packets of 2 to 5 words. Each packet leaves a randomly chosen user node as its own wave and runs up to Claude, a fraction of a second after the last, so a prompt arrives as a short burst (a longer prompt means more waves, up to 12).
     - A reply (read from the transcript at `Stop`) comes back as a laser: a sharp, bright, straight beam that appears at once from Claude and fades as it lands on a random user node. Longer replies burn brighter.

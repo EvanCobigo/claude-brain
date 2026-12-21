@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>factory E · chip</title></head><body>
+<script src="feed.js"></script>
+<script>
+// E · CHIP. An isometric circuit board in deep blue. Claude is the raised glowing chip in the middle; four bright bus lanes
+// run from it to the edges of the board. Around it are districts, one per kind of thing Claude touches (files, shell,
+// search, web, connectors, skills, and you at the front); each name or file is a small block in its district, joined to
+// the chip by its own right-angled trace. Every action is a streak of light that runs out along the trace to its block
+// (the block lights up and grows a little with use) and a fainter one that comes back. Prompts stream in from you;
+// reply packets stream out to you in pink. Between actions, faint gold streaks wander the board's other traces.
+const F = Feed, { COL } = F;
+const BLUE = "#3d8bff", GLOW = "#8fd0ff", GOLD = "#e0aa48";
+F.chrome("E · chip", [["prompt", "your prompt", "round"], ["read", "file, read"], ["write", "file, written"], ["shell", "shell"], ["search", "search"], ["web", "web"], ["mcp", "connector"], ["skill", "skill"], ["reply", "reply packets", "round"]]);
+const S = F.stage(), ctx = S.ctx;
+const D = [ // districts, placed by angle (degrees, in board space: 45 is the front, -135 the back)
+  { id: "you", label: "YOU", col: COL.prompt, ang: 45, r: .74, cap: 0 },
+  { id: "shell", label: "SHELL", col: COL.shell, ang: -8, r: .64, cap: 14 },
+  { id: "search", label: "SEARCH", col: COL.search, ang: -55, r: .64, cap: 12 },
+  { id: "web", label: "WEB", col: COL.web, ang: -105, r: .64, cap: 12 },
+  { id: "mcp", label: "CONNECTORS", col: COL.mcp, ang: -152, r: .64, cap: 12 },
+  { id: "skill", label: "SKILLS", col: COL.skill, ang: 160, r: .66, cap: 10 },
+  { id: "files", label: "FILES", col: COL.read, ang: 103, r: .58, cap: 40 },
+];
+const CELL = .078;
+for (const d of D) {
+  d.u = Math.cos(d.ang * Math.PI / 180) * d.r; d.v = Math.sin(d.ang * Math.PI / 180) * d.r;
+  const sl = []; for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) sl.push([i, j]);
+  sl.sort((a, b) => a[0] ** 2 + a[1] ** 2 - b[0] ** 2 - b[1] ** 2 || Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0]));
+  d.slots = sl.slice(1, d.cap + 1).map(([i, j]) => ({ u: d.u + i * CELL, v: d.v + j * CELL, b: null })); // the centre cell holds the label
+}
+const dist = (id) => D.find((d) => d.id === id);
+let P = {}; const bg = document.createElement("canvas");
+const proj = (u, v, z = 0) => [P.cx + (u - v) * P.sx, P.cy + (u + v) * P.sy - z * P.sx];
+
+// right-angled route with 45° chamfered corners, from a to b; from the chip it leaves from the chip's edge
+function route(a, b, lane = 0, fromChip = false) {
+  const ch = .035, uFirst = Math.abs(b.u - a.u) >= Math.abs(b.v - a.v);
+  const sw = (p) => (uFirst ? p : [p[1], p[0]]);
+  const A = sw([a.u, a.v]), B = sw([b.u, b.v]), s1 = Math.sign(B[0] - A[0]) || 1;
+  const o = fromChip ? F.clamp((B[1] - A[1]) * .3 + lane, -.1, .1) + A[1] : A[1], start = fromChip ? [A[0] + s1 * .14, o] : A;
+  const s2 = Math.sign(B[1] - o) || 1;
+  const pts = Math.abs(B[1] - o) < ch * 1.5 ? [start, [B[0], o], B] : [start, [B[0] - s1 * ch, o], [B[0], o + s2 * ch], B];
+  return pts.map(sw);
+}
+// seeded randomness for the board's decoration
+let seed = 7; const rnd = () => ((seed = Math.imul(seed ^ (seed >>> 15), 2246822519) + 1442695041 >>> 0) / 4294967296);
+const decor = []; // wandering traces: polylines in board space
+for (let k = 0; k < 110; k++) {
+  let u = rnd() * 2 - 1, v = rnd() * 2 - 1; if (Math.abs(u) < .2 && Math.abs(v) < .2) continue;
+  const pts = [[u, v]]; let axis = rnd() < .5, dir = rnd() < .5 ? -1 : 1;
+  for (let s = 0; s < 2 + rnd() * 3; s++) { const l = .05 + rnd() * .25; if (axis) u += dir * l; else v += dir * l; u = F.clamp(u, -.98, .98); v = F.clamp(v, -.98, .98); pts.push([u, v]); axis = !axis; dir = rnd() < .5 ? -1 : 1; }
+  decor.push({ pts, gold: rnd() < .6 });
+}
+const pads = Array.from({ length: 70 }, () => ({ u: rnd() * 1.9 - .95, v: rnd() * 1.9 - .95, w: .02 + rnd() * .06, h: .02 + rnd() * .05 })).filter((p) => Math.abs(p.u) > .22 || Math.abs(p.v) > .22);
+
+function layout() {
+  const w = S.w, H = S.h - S.top, narrow = w < 600, tilt = narrow ? .85 : .52;
+  const sx = Math.min(w * (narrow ? .45 : .3), H * .46 / tilt);
+  P = { sx, sy: sx * tilt, cx: w / 2, cy: S.top + H * (narrow ? .47 : .5), narrow };
+  bg.width = S.c.width; bg.height = S.c.height; const b = bg.getContext("2d"); b.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
+  b.fillStyle = "#01040b"; b.fillRect(0, 0, w, S.h);
+  const g = b.createRadialGradient(P.cx, P.cy, 0, P.cx, P.cy, P.sx * 2.2); g.addColorStop(0, "#0a1a3a"); g.addColorStop(.6, "#050d20"); g.addColorStop(1, "#01040b");
+  const quad = (pts) => { b.beginPath(); pts.forEach(([u, v], i) => { const [x, y] = proj(u, v); i ? b.lineTo(x, y) : b.moveTo(x, y); }); b.closePath(); };
+  quad([[-1, -1], [1, -1], [1, 1], [-1, 1]]); b.fillStyle = g; b.fill();
+  b.lineWidth = 1; b.strokeStyle = "rgba(60,110,200,.07)";
+  for (let t = -1; t <= 1.001; t += .1) { b.beginPath(); b.moveTo(...proj(t, -1)); b.lineTo(...proj(t, 1)); b.moveTo(...proj(-1, t)); b.lineTo(...proj(1, t)); b.stroke(); }
+  for (const p of pads) { quad([[p.u, p.v], [p.u + p.w, p.v], [p.u + p.w, p.v + p.h], [p.u, p.v + p.h]]); b.fillStyle = "rgba(14,30,60,.8)"; b.fill(); b.strokeStyle = "rgba(80,140,255,.12)"; b.stroke(); }
+  for (const t of decor) { b.strokeStyle = t.gold ? "rgba(224,170,72,.16)" : "rgba(61,139,255,.13)"; b.beginPath(); t.pts.forEach(([u, v], i) => (i ? b.lineTo(...proj(u, v)) : b.moveTo(...proj(u, v)))); b.stroke();
+    const [ex, ey] = proj(...t.pts[t.pts.length - 1]); b.fillStyle = t.gold ? "rgba(224,170,72,.3)" : "rgba(61,139,255,.25)"; b.beginPath(); b.arc(ex, ey, 1.5, 0, 7); b.fill(); }
+}
+S.onresize = layout; layout();
+
+const blocks = new Map(), waves = []; let now = 0, think = 0, chipHit = 0, lastBlock = null;
+const you = dist("you");
+function blockFor(d, key, label) {
+  let b = blocks.get(key); if (b) return b;
+  let slot = d.slots.find((s) => !s.b);
+  if (!slot) { const old = d.slots.reduce((m, s) => (!m || s.b.last < m.b.last ? s : m), null); blocks.delete(old.b.key); slot = old; }
+  b = { key, label, d, u: slot.u, v: slot.v, uses: 0, reads: 0, writes: 0, flash: 0, fcol: d.col, last: now, lane: F.hash(key) * .16 - .08 };
+  b.route = route({ u: 0, v: 0 }, b, b.lane, true); slot.b = b; blocks.set(key, b); return b;
+}
+const HOP = .1;
+function wave(pts, col, dur, delay = 0, width = 1, done) { waves.push({ pts, col, t0: now + delay, dur, width, done }); }
+function out(b, col, delay = 0, alsoBack = true) {
+  wave(b.route, col, .55, delay, 1, () => { b.flash = 1; b.fcol = col; b.last = now; b.uses++; });
+  if (alsoBack) wave([...b.route].reverse(), col, .55, delay + .55 + HOP, .55, () => (chipHit = Math.max(chipHit, .5)));
+}
+F.start((a) => {
+  if (a.type === "prompt") { think = 1; const r = [...route({ u: 0, v: 0 }, you, 0, true)].reverse(); F.packets(a.text).forEach((n, k) => wave(r, COL.prompt, .7, k * .13, .6 + n * .15, () => (chipHit = 1))); }
+  else if (a.type === "reply") { const r = route({ u: 0, v: 0 }, you, .04, true); F.packets(a.text).forEach((n, k) => wave(r, COL.reply, .6, k * .1, .6 + n * .15, () => (you.hit = 1))); }
+  else if (a.type === "tool") {
+    think = Math.max(think, .6); const wr = a.cat === "write" || a.write;
+    if (a.cat === "read" || a.cat === "write") { const b = blockFor(dist("files"), "f:" + a.file, a.file); b[wr ? "writes" : "reads"]++; out(b, COL[wr ? "write" : "read"]); lastBlock = b; return; }
+    const t = blockFor(dist(a.cat), a.cat + ":" + a.name, a.name); lastBlock = t;
+    if (a.file) { // command on a file: chip -> command -> file, and back the same way
+      const f = blockFor(dist("files"), "f:" + a.file, a.file), hop = route(t, f, 0), col = COL[wr ? "write" : "read"]; f[wr ? "writes" : "reads"]++;
+      wave(t.route, COL[a.cat], .55, 0, 1, () => { t.flash = 1; t.fcol = COL[a.cat]; t.last = now; t.uses++; });
+      wave(hop, col, .5, .55 + HOP, 1, () => { f.flash = 1; f.fcol = col; f.last = now; f.uses++; });
+      wave([...hop].reverse(), col, .5, 1.15 + HOP * 2, .55); wave([...t.route].reverse(), COL[a.cat], .55, 1.65 + HOP * 3, .55, () => (chipHit = .5));
+    } else out(t, COL[a.cat]);
+  } else if (a.type === "agent") { for (const [du, dv] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) wave([[du * .14, dv * .14], [du, dv]], COL.agent, .8, 0, 1.4); }
+  else if (a.type === "fail" && lastBlock) { lastBlock.burn = now; wave([...lastBlock.route].reverse(), COL.fail, .6, 0, 1); }
+  else if (a.type === "stop") think = 0;
+});
+
+function poly(pts, z = .002) { return pts.map(([u, v]) => proj(u, v, z)); }
+function streak(sp, k, col, width, A = 1) {
+  const L = [0]; for (let i = 1; i < sp.length; i++) L.push(L[i - 1] + Math.hypot(sp[i][0] - sp[i - 1][0], sp[i][1] - sp[i - 1][1]));
+  const tot = L[L.length - 1], d = k * tot, tl = Math.min(tot * .5, P.sx * .3);
+  const at = (x) => { for (let i = 1; i < sp.length; i++) if (x <= L[i] || i === sp.length - 1) { const t = L[i] - L[i - 1] ? (x - L[i - 1]) / (L[i] - L[i - 1]) : 1; return [F.lerp(sp[i - 1][0], sp[i][0], t), F.lerp(sp[i - 1][1], sp[i][1], t)]; } };
+  const N = 12;
+  for (let i = 0; i < N; i++) {
+    const a = d - tl * (1 - i / N), b = d - tl * (1 - (i + 1) / N); if (b < 0) continue;
+    const p = at(Math.max(0, a)), q = at(b), al = (i + 1) / N;
+    ctx.strokeStyle = F.rgba(col, al * .18 * A); ctx.lineWidth = 7 * width; ctx.beginPath(); ctx.moveTo(...p); ctx.lineTo(...q); ctx.stroke();
+    ctx.strokeStyle = F.rgba(col, al * .9 * A); ctx.lineWidth = 1.8 * width; ctx.stroke();
+  }
+  const h = at(d); ctx.fillStyle = `rgba(255,255,255,${.9 * A})`; ctx.beginPath(); ctx.arc(h[0], h[1], 1.6 * width, 0, 7); ctx.fill();
+}
+function box(u, v, s, h, top, side, edge, edgeA) {
+  const c = (uu, vv, z) => proj(uu, vv, z), q = (pts, fill) => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
+  q([c(u + s, v - s, 0), c(u + s, v + s, 0), c(u + s, v + s, h), c(u + s, v - s, h)], side[0]);
+  q([c(u - s, v + s, 0), c(u + s, v + s, 0), c(u + s, v + s, h), c(u - s, v + s, h)], side[1]);
+  const t = [c(u - s, v - s, h), c(u + s, v - s, h), c(u + s, v + s, h), c(u - s, v + s, h)]; q(t, top);
+  ctx.strokeStyle = F.rgba(edge, edgeA); ctx.lineWidth = 1; ctx.beginPath(); t.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.closePath(); ctx.stroke();
+}
+const VERBS = ["thinking", "pondering", "routing", "computing", "brewing", "tinkering"];
+function frame(tms) {
+  const dt = Math.min(.05, tms / 1000 - now || .016); now = tms / 1000;
+  think = Math.max(0, think - dt * .04); chipHit = Math.max(0, chipHit - dt * 2);
+  ctx.globalCompositeOperation = "source-over"; ctx.drawImage(bg, 0, 0, S.w, S.h);
+  // four bus lanes out of the chip, breathing
+  const lane = .25 + .15 * Math.sin(now * 1.3) + think * .25;
+  ctx.globalCompositeOperation = "lighter";
+  for (const [du, dv] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const off of [-.04, 0, .04]) {
+    const a = proj(du * .14 + dv * off, dv * .14 + du * off), b = proj(du + dv * off, dv + du * off);
+    ctx.strokeStyle = F.rgba(BLUE, (off ? .25 : .55) * lane * .5); ctx.lineWidth = off ? 3 : 8; ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke();
+    ctx.strokeStyle = F.rgba(GLOW, (off ? .3 : .8) * lane); ctx.lineWidth = 1; ctx.stroke();
+  }
+  // each block's own trace, brighter for a while after use
+  for (const b of blocks.values()) {
+    const lit = Math.max(0, 1 - (now - b.last) / 6), col = b.d.id === "files" ? (b.writes > b.reads ? COL.write : COL.read) : b.d.col;
+    ctx.strokeStyle = F.rgba(col, .1 + lit * .35); ctx.lineWidth = 1; ctx.beginPath(); poly(b.route).forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.stroke();
+  }
+  { const r = poly(route({ u: 0, v: 0 }, you, 0, true)); ctx.strokeStyle = F.rgba(COL.prompt, .25); ctx.beginPath(); r.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.stroke(); }
+  // ambient: faint gold streaks wander the decorative traces, more when Claude is busy
+  if (Math.random() < dt * (1.2 + think * 4)) { const t = decor[Math.floor(Math.random() * decor.length)]; waves.push({ pts: Math.random() < .5 ? t.pts : [...t.pts].reverse(), col: t.gold ? GOLD : BLUE, t0: now, dur: 1.2 + Math.random(), width: .5, ambient: true }); }
+  ctx.globalCompositeOperation = "source-over";
+  // blocks and the chip, back to front
+  const items = [...blocks.values(), { chip: true, u: 0, v: 0 }, { you: true, u: you.u, v: you.v }].sort((a, b) => a.u + a.v - (b.u + b.v));
+  for (const it of items) {
+    if (it.chip) {
+      const g = .35 + think * .45 + chipHit * .4 + .08 * Math.sin(now * (2 + think * 4));
+      ctx.globalCompositeOperation = "lighter"; const [gx, gy] = proj(0, 0, .05);
+      const rg = ctx.createRadialGradient(gx, gy, 0, gx, gy, P.sx * .45); rg.addColorStop(0, F.rgba(BLUE, .35 * g)); rg.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = rg; ctx.fillRect(gx - P.sx * .5, gy - P.sx * .5, P.sx, P.sx);
+      ctx.globalCompositeOperation = "source-over";
+      box(0, 0, .15, .02, "#0c2350", ["#071633", "#0a1c40"], GLOW, .5 + g * .4);       // socket
+      for (let k = -5; k <= 5; k++) { ctx.strokeStyle = F.rgba(GLOW, .35 + g * .3); ctx.beginPath(); ctx.moveTo(...proj(.15, k * .025, .02)); ctx.lineTo(...proj(.175, k * .025, 0)); ctx.moveTo(...proj(k * .025, .15, .02)); ctx.lineTo(...proj(k * .025, .175, 0)); ctx.stroke(); }
+      box(0, 0, .11, .07, F.rgba("#2a5cb8", .9), ["#0d2552", "#12306a"], GLOW, .7 + g * .3); // die
+      box(0, 0, .085, .095, F.rgba("#9ec8ff", .25 + g * .55), ["#183b80", "#1f4a9c"], "#ffffff", .5 + g * .5);
+      const [lx, ly] = proj(0, 0, .095); ctx.fillStyle = "#e8f3ff"; ctx.font = `${Math.max(9, P.sx * .035)}px ui-monospace,monospace`; ctx.textAlign = "center"; ctx.fillText("CLAUDE", lx, ly + 4);
+      if (think > .3) { ctx.fillStyle = GLOW; ctx.fillText(VERBS[Math.floor(now / 4) % VERBS.length] + ".".repeat(1 + Math.floor(now * 3) % 3), lx, ly - P.sx * .13); }
+      continue;
+    }
+    if (it.you) { you.hit = Math.max(0, (you.hit || 0) - dt * 2); box(you.u, you.v, .06, .03 + you.hit * .01, F.rgba(COL.prompt, .35 + you.hit * .5), ["#0a1a40", "#0d2250"], COL.prompt, .8); continue; }
+    const b = it; b.flash = Math.max(0, b.flash - dt * 1.2);
+    const rest = b.d.id === "files" ? (b.writes > b.reads ? COL.write : COL.read) : b.d.col, burn = b.burn && now - b.burn < 5 ? 1 - (now - b.burn) / 5 : 0;
+    const h = Math.min(.06, .012 + b.uses * .004), top = burn ? F.rgba(COL.fail, .4 + burn * .5) : F.rgba(b.flash > 0 ? b.fcol : rest, .18 + b.flash * .75);
+    box(b.u, b.v, CELL * .34, h, top, ["#0a1530", "#0d1b3c"], rest, .45 + b.flash * .5);
+    if (b.flash > .15) { const [x, y] = proj(b.u, b.v, h); ctx.fillStyle = F.rgba(b.fcol, Math.min(1, b.flash * 1.3)); ctx.font = "10px ui-monospace,monospace"; ctx.textAlign = "center"; ctx.fillText(b.label, x, y - 8); }
+  }
+  // district labels
+  ctx.font = `${P.narrow ? 9 : 10}px ui-monospace,monospace`; ctx.textAlign = "center";
+  for (const d of D) { const [x, y] = proj(d.u, d.v, 0); ctx.fillStyle = F.rgba(d.col, d.id === "you" ? .95 : .55); ctx.fillText(d.label, x, y + (d.id === "you" ? 22 : 4)); }
+  // streaks on top, additive
+  ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
+  for (let i = waves.length - 1; i >= 0; i--) {
+    const w = waves[i], k = (now - w.t0) / w.dur; if (k < 0) continue;
+    if (k >= 1) { waves.splice(i, 1); w.done && w.done(); continue; }
+    streak(poly(w.pts), F.ease(k), w.col, w.width * (P.narrow ? .8 : 1), w.ambient ? .35 : 1);
+  }
+  ctx.globalCompositeOperation = "source-over";
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script></body></html>

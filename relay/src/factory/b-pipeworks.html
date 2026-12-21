@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>factory B · pipe works</title></head><body>
+<script src="feed.js"></script>
+<script>
+// B · PIPE WORKS. Claude is a boiler whose pressure needle rises while it thinks. Each tool call pumps a droplet down a pipe
+// to that tool's machine (its wheel spins), then on into a flask for the file it touched (flasks fill cyan on read, amber on
+// write), and the machine's output drips down a collector pipe into a pixel CRT whose screen fills scanline by scanline.
+// Your prompt pours in from a tap on the left; Claude's reply runs down its own pink pipe on the right onto the screen.
+const F = Feed, { COL } = F;
+F.chrome("B · pipe works", [["prompt", "your prompt (tap)"], ["read", "file read (flask)"], ["write", "file written (flask)"], ["shell", "shell"], ["search", "search"], ["web", "web"], ["mcp", "connector"], ["skill", "skill"], ["reply", "reply"]]);
+const S = F.stage(), ctx = S.ctx;
+const MACH = ["read", "search", "shell", "web", "mcp", "skill"];
+let L = {};
+function layout() {
+  const w = S.w, h = S.h, top = S.top, narrow = w < 600, H = h - top;
+  const u = F.clamp(Math.min(w / 900, H / 600), .42, 1.3);
+  L = { u, narrow };
+  L.boiler = { x: w / 2, y: top + H * .13, r: 30 * u };
+  L.bus = top + H * .27;                           // horizontal header pipe under the boiler
+  L.my = top + H * .45;                            // machines
+  L.m = MACH.map((cat, i) => ({ cat, x: F.lerp(w * .1, w * .9, i / (MACH.length - 1)), y: L.my, spin: 0, hot: 0, flasks: [] }));
+  L.col = top + H * .66;                           // collector pipe
+  const px = Math.max(3, Math.floor(Math.min(w * (narrow ? .55 : .26), H * .3) / 16));
+  L.crt = { px, x: w / 2 - 8 * px, y: L.col + 16 * u };
+  L.tap = { x: w * .03, y: L.boiler.y };
+  L.rpipe = w * (narrow ? .97 : .93);
+}
+S.onresize = layout; layout();
+
+// polyline helpers
+const len = (p) => { let s = 0; for (let i = 1; i < p.length; i++) s += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return s; };
+function at(p, k) { let d = k * len(p); for (let i = 1; i < p.length; i++) { const sl = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (d <= sl || i === p.length - 1) { const t = sl ? Math.min(1, d / sl) : 1; return [F.lerp(p[i - 1][0], p[i][0], t), F.lerp(p[i - 1][1], p[i][1], t)]; } d -= sl; } return p[p.length - 1]; }
+const toMachine = (m) => [[L.boiler.x, L.boiler.y + L.boiler.r], [L.boiler.x, L.bus], [m.x, L.bus], [m.x, m.y - 18 * L.u]];
+const toCRT = (m) => [[m.x, m.y + 18 * L.u], [m.x, L.col], [S.w / 2, L.col], [S.w / 2, L.crt.y]];
+const flaskPos = (m, i) => [m.x + (22 + (i % 3) * 13) * L.u * (m.x > S.w / 2 ? -1 : 1) - 5 * L.u, m.y + (Math.floor(i / 3) * 22 - 8) * L.u];
+const fromTap = () => [[L.tap.x, L.tap.y], [L.boiler.x - L.boiler.r, L.tap.y]];
+const replyPipe = () => [[L.boiler.x + L.boiler.r, L.boiler.y], [L.rpipe, L.boiler.y], [L.rpipe, L.crt.y + 4 * L.crt.px], [L.crt.x + 16 * L.crt.px, L.crt.y + 4 * L.crt.px]];
+
+const drops = []; let now = 0, pressure = 0, scan = [], crtFlash = 0;
+const flasks = new Map(); // file -> {m, i, lvl, col, flash}
+function pump(path, col, dur, done, delay = 0, size = 4) { drops.push({ path, col, t0: now + delay, dur, done, size }); }
+function flaskFor(file, m) {
+  let f = flasks.get(file); if (f) return f;
+  if (m.flasks.length >= 6) { const old = m.flasks.shift(); flasks.delete(old.file); m.flasks.forEach((x, i) => (x.i = i)); }
+  f = { file, m, i: m.flasks.length, read: 0, write: 0, flash: 0, fcol: COL.read }; m.flasks.push(f); flasks.set(file, f); return f;
+}
+F.start((a) => {
+  if (a.type === "prompt") F.packets(a.text).forEach((n, k) => pump(fromTap(), COL.prompt, .9, () => (pressure = Math.min(1, pressure + .12)), k * .12, 3 + n * .6));
+  else if (a.type === "tool") {
+    const cat = a.cat === "write" ? "read" : a.cat, m = L.m.find((x) => x.cat === cat) || L.m[2], wr = a.cat === "write" || a.write;
+    const col = COL[wr ? "write" : a.cat];
+    pump(toMachine(m), col, 1, () => {
+      m.spin = 1;
+      if (a.file) { const f = flaskFor(a.file, m), [fx, fy] = flaskPos(m, f.i); pump([[m.x, m.y], [fx + 5 * L.u, fy]], col, .35, () => { f[wr ? "write" : "read"]++; f.flash = 1; f.fcol = col; }); }
+      pump(toCRT(m), col, 1.1, () => { scan.push(col); if (scan.length > 6 * 14) scan.splice(0, 14); });
+    });
+  } else if (a.type === "agent") L.m.forEach((m, k) => pump(toMachine(m), COL.agent, 1, () => (m.spin = 1), k * .08, 3));
+  else if (a.type === "fail") { const m = L.m[2]; m.hot = 1; }
+  else if (a.type === "reply") F.packets(a.text).forEach((n, k) => pump(replyPipe(), COL.reply, 1.3, () => { crtFlash = 1; scan.push(COL.reply); if (scan.length > 6 * 14) scan.splice(0, 14); }, k * .1, 2 + n * .7));
+  else if (a.type === "stop") pressure = .1;
+});
+
+function pipe(p, glow) {
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.strokeStyle = "#0d2414"; ctx.lineWidth = 9 * L.u; ctx.beginPath(); p.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+  ctx.strokeStyle = glow || "#1c4a29"; ctx.lineWidth = 1.2; ctx.stroke();
+  for (const [x, y] of p.slice(1, -1)) { ctx.fillStyle = "#123a1d"; ctx.fillRect(x - 6 * L.u, y - 6 * L.u, 12 * L.u, 12 * L.u); }
+}
+function frame(t) {
+  const dt = Math.min(.05, t / 1000 - now || .016); now = t / 1000; const u = L.u;
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, S.w, S.h);
+  pressure = Math.max(0, pressure - dt * .03); crtFlash = Math.max(0, crtFlash - dt * 2);
+  // pipes first
+  pipe(fromTap(), F.rgba(COL.prompt, .35)); pipe(replyPipe(), F.rgba(COL.reply, .35));
+  for (const m of L.m) { pipe(toMachine(m)); pipe(toCRT(m)); }
+  // boiler with a pressure needle
+  const b = L.boiler; ctx.fillStyle = "#03140a"; ctx.strokeStyle = COL.claude; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = F.rgba(COL.claude, .15 + pressure * .45 + .08 * Math.sin(now * (2 + pressure * 8))); ctx.beginPath(); ctx.arc(b.x, b.y, b.r - 4, Math.PI * (1 - pressure) * .5 + Math.PI * .5, Math.PI * 2.5 - Math.PI * (1 - pressure) * .5); ctx.fill();
+  const na = Math.PI * (1.15 + pressure * .7 + Math.sin(now * 13) * .02 * pressure); ctx.strokeStyle = COL.hot; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x + Math.cos(na) * b.r * .8, b.y + Math.sin(na) * b.r * .8); ctx.stroke(); ctx.lineWidth = 1;
+  ctx.font = `${10 * u + 2}px ui-monospace,monospace`; ctx.textAlign = "center"; ctx.fillStyle = COL.hot; ctx.fillText("CLAUDE", b.x, b.y - b.r - 8);
+  if (pressure > .25) { for (let k = 0; k < 3; k++) { const ph = (now * .8 + k / 3) % 1; ctx.fillStyle = F.rgba(COL.claude, .4 * (1 - ph)); ctx.beginPath(); ctx.arc(b.x + 14 * u + Math.sin(ph * 6 + k) * 5, b.y - b.r - 18 * u - ph * 30 * u, 3 + ph * 5, 0, 7); ctx.fill(); } }
+  // tap
+  ctx.fillStyle = COL.prompt; ctx.textAlign = "left"; ctx.fillText("YOU", L.tap.x, L.tap.y - 12 * u); ctx.textAlign = "center";
+  // machines
+  for (const m of L.m) {
+    m.spin = Math.max(0, m.spin - dt * .7); m.hot = Math.max(0, m.hot - dt * .4); m.rot = (m.rot || 0) + dt * (0.3 + m.spin * 9);
+    const col = COL[m.cat]; ctx.strokeStyle = m.hot > 0 ? F.rgba(COL.fail, .4 + m.hot * .6) : F.rgba(col, .5 + m.spin * .5); ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(m.x, m.y, 16 * u, 0, 7); ctx.stroke();
+    for (let k = 0; k < 4; k++) { const a = m.rot + k * Math.PI / 2; ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x + Math.cos(a) * 13 * u, m.y + Math.sin(a) * 13 * u); ctx.stroke(); }
+    ctx.fillStyle = col; ctx.font = `${9 * u + 2}px ui-monospace,monospace`; ctx.fillText(m.cat === "read" ? "FILES" : m.cat.toUpperCase(), m.x, m.y + 32 * u);
+    for (const f of m.flasks) {
+      const [fx, fy] = flaskPos(m, f.i), fw = 10 * u, fh = 16 * u, lvl = F.clamp((f.read + f.write) / 6, .15, 1);
+      f.flash = Math.max(0, f.flash - dt * 1.5); const rest = f.write > f.read ? COL.write : COL.read;
+      ctx.fillStyle = F.rgba(f.flash > 0 ? f.fcol : rest, .35 + f.flash * .65); ctx.fillRect(fx, fy + fh * (1 - lvl), fw, fh * lvl);
+      ctx.strokeStyle = F.rgba(rest, .6); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx, fy + fh); ctx.lineTo(fx + fw, fy + fh); ctx.lineTo(fx + fw, fy); ctx.stroke();
+      if (f.flash > .2) { ctx.fillStyle = F.rgba(f.fcol, f.flash); ctx.font = `${8 * u + 2}px ui-monospace,monospace`; ctx.fillText(f.file, fx + fw / 2, fy - 4); }
+    }
+  }
+  // CRT (pixel computer) whose screen fills with coloured scanlines
+  const { px, x, y } = L.crt; let s = 0;
+  F.COMPUTER.forEach((row, r) => [...row].forEach((ch, c) => {
+    if (ch === ".") return; const cx = x + c * px, cy = y + r * px;
+    if (ch === "s") { const idx = (r - 1) * 14 + (c - 1), col = scan[idx]; ctx.fillStyle = col ? F.rgba(col, .55 + crtFlash * .3) : "#020a04"; ctx.fillRect(cx, cy, px - 1, px - 1); }
+    else { ctx.fillStyle = ch === "k" ? "#1c4a29" : F.rgba(COL.claude, .55 + crtFlash * .4); ctx.fillRect(cx, cy, px - 1, px - 1); }
+  }));
+  // droplets
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i], k = (now - d.t0) / d.dur; if (k < 0) continue;
+    if (k >= 1) { drops.splice(i, 1); d.done && d.done(); continue; }
+    const [dx, dy] = at(d.path, k), r = d.size * u;
+    ctx.fillStyle = F.rgba(d.col, .25); ctx.beginPath(); ctx.arc(dx, dy, r * 2, 0, 7); ctx.fill();
+    ctx.fillStyle = d.col; ctx.beginPath(); ctx.arc(dx, dy, r * .8, 0, 7); ctx.fill();
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script></body></html>

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>factory D · pick &amp; place</title></head><body>
+<script src="feed.js"></script>
+<script>
+// D · PICK & PLACE. The whole view is an open laptop seen from above: its lower half is a motherboard with Claude as the
+// CPU in the middle. A gantry head runs to the feeder reel of each tool, picks a part and drops it onto the board as a chip:
+// one chip per file (cyan on read, amber on write, its resting colour leaning to whichever it gets more), one small pad per
+// tool name. Every use pulses along a right-angled copper trace from the CPU to the chip; chips used in the same turn get
+// a trace between them. Prompts come in through the USB port on the left; reply packets climb the ribbon to the screen.
+const F = Feed, { COL } = F;
+F.chrome("D · pick & place", [["prompt", "your prompt (USB)"], ["read", "file chip, read"], ["write", "file chip, written"], ["shell", "shell pad"], ["search", "search pad"], ["web", "web pad"], ["mcp", "connector / skill pad"], ["reply", "reply on screen"]]);
+const S = F.stage(), ctx = S.ctx;
+const REELS = ["read", "write", "shell", "search", "web", "mcp"];
+let L = {};
+function layout() {
+  const w = S.w, h = S.h, top = S.top, H = h - top, narrow = w < 600;
+  const bw = Math.min(w * (narrow ? .92 : .78), H * 1.25), bh = Math.min(H * .48, bw * .55), sx = w / 2 - bw / 2;
+  L = { narrow, u: F.clamp(bw / 800, .5, 1.3) };
+  L.screen = { x: sx + bw * .06, y: top + 10, w: bw * .88, h: H * .34 };
+  L.board = { x: sx, y: L.screen.y + L.screen.h + 18, w: bw, h: bh };
+  L.grid = Math.max(14, Math.floor(bw / 34));
+  L.cpu = { x: L.board.x + bw / 2, y: L.board.y + bh / 2 };
+  L.reels = REELS.map((cat, i) => ({ cat, x: L.board.x + 18 + i * (bw - 36) / (REELS.length - 1), y: L.board.y + bh + 18 }));
+  L.usb = { x: L.board.x - 4, y: L.cpu.y };
+}
+S.onresize = () => { layout(); chips.forEach(place); };
+const chips = new Map(), traces = [], pulses = []; let now = 0, think = 0, head = { x: 0, y: 0, carry: null }, jobs = [], turn = new Set(), lines = [];
+function place(c) { // snap to a free grid cell from the name's hash, avoiding the CPU and the other chips
+  const g = L.grid, cols = Math.floor(L.board.w / g) - 2, rows = Math.floor(L.board.h / g) - 2;
+  for (let k = 0; k < 400; k++) {
+    const h = F.hash(c.key + "/" + k), cx = 1 + Math.floor(h * cols), cy = 1 + Math.floor(F.hash(c.key + "y" + k) * rows);
+    const x = L.board.x + cx * g + g / 2, y = L.board.y + cy * g + g / 2;
+    if (Math.abs(x - L.cpu.x) < g * 3 && Math.abs(y - L.cpu.y) < g * 2.2) continue;
+    if ([...chips.values()].some((o) => o !== c && o.x !== undefined && Math.abs(o.x - x) < g * (c.file || o.file ? 2 : 1.2) && Math.abs(o.y - y) < g * 1.2)) continue;
+    c.x = x; c.y = y; return;
+  }
+  c.x = L.cpu.x; c.y = L.cpu.y + g * 3;
+}
+layout();
+const pathTo = (a, b) => [[a.x, a.y], [b.x, a.y], [b.x, b.y]];   // right-angled copper
+function pulse(path, col, dur = .7, delay = 0) { pulses.push({ path, col, t0: now + delay, dur }); }
+function use(a) {
+  const file = !!a.file, key = file ? "f:" + a.file : "t:" + a.cat + ":" + a.name, wr = a.cat === "write" || a.write;
+  const col = COL[wr ? "write" : a.cat === "skill" ? "mcp" : a.cat];
+  let c = chips.get(key);
+  if (!c) { c = { key, label: file ? a.file : a.name, file, cat: a.cat, reads: 0, writes: 0, flash: 0, col, placed: false }; chips.set(key, c); place(c); if (chips.size > 80) { const old = [...chips.values()].sort((x, y) => (x.last || 0) - (y.last || 0))[0]; chips.delete(old.key); } }
+  jobs.push({ c, reel: L.reels.find((r) => r.cat === (a.cat === "skill" ? "mcp" : a.cat)) || L.reels[2], col, wr });
+}
+F.start((a) => {
+  if (a.type === "prompt") { think = 1; turn = new Set(); F.packets(a.text).forEach((n, k) => pulse([[L.usb.x - 30, L.usb.y], [L.cpu.x, L.cpu.y]], COL.prompt, .6, k * .1)); }
+  else if (a.type === "tool") { think = .6; use(a); }
+  else if (a.type === "agent") { for (let k = 0; k < 4; k++) pulse([[L.cpu.x, L.cpu.y], [L.cpu.x + (k % 2 ? 1 : -1) * L.grid * 6, L.cpu.y], [L.cpu.x + (k % 2 ? 1 : -1) * L.grid * 6, L.cpu.y + (k < 2 ? -1 : 1) * L.grid * 3]], COL.agent, .6, k * .08); }
+  else if (a.type === "fail") { const c = [...chips.values()].sort((x, y) => (y.last || 0) - (x.last || 0))[0]; if (c) c.burn = now; }
+  else if (a.type === "reply") F.packets(a.text).forEach((n, k) => { pulse([[L.cpu.x, L.cpu.y], [L.cpu.x, L.board.y - 18], [L.cpu.x, L.screen.y + L.screen.h]], COL.reply, .5, k * .12); setTimeout(() => { lines.push(n); if (lines.length > 200) lines.splice(0, 50); }, 500 + k * 120); });
+  else if (a.type === "stop") think = 0;
+});
+function at(p, k) { let tot = 0; for (let i = 1; i < p.length; i++) tot += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); let d = k * tot; for (let i = 1; i < p.length; i++) { const sl = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (d <= sl || i === p.length - 1) { const t = sl ? Math.min(1, d / sl) : 1; return [F.lerp(p[i - 1][0], p[i][0], t), F.lerp(p[i - 1][1], p[i][1], t)]; } d -= sl; } }
+function frame(t) {
+  const dt = Math.min(.05, t / 1000 - now || .016); now = t / 1000; think = Math.max(0, think - dt * .05);
+  const { board: B, screen: SC, grid: g } = L; ctx.fillStyle = "#000"; ctx.fillRect(0, 0, S.w, S.h);
+  // laptop: screen lid, hinge, board
+  ctx.strokeStyle = "#2b6b3d"; ctx.lineWidth = 2; ctx.strokeRect(SC.x - 8, SC.y - 4, SC.w + 16, SC.h + 10); ctx.fillStyle = "#020a04"; ctx.fillRect(SC.x, SC.y, SC.w, SC.h);
+  ctx.fillStyle = "#123a1d"; ctx.fillRect(B.x + B.w * .3, B.y - 12, B.w * .4, 6);
+  ctx.fillStyle = "#03120a"; ctx.fillRect(B.x, B.y, B.w, B.h); ctx.strokeStyle = "#1c4a29"; ctx.strokeRect(B.x, B.y, B.w, B.h);
+  ctx.fillStyle = "#0a2512"; for (let x = B.x + g / 2; x < B.x + B.w; x += g) for (let y = B.y + g / 2; y < B.y + B.h; y += g) ctx.fillRect(x, y, 1, 1);
+  // screen text: reply packets as glyph runs, the newest at the bottom
+  const lh = Math.max(7, SC.h / 16); let cx = SC.x + 10, cy = SC.y + 12, rowsOut = []; let row = [];
+  for (const n of lines) { const ww = n * 7 * L.u + 4; if (cx + ww > SC.x + SC.w - 10) { rowsOut.push(row); row = []; cx = SC.x + 10; } row.push([cx, ww]); cx += ww + 6; }
+  rowsOut.push(row); rowsOut = rowsOut.slice(-14);
+  rowsOut.forEach((r, i) => r.forEach(([x, ww]) => { ctx.fillStyle = F.rgba(COL.reply, .35 + .65 * (i + 1) / rowsOut.length); ctx.fillRect(x, SC.y + 12 + i * lh, ww, lh * .45); }));
+  ctx.fillStyle = COL.claude; ctx.font = "11px ui-monospace,monospace"; ctx.textAlign = "left"; ctx.fillText("> " + (think > .3 ? "thinking" + ".".repeat(1 + Math.floor(now * 3) % 3) : "_"), SC.x + 10, SC.y + SC.h - 8);
+  // traces: CPU to each chip (faint, lit by use) and between chips used in the same turn
+  for (const c of chips.values()) if (c.placed) { const p = pathTo(L.cpu, c), lit = Math.max(0, 1 - (now - (c.last || 0)) / 6);
+    ctx.strokeStyle = F.rgba(c.file ? (c.writes > c.reads ? COL.write : COL.read) : c.col, .1 + lit * .45); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(...p[0]); ctx.lineTo(...p[1]); ctx.lineTo(...p[2]); ctx.stroke(); }
+  for (const tr of traces) { const age = now - tr.t, a = .08 + .4 * Math.max(0, 1 - age / 8); ctx.strokeStyle = F.rgba(COL.claude, a); ctx.beginPath(); ctx.moveTo(tr.a.x, tr.a.y); ctx.lineTo(tr.a.x, tr.b.y); ctx.lineTo(tr.b.x, tr.b.y); ctx.stroke(); }
+  // CPU
+  const cw = g * 4, ch = g * 3, glow = .3 + think * .5 + .1 * Math.sin(now * 5);
+  ctx.fillStyle = F.rgba(COL.claude, glow * .3); ctx.fillRect(L.cpu.x - cw / 2 - 6, L.cpu.y - ch / 2 - 6, cw + 12, ch + 12);
+  ctx.fillStyle = "#06180c"; ctx.fillRect(L.cpu.x - cw / 2, L.cpu.y - ch / 2, cw, ch); ctx.strokeStyle = COL.claude; ctx.strokeRect(L.cpu.x - cw / 2, L.cpu.y - ch / 2, cw, ch);
+  for (let k = 0; k < 8; k++) { const x = L.cpu.x - cw / 2 + (k + .5) * cw / 8; ctx.fillStyle = "#46cd69"; ctx.fillRect(x - 1, L.cpu.y - ch / 2 - 4, 2, 4); ctx.fillRect(x - 1, L.cpu.y + ch / 2, 2, 4); }
+  ctx.fillStyle = COL.hot; ctx.textAlign = "center"; ctx.font = `${10 * L.u + 2}px ui-monospace,monospace`; ctx.fillText("CLAUDE", L.cpu.x, L.cpu.y + 4);
+  // USB port
+  ctx.fillStyle = COL.prompt; ctx.fillRect(L.usb.x - 10, L.usb.y - 6, 10, 12); ctx.font = "10px ui-monospace,monospace"; ctx.textAlign = "right"; ctx.fillText("YOU", L.usb.x - 14, L.usb.y + 4); ctx.textAlign = "center";
+  // chips
+  for (const c of chips.values()) if (c.placed) {
+    c.flash = Math.max(0, c.flash - dt * 1.4); const rest = c.file ? (c.writes > c.reads ? COL.write : COL.read) : c.col;
+    const w = c.file ? g * 1.5 : g * .7, h = c.file ? g * .9 : g * .7, burn = c.burn && now - c.burn < 6 ? 1 - (now - c.burn) / 6 : 0;
+    ctx.fillStyle = F.rgba(burn ? COL.fail : c.flash ? c.fcol : rest, .35 + c.flash * .65 + burn * .4); ctx.fillRect(c.x - w / 2, c.y - h / 2, w, h);
+    if (c.file) { ctx.fillStyle = "#46cd69"; for (let k = 0; k < 3; k++) { ctx.fillRect(c.x - w / 2 + (k + .5) * w / 3 - .5, c.y - h / 2 - 2, 1, 2); ctx.fillRect(c.x - w / 2 + (k + .5) * w / 3 - .5, c.y + h / 2, 1, 2); } }
+    if (c.flash > .1 || (!L.narrow && c.file && (c.reads + c.writes) > 2)) { ctx.fillStyle = F.rgba(rest, .4 + c.flash * .6); ctx.font = "9px ui-monospace,monospace"; ctx.fillText(c.label, c.x, c.y - h / 2 - 5); }
+  }
+  // reels
+  for (const r of L.reels) { ctx.strokeStyle = COL[r.cat]; ctx.beginPath(); ctx.arc(r.x, r.y, 7, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(r.x, r.y); ctx.lineTo(r.x + Math.cos(now * 2 + r.x) * 7, r.y + Math.sin(now * 2 + r.x) * 7); ctx.stroke(); ctx.fillStyle = COL[r.cat]; ctx.font = "9px ui-monospace,monospace"; ctx.fillText(r.cat, r.x, r.y + 20); }
+  // gantry: a rail across the board, the head on it. Jobs: go to the reel, pick, go to the chip, drop.
+  if (!head.job && jobs.length) { head.job = jobs.shift(); head.phase = 0; head.t0 = now; head.from = { x: head.x || L.cpu.x, y: head.y || B.y }; }
+  const speed = jobs.length > 4 ? .18 : .35;
+  if (head.job) {
+    const j = head.job, k = Math.min(1, (now - head.t0) / speed), tgt = head.phase === 0 ? j.reel : j.c, e = F.ease(k);
+    head.x = F.lerp(head.from.x, tgt.x, e); head.y = F.lerp(head.from.y, tgt.y, e);
+    if (k >= 1) {
+      if (head.phase === 0) { head.phase = 1; head.t0 = now; head.from = { x: head.x, y: head.y }; }
+      else { const c = j.c; c.placed = true; c.flash = 1; c.fcol = j.col; c.last = now; c[j.wr ? "writes" : "reads"]++;
+        pulse(pathTo(L.cpu, c), j.col, .5);
+        for (const o of turn) if (o !== c && chips.has(o.key) && c.file && o.file && !traces.some((x) => (x.a === o && x.b === c) || (x.a === c && x.b === o))) traces.push({ a: o, b: c, t: now });
+        if (traces.length > 60) traces.shift(); turn.add(c); head.job = null; }
+    }
+  }
+  ctx.strokeStyle = "#2b6b3d"; ctx.beginPath(); ctx.moveTo(B.x - 6, head.y || B.y); ctx.lineTo(B.x + B.w + 6, head.y || B.y); ctx.stroke();
+  ctx.strokeStyle = head.job ? head.job.col : "#46cd69"; ctx.lineWidth = 2; ctx.strokeRect((head.x || L.cpu.x) - 6, (head.y || B.y) - 6, 12, 12); ctx.lineWidth = 1;
+  if (head.job && head.phase === 1) { ctx.fillStyle = head.job.col; ctx.fillRect(head.x - 3, head.y - 3, 6, 6); }
+  // pulses
+  for (let i = pulses.length - 1; i >= 0; i--) { const p = pulses[i], k = (now - p.t0) / p.dur; if (k < 0) continue; if (k >= 1) { pulses.splice(i, 1); continue; } const [x, y] = at(p.path, k); ctx.fillStyle = F.rgba(p.col, .3); ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fill(); ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill(); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script></body></html>
