@@ -9,6 +9,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import viewer from "./viewer.html";
+import chip from "./chip.html";
 
 const RETENTION_SECONDS = 7 * 24 * 3600;
 const MAX_BODY_BYTES = 1_000_000;
@@ -77,6 +78,17 @@ export default {
 
     if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
       return new Response(viewer, {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-cache",
+          "Content-Security-Policy": "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'",
+          "Referrer-Policy": "no-referrer",
+        },
+      });
+    }
+
+    if (request.method === "GET" && url.pathname === "/chip") { // the isometric chip view (docs/chip-handoff.md)
+      return new Response(chip, {
         headers: {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-cache",

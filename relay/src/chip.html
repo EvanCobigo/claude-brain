@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>claude-brain · chip</title>
+<style>
+  :root { --bg:#01040b; --line:#13284d; --text:#9fc6ff; --hot:#e8f3ff; --dim:#4a6a9c; --blue:#3d8bff; --glow:#8fd0ff; --amber:#ffb03a; --red:#ff5546; --pink:#ff6fb5; --green:#9effb0; --side:320px; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:12px/1.4 ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; overflow:hidden; -webkit-text-size-adjust:100%; }
+  canvas { position:fixed; inset:0; display:block; touch-action:manipulation; }
+  #top { position:fixed; top:0; left:0; right:0; z-index:4; display:flex; flex-wrap:wrap; align-items:center; gap:5px 12px; padding:7px 12px calc(6px) max(12px, env(safe-area-inset-left)); background:rgba(1,4,11,.9); border-bottom:1px solid var(--line); }
+  #top b { color:var(--hot); letter-spacing:.06em; }
+  select, button { font:inherit; color:var(--text); background:#050d20; border:1px solid var(--line); border-radius:4px; padding:3px 7px; max-width:46vw; }
+  button.on { background:var(--blue); color:#000; border-color:var(--blue); }
+  .k { color:var(--dim); } .v { color:var(--hot); }
+  #mode { background:#071633; border:1px solid var(--line); padding:0 5px; border-radius:2px; color:var(--glow); }
+  #ctx { display:inline-block; width:70px; height:6px; border:1px solid var(--line); vertical-align:1px; background:#040a18; }
+  #ctx i { display:block; height:100%; width:0; background:var(--blue); transition:width .4s; }
+  #gain { color:var(--green); opacity:0; }
+  #gain.go { animation:gain 1.6s ease-out; }
+  @keyframes gain { 0% { opacity:1; transform:translateY(0); } 100% { opacity:0; transform:translateY(-10px); } }
+  #cache.drop { color:var(--red); }
+  #sp { flex:1; }
+  #side { position:fixed; right:0; top:var(--top,40px); bottom:0; width:var(--side); z-index:3; background:rgba(2,6,16,.92); border-left:1px solid var(--line); display:flex; flex-direction:column; }
+  #side h3 { margin:0; padding:7px 10px; font-size:11px; color:var(--dim); font-weight:normal; border-bottom:1px solid var(--line); letter-spacing:.08em; }
+  #log { flex:1; overflow-y:auto; padding:6px 10px 20px; -webkit-overflow-scrolling:touch; }
+  #log div { margin:0 0 8px; white-space:pre-wrap; word-break:break-word; }
+  #log .you { color:#8fb6ff; } #log .you::before { content:"you › "; color:var(--blue); }
+  #log .cl { color:#ffc4e0; } #log .cl::before { content:"claude ‹ "; color:var(--pink); }
+  #log .t { color:var(--dim); font-size:10px; display:block; }
+  #side.shut { display:none; }
+  #card { position:fixed; z-index:5; min-width:210px; max-width:min(340px, 90vw); background:rgba(3,10,26,.96); border:1px solid var(--blue); border-radius:4px; padding:8px 10px; box-shadow:0 0 24px rgba(61,139,255,.25); display:none; }
+  #card h4 { margin:0 0 3px; color:var(--hot); font-size:12px; word-break:break-all; }
+  #card .m { color:var(--dim); font-size:10px; margin-bottom:5px; }
+  #card ol { margin:0; padding-left:16px; } #card li { margin:2px 0; word-break:break-word; } #card li span { color:var(--dim); }
+  #legend { position:fixed; left:10px; bottom:max(10px, env(safe-area-inset-bottom)); z-index:3; background:rgba(3,10,26,.88); border:1px solid var(--line); border-radius:4px; padding:5px 8px; font-size:10px; line-height:1.6; }
+  #legend i { display:inline-block; width:8px; height:8px; margin-right:5px; vertical-align:-1px; border-radius:1px; }
+  #legend.shut div:not(:first-child) { display:none; } #legend div:first-child { cursor:pointer; color:var(--glow); }
+  #idle { position:fixed; left:50%; top:calc(var(--top,40px) + 10px); transform:translateX(-50%); z-index:3; color:var(--dim); font-size:11px; display:none; }
+  @media (max-width:700px) {
+    #side { left:0; width:auto; top:auto; height:46vh; border-left:0; border-top:1px solid var(--line); }
+    select { max-width:42vw; } #top { gap:4px 9px; padding:6px 8px; font-size:11px; } #top b { display:none; } .opt { display:none; } #ctx { width:40px; }
+  }
+</style></head><body>
+<div id="top">
+  <b>claude-brain · chip</b><span id="mode">demo</span>
+  <select id="sess" title="session"></select>
+  <span class="opt"><span class="k">model</span> <span class="v" id="model">—</span></span>
+  <span><span class="v" id="tok">0</span> <span class="k opt">tok</span></span>
+  <span><span class="v" id="usd">$0.00</span><span id="budget" class="k"></span> <span id="gain"></span></span>
+  <span title="context: input + cache read + cache write of the latest step, over the model's window"><span class="k">ctx</span> <span id="ctx"><i></i></span> <span id="ctxt" class="k"></span></span>
+  <span id="cache" title="share of the latest step's input read from cache"></span>
+  <span id="sp"></span>
+  <button id="logbtn">transcript</button>
+</div>
+<div id="side"><h3>TRANSCRIPT · prompts and replies</h3><div id="log"></div></div>
+<div id="card"></div>
+<div id="legend"></div>
+<div id="idle"></div>
+<script>
+"use strict";
+// claude-brain · chip: the "E · chip" factory sketch grown into a live view. An isometric circuit board: Claude is the
+// raised glowing chip, districts around it hold one block per file or tool name, and every action is a streak of light
+// along a right-angled trace from the chip (or a subagent's small chip) to its block and back. Fed by the relay's
+// /events like viewer.html (#key=...), or a built-in demo without a key. See docs/chip-handoff.md.
+
+// ---------- constants
+const COL = { read: "#4fe3ff", write: "#ffb03a", shell: "#ffc446", search: "#5affd7", web: "#7aa8ff", mcp: "#c98bff", skill: "#ff7ad9", agent: "#9effb0", prompt: "#5a9bff", reply: "#ff6fb5", fail: "#ff5546", you: "#5a9bff" };
+const BLUE = "#3d8bff", GLOW = "#8fd0ff", GOLD = "#e0aa48";
+const HOP_DELAY = .1;            // a light waits this long at every node it passes
+const WAVE_OUT = .55;            // seconds for a streak to run one trace
+const EV_CAP = 60000;            // events kept per session
+const IDLE_AFTER = 300;          // seconds without events before the board dims
+const PRICES = [["fable-5-2",8,40,.2],["mythos-5-2",8,40,.2],["fable-5",10,50,1],["mythos-5",10,50,1],["opus-5-5",4,20,.2],["opus-5",5,25,.5],
+  ["opus-4-8",5,25,.5],["opus-4-7",5,25,.5],["opus-4-6",5,25,.5],["opus-4-5",5,25,.5],["opus-4",15,75,1.5],["sonnet-5-5",2,10,.1],
+  ["sonnet-5",2,10,.2],["sonnet",3,15,.3],["haiku-5-5",.1,.5,.01],["haiku-4-5",1,5,.1],["haiku",.8,4,.08]];   // same table as viewer.html, $ per 1M tokens: input, output, cache read
+const VERBS = ["Thinking", "Pondering", "Cogitating", "Brewing", "Noodling", "Percolating", "Musing", "Ruminating", "Mulling", "Churning", "Computing", "Tinkering"];
+const DISTRICTS = [ // placed by angle in board space (45° is the front, -135° the back)
+  { id: "you", label: "YOU", col: COL.you, ang: 45, r: .74, cap: 0 },
+  { id: "shell", label: "SHELL", col: COL.shell, ang: -8, r: .64, cap: 20 },
+  { id: "search", label: "SEARCH", col: COL.search, ang: -55, r: .64, cap: 12 },
+  { id: "web", label: "WEB", col: COL.web, ang: -105, r: .64, cap: 16 },
+  { id: "mcp", label: "CONNECTORS", col: COL.mcp, ang: -152, r: .64, cap: 16 },
+  { id: "skill", label: "SKILLS", col: COL.skill, ang: 160, r: .66, cap: 10 },
+  { id: "files", label: "FILES", col: COL.read, ang: 103, r: .58, cap: 64 },
+];
+const CELL = .072;
+const PHONE = Math.min(innerWidth, innerHeight) < 600;
+for (const d of DISTRICTS) {
+  d.u = Math.cos(d.ang * Math.PI / 180) * d.r; d.v = Math.sin(d.ang * Math.PI / 180) * d.r;
+  const sl = []; for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) sl.push([i, j]);
+  sl.sort((a, b) => a[0] ** 2 + a[1] ** 2 - b[0] ** 2 - b[1] ** 2 || Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0]));
+  d.cells = sl.slice(1, Math.round(d.cap * (PHONE ? .65 : 1)) + 1).map(([i, j]) => [d.u + i * CELL, d.v + j * CELL]); // the centre cell is the label's
+}
+const DIST = Object.fromEntries(DISTRICTS.map((d) => [d.id, d]));
+
+// ---------- helpers
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const base = (p) => String(p || "").split(/[\\/]/).pop();
+const oneLine = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+const rel = (root, p) => { p = String(p || ""); return root && p.startsWith(root + "/") ? p.slice(root.length + 1) : p; };
+const money = (x) => "$" + (x >= 100 ? x.toFixed(0) : x.toFixed(2));
+const toks = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(Math.round(n));
+const hhmm = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const ago = (s) => s < 60 ? Math.round(s) + "s" : s < 3600 ? Math.round(s / 60) + "m" : Math.round(s / 3600) + "h";
+const hash = (s) => { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
+const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+const lerp = (a, b, t) => a + (b - a) * t, ease = (t) => t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const price = (model) => { const m = String(model).toLowerCase(), p = PRICES.find((p) => m.includes(p[0])); return p ? p.slice(1) : [4, 20, .2]; };
+function packets(text) { // phrase packets of 2 to 5 words
+  const w = String(text).trim().split(/\s+/).filter(Boolean), out = [];
+  for (let i = 0; i < w.length;) { const n = 2 + ((i * 7 + w.length) % 4); out.push(w.slice(i, i + n).length); i += n; }
+  return out.length ? out.slice(0, 24) : [2];
+}
+
+// ---------- what a tool call touched: a list of targets {d: district, key, label, op, text}; a command's files follow it
+const FILE_TOOLS = { Read: "read", Edit: "write", Write: "write", MultiEdit: "write", NotebookEdit: "write", NotebookRead: "read" };
+const YOU_TOOLS = new Set(["TodoWrite", "AskUserQuestion", "ExitPlanMode", "EnterPlanMode"]);
+const WRITES = /(^|\s)(sed\s+-i|tee|cp|mv|touch|rm)\b|>{1,2}\s*\S/;
+const READS = /^(cat|head|tail|less|grep|rg|wc|diff|bat)$/;
+function targets(e, root) {
+  const t = e.tool_name || "", i = e.tool_input || {};
+  if (FILE_TOOLS[t]) { const p = i.file_path || i.notebook_path || ""; return [{ d: "files", key: "f:" + p, label: base(p), op: FILE_TOOLS[t], text: `${t} ${rel(root, p)}` }]; }
+  if (YOU_TOOLS.has(t)) return [{ d: "you", key: "you", label: "you", op: "you", text: t === "TodoWrite" ? `todos (${(i.todos || []).length})` : t }];
+  if (t === "Bash") {
+    const line = String(i.command || "").split("\n")[0], out = [];
+    for (const seg of line.split(/&&|\|\||;|\|/).map((s) => s.trim()).filter(Boolean).slice(0, 4)) {
+      const words = seg.split(/\s+/); let k = 0; while (k < words.length && (/^\w+=/.test(words[k]) || words[k] === "sudo" || words[k] === "env")) k++;
+      const name = base(words[k] || "sh"); if (!name || /^[<>]/.test(name)) continue;
+      const flags = words.slice(k + 1).filter((w) => /^-{1,2}[A-Za-z]/.test(w)).map((w) => w.split("=")[0]);
+      out.push({ d: "shell", key: "t:shell:" + name, label: name, op: "tool", text: oneLine(seg, 90), flags });
+      const wr = WRITES.test(seg), files = words.slice(k + 1).filter((w) => !w.startsWith("-") && /[\w-]\.[A-Za-z0-9]{1,6}$/.test(w) && !/^https?:/.test(w)).slice(0, 4);
+      for (const f of files) { const p = f.replace(/^['"]|['"]$/g, ""); out.push({ d: "files", key: "f:" + (p.startsWith("/") || !root ? p : root + "/" + p), label: base(p), op: wr && !READS.test(name) ? "write" : "read", text: `${name} ${p}` }); }
+    }
+    return out.length ? out : [{ d: "shell", key: "t:shell:sh", label: "sh", op: "tool", text: oneLine(line, 90) }];
+  }
+  if (t === "Grep" || t === "Glob") return [{ d: "search", key: "t:search:" + t, label: t, op: "tool", text: `${t} ${oneLine(i.pattern, 60)}` }];
+  if (t === "WebFetch") { let h = "web"; try { h = new URL(i.url).hostname; } catch {} return [{ d: "web", key: "t:web:" + h, label: h, op: "tool", text: `fetch ${oneLine(i.url, 80)}` }]; }
+  if (t === "WebSearch") return [{ d: "web", key: "t:web:search", label: "web search", op: "tool", text: `search ${oneLine(i.query, 70)}` }];
+  if (t.startsWith("mcp__")) { const [, srv, fn] = t.split("__"); return [{ d: "mcp", key: "t:mcp:" + t, label: fn || t, op: "tool", text: `${srv} · ${fn}` }]; }
+  if (t === "Skill") return [{ d: "skill", key: "t:skill:" + (i.skill || i.command || "skill"), label: String(i.skill || i.command || "skill"), op: "tool", text: `skill ${i.skill || ""}` }];
+  if (t === "Task" || t === "Agent") return []; // SubagentStart draws it
+  return [{ d: "shell", key: "t:shell:" + t, label: t, op: "tool", text: t }];
+}
+
+// ---------- the board model of one session
+function newModel(sid) {
+  return { sid, blocks: new Map(), cells: Object.fromEntries(DISTRICTS.map((d) => [d.id, d.cells.map(() => null)])), subs: new Map(), subSlots: [],
+    tokens: 0, cost: 0, seen: new Set(), ctx: 0, peakCtx: 0, model: "", cache: [], think: null, log: [], lastTs: 0, root: "", byUse: new Map(), youHist: [], prompts: 0, gains: [] };
+}
+let M = newModel(null);
+function blockFor(t, ts) {
+  let b = M.blocks.get(t.key); if (b) return b;
+  const d = DIST[t.d], cells = M.cells[t.d];
+  let ci = cells.indexOf(null);
+  if (ci < 0) { let old = 0; cells.forEach((k, i) => { if (M.blocks.get(k).last < M.blocks.get(cells[old]).last) old = i; }); M.blocks.delete(cells[old]); ci = old; }
+  const [u, v] = d.cells[ci];
+  b = { key: t.key, label: t.label, d, u, v, uses: 0, reads: 0, writes: 0, flash: 0, fcol: d.col, last: ts, hist: [], flags: new Set(), burn: 0 };
+  b.route = route(CHIP, b, hash(t.key) * .16 - .08, true);
+  cells[ci] = t.key; M.blocks.set(t.key, b); return b;
+}
+function subFor(id, kind, ts) {
+  let s = M.subs.get(id); if (s) return s;
+  let slot = M.subSlots.findIndex((x) => !x);
+  if (slot < 0) { if (M.subSlots.length < 8) slot = M.subSlots.length; else { slot = 0; let t = Infinity; M.subSlots.forEach((x, i) => { const o = M.subs.get(x); if (o && o.done && o.done < t) { t = o.done; slot = i; } }); M.subs.delete(M.subSlots[slot]); } }
+  const a = slot / 8 * Math.PI * 2 + Math.PI / 8, r = .29;
+  s = { id, kind: kind || "agent", u: Math.cos(a) * r, v: Math.sin(a) * r, started: ts, done: null, failed: false, hist: [], flash: 0, sub: true };
+  M.subSlots[slot] = id; M.subs.set(id, s); return s;
+}
+const CHIP = { u: 0, v: 0, chip: true };
+function hist(o, ts, text) { o.hist.push([ts, text]); if (o.hist.length > 5) o.hist.shift(); }
+
+// ---------- one event into the model; live events also light the board
+function apply(row, live) {
+  const e = row.event || {}, ts = row.ts || Date.now() / 1000, k = e.hook_event_name, ag = e.agent_id || "main", sub = ag !== "main";
+  M.lastTs = Math.max(M.lastTs, ts); if (!M.root && e.cwd) M.root = e.cwd;
+  if (!sub) { if (["UserPromptSubmit", "PostToolUse", "PostToolUseFailure"].includes(k)) M.think = M.think ?? ts; else if (["PreToolUse", "Stop", "StopFailure", "SessionEnd", "Interrupt"].includes(k)) M.think = null; }
+  if (k === "Usage") {
+    if (e.message_id && M.seen.has(e.message_id)) return; if (e.message_id) M.seen.add(e.message_id);
+    if (e.model === "<synthetic>") return;
+    const [pi, po, pr] = price(e.model), w5 = e.cache_write_5m || 0, w1 = e.cache_write_1h || 0, rd = e.cache_read || 0;
+    const cost = ((e.input || 0) * pi + (e.output || 0) * po + w5 * pi * 1.25 + w1 * pi * 2 + rd * pr) / 1e6;
+    M.cost += cost; M.tokens += (e.input || 0) + (e.output || 0) + w5 + w1 + rd;
+    if (!sub) { M.ctx = (e.input || 0) + w5 + w1 + rd; M.peakCtx = Math.max(M.peakCtx, M.ctx); if (e.model) M.model = e.model; }
+    const tot = (e.input || 0) + w5 + w1 + rd;
+    if (tot > 0) { const share = rd / tot, before = M.cache.filter((c) => c.ag === ag).slice(-3).map((c) => c.share), avg = before.length ? before.reduce((x, y) => x + y, 0) / before.length : 0;
+      M.cache.push({ ts, ag, share, drop: before.length > 0 && avg >= .5 && avg - share >= .3 }); if (M.cache.length > 100) M.cache.shift(); }
+    if (live && cost > 0) gain(cost);
+    if (live) hud(); return;
+  }
+  if (k === "UserPromptSubmit" && !sub) {
+    const text = String(e.prompt || "").trim(); if (!text) return;
+    M.log.push({ who: "you", ts, text }); M.prompts++; M.youHist.push([ts, oneLine(text, 70)]); if (M.youHist.length > 5) M.youHist.shift(); logDirty = true;
+    if (live) { const r = [...route(CHIP, DIST.you, 0, true)].reverse(); packets(text).forEach((n, i) => wave(r, COL.prompt, .7, i * .13, .6 + n * .15, () => (chipHit = 1))); }
+    return;
+  }
+  if (k === "Typed" && !sub) {
+    const text = String(e.text || e.preview || "").trim(); if (!text) return;
+    M.log.push({ who: "cl", ts, text }); logDirty = true;
+    if (live) { const r = route(CHIP, DIST.you, .04, true); packets(text).forEach((n, i) => wave(r, COL.reply, .6, i * .1, .6 + n * .15, () => (youHit = 1))); }
+    return;
+  }
+  if (k === "SubagentStart") {
+    const s = subFor(ag, e.agent_type, ts); s.done = null; hist(s, ts, "started");
+    if (live) wave(route(CHIP, s, 0, true), COL.agent, .5, 0, 1.2, () => (s.flash = 1));
+    return;
+  }
+  if (k === "SubagentStop") { const s = M.subs.get(ag); if (s) { s.done = ts; hist(s, ts, "done"); } return; }
+  if (k === "PreToolUse") {
+    const from = sub ? subFor(ag, e.agent_type, ts) : CHIP, list = targets(e, M.root);
+    if (sub) hist(from, ts, list[0] ? list[0].text : e.tool_name);
+    const made = [];
+    for (const t of list) {
+      if (t.d === "you") { M.youHist.push([ts, t.text]); if (M.youHist.length > 5) M.youHist.shift(); if (live) wave(route(from, DIST.you, -.04, from === CHIP), COL.agent, .5, 0, 1, () => (youHit = 1)); continue; }
+      const b = blockFor(t, ts); b.uses++; b.last = ts; hist(b, ts, t.text);
+      if (t.op === "write") b.writes++; else if (t.op === "read") b.reads++;
+      (t.flags || []).forEach((f) => b.flags.add(f));
+      made.push({ b, t });
+    }
+    if (e.tool_use_id) { M.byUse.set(e.tool_use_id, made.map((m) => m.b.key)); if (M.byUse.size > 400) M.byUse.delete(M.byUse.keys().next().value); }
+    if (live) light(from, made);
+    return;
+  }
+  if (k === "PostToolUseFailure" && e.is_interrupt !== true) {
+    const keys = M.byUse.get(e.tool_use_id) || [], b = M.blocks.get(keys[0]);
+    if (b) { b.burn = ts; hist(b, ts, "✗ " + oneLine(e.error || "failed", 60)); if (live) wave([...b.route].reverse(), COL.fail, .6, 0, 1); }
+  }
+}
+// streaks for one tool call: origin -> tool -> its files, then back the same way, waiting HOP_DELAY at each node
+function light(from, made) {
+  const fromChip = from === CHIP, colOf = (m) => m.t.op === "write" ? COL.write : m.t.op === "read" ? COL.read : DISTRICTS.find((d) => d === m.b.d).col;
+  const touch = (b, col) => () => { b.flash = 1; b.fcol = col; };
+  let lastTool = null, delay = 0;
+  for (const m of made) {
+    const col = colOf(m);
+    if (m.b.d.id === "files" && lastTool) { // a file named by the command before it
+      const hop = route(lastTool, m.b, 0, false), d0 = delay - WAVE_OUT - HOP_DELAY; // starts when the command's streak lands
+      wave(hop, col, .45, d0 + WAVE_OUT + HOP_DELAY, 1, touch(m.b, col)); wave([...hop].reverse(), col, .45, d0 + WAVE_OUT + HOP_DELAY * 2 + .45, .55);
+      continue;
+    }
+    const r = fromChip ? m.b.route : route(from, m.b, 0, false);
+    wave(r, col, WAVE_OUT, delay, 1, touch(m.b, col));
+    wave([...r].reverse(), col, WAVE_OUT, delay + WAVE_OUT + HOP_DELAY + (m.b.d.id !== "files" ? 1 : 0), .55, () => { chipHit = Math.max(chipHit, .5); if (!fromChip) from.flash = 1; });
+    if (m.b.d.id !== "files") lastTool = m.b; delay += WAVE_OUT + HOP_DELAY;
+  }
+}
+
+// ---------- geometry
+let P = {}; const bg = document.createElement("canvas");
+const proj = (u, v, z = 0) => [P.cx + (u - v) * P.sx, P.cy + (u + v) * P.sy - z * P.sx];
+function route(a, b, lane = 0, fromChip = false) { // right-angled, 45° chamfered corners; from the chip it leaves its edge
+  const ch = .03, uFirst = Math.abs(b.u - a.u) >= Math.abs(b.v - a.v), sw = (p) => (uFirst ? p : [p[1], p[0]]);
+  const A = sw([a.u, a.v]), B = sw([b.u, b.v]), s1 = Math.sign(B[0] - A[0]) || 1;
+  const o = fromChip ? clamp((B[1] - A[1]) * .3 + lane, -.1, .1) + A[1] : A[1], start = fromChip ? [A[0] + s1 * .14, o] : A, s2 = Math.sign(B[1] - o) || 1;
+  const pts = Math.abs(B[1] - o) < ch * 1.5 ? [start, [B[0], o], B] : [start, [B[0] - s1 * ch, o], [B[0], o + s2 * ch], B];
+  return pts.map(sw);
+}
+let seed = 7; const rnd = () => ((seed = Math.imul(seed ^ (seed >>> 15), 2246822519) + 1442695041 >>> 0) / 4294967296);
+const decor = [];
+for (let k = 0; k < 120; k++) {
+  let u = rnd() * 2 - 1, v = rnd() * 2 - 1; if (Math.abs(u) < .2 && Math.abs(v) < .2) continue;
+  const pts = [[u, v]]; let axis = rnd() < .5;
+  for (let s = 0; s < 2 + rnd() * 3; s++) { const l = (.05 + rnd() * .25) * (rnd() < .5 ? -1 : 1); if (axis) u = clamp(u + l, -.98, .98); else v = clamp(v + l, -.98, .98); pts.push([u, v]); axis = !axis; }
+  decor.push({ pts, gold: rnd() < .6 });
+}
+const pads = Array.from({ length: 80 }, () => ({ u: rnd() * 1.9 - .95, v: rnd() * 1.9 - .95, w: .02 + rnd() * .06, h: .02 + rnd() * .05 })).filter((p) => Math.abs(p.u) > .22 || Math.abs(p.v) > .22);
+
+const cv = document.createElement("canvas"); document.body.prepend(cv); const ctx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1, TOP = 40, sideOpen = innerWidth >= 900;
+function layout() {
+  DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR; cv.style.width = W + "px"; cv.style.height = H + "px"; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  TOP = $("top").offsetHeight; document.documentElement.style.setProperty("--top", TOP + "px");
+  const narrow = W < 700, sideW = sideOpen ? (narrow ? 0 : 320) : 0, bottom = sideOpen && narrow ? H * .46 : 0;
+  const aw = W - sideW, ah = H - TOP - bottom, tilt = narrow ? .85 : .52;
+  const sx = Math.min(aw * (narrow ? .45 : .3), ah * .46 / tilt);
+  P = { sx, sy: sx * tilt, cx: aw / 2, cy: TOP + ah * (narrow ? .5 : .5), narrow };
+  bg.width = cv.width; bg.height = cv.height; const b = bg.getContext("2d"); b.setTransform(DPR, 0, 0, DPR, 0, 0);
+  b.fillStyle = "#01040b"; b.fillRect(0, 0, W, H);
+  const g = b.createRadialGradient(P.cx, P.cy, 0, P.cx, P.cy, P.sx * 2.2); g.addColorStop(0, "#0a1a3a"); g.addColorStop(.6, "#050d20"); g.addColorStop(1, "#01040b");
+  const quad = (pts) => { b.beginPath(); pts.forEach(([u, v], i) => { const [x, y] = proj(u, v); i ? b.lineTo(x, y) : b.moveTo(x, y); }); b.closePath(); };
+  quad([[-1, -1], [1, -1], [1, 1], [-1, 1]]); b.fillStyle = g; b.fill();
+  b.lineWidth = 1; b.strokeStyle = "rgba(60,110,200,.07)";
+  for (let t = -1; t <= 1.001; t += .1) { b.beginPath(); b.moveTo(...proj(t, -1)); b.lineTo(...proj(t, 1)); b.moveTo(...proj(-1, t)); b.lineTo(...proj(1, t)); b.stroke(); }
+  for (const p of pads) { quad([[p.u, p.v], [p.u + p.w, p.v], [p.u + p.w, p.v + p.h], [p.u, p.v + p.h]]); b.fillStyle = "rgba(14,30,60,.8)"; b.fill(); b.strokeStyle = "rgba(80,140,255,.12)"; b.stroke(); }
+  for (const t of decor) { b.strokeStyle = t.gold ? "rgba(224,170,72,.16)" : "rgba(61,139,255,.13)"; b.beginPath(); t.pts.forEach(([u, v], i) => (i ? b.lineTo(...proj(u, v)) : b.moveTo(...proj(u, v)))); b.stroke();
+    const [ex, ey] = proj(...t.pts[t.pts.length - 1]); b.fillStyle = t.gold ? "rgba(224,170,72,.3)" : "rgba(61,139,255,.25)"; b.beginPath(); b.arc(ex, ey, 1.5, 0, 7); b.fill(); }
+  $("side").classList.toggle("shut", !sideOpen); $("logbtn").classList.toggle("on", sideOpen);
+}
+addEventListener("resize", layout);
+
+// ---------- streaks
+const waves = []; let now = performance.now() / 1000, chipHit = 0, youHit = 0;
+function wave(pts, col, dur, delay = 0, width = 1, done) { waves.push({ pts, col, t0: now + delay, dur, width, done }); if (waves.length > 600) waves.splice(0, waves.length - 600); }
+function streak(sp, k, col, width, A = 1) {
+  const L = [0]; for (let i = 1; i < sp.length; i++) L.push(L[i - 1] + Math.hypot(sp[i][0] - sp[i - 1][0], sp[i][1] - sp[i - 1][1]));
+  const tot = L[L.length - 1], d = k * tot, tl = Math.min(tot * .5, P.sx * .3), N = P.narrow ? 8 : 12;
+  const at = (x) => { for (let i = 1; i < sp.length; i++) if (x <= L[i] || i === sp.length - 1) { const t = L[i] - L[i - 1] ? (x - L[i - 1]) / (L[i] - L[i - 1]) : 1; return [lerp(sp[i - 1][0], sp[i][0], t), lerp(sp[i - 1][1], sp[i][1], t)]; } return sp[0]; };
+  for (let i = 0; i < N; i++) {
+    const a = d - tl * (1 - i / N), b = d - tl * (1 - (i + 1) / N); if (b < 0) continue;
+    const p = at(Math.max(0, a)), q = at(b), al = (i + 1) / N;
+    ctx.strokeStyle = rgba(col, al * .18 * A); ctx.lineWidth = 7 * width; ctx.beginPath(); ctx.moveTo(...p); ctx.lineTo(...q); ctx.stroke();
+    ctx.strokeStyle = rgba(col, al * .9 * A); ctx.lineWidth = 1.8 * width; ctx.stroke();
+  }
+  const h = at(d); ctx.fillStyle = `rgba(255,255,255,${.9 * A})`; ctx.beginPath(); ctx.arc(h[0], h[1], 1.6 * width, 0, 7); ctx.fill();
+}
+function box(u, v, s, h, top, side, edge, edgeA) {
+  const c = proj, q = (pts, fill) => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
+  q([c(u + s, v - s, 0), c(u + s, v + s, 0), c(u + s, v + s, h), c(u + s, v - s, h)], side[0]);
+  q([c(u - s, v + s, 0), c(u + s, v + s, 0), c(u + s, v + s, h), c(u - s, v + s, h)], side[1]);
+  const t = [c(u - s, v - s, h), c(u + s, v - s, h), c(u + s, v + s, h), c(u - s, v + s, h)]; q(t, top);
+  ctx.strokeStyle = rgba(edge, edgeA); ctx.lineWidth = 1; ctx.beginPath(); t.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.closePath(); ctx.stroke();
+}
+const poly = (pts) => pts.map(([u, v]) => proj(u, v, .002));
+const restCol = (b) => b.d.id === "files" ? (b.writes > b.reads ? COL.write : COL.read) : b.d.col;
+const blockH = (b) => Math.min(.07, .012 + Math.log2(1 + b.uses) * .01);
+
+function frame(tms) {
+  const dt = Math.min(.05, tms / 1000 - now || .016); now = tms / 1000;
+  chipHit = Math.max(0, chipHit - dt * 2); youHit = Math.max(0, youHit - dt * 2);
+  const wall = Date.now() / 1000, thinking = M.think != null, idle = live && M.lastTs && wall - M.lastTs > IDLE_AFTER;
+  const tk = thinking ? clamp((wall - M.think) / 20, .3, 1) : 0;
+  ctx.globalCompositeOperation = "source-over"; ctx.drawImage(bg, 0, 0, W, H);
+  // bus lanes
+  const lane = .25 + .15 * Math.sin(now * 1.3) + tk * .25;
+  ctx.globalCompositeOperation = "lighter";
+  for (const [du, dv] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const off of [-.04, 0, .04]) {
+    const a = proj(du * .14 + dv * off, dv * .14 + du * off), b = proj(du + dv * off, dv + du * off);
+    ctx.strokeStyle = rgba(BLUE, (off ? .25 : .55) * lane * .5); ctx.lineWidth = off ? 3 : 8; ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke();
+    ctx.strokeStyle = rgba(GLOW, (off ? .3 : .8) * lane); ctx.lineWidth = 1; ctx.stroke();
+  }
+  ctx.lineWidth = 1;
+  for (const b of M.blocks.values()) { const lit = Math.max(0, 1 - (wall - b.last) / 6); ctx.strokeStyle = rgba(restCol(b), .1 + lit * .35); ctx.beginPath(); poly(b.route).forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.stroke(); }
+  for (const s of M.subs.values()) { ctx.strokeStyle = rgba(COL.agent, s.done ? .12 : .35); ctx.beginPath(); poly(route(CHIP, s, 0, true)).forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.stroke(); }
+  { ctx.strokeStyle = rgba(COL.prompt, .25); ctx.beginPath(); poly(route(CHIP, DIST.you, 0, true)).forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.stroke(); }
+  if (Math.random() < dt * (idle ? .5 : 1.2 + tk * 4)) { const t = decor[Math.floor(Math.random() * decor.length)]; waves.push({ pts: Math.random() < .5 ? t.pts : [...t.pts].reverse(), col: t.gold ? GOLD : BLUE, t0: now, dur: 1.2 + Math.random(), width: .5, ambient: true }); }
+  ctx.globalCompositeOperation = "source-over";
+  // blocks, subagent chips, the main chip and you, back to front
+  const items = [...M.blocks.values(), ...M.subs.values(), CHIP, { you: true, u: DIST.you.u, v: DIST.you.v }].sort((a, b) => a.u + a.v - (b.u + b.v));
+  const top = new Set([...M.blocks.values()].sort((a, b) => b.uses - a.uses).slice(0, P.narrow ? 3 : 8));
+  for (const it of items) {
+    if (it === CHIP) { drawChip(tk, wall); continue; }
+    if (it.you) { box(it.u, it.v, .06, .03 + youHit * .01, rgba(COL.you, .35 + youHit * .5), ["#0a1a40", "#0d2250"], COL.you, .8); continue; }
+    if (it.sub) {
+      it.flash = Math.max(0, it.flash - dt * 1.5); const run = !it.done, pul = run ? .5 + .3 * Math.sin(now * 3 + it.u * 9) : .15;
+      box(it.u, it.v, .045, .035, rgba(it.failed ? COL.fail : COL.agent, pul * .6 + it.flash * .4), ["#08203a", "#0b2848"], COL.agent, run ? .8 : .3);
+      if (!run && it !== picked) continue; const [x, y] = proj(it.u, it.v, .035); ctx.fillStyle = rgba(COL.agent, run ? .9 : .4); ctx.font = "9px ui-monospace,monospace"; ctx.textAlign = "center"; ctx.fillText(oneLine(it.kind, 12), x, y - 6); continue;
+    }
+    const b = it; b.flash = Math.max(0, b.flash - dt * 1.2);
+    const rest = restCol(b), burn = b.burn && wall - b.burn < 10 ? 1 - (wall - b.burn) / 10 : 0, h = blockH(b);
+    const age = Math.max(.5, 1 - (wall - b.last) / 1800); // the oldest keeps half its brightness
+    box(b.u, b.v, CELL * .34, h, burn ? rgba(COL.fail, .35 + burn * .55) : rgba(b.flash > 0 ? b.fcol : rest, (.18 + b.flash * .75) * (b.flash > 0 ? 1 : age)), ["#0a1530", "#0d1b3c"], rest, (.35 + b.flash * .5) * age + .1);
+    if (b.flash > .15 || top.has(b) || b === picked) { const [x, y] = proj(b.u, b.v, h); ctx.fillStyle = rgba(b.flash > .15 ? b.fcol : rest, b.flash > .15 ? Math.min(1, b.flash * 1.3) : .55); ctx.font = "10px ui-monospace,monospace"; ctx.textAlign = "center"; ctx.fillText(oneLine(b.label, 22), x, y - 7); }
+  }
+  ctx.font = `${P.narrow ? 9 : 10}px ui-monospace,monospace`; ctx.textAlign = "center";
+  for (const d of DISTRICTS) { const [x, y] = proj(d.u, d.v, 0); ctx.fillStyle = rgba(d.col, d.id === "you" ? .95 : .5); ctx.fillText(d.label, x, y + (d.id === "you" ? 22 : 4)); }
+  ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
+  for (let i = waves.length - 1; i >= 0; i--) {
+    const w = waves[i], k = (now - w.t0) / w.dur; if (k < 0) continue;
+    if (k >= 1) { waves.splice(i, 1); w.done && w.done(); continue; }
+    streak(poly(w.pts), ease(k), w.col, w.width * (P.narrow ? .8 : 1), w.ambient ? .35 : 1);
+  }
+  ctx.globalCompositeOperation = "source-over";
+  if (idle) { ctx.fillStyle = "rgba(1,4,11,.35)"; ctx.fillRect(0, 0, W, H); }
+  $("idle").style.display = idle ? "block" : "none"; if (idle) $("idle").textContent = `idle · last activity ${ago(wall - M.lastTs)} ago`;
+  if (logDirty) drawLog();
+  requestAnimationFrame(frame);
+}
+function drawChip(tk, wall) {
+  const g = .35 + tk * .45 + chipHit * .4 + .08 * Math.sin(now * (2 + tk * 4));
+  ctx.globalCompositeOperation = "lighter"; const [gx, gy] = proj(0, 0, .05);
+  const rg = ctx.createRadialGradient(gx, gy, 0, gx, gy, P.sx * .45); rg.addColorStop(0, rgba(BLUE, .35 * g)); rg.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = rg; ctx.fillRect(gx - P.sx * .5, gy - P.sx * .5, P.sx, P.sx);
+  ctx.globalCompositeOperation = "source-over";
+  box(0, 0, .15, .02, "#0c2350", ["#071633", "#0a1c40"], GLOW, .5 + g * .4);
+  ctx.strokeStyle = rgba(GLOW, .35 + g * .3); ctx.beginPath();
+  for (let k = -5; k <= 5; k++) { ctx.moveTo(...proj(.15, k * .025, .02)); ctx.lineTo(...proj(.175, k * .025, 0)); ctx.moveTo(...proj(k * .025, .15, .02)); ctx.lineTo(...proj(k * .025, .175, 0)); }
+  ctx.stroke();
+  box(0, 0, .11, .07, rgba("#2a5cb8", .9), ["#0d2552", "#12306a"], GLOW, .7 + g * .3);
+  box(0, 0, .085, .095, rgba("#9ec8ff", .25 + g * .55), ["#183b80", "#1f4a9c"], "#ffffff", .5 + g * .5);
+  const [lx, ly] = proj(0, 0, .095); ctx.fillStyle = "#e8f3ff"; ctx.font = `${Math.max(9, P.sx * .035)}px ui-monospace,monospace`; ctx.textAlign = "center"; ctx.fillText("CLAUDE", lx, ly + 4);
+  if (M.think != null) { const s = Math.max(0, Math.floor(wall - M.think)); ctx.fillStyle = GLOW; ctx.fillText(`${VERBS[Math.floor(wall / 4) % VERBS.length]}… ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`, lx, ly - P.sx * .13); }
+}
+
+// ---------- panels
+let logDirty = true, budget = +(new URLSearchParams(location.search).get("budget") || 0);
+function drawLog() {
+  logDirty = false; const el = $("log"), atEnd = el.scrollTop + el.clientHeight > el.scrollHeight - 30;
+  el.innerHTML = M.log.slice(-120).map((m) => `<div class="${m.who}"><span class="t">${hhmm(m.ts)}</span>${esc(m.text.length > 4000 ? m.text.slice(0, 4000) + "…" : m.text)}</div>`).join("") || `<div class="t">no prompts yet</div>`;
+  if (atEnd) el.scrollTop = el.scrollHeight;
+}
+function hud() {
+  $("tok").textContent = toks(M.tokens); $("usd").textContent = money(M.cost); $("budget").textContent = budget ? ` of ${money(budget)}` : "";
+  $("model").textContent = String(M.model || "—").replace(/^claude-/, "").replace(/-\d{8}$/, "");
+  let win = /\[1m\]\s*$/i.test(M.model) ? 1e6 : 2e5; if (win === 2e5 && M.peakCtx > win) win = 1e6;
+  const r = Math.min(1, M.ctx / win); $("ctx").firstElementChild.style.width = (r * 100).toFixed(1) + "%"; $("ctx").firstElementChild.style.background = r > .85 ? "var(--red)" : r > .7 ? "var(--amber)" : "var(--blue)";
+  $("ctxt").textContent = W < 700 ? `${Math.round(r * 100)}%` : `${Math.round(r * 100)}% ${toks(M.ctx)}/${toks(win)}`;
+  const c = [...M.cache].reverse().find((x) => x.ag === "main") || M.cache[M.cache.length - 1], recentDrop = M.cache.find((x) => x.drop && Date.now() / 1000 - x.ts < 90);
+  $("cache").textContent = c ? (recentDrop ? `cache ▼${Math.round(recentDrop.share * 100)}%` : `cache ${Math.round(c.share * 100)}%`) : ""; $("cache").classList.toggle("drop", !!recentDrop);
+}
+function gain(cost) { const g = $("gain"); g.textContent = "+" + money(cost); g.classList.remove("go"); void g.offsetWidth; g.classList.add("go"); }
+$("logbtn").onclick = () => { sideOpen = !sideOpen; layout(); logDirty = true; };
+{ const lg = $("legend"), rows = [["legend ▾"], [COL.prompt, "your prompt"], [COL.reply, "reply packets"], [COL.read, "file, read"], [COL.write, "file, written"], [COL.shell, "shell command"], [COL.search, "search"], [COL.web, "web"], [COL.mcp, "connector"], [COL.skill, "skill"], [COL.agent, "subagent"], [COL.fail, "failed"]];
+  lg.innerHTML = rows.map(([c, t]) => t ? `<div><i style="background:${c}"></i>${t}</div>` : `<div>${c}</div>`).join("");
+  const set = (open) => { lg.classList.toggle("shut", !open); lg.firstElementChild.textContent = open ? "legend ▾" : "legend ▸"; };
+  set(innerWidth >= 700); lg.firstElementChild.onclick = () => set(lg.classList.contains("shut")); }
+
+// ---------- tap a block (or the chip, a subagent, you) for its last five actions
+let picked = null, down = null;
+cv.addEventListener("pointerdown", (ev) => (down = [ev.clientX, ev.clientY]));
+cv.addEventListener("pointerup", (ev) => {
+  if (!down || Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) > 8) return; down = null;
+  let best = null, bd = 24;
+  const consider = (o, z, r = 24) => { const [x, y] = proj(o.u, o.v, z); const d = Math.hypot(ev.clientX - x, ev.clientY - y); if (d < Math.max(r, bd) && (!best || d < bd)) { best = o; bd = d; } };
+  for (const b of M.blocks.values()) consider(b, blockH(b) / 2);
+  for (const s of M.subs.values()) consider(s, .03);
+  consider({ u: DIST.you.u, v: DIST.you.v, you: true }, .02, 30); consider(CHIP, .06, P.sx * .16);
+  picked = best; card(best, ev.clientX, ev.clientY);
+});
+function card(o, x, y) {
+  const el = $("card"); if (!o) { el.style.display = "none"; return; }
+  let h = "", rows = [];
+  if (o === CHIP) { h = `<h4>Claude</h4><div class="m">${esc(M.model || "model unknown")} · ${toks(M.tokens)} tok · ${money(M.cost)} · ${M.prompts} prompts</div>`; rows = M.log.filter((m) => m.who === "cl").slice(-5).map((m) => [m.ts, "‹ " + oneLine(m.text, 80)]); }
+  else if (o.you) { h = `<h4>you</h4><div class="m">${M.prompts} prompts this session</div>`; rows = M.youHist; }
+  else if (o.sub) { h = `<h4>subagent · ${esc(o.kind)}</h4><div class="m">${o.done ? "done" : "running"} · started ${hhmm(o.started)}</div>`; rows = o.hist; }
+  else { const f = o.d.id === "files"; h = `<h4>${esc(f ? rel(M.root, o.key.slice(2)) : o.label)}</h4><div class="m">${o.d.label.toLowerCase()} · ${o.uses} uses${f ? ` · ${o.reads} read · ${o.writes} written` : ""}${o.flags.size ? " · flags " + esc([...o.flags].slice(0, 12).join(" ")) : ""}</div>`; rows = o.hist; }
+  el.innerHTML = h + (rows.length ? `<ol>${[...rows].reverse().map(([t, s]) => `<li><span>${hhmm(t)}</span> ${esc(s)}</li>`).join("")}</ol>` : `<div class="m">nothing yet</div>`);
+  el.style.display = "block"; const r = el.getBoundingClientRect();
+  el.style.left = clamp(x + 12, 6, W - r.width - 6) + "px"; el.style.top = clamp(y + 12, TOP + 6, H - r.height - 6) + "px";
+}
+
+// ---------- sessions and the feed
+const sessions = new Map(); let cur = null, pinned = false, live = false;
+function addRow(row, animate) {
+  const e = row.event || {}, sid = String(e.session_id || "default");
+  let s = sessions.get(sid); if (!s) { s = { id: sid, events: [], last: 0, root: "" }; sessions.set(sid, s); selDirty = true; }
+  s.events.push(row); if (s.events.length > EV_CAP) s.events.splice(0, s.events.length - EV_CAP);
+  s.last = Math.max(s.last, row.ts || 0); if (!s.root && e.cwd) s.root = e.cwd;
+  if (sid === cur) apply(row, animate);
+}
+let selDirty = true;
+function sessionList() {
+  const sel = $("sess"), list = [...sessions.values()].sort((a, b) => b.last - a.last), wall = Date.now() / 1000;
+  sel.innerHTML = list.map((s) => `<option value="${esc(s.id)}"${s.id === cur ? " selected" : ""}>${esc(base(s.root) || "session")} · ${esc(s.id.slice(0, 6))} · ${ago(wall - s.last)} ago</option>`).join("");
+  selDirty = false;
+}
+function show(sid) { cur = sid; M = newModel(sid); const s = sessions.get(sid); if (s) for (const r of s.events) apply(r, false); waves.length = 0; hud(); logDirty = true; card(null); sessionList(); }
+$("sess").onchange = (ev) => { pinned = true; show(ev.target.value); };
+function follow() { // without a pick, follow the session that is active now
+  if (pinned) return; const newest = [...sessions.values()].sort((a, b) => b.last - a.last)[0];
+  if (newest && newest.id !== cur && (!cur || Date.now() / 1000 - (sessions.get(cur)?.last || 0) > 30)) show(newest.id);
+}
+setInterval(() => { if (selDirty) sessionList(); hud(); }, 2000);
+setInterval(() => { if (document.activeElement !== $("sess")) sessionList(); }, 30000);
+
+async function poll(key) {
+  let since = 0, first = true;
+  for (;;) {
+    try {
+      const r = await fetch(`/events?since=${since}&limit=2000`, { headers: { Authorization: "Bearer " + key }, cache: "no-store" });
+      if (r.status === 401) { $("mode").textContent = "wrong key"; return; }
+      const j = await r.json();
+      for (const row of j.events || []) { since = Math.max(since, row.seq || 0); addRow(row, !first); }
+      if (first && !j.more) { first = false; live = true; follow(); if (!cur) sessionList(); }
+      else if (!first) follow();
+      if (j.more) continue;
+    } catch { $("mode").textContent = "offline"; }
+    await new Promise((res) => setTimeout(res, 1000));
+    if ($("mode").textContent === "offline") $("mode").textContent = "live";
+  }
+}
+
+// ---------- demo: a made-up session sent through the same path as the relay's events
+function demo() {
+  const R = (a) => a[Math.floor(Math.random() * a.length)], root = "/home/you/claude-brain", sid = "demo-" + Math.random().toString(36).slice(2, 8);
+  const FILES = ["src/main.rs", "src/app.rs", "src/model.rs", "relay/src/viewer.html", "relay/src/worker.js", "README.md", "Cargo.toml", "relay/test/prism.test.mjs", "src/demo.rs", "docs/plan.md", "src/hooks.rs", "relay/package.json", "relay/src/chip.html", "src/usage.rs"];
+  const PROMPTS = ["make the belt move a little faster and add a pause button", "why does the cache meter drop after compaction", "add a test for the phrase packet splitter please", "fix the failing relay test and explain what broke", "rename the demo feed flag and update the readme to match it"];
+  const REPLIES = ["I found the cause: the counter was reset before the transcript was read, so the first step looked cold.", "Done. The splitter now keeps two to five words per packet and the new test covers empty prompts.", "The relay test failed because the fixture used an old event name; I updated it and all tests pass now.", "Here is what changed and why, file by file, with the one open question at the end."];
+  let ctxT = 30000, n = 0, sub = 0;
+  const send = (e) => addRow({ seq: ++n, ts: Date.now() / 1000, event: { session_id: sid, cwd: root, ...e } }, true);
+  const usage = (ag) => { const rd = ctxT, inp = 50 + Math.random() * 500, w5 = Math.random() < .3 ? 3000 : 400; ctxT = ctxT > 170000 ? 35000 : ctxT + 1500 + Math.random() * 4000; // a compaction now and then
+    send({ hook_event_name: "Usage", message_id: "m" + n, model: "claude-opus-5-5", input: inp, output: 200 + Math.random() * 1500, cache_read: rd * (Math.random() < .05 ? .1 : 1), cache_write_5m: w5, ...(ag ? { agent_id: ag } : {}) }); };
+  const tool = (ag) => {
+    const f = root + "/" + R(FILES), roll = Math.random(), id = "tu" + n; let e;
+    if (roll < .25) e = { tool_name: "Read", tool_input: { file_path: f } };
+    else if (roll < .40) e = { tool_name: "Edit", tool_input: { file_path: f } };
+    else if (roll < .46) e = { tool_name: "Write", tool_input: { file_path: f } };
+    else if (roll < .58) e = { tool_name: "Grep", tool_input: { pattern: R(["fn apply", "packets", "TODO", "HOP_DELAY"]) } };
+    else if (roll < .78) e = { tool_name: "Bash", tool_input: { command: R(["cargo test --quiet", "npm test", "git status --short", "cat " + R(FILES), "sed -i s/a/b/ " + R(FILES), "ls -la", "git diff --stat " + R(FILES), "node dev-relay.mjs 8787", "rg -n packets relay/src/chip.html"]) } };
+    else if (roll < .86) e = { tool_name: R(["WebFetch", "WebSearch"]), tool_input: { url: R(["https://docs.rs/x", "https://developer.mozilla.org/x", "https://github.com/x"]), query: "canvas isometric projection" } };
+    else if (roll < .93) e = { tool_name: "mcp__github__" + R(["get_issue", "list_pulls", "create_pull_request"]), tool_input: {} };
+    else if (roll < .96) e = { tool_name: "Skill", tool_input: { skill: R(["code-review", "simplify"]) } };
+    else e = { tool_name: "TodoWrite", tool_input: { todos: [1, 2, 3] } };
+    send({ hook_event_name: "PreToolUse", tool_use_id: id, ...e, ...(ag ? { agent_id: ag } : {}) });
+    return [id, e];
+  };
+  const steps = function* () {
+    for (;;) {
+      send({ hook_event_name: "UserPromptSubmit", prompt: R(PROMPTS) }); yield 1.4; usage();
+      const k = 5 + Math.floor(Math.random() * 7);
+      for (let i = 0; i < k; i++) {
+        if (Math.random() < .12) { const ag = "agent-" + (++sub); send({ hook_event_name: "SubagentStart", agent_id: ag, agent_type: R(["Explore", "Plan", "general-purpose"]) }); yield .6;
+          for (let j = 0; j < 3; j++) { tool(ag); yield .5; usage(ag); } send({ hook_event_name: "SubagentStop", agent_id: ag }); yield .4; continue; }
+        const [id, e] = tool(); yield .5 + Math.random() * .7;
+        if (Math.random() < .07) send({ hook_event_name: "PostToolUseFailure", tool_use_id: id, tool_name: e.tool_name, error: "exit code 1" });
+        else send({ hook_event_name: "PostToolUse", tool_use_id: id, tool_name: e.tool_name });
+        yield .25; usage();
+        if (Math.random() < .15) { send({ hook_event_name: "Typed", text: R(REPLIES).slice(0, 60) }); yield .4; }
+      }
+      send({ hook_event_name: "Typed", text: R(REPLIES) }); yield .4;
+      send({ hook_event_name: "Stop" }); yield 3 + Math.random() * 2;
+    }
+  }();
+  const speed = +(new URLSearchParams(location.search).get("speed") || 1);
+  const step = () => setTimeout(step, steps.next().value * 1000 / speed);
+  live = true; cur = sid; M = newModel(sid); sessions.set(sid, { id: sid, events: [], last: 0, root }); sessionList(); step();
+}
+
+layout(); hud();
+const key = (location.hash.match(/key=([^&]+)/) || [])[1];
+if (key) { $("mode").textContent = "live"; poll(decodeURIComponent(key)); } else demo();
+requestAnimationFrame(frame);
+</script></body></html>

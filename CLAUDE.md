@@ -61,3 +61,6 @@ Paths (a light only passes through nodes the action really went through; never i
 
 ## Factory prototypes
 - `relay/src/factory/` holds five experimental "factory" views (assembly line, pipe works, pixel swarm, pick & place, chip) on branch `claude/relaxed-ride-xhnf53`. They are sketches to choose from, not the viewer: the PR #9 baseline rules above apply to `viewer.html`, not to them. Keep them self-contained (shared `feed.js`), working on desktop and iPhone, and don't change `viewer.html` for them.
+
+## The chip view
+- `relay/src/chip.html` (served at `/chip`) is the factory sketch "E · chip" grown into a live view; docs/chip-handoff.md holds its design, code map and next steps. It is separate from `viewer.html`, so the PR #9 baseline rules don't bind it, but it keeps the same data rules: counts per session, words only in the transcript panel, the same price table and context window rule, phrase packets of 2 to 5 words, `HOP_DELAY` 0.1 s, tap for the last five actions, works on desktop and iPhone. Keep it one self-contained file (the worker's CSP allows only inline scripts) and keep `test/chip.test.mjs` passing.
