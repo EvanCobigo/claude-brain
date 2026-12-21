@@ -1,0 +1,4 @@
+# The relay serves viewer.html as checked out; keep it LF everywhere (its CSP hash is taken from the served text).
+relay/src/*.html text eol=lf
+relay/src/*.mjs text eol=lf
+relay/src/*.js text eol=lf

@@ -2,10 +2,12 @@
 // 'unsafe-inline' for scripts. The hash is taken from the served page itself, so it always matches the
 // viewer that is deployed. Used by the worker, the dev relay and the tests.
 
-// the text of every inline <script> (no src) in a page, exactly as the browser hashes it
+// the text of every inline <script> (no src) in a page, exactly as the browser hashes it. The HTML parser turns every
+// CRLF and lone CR into LF before a script's text is hashed, so a page saved with Windows line endings (as a deploy from
+// a Windows checkout is) must be normalised the same way, or its hash never matches and the viewer stays dark.
 export function inlineScripts(html) {
   const out = [];
-  for (const m of String(html).matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/gi)) if (!/\bsrc\s*=/i.test(m[1] || "")) out.push(m[2]);
+  for (const m of String(html).replace(/\r\n?/g, "\n").matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/gi)) if (!/\bsrc\s*=/i.test(m[1] || "")) out.push(m[2]);
   return out;
 }
 
