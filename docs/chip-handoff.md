@@ -39,7 +39,7 @@ cd relay && node dev-relay.mjs 8787
 
 - `http://127.0.0.1:8787/chip`: the demo (no key). Add `?speed=4` to speed it up and `?budget=40` to show a budget.
 - `http://127.0.0.1:8787/chip#key=x`: live, from the relay's events. Feed it with `claude-brain demo-feed http://127.0.0.1:8787 --key x --speed 4` or real hooks.
-- In production, the worker serves it at `https://<your relay>/chip#key=<READ_KEY>`. The route is added in `relay/src/worker.js` with the same hash-based CSP as `/` (`relay/src/csp.mjs`), but **not deployed yet**: run `cd relay && npx wrangler deploy`.
+- In production, the worker serves it at `https://<your relay>/chip#key=<READ_KEY>`. The route is added in `relay/src/worker.js` with the same hash-based CSP as `/` (`relay/src/csp.mjs`), and one `cd relay && npx wrangler deploy` ships it with the viewer. Once you have given either view the key, the links between them need none.
 - Tests: `cd relay && npm test`. `test/chip.test.mjs` runs chip.html's script in a vm with a do-nothing DOM.
 
 ## How the code is laid out (`chip.html`, one file, no dependencies)

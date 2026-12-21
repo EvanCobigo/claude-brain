@@ -77,6 +77,7 @@
   #cgain.go { animation: gainfade 1s ease-out forwards; }
   .meta { margin-top:4px; font-size:11px; color:var(--dim); white-space:nowrap; overflow:hidden; }
   .meta b { color:var(--accent); font-weight:600; opacity:.85; }
+  .meta a { color:var(--accent); text-decoration:none; flex:none; }
   .meta .grow { overflow:hidden; text-overflow:ellipsis; }
   #limitTag { margin-left:auto; background:#3a0d08; color:var(--red); font-size:10px; font-weight:700; padding:0 5px; border-radius:2px; letter-spacing:.06em; white-space:nowrap; }
   #limitTag[hidden], #compactTag[hidden] { display:none; }
@@ -153,7 +154,7 @@
     <div class="goal" id="goal">Waiting for a session…</div>
     <div id="tline" hidden role="img" aria-label="turn timeline: one tick per tool call; tap one to replay that moment"></div><div id="tlcap"></div>
     <div class="row"><div class="now grow" id="now"></div><span class="muted" id="todos"></span><span id="limitTag" hidden></span></div>
-    <div class="row meta"><span id="model"></span><span class="grow" id="git"></span></div>
+    <div class="row meta"><span id="model"></span><span class="grow" id="git"></span><a id="chiplink" href="/chip">chip view ▸</a></div>
     <div class="row ctx"><span>context</span><div class="bar" id="ctxbar"><i id="ctxfill" style="width:0"></i></div><span id="ctxtext"></span></div>
   </header>
   <div id="stage"><canvas id="net"></canvas><div id="tag"><span id="loopTag" hidden>LOOP?</span><span id="stallTag" hidden></span><span id="waitTag" hidden>AWAITING INPUT</span></div><span id="compactTag" hidden>CONTEXT COMPACTED</span><div id="warnTag" hidden></div><div id="nodecard" hidden></div><div id="thought"></div><div id="rp"><input id="rpr" type="range" min="0" max="1000" value="1000" aria-label="replay the last hour"><span id="rpt">live</span><button id="rpl" type="button">Live</button></div></div>

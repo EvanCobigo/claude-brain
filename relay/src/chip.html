@@ -7,6 +7,7 @@
   canvas { position:fixed; inset:0; display:block; touch-action:manipulation; }
   #top { position:fixed; top:0; left:0; right:0; z-index:4; display:flex; flex-wrap:wrap; align-items:center; gap:5px 12px; padding:7px 12px calc(6px) max(12px, env(safe-area-inset-left)); background:rgba(1,4,11,.9); border-bottom:1px solid var(--line); }
   #top b { color:var(--hot); letter-spacing:.06em; }
+  #top a { color:var(--glow); text-decoration:none; }
   select, button { font:inherit; color:var(--text); background:#050d20; border:1px solid var(--line); border-radius:4px; padding:3px 7px; max-width:46vw; }
   button.on { background:var(--blue); color:#000; border-color:var(--blue); }
   .k { color:var(--dim); } .v { color:var(--hot); }
@@ -40,7 +41,7 @@
   }
 </style></head><body>
 <div id="top">
-  <b>claude-brain · chip</b><span id="mode">demo</span>
+  <a id="prismlink" href="/">◂ prism</a><b>claude-brain · chip</b><span id="mode">demo</span>
   <select id="sess" title="session"></select>
   <span class="opt"><span class="k">model</span> <span class="v" id="model">—</span></span>
   <span><span class="v" id="tok">0</span> <span class="k opt">tok</span></span>
@@ -514,7 +515,10 @@ function demo() {
 }
 
 layout(); hud();
-const key = (location.hash.match(/key=([^&]+)/) || [])[1];
-if (key) { $("mode").textContent = "live"; poll(decodeURIComponent(key)); } else demo();
+// the key is shared with the prism view (same site, same storage), so the section links need no key in them
+const hashKey = (location.hash.match(/key=([^&]+)/) || [])[1];
+if (hashKey) { localStorage.setItem("cbKey", decodeURIComponent(hashKey)); history.replaceState(null, "", location.pathname + location.search); }
+const key = localStorage.getItem("cbKey") || "";
+if (key) { $("mode").textContent = "live"; poll(key); } else demo();
 requestAnimationFrame(frame);
 </script></body></html>

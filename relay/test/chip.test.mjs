@@ -8,7 +8,7 @@ function load() {
   const html = fs.readFileSync(new URL("../src/chip.html", import.meta.url), "utf8");
   const src = html.match(/<script>([\s\S]*)<\/script>/)[1];
   const stub = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === "offsetHeight" ? 40 : stub()), apply: () => stub(), set: () => true });
-  const ctx = vm.createContext({ document: { getElementById: stub, createElement: stub, body: stub(), documentElement: stub(), activeElement: null }, location: { hash: "", search: "" },
+  const ctx = vm.createContext({ document: { getElementById: stub, createElement: stub, body: stub(), documentElement: stub(), activeElement: null }, location: { hash: "", search: "", pathname: "/chip" }, localStorage: { getItem: () => null, setItem() {} }, history: { replaceState() {} },
     innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1, addEventListener() {}, setTimeout() {}, setInterval() {}, requestAnimationFrame() {}, performance: { now: () => 0 },
     URLSearchParams, URL, Date, Math, console, fetch: async () => ({}) });
   const api = vm.runInContext(src + "\n;({ targets, route, packets, apply, newModel, price, DIST, CHIP, get M() { return M; }, set M(m) { M = m; } })", ctx);
