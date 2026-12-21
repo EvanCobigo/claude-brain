@@ -4,7 +4,7 @@
 <style>
   :root { --bg:#01040b; --line:#13284d; --text:#9fc6ff; --hot:#e8f3ff; --dim:#4a6a9c; --blue:#3d8bff; --glow:#8fd0ff; --amber:#ffb03a; --red:#ff5546; --pink:#ff6fb5; --green:#9effb0; --side:320px; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:12px/1.4 ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; overflow:hidden; -webkit-text-size-adjust:100%; }
-  canvas { position:fixed; inset:0; display:block; touch-action:manipulation; }
+  canvas { position:fixed; inset:0; display:block; touch-action:none; }
   #top { position:fixed; top:0; left:0; right:0; z-index:4; display:flex; flex-wrap:wrap; align-items:center; gap:5px 12px; padding:7px 12px calc(6px) max(12px, env(safe-area-inset-left)); background:rgba(1,4,11,.9); border-bottom:1px solid var(--line); }
   #top b { color:var(--hot); letter-spacing:.06em; }
   #top a { color:var(--glow); text-decoration:none; }
@@ -34,10 +34,15 @@
   #legend { position:fixed; left:10px; bottom:max(10px, env(safe-area-inset-bottom)); z-index:3; background:rgba(3,10,26,.88); border:1px solid var(--line); border-radius:4px; padding:5px 8px; font-size:10px; line-height:1.6; }
   #legend i { display:inline-block; width:8px; height:8px; margin-right:5px; vertical-align:-1px; border-radius:1px; }
   #legend.shut div:not(:first-child) { display:none; } #legend div:first-child { cursor:pointer; color:var(--glow); }
+  #cam { position:fixed; right:calc(var(--sidew,0px) + 10px); bottom:calc(var(--sheet,0px) + max(10px, env(safe-area-inset-bottom))); z-index:3; display:flex; gap:4px; }
+  #cam button { min-width:32px; height:30px; padding:0 8px; background:rgba(3,10,26,.88); touch-action:manipulation; }
+  #cam button.on { background:var(--blue); }
+  #card button { margin-top:6px; }
   #idle { position:fixed; left:50%; top:calc(var(--top,40px) + 10px); transform:translateX(-50%); z-index:3; color:var(--dim); font-size:11px; display:none; }
   @media (max-width:700px) {
     #side { left:0; width:auto; top:auto; height:46vh; border-left:0; border-top:1px solid var(--line); }
     select { max-width:42vw; } #top { gap:4px 9px; padding:6px 8px; font-size:11px; } #top b { display:none; } .opt { display:none; } #ctx { width:40px; }
+    #cam button { min-width:38px; height:38px; }
   }
 </style></head><body>
 <div id="top">
@@ -54,6 +59,7 @@
 <div id="side"><h3>TRANSCRIPT · prompts and replies</h3><div id="log"></div></div>
 <div id="card"></div>
 <div id="legend"></div>
+<div id="cam"><button id="cspin" title="turn slowly by itself">⟳</button><button id="cout" title="zoom out">−</button><button id="cin" title="zoom in">+</button><button id="chome" title="reset the view">⌂</button><button id="cfac" title="look inside Claude">factory ▸</button></div>
 <div id="idle"></div>
 <script>
 "use strict";
@@ -91,6 +97,14 @@ for (const d of DISTRICTS) {
   d.cells = sl.slice(1, Math.round(d.cap * (PHONE ? .65 : 1)) + 1).map(([i, j]) => [d.u + i * CELL, d.v + j * CELL]); // the centre cell is the label's
 }
 const DIST = Object.fromEntries(DISTRICTS.map((d) => [d.id, d]));
+
+// ---------- feature modules: each one is an object pushed to MODS (all methods optional)
+//   id; state() -> its per-session state, kept at M.ext[id]; event(e, ts, live, cx) after the core applied the event (cx: {ag, sub, from, made, call, hits});
+//   ground(dt, wall) draws on the board under the blocks; items(wall) -> [{u, v, z, r, draw(dt, wall), card() -> {h, m, rows}}] sorted in with the blocks and tappable;
+//   over(dt, wall) draws above everything on the board; demo(send, R, root) -> a generator yielding pauses in seconds, or nothing, now and then in the demo.
+//   A module with interior(k, dt, wall) draws the inside of the chip (k = 0..1 how far it has opened); pick(x, y) -> a tappable {card()} there.
+const MODS = [], modErr = new Set();
+const mods = (fn, ...a) => { const out = []; for (const m of MODS) if (m[fn]) try { const x = m[fn](...a); if (x) out.push(x); } catch (err) { if (!modErr.has(m.id + fn)) { modErr.add(m.id + fn); console.error("module " + m.id + "." + fn, err); } } return out; };
 
 // ---------- helpers
 const $ = (id) => document.getElementById(id);
@@ -142,10 +156,22 @@ function targets(e, root) {
   return [{ d: "shell", key: "t:shell:" + t, label: t, op: "tool", text: t }];
 }
 
+// the files a search matched: Grep/Glob list them in `filenames`, but Grep's content and count modes (and grep/rg in Bash) only have them in the text
+const GREP_CMD = /(?:^|&&|\|\||;)\s*(?:sudo\s+)?(?:rg|grep|ag|git\s+grep)\b/;
+function hitFiles(tool, input, resp, root) {
+  if (!(tool === "Grep" || tool === "Glob" || (tool === "Bash" && GREP_CMD.test(String(input?.command || ""))))) return [];
+  const out = new Map(), abs = (p) => { p = p.replace(/^\.\//, ""); return p.startsWith("/") || /^[A-Za-z]:/.test(p) || !root ? p : root + "/" + p; }, add = (p) => { p = abs(p); out.set(p, (out.get(p) || 0) + 1); };
+  if (typeof resp === "string") { try { const j = JSON.parse(resp); if (j && typeof j === "object") resp = j; } catch {} }
+  const text = typeof resp === "string" ? resp : Array.isArray(resp) ? resp.map((b) => b?.text || "").join("\n") : String((tool === "Bash" ? resp?.stdout : resp?.content) || "");
+  if (tool !== "Bash" && Array.isArray(resp?.filenames)) for (const f of resp.filenames) if (typeof f === "string" && f) add(f);
+  if (!out.size) for (const l of text.split("\n").slice(0, 2000)) { const m = l.match(/^((?:[A-Za-z]:)?[^\s:]+\.\w{1,8})(?:$|:\d+(?:$|:))/); if (m) add(m[1]); else if (tool === "Grep" && /^\d+:/.test(l) && /\.\w{1,8}$/.test(input?.path || "")) add(input.path); } // one file searched: its lines carry no name
+  return [...out].map(([path, n]) => ({ path, n }));
+}
+
 // ---------- the board model of one session
 function newModel(sid) {
   return { sid, blocks: new Map(), cells: Object.fromEntries(DISTRICTS.map((d) => [d.id, d.cells.map(() => null)])), subs: new Map(), subSlots: [],
-    tokens: 0, cost: 0, seen: new Set(), ctx: 0, peakCtx: 0, model: "", cache: [], think: null, log: [], lastTs: 0, root: "", byUse: new Map(), youHist: [], prompts: 0, gains: [] };
+    tokens: 0, cost: 0, seen: new Set(), ctx: 0, peakCtx: 0, model: "", cache: [], think: null, log: [], lastTs: 0, root: "", byUse: new Map(), youHist: [], prompts: 0, gains: [], links: new Map(), ext: Object.fromEntries(MODS.map((m) => [m.id, m.state ? m.state() : {}])) };
 }
 let M = newModel(null);
 function blockFor(t, ts) {
@@ -154,9 +180,35 @@ function blockFor(t, ts) {
   let ci = cells.indexOf(null);
   if (ci < 0) { let old = 0; cells.forEach((k, i) => { if (M.blocks.get(k).last < M.blocks.get(cells[old]).last) old = i; }); M.blocks.delete(cells[old]); ci = old; }
   const [u, v] = d.cells[ci];
-  b = { key: t.key, label: t.label, d, u, v, uses: 0, reads: 0, writes: 0, flash: 0, fcol: d.col, last: ts, hist: [], flags: new Set(), burn: 0 };
+  b = { key: t.key, label: t.label, d, u, v, uses: 0, reads: 0, writes: 0, flash: 0, fcol: d.col, last: ts, hist: [], flags: new Set(), burn: 0, hits: 0, pads: new Map() };
   b.route = route(CHIP, b, hash(t.key) * .16 - .08, true);
   cells[ci] = t.key; M.blocks.set(t.key, b); return b;
+}
+// pads: tiny dots circling a block (command flags, search patterns, ...); the least recently used one makes room
+const PAD_MAX = 10;
+function padFor(b, name, kind, col, ts) {
+  let p = b.pads.get(name); if (p) { p.last = ts; return p; }
+  if (b.pads.size >= PAD_MAX) { let old = null; for (const x of b.pads.values()) if (!old || x.last < old.last) old = x; b.pads.delete(old.name); }
+  const used = new Set([...b.pads.values()].map((x) => x.i)); let i = 0; while (used.has(i)) i++;
+  p = { name, kind, col, b, i, last: ts, flash: 0, n: 0 }; b.pads.set(name, p); return p;
+}
+const padPos = (p) => { const a = p.i * 2.4 + now * .25, r = CELL * (.55 + (p.i % 3) * .13); return [p.b.u + Math.cos(a) * r, p.b.v + Math.sin(a) * r, blockH(p.b) + .02 + (p.i % 4) * .012]; };
+// a search's result: the search block (through its pattern's pad) to every file it matched. A file without a block gets one only while its district has room.
+const LINK_MAX = 240, NEW_HITS = 8, LIT_HITS = 14;
+function linkHits(sb, pattern, found, ts) {
+  const pad = pattern ? padFor(sb, pattern, "pattern", COL.search, ts) : null, out = []; let fresh = 0;
+  if (pad) { pad.n = found.length; pad.flash = 1; }
+  for (const f of found.slice(0, 60)) {
+    const key = "f:" + f.path; let b = M.blocks.get(key);
+    if (!b) { if (fresh >= NEW_HITS || !M.cells.files.includes(null)) continue; fresh++; b = blockFor({ d: "files", key, label: base(f.path) }, ts); }
+    b.hits++; b.last = ts; hist(b, ts, `${sb.label} hit${pattern ? " “" + oneLine(pattern, 30) + "”" : ""}${f.n > 1 ? ` ×${f.n}` : ""}`);
+    const lk = sb.key + "|" + key, old = M.links.get(lk); M.links.delete(lk);
+    M.links.set(lk, { a: sb, b, pad, ts, n: (old?.n || 0) + 1, route: old && old.b === b && old.a === sb ? old.route : route({ u: sb.u + (hash(lk) - .5) * .05, v: sb.v }, b, 0, false) });
+    if (M.links.size > LINK_MAX) M.links.delete(M.links.keys().next().value);
+    out.push(M.links.get(lk));
+  }
+  hist(sb, ts, `→ ${found.length} file${found.length === 1 ? "" : "s"} matched`);
+  return out;
 }
 function subFor(id, kind, ts) {
   let s = M.subs.get(id); if (s) return s;
@@ -170,7 +222,8 @@ const CHIP = { u: 0, v: 0, chip: true };
 function hist(o, ts, text) { o.hist.push([ts, text]); if (o.hist.length > 5) o.hist.shift(); }
 
 // ---------- one event into the model; live events also light the board
-function apply(row, live) {
+function apply(row, live) { const cx = core(row, live) || {}, e = row.event || {}; mods("event", e, row.ts || Date.now() / 1000, live, { ag: e.agent_id || "main", sub: !!e.agent_id && e.agent_id !== "main", ...cx }); }
+function core(row, live) {
   const e = row.event || {}, ts = row.ts || Date.now() / 1000, k = e.hook_event_name, ag = e.agent_id || "main", sub = ag !== "main";
   M.lastTs = Math.max(M.lastTs, ts); if (!M.root && e.cwd) M.root = e.cwd;
   if (!sub) { if (["UserPromptSubmit", "PostToolUse", "PostToolUseFailure"].includes(k)) M.think = M.think ?? ts; else if (["PreToolUse", "Stop", "StopFailure", "SessionEnd", "Interrupt"].includes(k)) M.think = null; }
@@ -213,16 +266,29 @@ function apply(row, live) {
       if (t.d === "you") { M.youHist.push([ts, t.text]); if (M.youHist.length > 5) M.youHist.shift(); if (live) wave(route(from, DIST.you, -.04, from === CHIP), COL.agent, .5, 0, 1, () => (youHit = 1)); continue; }
       const b = blockFor(t, ts); b.uses++; b.last = ts; hist(b, ts, t.text);
       if (t.op === "write") b.writes++; else if (t.op === "read") b.reads++;
-      (t.flags || []).forEach((f) => b.flags.add(f));
+      (t.flags || []).forEach((f) => { b.flags.add(f); padFor(b, f, "flag", b.d.col, ts); });
       made.push({ b, t });
     }
-    if (e.tool_use_id) { M.byUse.set(e.tool_use_id, made.map((m) => m.b.key)); if (M.byUse.size > 400) M.byUse.delete(M.byUse.keys().next().value); }
+    if (e.tool_use_id) { M.byUse.set(e.tool_use_id, { keys: made.map((m) => m.b.key), name: e.tool_name, input: e.tool_input, targets: list }); if (M.byUse.size > 400) M.byUse.delete(M.byUse.keys().next().value); }
     if (live) light(from, made);
-    return;
+    return { from, made };
+  }
+  if (k === "PostToolUse") {
+    const call = M.byUse.get(e.tool_use_id), name = e.tool_name || call?.name, input = e.tool_input || call?.input || {}, found = hitFiles(name, input, e.tool_response, M.root);
+    if (!found.length) return { call };
+    const t = targets({ tool_name: name, tool_input: input }, M.root).find((t) => t.d === "search" || /^(rg|grep|ag|git)$/.test(t.label)); if (!t) return { call };
+    const sb = blockFor(t, ts), pattern = input.pattern || (String(input.command).match(/["']([^"']+)["']/) || [])[1] || "", hits = linkHits(sb, pattern, found, ts), from = sub ? subFor(ag, e.agent_type, ts) : CHIP;
+    if (live && hits.length) { // pattern -> every matched file, then the answer goes home
+      const lit = hits.slice(0, LIT_HITS);
+      lit.forEach((l, i) => { const p = l.pad ? padPos(l.pad) : null, d = i * .05; if (p) { wave([[sb.u, sb.v, blockH(sb)], p], COL.search, .15, d, .7, () => (l.pad.flash = 1)); } wave(l.route, COL.read, WAVE_OUT, d + .15 + HOP_DELAY, .8, () => { l.b.flash = 1; l.b.fcol = COL.read; }); });
+      wave([...(from === CHIP ? sb.route : route(from, sb, 0, false))].reverse(), COL.search, WAVE_OUT, WAVE_OUT + lit.length * .05 + HOP_DELAY * 2 + .15, .8, () => { chipHit = Math.max(chipHit, .5); if (from !== CHIP) from.flash = 1; });
+    }
+    return { call, hits, from };
   }
   if (k === "PostToolUseFailure" && e.is_interrupt !== true) {
-    const keys = M.byUse.get(e.tool_use_id) || [], b = M.blocks.get(keys[0]);
+    const call = M.byUse.get(e.tool_use_id), keys = call?.keys || [], b = M.blocks.get(keys[0]);
     if (b) { b.burn = ts; hist(b, ts, "✗ " + oneLine(e.error || "failed", 60)); if (live) wave([...b.route].reverse(), COL.fail, .6, 0, 1); }
+    return { call, failed: b };
   }
 }
 // streaks for one tool call: origin -> tool -> its files, then back the same way, waiting HOP_DELAY at each node
@@ -240,13 +306,41 @@ function light(from, made) {
     const r = fromChip ? m.b.route : route(from, m.b, 0, false);
     wave(r, col, WAVE_OUT, delay, 1, touch(m.b, col));
     wave([...r].reverse(), col, WAVE_OUT, delay + WAVE_OUT + HOP_DELAY + (m.b.d.id !== "files" ? 1 : 0), .55, () => { chipHit = Math.max(chipHit, .5); if (!fromChip) from.flash = 1; });
+    (m.t.flags || []).slice(0, 5).forEach((f, i) => { const p = m.b.pads.get(f); if (p) wave([[m.b.u, m.b.v, blockH(m.b)], padPos(p)], col, .15, delay + WAVE_OUT + HOP_DELAY + i * .06, .6, () => (p.flash = 1)); });
     if (m.b.d.id !== "files") lastTool = m.b; delay += WAVE_OUT + HOP_DELAY;
   }
 }
 
 // ---------- geometry
 let P = {}; const bg = document.createElement("canvas");
-const proj = (u, v, z = 0) => [P.cx + (u - v) * P.sx, P.cy + (u + v) * P.sy - z * P.sx];
+// board space (-1..1, z up) to the screen: turned by the camera's yaw, then tilted
+const proj = (u, v, z = 0) => { const a = u * P.c - v * P.s, b = u * P.s + v * P.c; return [P.cx + (a - b) * P.sx, P.cy + (a + b) * P.sy - z * P.sz]; };
+const depth = (o) => (o.u * P.c - o.v * P.s) + (o.u * P.s + o.v * P.c); // larger is nearer
+// the camera: `aim` is where the hands put it, `cam` follows smoothly. Zooming in on the chip opens it (inside 0..1).
+const cam = { yaw: 0, tilt: 0, zoom: 1, px: 0, py: 0 }, aim = { ...cam }, FAR = .6, OPEN = 4, IN = 9, NEAR = 26;
+let inside = 0, spin = false, bgKey = "";
+const calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+function zoomAt(f, x = P.bx, y = P.by) { // keeps the point under the fingers in place; towards the chip it glides to the middle, elsewhere it stops at OPEN
+  const z0 = aim.zoom, atChip = Math.hypot(aim.px, aim.py) < P.base * z0 * .3 + 40 || z0 > OPEN;
+  const z = clamp(z0 * f, FAR, atChip ? NEAR : OPEN), k = z / z0, dx = x - P.bx, dy = y - P.by;
+  aim.zoom = z; aim.px = dx - (dx - aim.px) * k; aim.py = dy - (dy - aim.py) * k;
+  if (z < IN && (z > OPEN || (f < 1 && z < 1.6))) { const pull = z > OPEN ? .75 : .8; aim.px *= pull; aim.py *= pull; }
+  clampPan();
+}
+function clampPan() { const m = P.base * aim.zoom * (aim.zoom > OPEN ? .14 : 1); aim.px = clamp(aim.px, -m, m); aim.py = clamp(aim.py, -m, m); }
+function goInside(on) { aim.zoom = on ? IN : 1; aim.px = aim.py = 0; card(null); }
+function setP() { // the numbers proj() uses, from the camera
+  const t = clamp(P.tilt0 + cam.tilt, .16, .99); P.sx = P.base * cam.zoom; P.sy = P.sx * t; P.sz = P.sx * Math.sqrt(1 - t * t) / Math.sqrt(1 - P.tilt0 ** 2);
+  P.c = Math.cos(cam.yaw); P.s = Math.sin(cam.yaw); P.cx = P.bx + cam.px; P.cy = P.by + cam.py; P.fu = P.c + P.s >= 0 ? 1 : -1; P.fv = P.c - P.s >= 0 ? 1 : -1; // which side faces show
+  inside = clamp((cam.zoom - OPEN) / (IN - 1.5 - OPEN), 0, 1);
+}
+function moveCam(dt) {
+  if (spin && !hands.size) aim.yaw += dt * .12;
+  const k = calm ? 1 : 1 - Math.exp(-dt * 9); for (const f in cam) { cam[f] += (aim[f] - cam[f]) * k; if (Math.abs(aim[f] - cam[f]) < 1e-4) cam[f] = aim[f]; }
+  setP(); const key = [cam.yaw, cam.tilt, cam.zoom, cam.px, cam.py].map((x) => x.toFixed(4)).join();
+  if (key !== bgKey && inside < 1) { bgKey = key; paintBg(); }
+  const fac = aim.zoom > OPEN * 1.3; if (fac !== moveCam.fac) { moveCam.fac = fac; $("cfac").textContent = fac ? "◂ board" : "factory ▸"; $("cfac").classList.toggle("on", fac); }
+}
 function route(a, b, lane = 0, fromChip = false) { // right-angled, 45° chamfered corners; from the chip it leaves its edge
   const ch = .03, uFirst = Math.abs(b.u - a.u) >= Math.abs(b.v - a.v), sw = (p) => (uFirst ? p : [p[1], p[0]]);
   const A = sw([a.u, a.v]), B = sw([b.u, b.v]), s1 = Math.sign(B[0] - A[0]) || 1;
@@ -273,8 +367,13 @@ function layout() {
   const narrow = W < 700, sideW = sideOpen ? (narrow ? 0 : 320) : 0, bottom = sideOpen && narrow ? H * .46 : 0;
   const aw = W - sideW, ah = H - TOP - bottom, tilt = narrow ? .85 : .52;
   const sx = Math.min(aw * (narrow ? .45 : .3), ah * .46 / tilt);
-  P = { sx, sy: sx * tilt, cx: aw / 2, cy: TOP + ah * (narrow ? .5 : .5), narrow };
-  bg.width = cv.width; bg.height = cv.height; const b = bg.getContext("2d"); b.setTransform(DPR, 0, 0, DPR, 0, 0);
+  P = { base: sx, tilt0: tilt, bx: aw / 2, by: TOP + ah * .5, aw, ah, narrow };
+  const st = document.documentElement.style; st.setProperty("--sidew", sideW + "px"); st.setProperty("--sheet", bottom + "px");
+  bg.width = cv.width; bg.height = cv.height; bgKey = ""; setP();
+  $("side").classList.toggle("shut", !sideOpen); $("logbtn").classList.toggle("on", sideOpen);
+}
+function paintBg() { // the empty board, repainted only when the camera has moved
+  const b = bg.getContext("2d"); b.setTransform(DPR, 0, 0, DPR, 0, 0);
   b.fillStyle = "#01040b"; b.fillRect(0, 0, W, H);
   const g = b.createRadialGradient(P.cx, P.cy, 0, P.cx, P.cy, P.sx * 2.2); g.addColorStop(0, "#0a1a3a"); g.addColorStop(.6, "#050d20"); g.addColorStop(1, "#01040b");
   const quad = (pts) => { b.beginPath(); pts.forEach(([u, v], i) => { const [x, y] = proj(u, v); i ? b.lineTo(x, y) : b.moveTo(x, y); }); b.closePath(); };
@@ -284,7 +383,6 @@ function layout() {
   for (const p of pads) { quad([[p.u, p.v], [p.u + p.w, p.v], [p.u + p.w, p.v + p.h], [p.u, p.v + p.h]]); b.fillStyle = "rgba(14,30,60,.8)"; b.fill(); b.strokeStyle = "rgba(80,140,255,.12)"; b.stroke(); }
   for (const t of decor) { b.strokeStyle = t.gold ? "rgba(224,170,72,.16)" : "rgba(61,139,255,.13)"; b.beginPath(); t.pts.forEach(([u, v], i) => (i ? b.lineTo(...proj(u, v)) : b.moveTo(...proj(u, v)))); b.stroke();
     const [ex, ey] = proj(...t.pts[t.pts.length - 1]); b.fillStyle = t.gold ? "rgba(224,170,72,.3)" : "rgba(61,139,255,.25)"; b.beginPath(); b.arc(ex, ey, 1.5, 0, 7); b.fill(); }
-  $("side").classList.toggle("shut", !sideOpen); $("logbtn").classList.toggle("on", sideOpen);
 }
 addEventListener("resize", layout);
 
@@ -305,21 +403,33 @@ function streak(sp, k, col, width, A = 1) {
 }
 function box(u, v, s, h, top, side, edge, edgeA) {
   const c = proj, q = (pts, fill) => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
-  q([c(u + s, v - s, 0), c(u + s, v + s, 0), c(u + s, v + s, h), c(u + s, v - s, h)], side[0]);
-  q([c(u - s, v + s, 0), c(u + s, v + s, 0), c(u + s, v + s, h), c(u - s, v + s, h)], side[1]);
+  const x = u + s * P.fu, y = v + s * P.fv; // the two side faces that look at the camera
+  q([c(x, v - s, 0), c(x, v + s, 0), c(x, v + s, h), c(x, v - s, h)], side[0]);
+  q([c(u - s, y, 0), c(u + s, y, 0), c(u + s, y, h), c(u - s, y, h)], side[1]);
   const t = [c(u - s, v - s, h), c(u + s, v - s, h), c(u + s, v + s, h), c(u - s, v + s, h)]; q(t, top);
   ctx.strokeStyle = rgba(edge, edgeA); ctx.lineWidth = 1; ctx.beginPath(); t.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.closePath(); ctx.stroke();
 }
-const poly = (pts) => pts.map(([u, v]) => proj(u, v, .002));
+const poly = (pts) => pts.map(([u, v, z]) => proj(u, v, z ?? .002));
 const restCol = (b) => b.d.id === "files" ? (b.writes > b.reads ? COL.write : COL.read) : b.d.col;
 const blockH = (b) => Math.min(.07, .012 + Math.log2(1 + b.uses) * .01);
 
+let modItems = [];
 function frame(tms) {
   const dt = Math.min(.05, tms / 1000 - now || .016); now = tms / 1000;
   chipHit = Math.max(0, chipHit - dt * 2); youHit = Math.max(0, youHit - dt * 2);
   const wall = Date.now() / 1000, thinking = M.think != null, idle = live && M.lastTs && wall - M.lastTs > IDLE_AFTER;
   const tk = thinking ? clamp((wall - M.think) / 20, .3, 1) : 0;
-  ctx.globalCompositeOperation = "source-over"; ctx.drawImage(bg, 0, 0, W, H);
+  moveCam(dt); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
+  if (inside < 1) drawBoard(dt, wall, tk, idle);
+  else { ctx.fillStyle = "#01040b"; ctx.fillRect(0, 0, W, H); for (let i = waves.length - 1; i >= 0; i--) if (now - waves[i].t0 >= waves[i].dur) { const w = waves.splice(i, 1)[0]; w.done && w.done(); } }
+  if (inside > 0) { if (inside < 1) { ctx.fillStyle = `rgba(1,4,11,${inside * .92})`; ctx.fillRect(0, 0, W, H); } ctx.save(); mods("interior", inside, dt, wall); ctx.restore(); }
+  if (idle) { ctx.fillStyle = "rgba(1,4,11,.35)"; ctx.fillRect(0, 0, W, H); }
+  $("idle").style.display = idle ? "block" : "none"; if (idle) $("idle").textContent = `idle · last activity ${ago(wall - M.lastTs)} ago`;
+  if (logDirty) drawLog();
+  requestAnimationFrame(frame);
+}
+function drawBoard(dt, wall, tk, idle) {
+  ctx.drawImage(bg, 0, 0, W, H);
   // bus lanes
   const lane = .25 + .15 * Math.sin(now * 1.3) + tk * .25;
   ctx.globalCompositeOperation = "lighter";
@@ -331,14 +441,18 @@ function frame(tms) {
   ctx.lineWidth = 1;
   for (const b of M.blocks.values()) { const lit = Math.max(0, 1 - (wall - b.last) / 6); ctx.strokeStyle = rgba(restCol(b), .1 + lit * .35); ctx.beginPath(); poly(b.route).forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.stroke(); }
   for (const s of M.subs.values()) { ctx.strokeStyle = rgba(COL.agent, s.done ? .12 : .35); ctx.beginPath(); poly(route(CHIP, s, 0, true)).forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.stroke(); }
+  drawLinks(wall);
   { ctx.strokeStyle = rgba(COL.prompt, .25); ctx.beginPath(); poly(route(CHIP, DIST.you, 0, true)).forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.stroke(); }
   if (Math.random() < dt * (idle ? .5 : 1.2 + tk * 4)) { const t = decor[Math.floor(Math.random() * decor.length)]; waves.push({ pts: Math.random() < .5 ? t.pts : [...t.pts].reverse(), col: t.gold ? GOLD : BLUE, t0: now, dur: 1.2 + Math.random(), width: .5, ambient: true }); }
   ctx.globalCompositeOperation = "source-over";
-  // blocks, subagent chips, the main chip and you, back to front
-  const items = [...M.blocks.values(), ...M.subs.values(), CHIP, { you: true, u: DIST.you.u, v: DIST.you.v }].sort((a, b) => a.u + a.v - (b.u + b.v));
+  ctx.save(); mods("ground", dt, wall); ctx.restore();
+  // blocks, subagent chips, the main chip, you and the modules' things, back to front
+  modItems = mods("items", wall).flat();
+  const items = [...M.blocks.values(), ...M.subs.values(), ...modItems, CHIP, { you: true, u: DIST.you.u, v: DIST.you.v }].map((o) => [depth(o), o]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   const top = new Set([...M.blocks.values()].sort((a, b) => b.uses - a.uses).slice(0, P.narrow ? 3 : 8));
   for (const it of items) {
     if (it === CHIP) { drawChip(tk, wall); continue; }
+    if (it.draw) { ctx.save(); try { it.draw(dt, wall); } catch (err) { if (!modErr.has("draw")) { modErr.add("draw"); console.error("item draw", err); } } ctx.restore(); continue; }
     if (it.you) { box(it.u, it.v, .06, .03 + youHit * .01, rgba(COL.you, .35 + youHit * .5), ["#0a1a40", "#0d2250"], COL.you, .8); continue; }
     if (it.sub) {
       it.flash = Math.max(0, it.flash - dt * 1.5); const run = !it.done, pul = run ? .5 + .3 * Math.sin(now * 3 + it.u * 9) : .15;
@@ -350,6 +464,7 @@ function frame(tms) {
     const age = Math.max(.5, 1 - (wall - b.last) / 1800); // the oldest keeps half its brightness
     box(b.u, b.v, CELL * .34, h, burn ? rgba(COL.fail, .35 + burn * .55) : rgba(b.flash > 0 ? b.fcol : rest, (.18 + b.flash * .75) * (b.flash > 0 ? 1 : age)), ["#0a1530", "#0d1b3c"], rest, (.35 + b.flash * .5) * age + .1);
     if (b.flash > .15 || top.has(b) || b === picked) { const [x, y] = proj(b.u, b.v, h); ctx.fillStyle = rgba(b.flash > .15 ? b.fcol : rest, b.flash > .15 ? Math.min(1, b.flash * 1.3) : .55); ctx.font = "10px ui-monospace,monospace"; ctx.textAlign = "center"; ctx.fillText(oneLine(b.label, 22), x, y - 7); }
+    if (b.pads.size) drawPads(b, wall);
   }
   ctx.font = `${P.narrow ? 9 : 10}px ui-monospace,monospace`; ctx.textAlign = "center";
   for (const d of DISTRICTS) { const [x, y] = proj(d.u, d.v, 0); ctx.fillStyle = rgba(d.col, d.id === "you" ? .95 : .5); ctx.fillText(d.label, x, y + (d.id === "you" ? 22 : 4)); }
@@ -359,11 +474,23 @@ function frame(tms) {
     if (k >= 1) { waves.splice(i, 1); w.done && w.done(); continue; }
     streak(poly(w.pts), ease(k), w.col, w.width * (P.narrow ? .8 : 1), w.ambient ? .35 : 1);
   }
-  ctx.globalCompositeOperation = "source-over";
-  if (idle) { ctx.fillStyle = "rgba(1,4,11,.35)"; ctx.fillRect(0, 0, W, H); }
-  $("idle").style.display = idle ? "block" : "none"; if (idle) $("idle").textContent = `idle · last activity ${ago(wall - M.lastTs)} ago`;
-  if (logDirty) drawLog();
-  requestAnimationFrame(frame);
+  ctx.globalCompositeOperation = "source-over"; ctx.lineCap = "butt"; ctx.save(); mods("over", dt, wall); ctx.restore();
+}
+function drawPads(b, wall) { // the dots circling a block
+  for (const p of b.pads.values()) {
+    p.flash = Math.max(0, p.flash - .02); const [x, y] = proj(...padPos(p)), r = (P.narrow ? 1.1 : 1.4) * Math.min(3, Math.sqrt(cam.zoom)) * (1 + p.flash * .8), col = p.fcol || p.col;
+    ctx.fillStyle = rgba(col, .2 + p.flash * .5); ctx.beginPath(); ctx.arc(x, y, r * 2, 0, 7); ctx.fill();
+    ctx.fillStyle = rgba(col, .7 + p.flash * .3); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    if (b === picked || (cam.zoom > 2.6 && p.flash > .1)) { ctx.fillStyle = rgba(col, .85); ctx.font = "9px ui-monospace,monospace"; ctx.textAlign = "left"; ctx.fillText(oneLine(p.name, 22), x + r + 3, y + 3); ctx.textAlign = "center"; }
+  }
+}
+function drawLinks(wall) { // search -> matched file: bright for 6 s, then a faint trace that lights up again when either end is tapped
+  for (const [k, l] of M.links) {
+    if (M.blocks.get(l.a.key) !== l.a || M.blocks.get(l.b.key) !== l.b) { M.links.delete(k); continue; }
+    const lit = Math.max(0, 1 - (wall - l.ts) / 6), on = picked && (picked === l.a || picked === l.b);
+    ctx.strokeStyle = rgba(on ? COL.read : COL.search, on ? .75 : .05 + lit * .4); ctx.lineWidth = on ? 1.6 : 1; ctx.beginPath(); poly(l.route).forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.stroke();
+  }
+  ctx.lineWidth = 1;
 }
 function drawChip(tk, wall) {
   const g = .35 + tk * .45 + chipHit * .4 + .08 * Math.sin(now * (2 + tk * 4));
@@ -375,9 +502,11 @@ function drawChip(tk, wall) {
   for (let k = -5; k <= 5; k++) { ctx.moveTo(...proj(.15, k * .025, .02)); ctx.lineTo(...proj(.175, k * .025, 0)); ctx.moveTo(...proj(k * .025, .15, .02)); ctx.lineTo(...proj(k * .025, .175, 0)); }
   ctx.stroke();
   box(0, 0, .11, .07, rgba("#2a5cb8", .9), ["#0d2552", "#12306a"], GLOW, .7 + g * .3);
+  ctx.globalAlpha = 1 - inside; // the lid lifts away as you zoom in
   box(0, 0, .085, .095, rgba("#9ec8ff", .25 + g * .55), ["#183b80", "#1f4a9c"], "#ffffff", .5 + g * .5);
   const [lx, ly] = proj(0, 0, .095); ctx.fillStyle = "#e8f3ff"; ctx.font = `${Math.max(9, P.sx * .035)}px ui-monospace,monospace`; ctx.textAlign = "center"; ctx.fillText("CLAUDE", lx, ly + 4);
-  if (M.think != null) { const s = Math.max(0, Math.floor(wall - M.think)); ctx.fillStyle = GLOW; ctx.fillText(`${VERBS[Math.floor(wall / 4) % VERBS.length]}… ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`, lx, ly - P.sx * .13); }
+  if (M.think != null) { const s = Math.max(0, Math.floor(wall - M.think)); ctx.fillStyle = GLOW; ctx.fillText(`${VERBS[Math.floor(wall / 4) % VERBS.length]}… ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`, lx, ly - P.sz * .13); }
+  ctx.globalAlpha = 1;
 }
 
 // ---------- panels
@@ -404,25 +533,56 @@ $("logbtn").onclick = () => { sideOpen = !sideOpen; layout(); logDirty = true; }
   set(innerWidth >= 700); lg.firstElementChild.onclick = () => set(lg.classList.contains("shut")); }
 
 // ---------- tap a block (or the chip, a subagent, you) for its last five actions
-let picked = null, down = null;
-cv.addEventListener("pointerdown", (ev) => (down = [ev.clientX, ev.clientY]));
+let picked = null, tapT = 0;
+const hands = new Map(); let grip = null, moved = false; // fingers (or the mouse) on the board
+const gripOf = () => { const h = [...hands.values()]; return h.length > 1 ? { x: (h[0].x + h[1].x) / 2, y: (h[0].y + h[1].y) / 2, d: Math.hypot(h[0].x - h[1].x, h[0].y - h[1].y) || 1, a: Math.atan2(h[1].y - h[0].y, h[1].x - h[0].x) } : { x: h[0].x, y: h[0].y }; };
+cv.addEventListener("pointerdown", (ev) => { if (!hands.size) { moved = false; } hands.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, x0: ev.clientX, y0: ev.clientY, pan: ev.shiftKey || ev.button === 2 || ev.button === 1 }); cv.setPointerCapture?.(ev.pointerId); if (hands.size > 1) moved = true; grip = gripOf(); });
+cv.addEventListener("pointermove", (ev) => {
+  const h = hands.get(ev.pointerId); if (!h) return; h.x = ev.clientX; h.y = ev.clientY;
+  if (!moved && Math.hypot(h.x - h.x0, h.y - h.y0) < 8) return; if (!moved) { moved = true; grip = gripOf(); return; }
+  const g = gripOf(), dx = g.x - grip.x, dy = g.y - grip.y;
+  if (g.d && grip.d) { // two fingers: pinch to zoom, twist to turn, slide to move
+    let tw = g.a - grip.a; tw -= Math.round(tw / (2 * Math.PI)) * 2 * Math.PI; aim.yaw += tw; zoomAt(g.d / grip.d, g.x, g.y); aim.px += dx; aim.py += dy; clampPan();
+  } else if (h.pan) { aim.px += dx; aim.py += dy; clampPan(); }
+  else { aim.yaw -= dx * .006; aim.tilt = clamp(aim.tilt + dy * .003, .16 - P.tilt0, .99 - P.tilt0); }
+  grip = g; if (picked) card(null);
+});
+const letGo = (ev) => { hands.delete(ev.pointerId); if (hands.size) grip = gripOf(); };
+cv.addEventListener("pointercancel", letGo);
 cv.addEventListener("pointerup", (ev) => {
-  if (!down || Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) > 8) return; down = null;
+  const was = hands.has(ev.pointerId); letGo(ev); if (!was || moved || hands.size) return;
+  const x = ev.clientX, y = ev.clientY, twice = now - tapT < .35; tapT = now;
+  if (inside > .5) { card(mods("pick", x, y)[0] || null, x, y); return; }
   let best = null, bd = 24;
-  const consider = (o, z, r = 24) => { const [x, y] = proj(o.u, o.v, z); const d = Math.hypot(ev.clientX - x, ev.clientY - y); if (d < Math.max(r, bd) && (!best || d < bd)) { best = o; bd = d; } };
+  const consider = (o, z, r = 24) => { const [px, py] = proj(o.u, o.v, z); const d = Math.hypot(x - px, y - py); if (d < Math.max(r, bd) && (!best || d < bd)) { best = o; bd = d; } };
   for (const b of M.blocks.values()) consider(b, blockH(b) / 2);
   for (const s of M.subs.values()) consider(s, .03);
+  for (const m of modItems) if (m.card) consider(m, m.z || .02, m.r || 24);
   consider({ u: DIST.you.u, v: DIST.you.v, you: true }, .02, 30); consider(CHIP, .06, P.sx * .16);
-  picked = best; card(best, ev.clientX, ev.clientY);
+  if (twice && best === CHIP) { goInside(true); return; }
+  card(best, x, y);
+});
+cv.addEventListener("contextmenu", (ev) => ev.preventDefault());
+cv.addEventListener("wheel", (ev) => { ev.preventDefault(); zoomAt(Math.exp(-clamp(ev.deltaY * (ev.deltaMode ? 16 : 1), -120, 120) * (ev.ctrlKey ? .01 : .0022)), ev.clientX, ev.clientY); if (picked) card(null); }, { passive: false });
+$("cin").onclick = () => zoomAt(1.5); $("cout").onclick = () => zoomAt(1 / 1.5);
+$("chome").onclick = () => { const full = Math.round(cam.yaw / (2 * Math.PI)) * 2 * Math.PI; Object.assign(aim, { yaw: full, tilt: 0, zoom: 1, px: 0, py: 0 }); spin = false; $("cspin").classList.toggle("on", spin); card(null); };
+$("cspin").onclick = () => { spin = !spin; $("cspin").classList.toggle("on", spin); };
+$("cfac").onclick = () => goInside(aim.zoom <= OPEN * 1.3);
+addEventListener("keydown", (ev) => {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(ev.target?.tagName || "")) return;
+  const k = ev.key, act = { ArrowLeft: () => (aim.yaw -= .2), ArrowRight: () => (aim.yaw += .2), ArrowUp: () => (aim.tilt = clamp(aim.tilt - .08, .16 - P.tilt0, .99 - P.tilt0)), ArrowDown: () => (aim.tilt = clamp(aim.tilt + .08, .16 - P.tilt0, .99 - P.tilt0)), "+": () => zoomAt(1.25), "=": () => zoomAt(1.25), "-": () => zoomAt(.8), 0: () => $("chome").onclick(), f: () => $("cfac").onclick(), Escape: () => (picked ? card(null) : goInside(false)) }[k];
+  if (act) { ev.preventDefault(); act(); }
 });
 function card(o, x, y) {
-  const el = $("card"); if (!o) { el.style.display = "none"; return; }
+  picked = o || null; const el = $("card"); if (!o) { el.style.display = "none"; return; }
   let h = "", rows = [];
   if (o === CHIP) { h = `<h4>Claude</h4><div class="m">${esc(M.model || "model unknown")} · ${toks(M.tokens)} tok · ${money(M.cost)} · ${M.prompts} prompts</div>`; rows = M.log.filter((m) => m.who === "cl").slice(-5).map((m) => [m.ts, "‹ " + oneLine(m.text, 80)]); }
+  else if (o.card) { const c = o.card(); h = `<h4>${esc(c.h)}</h4><div class="m">${esc(c.m || "")}</div>`; rows = c.rows || []; } // a module's thing: plain text, escaped here
   else if (o.you) { h = `<h4>you</h4><div class="m">${M.prompts} prompts this session</div>`; rows = M.youHist; }
   else if (o.sub) { h = `<h4>subagent · ${esc(o.kind)}</h4><div class="m">${o.done ? "done" : "running"} · started ${hhmm(o.started)}</div>`; rows = o.hist; }
-  else { const f = o.d.id === "files"; h = `<h4>${esc(f ? rel(M.root, o.key.slice(2)) : o.label)}</h4><div class="m">${o.d.label.toLowerCase()} · ${o.uses} uses${f ? ` · ${o.reads} read · ${o.writes} written` : ""}${o.flags.size ? " · flags " + esc([...o.flags].slice(0, 12).join(" ")) : ""}</div>`; rows = o.hist; }
-  el.innerHTML = h + (rows.length ? `<ol>${[...rows].reverse().map(([t, s]) => `<li><span>${hhmm(t)}</span> ${esc(s)}</li>`).join("")}</ol>` : `<div class="m">nothing yet</div>`);
+  else { const f = o.d.id === "files"; h = `<h4>${esc(f ? rel(M.root, o.key.slice(2)) : o.label)}</h4><div class="m">${o.d.label.toLowerCase()} · ${o.uses} uses${f ? ` · ${o.reads} read · ${o.writes} written${o.hits ? ` · ${o.hits} search hit${o.hits > 1 ? "s" : ""}` : ""}` : ""}${o.flags.size ? " · flags " + esc([...o.flags].slice(0, 12).join(" ")) : ""}${o.pads.size && !o.flags.size ? " · " + esc([...o.pads.values()].slice(-6).map((p) => oneLine(p.name, 24) + (p.n ? ` (${p.n})` : "")).join(", ")) : ""}</div>`; rows = o.hist; }
+  el.innerHTML = h + (rows.length ? `<ol>${[...rows].reverse().map(([t, s]) => `<li><span>${hhmm(t)}</span> ${esc(s)}</li>`).join("")}</ol>` : `<div class="m">nothing yet</div>`) + (o === CHIP ? `<button id="enter">look inside ▸</button>` : "");
+  if (o === CHIP) $("enter").onclick = () => goInside(true);
   el.style.display = "block"; const r = el.getBoundingClientRect();
   el.style.left = clamp(x + 12, 6, W - r.width - 6) + "px"; el.style.top = clamp(y + 12, TOP + 6, H - r.height - 6) + "px";
 }
@@ -474,7 +634,7 @@ function demo() {
   const FILES = ["src/main.rs", "src/app.rs", "src/model.rs", "relay/src/viewer.html", "relay/src/worker.js", "README.md", "Cargo.toml", "relay/test/prism.test.mjs", "src/demo.rs", "docs/plan.md", "src/hooks.rs", "relay/package.json", "relay/src/chip.html", "src/usage.rs"];
   const PROMPTS = ["make the belt move a little faster and add a pause button", "why does the cache meter drop after compaction", "add a test for the phrase packet splitter please", "fix the failing relay test and explain what broke", "rename the demo feed flag and update the readme to match it"];
   const REPLIES = ["I found the cause: the counter was reset before the transcript was read, so the first step looked cold.", "Done. The splitter now keeps two to five words per packet and the new test covers empty prompts.", "The relay test failed because the fixture used an old event name; I updated it and all tests pass now.", "Here is what changed and why, file by file, with the one open question at the end."];
-  let ctxT = 30000, n = 0, sub = 0;
+  let ctxT = 30000, n = 0, sub = 0, demoN = 0;
   const send = (e) => addRow({ seq: ++n, ts: Date.now() / 1000, event: { session_id: sid, cwd: root, ...e } }, true);
   const usage = (ag) => { const rd = ctxT, inp = 50 + Math.random() * 500, w5 = Math.random() < .3 ? 3000 : 400; ctxT = ctxT > 170000 ? 35000 : ctxT + 1500 + Math.random() * 4000; // a compaction now and then
     send({ hook_event_name: "Usage", message_id: "m" + n, model: "claude-opus-5-5", input: inp, output: 200 + Math.random() * 1500, cache_read: rd * (Math.random() < .05 ? .1 : 1), cache_write_5m: w5, ...(ag ? { agent_id: ag } : {}) }); };
@@ -492,6 +652,10 @@ function demo() {
     send({ hook_event_name: "PreToolUse", tool_use_id: id, ...e, ...(ag ? { agent_id: ag } : {}) });
     return [id, e];
   };
+  const some = (n) => [...FILES].sort(() => Math.random() - .5).slice(0, n), answer = (e) => { // what a search found
+    if (e.tool_name === "Grep") { const f = some(2 + Math.floor(Math.random() * 6)); return Math.random() < .5 ? { tool_response: { mode: "files_with_matches", filenames: f.map((x) => root + "/" + x) } } : { tool_response: { mode: "content", filenames: [], content: f.map((x, i) => `${x}:${i * 9 + 4}:match`).join("\n") } }; }
+    return /^rg /.test(e.tool_input?.command || "") ? { tool_response: { stdout: "relay/src/chip.html:12:packets\nrelay/src/chip.html:90:packets" } } : {};
+  };
   const steps = function* () {
     for (;;) {
       send({ hook_event_name: "UserPromptSubmit", prompt: R(PROMPTS) }); yield 1.4; usage();
@@ -501,9 +665,10 @@ function demo() {
           for (let j = 0; j < 3; j++) { tool(ag); yield .5; usage(ag); } send({ hook_event_name: "SubagentStop", agent_id: ag }); yield .4; continue; }
         const [id, e] = tool(); yield .5 + Math.random() * .7;
         if (Math.random() < .07) send({ hook_event_name: "PostToolUseFailure", tool_use_id: id, tool_name: e.tool_name, error: "exit code 1" });
-        else send({ hook_event_name: "PostToolUse", tool_use_id: id, tool_name: e.tool_name });
+        else send({ hook_event_name: "PostToolUse", tool_use_id: id, tool_name: e.tool_name, ...answer(e) });
         yield .25; usage();
         if (Math.random() < .15) { send({ hook_event_name: "Typed", text: R(REPLIES).slice(0, 60) }); yield .4; }
+        const act = MODS.filter((m) => m.demo); if (act.length && Math.random() < .4) { const g = act[demoN++ % act.length].demo(send, R, root); if (g) yield* g; } // the modules' own scenes, in turn
       }
       send({ hook_event_name: "Typed", text: R(REPLIES) }); yield .4;
       send({ hook_event_name: "Stop" }); yield 3 + Math.random() * 2;
@@ -511,10 +676,13 @@ function demo() {
   }();
   const speed = +(new URLSearchParams(location.search).get("speed") || 1);
   const step = () => setTimeout(step, steps.next().value * 1000 / speed);
-  live = true; cur = sid; M = newModel(sid); sessions.set(sid, { id: sid, events: [], last: 0, root }); sessionList(); step();
+  live = true; cur = sid; M = newModel(sid); sessions.set(sid, { id: sid, events: [], last: Date.now() / 1000, root }); sessionList(); step();
 }
 
-layout(); hud();
+// ---------- MODULES
+
+// ---------- start
+M = newModel(null); layout(); hud();
 // the key is shared with the prism view (same site, same storage), so the section links need no key in them
 const hashKey = (location.hash.match(/key=([^&]+)/) || [])[1];
 if (hashKey) { localStorage.setItem("cbKey", decodeURIComponent(hashKey)); history.replaceState(null, "", location.pathname + location.search); }

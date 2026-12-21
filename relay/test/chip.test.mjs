@@ -11,7 +11,7 @@ function load() {
   const ctx = vm.createContext({ document: { getElementById: stub, createElement: stub, body: stub(), documentElement: stub(), activeElement: null }, location: { hash: "", search: "", pathname: "/chip" }, localStorage: { getItem: () => null, setItem() {} }, history: { replaceState() {} },
     innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1, addEventListener() {}, setTimeout() {}, setInterval() {}, requestAnimationFrame() {}, performance: { now: () => 0 },
     URLSearchParams, URL, Date, Math, console, fetch: async () => ({}) });
-  const api = vm.runInContext(src + "\n;({ targets, route, packets, apply, newModel, price, DIST, CHIP, get M() { return M; }, set M(m) { M = m; } })", ctx);
+  const api = vm.runInContext(src + "\n;({ targets, route, packets, apply, newModel, price, DIST, CHIP, MODS, hitFiles, zoomAt, goInside, proj, depth, moveCam, cam, aim, setP, get inside() { return inside; }, get P() { return P; }, now: () => now, get M() { return M; }, set M(m) { M = m; } })", ctx);
   return api;
 }
 const plain = (x) => JSON.parse(JSON.stringify(x));
