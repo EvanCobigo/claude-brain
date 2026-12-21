@@ -440,7 +440,7 @@ pub fn effort_from_line(v: &Value) -> Option<Value> {
     let low = text.to_lowercase();
     let at = low.find("effort")?;
     let tail: String = low[at..].chars().take(120).collect();
-    ["xhigh", "medium", "high", "low", "max", "auto"]
+    ["ultracode", "xhigh", "medium", "high", "low", "max", "auto"]
         .iter()
         .filter_map(|l| tail.find(l).map(|p| (p, *l)))
         .min()
@@ -660,6 +660,8 @@ mod tests {
         assert!(limit_from_line(&plain).is_none());
         let e = json!({"type": "user", "message": {"content": "<command-name>/effort</command-name>\n<command-args>xhigh</command-args>"}});
         assert_eq!(effort_from_line(&e).unwrap()["effort"], "xhigh");
+        let u = json!({"type": "user", "message": {"content": "<command-name>/effort</command-name>\n<command-args>ultracode</command-args>"}});
+        assert_eq!(effort_from_line(&u).unwrap()["effort"], "ultracode");
         let said = json!({"type": "user", "message": {"content": "raise the effort to high"}});
         assert!(effort_from_line(&said).is_none());
         assert_eq!(short_model("claude-haiku-4-5-20251001"), "haiku-4-5");

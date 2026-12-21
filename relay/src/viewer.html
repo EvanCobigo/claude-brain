@@ -277,6 +277,10 @@ const REPLY_RGB = [255, 140, 220];   // Claude's reply packets (your prompts' pa
 const FILE_CORE = 1.75;              // a file circle's core radius: a third smaller than before, still larger than a tool diamond with its soft halo
 const TOOL_H = .13;                  // tools spread up and down within this much of their plane's height
 const TOOL_Y = .2, FILE_Y = -.2;      // the tools plane above the files plane, inside PR #9's middle layer
+// ultracode (Claude Code's orchestration mode: "ultracode" in a prompt, or /effort ultracode): a coordinator node above Claude
+// fans out to a swarm of up to 16 parallel subagents; the hexagon gets a third ring so all of them fit (18 slots)
+const MAX_SUBS = 18, COORD_POS = [0, .9, 0], COORD_RGB = [200, 255, 240];
+const ULTRA_RE = /\bultracode\b/i;
 const TOOL_R = .42, TOOL_SEP = IS_PHONE ? .052 : .06, YOU_SEP = .085;
 const TOOL_GROUPS = { bg: 2.5, sh: 0, find: 1, web: 2, mcp: 3, skill: 4, gh: 5, br: 5 };   // Bash / Grep+Glob / web / MCP / skills / git: each type has its own area of the tools plane
 const YOU_AREA = { prompt: 0, todo: 1, appr: 2, ask: 3, pr: 4 };
@@ -429,11 +433,12 @@ function build(sess) {
     usage: new Map(), samples: [], context: [], compactions: [], mainModel: "", seen: new Set(), ticker: [],
     recentSig: new Map(), rereads: new Map(), fails: new Map(), endedAt: null,
     sig: { doing: "", errorAt: null, waitAt: null, loop: null, compactAt: null, edit: ["", 0], fail: ["", 0] },
-    prompts: [], git: null, effort: null, limit: null,
+    prompts: [], git: null, effort: null, limit: null, ultra: false, ultraAt: null, ultraEff: false, ultraTurn: false,
     heat: new Map(), tests: [], testPend: new Map(),
     msgs: [], think: [], cache: [],
     calls: [], callIdx: new Map(), turns: [], waits: [], longestThink: null, costTool: new Map(), costPend: new Map(), firstTs: null,
   };
+  const ultraNow = (ts) => { const on = S.ultraEff || S.ultraTurn; if (on && !S.ultra) S.ultraAt = ts; S.ultra = on; };
   const agent = (id, kind, parent, task, ts, status) => {
     if (!S.agents.has(id)) S.agents.set(id, { id, kind, parent, children: [], status, task: task || "", started: ts, tools: new Map(), inflight: [], last: "", color: S.nextColor++, spawn: null, msg: "" });
     if (parent && S.agents.has(parent) && !S.agents.get(parent).children.includes(id)) S.agents.get(parent).children.push(id);
@@ -553,8 +558,9 @@ function build(sess) {
   const subIndex = (id, kind, ts) => {
     let i = L.subs.findIndex((s) => s.id === id); if (i >= 0) return i;
     const fresh = { id, kind: kind || "subagent", started: ts };
-    if (L.subs.length >= 12) {
-      let best = -1; for (let k = 0; k < 12; k++) if (finished(L.subs[k].id) && (best < 0 || L.subs[k].started < L.subs[best].started)) best = k;
+    const cap = S.ultra ? MAX_SUBS : 12;
+    if (L.subs.length >= cap) {
+      let best = -1; for (let k = 0; k < cap; k++) if (finished(L.subs[k].id) && (best < 0 || L.subs[k].started < L.subs[best].started)) best = k;
       if (best >= 0) { L.subs[best] = fresh; return best; }
     }
     L.subs.push(fresh); return L.subs.length - 1;
@@ -808,7 +814,7 @@ function build(sess) {
   const layerEvent = (kind, e, ag, ts, R, color) => {
     if (kind === "SubagentStart") {
       const i = subIndex(ag, e.agent_type, ts); if (e.agent_type) L.subs[i].kind = e.agent_type;
-      lpush(mkPulse([["c"], ["s", ag]], ts, oneLine(L.subs[i].kind, 12), color));
+      lpush(mkPulse(S.ultra ? [["c"], ["o"], ["s", ag]] : [["c"], ["s", ag]], ts, oneLine(L.subs[i].kind, 12), color));   // ultracode: Claude -> coordinator -> subagent
     } else if (kind === "PostToolUseFailure") {
       // a failed command or edit leaves a scar on its node (the command, not the files it named)
       if (e.is_interrupt === true) return;
@@ -1002,7 +1008,7 @@ function build(sess) {
       continue;
     }
     if (kind === "Git") { S.git = { branch: e.branch || "", dirty: e.dirty || 0, pr: e.pr || null }; continue; }
-    if (kind === "Effort") { S.effort = e.effort || null; continue; }
+    if (kind === "Effort") { S.effort = e.effort || null; S.ultraEff = ULTRA_RE.test(String(S.effort || "")); ultraNow(ts); continue; }
     if (kind === "Limit") { S.limit = { ts, reset: typeof e.reset === "number" ? e.reset : parseReset(e.text, ts) }; continue; }
     if (kind === "SessionEnd") S.endedAt = ts;
     if (kind === "PreCompact") { S.compactions.push(ts); S.sig.compactAt = ts; const pc = S.prompts[S.prompts.length - 1]; if (pc) pc.compactions++; }
@@ -1011,6 +1017,8 @@ function build(sess) {
     if ((kind === "Stop" && ag === "main") || kind === "Interrupt" || (kind === "PostToolUseFailure" && e.is_interrupt === true)) { for (let i = S.prompts.length - 1; i >= 0; i--) if (S.prompts[i].ts <= ts && S.prompts[i].done == null) { S.prompts[i].done = ts; S.prompts[i].interrupted = kind !== "Stop"; break; } }
     const A = S.agents.get(ag) || agent(ag, e.agent_type || "subagent", "main", "", ts, "working");
     // goal
+    if (kind === "UserPromptSubmit" && ag === "main" && e.prompt) { S.ultraTurn = ULTRA_RE.test(String(e.prompt)); ultraNow(ts); }
+    if ((kind === "PreToolUse" || kind === "PostToolUse" || kind === "PostToolUseFailure") && ag !== "main") A.lastAt = ts;   // when a subagent last did something (an ultracode swarm lights by it)
     if (kind === "UserPromptSubmit" && e.prompt) { S.goals.push({ prompt: e.prompt, start: ts }); S.stoppedAt = null; A.status = "working"; A.task = oneLine(e.prompt, 80); think(ag, ts); }
     if (kind === "Stop") { S.stoppedAt = ts; A.status = "idle"; A.inflight = []; }
     if (kind === "Interrupt" && ag === "main") { A.status = "idle"; A.inflight = []; }
@@ -1744,7 +1752,7 @@ const boFade = (n, t) => Math.max(0, 1 - Math.max(0, t - n.lastTs) / 150);   // 
 const satRGB = (x) => x.kind === "tc" ? (x.state === "pass" ? [90, 255, 140] : x.state === "fail" ? [255, 85, 70] : FILE_RGB) : x.kind === "fn" ? fnRGB(x) : TOOL_RGB;   // functions and test cases belong to a file, flags, patterns and commits to a tool
 const scarLevel = (n, t) => n.scar ? Math.max(0, 1 - (t - n.scar[0]) / 600) : 0;   // a failed command or edit: red mark, gone in ten minutes
 // how hard the task looks for Claude right now (0..1, an estimate): the effort setting, how many thinking tokens the last step used, how long it has been thinking, and tool calls failing in a row
-const EFFORT_LV = { low: .1, medium: .3, high: .5, xhigh: .75, max: 1 };
+const EFFORT_LV = { low: .1, medium: .3, high: .5, xhigh: .75, max: 1, ultracode: 1 };
 const difficultyOf = (S, t) => { const th = S.thinking && t - S.thinking < 600 ? Math.min(1, (t - S.thinking) / 300) : 0, fl = Math.min(1, (S.fails?.get("main") || 0) / 4);
   return Math.min(1, .1 + .25 * (EFFORT_LV[String(S.effort || "").toLowerCase()] ?? .3) + .35 * depthOf(S, t) + .2 * th + .2 * fl); };
 let bloomOn = localStorage.getItem("cbBloom") === "1";
@@ -1786,7 +1794,7 @@ function baseRGB(l, n) {
 }
 const mmss = (s) => Math.floor(Math.max(0, s) / 60) + ":" + String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0");
 const sinceStr = (s) => s < 60 ? Math.floor(s) + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h" + String(Math.floor(s / 60) % 60).padStart(2, "0") + "m";
-const subPos = (k) => { k = Math.min(k, 11); const ring = Math.floor(k / 6), i = k % 6, a = (i * 60 + (ring ? 30 : 0) - 90) * Math.PI / 180, r = ring ? .62 : .36; return [r * Math.cos(a), .7, r * Math.sin(a)]; };
+const subPos = (k) => { k = Math.min(k, MAX_SUBS - 1); const ring = Math.floor(k / 6), i = k % 6, a = (i * 60 + [0, 30, 15][ring] - 90) * Math.PI / 180, r = [.36, .62, .86][ring]; return [r * Math.cos(a), .7, r * Math.sin(a)]; };
 const nodeAct = (n, t) => n.level * Math.pow(.5, Math.max(0, t - n.lt) / 3);
 // how bright a node is: even the oldest, least used one keeps about half its brightness
 const nodeAlpha = (g, a, z, lit, st) => (.7 + .3 * Math.max(g, a)) * (.75 + .25 * z) * (.45 + .55 * lit) * (1 - .1 * st);
@@ -1841,6 +1849,7 @@ function ptOf(S, r, t) {
   if (r[0] === "c") return [0, .7, 0];
   if (r[0] === "y") return [0, -.7, 0];
   if (r[0] === "p") return spirePos(r[1]);
+  if (r[0] === "o") return COORD_POS;
   if (r[0] === "u") return userPos(r[1]);
   if (r[0] === "t") { const x = L.sats.find((q) => q.key === r[1]); return (x && satPos(S, x)) || [0, 0, 0]; }
   if (r[0] === "s") return subPos(Math.max(0, L.subs.findIndex((s) => s.id === r[1])));
@@ -1849,6 +1858,7 @@ function ptOf(S, r, t) {
 function refRGB(S, r) {
   if (r[0] === "c" || r[0] === "m") return LAYER_RGB[r[0] === "m" ? r[1] : 0];
   if (r[0] === "p") return LAYER_RGB[0];
+  if (r[0] === "o") return COORD_RGB;
   if (r[0] === "y" || r[0] === "u") return USER;
   if (r[0] === "s") return PALETTE[(S.agents.get(r[1])?.color ?? 0) % 8];
   if (r[0] === "t") { const x = S.layers.sats.find((q) => q.key === r[1]); return x ? satRGB(x) : GREY; }
@@ -1889,7 +1899,7 @@ function drawPrism(S, R, o) {
     for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, b = (i + 1) * Math.PI / 3; line(P([Math.cos(a), y, Math.sin(a)]), P([Math.cos(b), y, Math.sin(b)])); } }
   ctx.restore();
   const status = (id) => S.agents.get(id)?.status, runningS = (id) => !["done", "failed"].includes(status(id));
-  const cen = P([0, .7, 0]), nSub = Math.min(12, L.subs.length);
+  const cen = P([0, .7, 0]), nSub = Math.min(MAX_SUBS, L.subs.length);
   // subagent hexagons, growing corner by corner
   ctx.lineWidth = .9;
   const lerp = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
@@ -2024,15 +2034,28 @@ function drawPrism(S, R, o) {
     if (!compact && think) { const secs = Math.max(0, Math.floor(t - S.thinking)); labels.push([20, [cen[0], cen[1] - 13, cen[2]], `> ${thinkVerb(S.thinking, t)}… ${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`, LAYER_RGB[0], true, .55 + .4 * beat]); }
   } else dot(cen, rgba(LAYER_RGB[0], .4), 2, 0);
   for (let i = 0; i < SPIRES; i++) { const p = P(spirePos(i)); ctx.strokeStyle = rgba(LAYER_RGB[0], .16 * k0); line(cen, p); dot(p, rgba(LAYER_RGB[0], .55 * (.5 + .5 * lit)), 1.7 * (.8 + .4 * p[2]), 0); }   // Claude's spires
+  // ultracode: the coordinator above Claude, a line to each running subagent that flares whenever that subagent acts
+  const ultra = S.ultra && o.live !== false && (S.stoppedAt == null || L.subs.some((x) => runningS(x.id))), swarmLit = (id) => { const a = S.agents.get(id); return ultra && a?.lastAt != null && t >= a.lastAt ? Math.pow(.5, (t - a.lastAt) / 1.2) : 0; };
+  let coord = null, nRun = 0;
+  if (ultra) { const grow = Math.max(0, Math.min(1, (t - (S.ultraAt ?? t)) / .8)); coord = P(COORD_POS);
+    ctx.strokeStyle = rgba(COORD_RGB, .35 * grow * k0); line(cen, coord);
+    for (let k = 0; k < nSub; k++) { const s = L.subs[k]; if (!runningS(s.id)) continue; nRun++;
+      const f = swarmLit(s.id), base = PALETTE[(S.agents.get(s.id)?.color ?? 0) % 8]; ctx.strokeStyle = rgba(hotMix(base, .3 * f), (.12 + .6 * f) * grow * k0); ctx.lineWidth = .9 + 1.1 * f; line(coord, P(subPos(k))); }
+    ctx.lineWidth = .9; }
   for (let k = 0; k < nSub; k++) {
     const s = L.subs[k], p = P(subPos(k)), failed = status(s.id) === "failed", run = runningS(s.id), base = failed ? RED : PALETTE[(S.agents.get(s.id)?.color ?? 0) % 8];
-    const pulse = run ? .65 + .35 * Math.sin(Date.now() / 1000 * 6 + k) : 0;
-    dot(p, rgba(base, (failed ? .95 : run ? pulse : .3) * (.5 + .5 * lit)), (run ? 3.2 : 2) * (.8 + .4 * p[2]), run ? 10 * pulse : 0);
+    const pulse = run ? .65 + .35 * Math.sin(Date.now() / 1000 * 6 + k) : 0, f = run ? swarmLit(s.id) : 0;
+    dot(p, rgba(hotMix(base, .5 * f), (failed ? .95 : run ? Math.max(pulse, f) : .3) * (.5 + .5 * lit)), (run ? 3.2 + 1.4 * f : 2) * (.8 + .4 * p[2]), run ? 10 * pulse + 10 * f : 0);
     if (failed) { ctx.strokeStyle = rgba(RED, .9); ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(p[0], p[1], 6, 0, 7); ctx.stroke(); }
     if (!compact) { const a = S.agents.get(s.id), tools = a ? [...a.tools.values()].reduce((x, y) => x + y, 0) : 0;
       labels.push([run ? 6 : 2, p, `${oneLine(s.kind, 14)} ×${tools}` + (run && a?.last ? " " + oneLine(a.last, 18) : ""), base, run]); }
   }
-  if (L.subs.length > 12 && !compact) labels.push([5, P(subPos(11)), `+${L.subs.length - 12} more`, RED, false]);
+  if (L.subs.length > MAX_SUBS && !compact) labels.push([5, P(subPos(MAX_SUBS - 1)), `+${L.subs.length - MAX_SUBS} more`, RED, false]);
+  if (coord) { const beat = .5 + .5 * Math.sin(Date.now() / 1000 * 2 * Math.PI / 1.6), rr = 7 * (.8 + .4 * coord[2]), spin = Date.now() / 1000 * .8;
+    ctx.strokeStyle = rgba(COORD_RGB, (.35 + .3 * beat) * k0); ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.lineDashOffset = -spin * 6; ctx.beginPath(); ctx.arc(coord[0], coord[1], rr, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = .9;
+    dot(coord, rgba(hotMix(COORD_RGB, .4 * beat), .85 * (.5 + .5 * lit)), 3.2 * (.8 + .4 * coord[2]), 8 + 8 * beat);
+    const since = S.goals.length ? S.goals[S.goals.length - 1].start : -Infinity, nAll = L.subs.filter((x) => x.started >= since).length;
+    if (!compact) labels.push([8, coord, `ultracode · ${nRun}/${Math.max(nRun, nAll)} running`, COORD_RGB, true]); }
   // the user: nodes that light when a prompt leaves or a reply lands, and "you" in the middle
   up.forEach((p, i) => {
     const sent = T.packets.reduce((m, k) => k.node === i && t - k.start >= 0 && t - k.start < .5 ? Math.max(m, 1 - (t - k.start) / .5) : m, 0), a = Math.max(sent, landed[i]);
