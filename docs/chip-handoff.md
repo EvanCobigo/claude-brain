@@ -39,12 +39,12 @@ cd relay && node dev-relay.mjs 8787
 
 - `http://127.0.0.1:8787/chip`: the demo (no key). Add `?speed=4` to speed it up and `?budget=40` to show a budget.
 - `http://127.0.0.1:8787/chip#key=x`: live, from the relay's events. Feed it with `claude-brain demo-feed http://127.0.0.1:8787 --key x --speed 4` or real hooks.
-- In production, the worker serves it at `https://<your relay>/chip#key=<READ_KEY>`. The route is added in `relay/src/worker.js` (same CSP as `/`) but **not deployed yet**: run `cd relay && npx wrangler deploy`.
+- In production, the worker serves it at `https://<your relay>/chip#key=<READ_KEY>`. The route is added in `relay/src/worker.js` with the same hash-based CSP as `/` (`relay/src/csp.mjs`), but **not deployed yet**: run `cd relay && npx wrangler deploy`.
 - Tests: `cd relay && npm test`. `test/chip.test.mjs` runs chip.html's script in a vm with a do-nothing DOM.
 
 ## How the code is laid out (`chip.html`, one file, no dependencies)
 
-The worker's CSP only allows inline scripts, so everything is inline. Sections, in order:
+The relay serves it with a hash-based CSP (`relay/src/csp.mjs`): only the page's own inline `<script>` can run, so everything is in that one script, with no `src` scripts and no inline event handlers (`onclick=` attributes). Sections, in order:
 
 1. **constants**: colours, `HOP_DELAY`, `WAVE_OUT`, `EV_CAP` (60,000 events per session), `IDLE_AFTER`, `PRICES` (copied from `viewer.html`; keep them in step), `DISTRICTS` (angle, radius, cap; iPhone caps are 65%), `CELL`.
 2. **helpers**: `packets()` cuts text into 2 to 5 word phrase packets.

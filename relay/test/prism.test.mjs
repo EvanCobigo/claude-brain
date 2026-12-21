@@ -291,3 +291,159 @@ test("spires: reply packets leave through Claude spires and go straight into you
   const rts = ps.map((w) => api.routeOf(w)); assert.ok(rts.every((r) => r.map((x) => x[0]).join() === "c,p,y"));
   assert.ok(new Set(rts.map((r) => r[1][1])).size >= 2);
 });
+
+// ---------- security: the hash-based CSP lets the viewer's own script run, and nothing else ----------
+import fs from "node:fs";
+import crypto from "node:crypto";
+import { cspFor, inlineScripts } from "../src/csp.mjs";
+const VIEWER = fs.readFileSync(new URL("../src/viewer.html", import.meta.url), "utf8");
+test("CSP: script-src lists the sha256 of the viewer's one inline script and no 'unsafe-inline'", async () => {
+  const scripts = inlineScripts(VIEWER); assert.equal(scripts.length, 1, "one inline script");
+  const csp = await cspFor(VIEWER), want = crypto.createHash("sha256").update(scripts[0], "utf8").digest("base64");
+  const src = csp.split(";").map((x) => x.trim()).find((x) => x.startsWith("script-src"));
+  assert.equal(src, `script-src 'sha256-${want}'`); assert.ok(!/unsafe-inline/.test(src)); assert.ok(/connect-src 'self'/.test(csp)); assert.ok(/frame-ancestors 'none'/.test(csp));
+  // the browser hashes the text between the tags exactly: the same text the harness runs
+  assert.equal(scripts[0], VIEWER.match(/<script>([\s\S]*)<\/script>/)[1]);
+});
+test("CSP: no inline event handlers or javascript: URLs, which a hash-based policy would block", () => {
+  const markup = VIEWER.replace(/<script>[\s\S]*<\/script>/, "");
+  assert.ok(!/\son[a-z]+\s*=/i.test(markup), "no onclick= etc. in the markup"); assert.ok(!/javascript:/i.test(VIEWER));
+  const code = inlineScripts(VIEWER)[0]; assert.ok(!/\son(click|load|error|input)=["'`]/i.test(code), "the script builds no inline handlers either");
+});
+test("CSP: the worker and the dev relay both serve it", () => {
+  const w = fs.readFileSync(new URL("../src/worker.js", import.meta.url), "utf8"), d = fs.readFileSync(new URL("../dev-relay.mjs", import.meta.url), "utf8");
+  assert.ok(/cspFor\(viewer\)/.test(w) && !/script-src 'unsafe-inline'/.test(w)); assert.ok(/cspFor\(html\)/.test(d));
+});
+
+// ---------- polish: idle animation and bloom stay cheap ----------
+test("idle bob: one value per node per frame, the same as before (cached, not re-hashed)", () => {
+  api.setCurT(12.5); const a = api.idleBob("f:src/a.rs"), b = api.idleBob("f:src/a.rs"); assert.equal(a, b); assert.ok(Math.abs(a) <= .011);
+  api.setCurT(13.7); assert.notEqual(api.idleBob("f:src/a.rs"), a, "it moves with the frame time");
+  const tw = api.idleTw("sh:git", 40); assert.ok(tw >= 0 && tw <= .2);
+});
+test("bloom: only the brightest BLOOM_MAX requests of a frame are drawn (fewer on iPhone)", () => {
+  assert.ok(P.api.BLOOM_MAX < api.BLOOM_MAX);
+  const reqs = Array.from({ length: 500 }, (_, i) => [[0, 0], [1, 1, 1], 4, i / 500]), got = api.bloomPick(reqs);
+  assert.equal(got.length, api.BLOOM_MAX); assert.equal(got[0][3], 499 / 500); assert.equal(api.bloomPick(reqs.slice(0, 3)).length, 3);
+});
+test("satellite groups: files and folders hold 10 per node, tools 5", () => { assert.equal(api.satGroup("f:a.rs"), 10); assert.equal(api.satGroup("d:src"), 10); assert.equal(api.satGroup("sh:git"), 5); });
+
+// ---------- turn timeline ----------
+const prompt = (ts, text = "do it") => ev(ts, "UserPromptSubmit", { prompt: text });
+test("timeline: one tick per tool call of the latest turn, coloured by tool, red for failures, gaps for thinking and waiting", () => {
+  const S = run([prompt(100, "old turn"), pre(101, "Read", { file_path: "/r/x.rs" }, "o"), ev(102, "Stop"),
+    prompt(200), pre(210, "Read", { file_path: "/r/a.rs" }, "a"), post(212, "Read", { file_path: "/r/a.rs" }, "a"),
+    ev(215, "PermissionRequest", { tool_name: "Bash", tool_use_id: "b" }), pre(230, "Bash", { command: "cargo test" }, "b"), fail(240, "Bash", { command: "cargo test" }, "b", "boom"),
+    pre(250, "Edit", { file_path: "/r/a.rs", old_string: "a", new_string: "b" }, "c"), post(251, "Edit", { file_path: "/r/a.rs", old_string: "a", new_string: "b" }, "c"), ev(260, "Stop")]);
+  const tl = api.timeline(S, 999);
+  assert.equal(tl.t0, 200); assert.equal(tl.t1, 260); assert.ok(tl.done); assert.equal(tl.ticks.length, 3, "only this turn's calls");
+  same(tl.ticks.map((k) => k.kind), ["read", "fail", "file"]); assert.equal(tl.fails, 1);
+  assert.ok(Math.abs(tl.ticks[0].x0 - 10 / 60) < 1e-9 && Math.abs(tl.ticks[0].x1 - 12 / 60) < 1e-9);
+  const kinds = tl.gaps.map((g) => g.kind); assert.equal(kinds[0], "think"); assert.ok(kinds.includes("wait"), "the permission prompt is a wait");
+  const w = tl.gaps.find((g) => g.kind === "wait"); assert.ok(Math.abs(w.x0 - 15 / 60) < 1e-9 && Math.abs(w.x1 - 30 / 60) < 1e-9, "the wait runs from the prompt to the call");
+});
+test("timeline: a running turn ends at now, and a call still running reaches it", () => {
+  const S = run([prompt(100), pre(110, "Bash", { command: "sleep 99" }, "a")]); const tl = api.timeline(S, 130);
+  assert.equal(tl.t1, 130); assert.ok(!tl.done); assert.ok(tl.ticks[0].running); assert.equal(tl.ticks[0].x1, 1);
+  assert.equal(api.timeline(run([]), 10), null);
+});
+test("timeline: tapping a tick jumps the replay slider to it (clamped to the last hour)", () => {
+  const j = api.replayFor(1000 - 900, 1000); assert.equal(j.lag, 900); assert.equal(j.v, 750); assert.ok(!j.clamped);
+  const old = api.replayFor(0, 10000); assert.equal(old.lag, 3600); assert.equal(old.v, 0); assert.ok(old.clamped);
+  assert.equal(api.replayFor(999.5, 1000).lag, 2, "never closer to live than the slider allows");
+  same(["Read", "Edit", "Bash", "Grep", "WebFetch", "Agent", "mcp__x__y", "TodoWrite"].map(api.tickKind), ["read", "file", "sh", "find", "web", "agent", "mcp", "other"]);
+});
+
+// ---------- report card ----------
+const use = (ts, extra = {}) => [ts, { hook_event_name: "Usage", model: "claude-sonnet-5-5", message_id: "m" + ts, input: 1000, output: 1000, ...extra }];
+test("report: duration, tokens, dollars, files changed, tests, failures, longest thinking and subagents once the turn stops", () => {
+  const S = run([prompt(100), use(101), pre(130, "Edit", { file_path: "/r/a.rs", old_string: "x", new_string: "y\nz" }, "e"), post(131, "Edit", {}, "e"),
+    pre(140, "Bash", { command: "cargo test" }, "t"), post(150, "Bash", { command: "cargo test" }, "t", { stdout: "test result: ok. 7 passed; 0 failed" }),
+    pre(151, "Bash", { command: "nope" }, "f"), fail(152, "Bash", { command: "nope" }, "f", "not found"),
+    [153, { hook_event_name: "PreToolUse", tool_name: "Agent", tool_input: { description: "look", subagent_type: "Explore" }, tool_use_id: "ag" }], [154, { hook_event_name: "SubagentStart", agent_id: "x1", agent_type: "Explore" }],
+    [160, { hook_event_name: "SubagentStop", agent_id: "x1", agent_type: "Explore" }], post(161, "Agent", {}, "ag"), ev(170, "Stop")]);
+  const running = api.reportOf(run([prompt(100), pre(101, "Read", { file_path: "/r/a" }, "a")]), 200); assert.equal(running.state, "running");
+  const r = api.reportOf(S, 999);
+  assert.equal(r.state, "stopped"); assert.equal(r.secs, 70); assert.equal(r.tokens, 2000); assert.ok(r.usd > 0);
+  assert.equal(r.files, 1); assert.equal(r.plus, 2); assert.equal(r.minus, 1); assert.equal(r.testRuns, 1); assert.equal(r.passed, 7); assert.equal(r.failures, 1);
+  assert.equal(r.longestThink.secs, 30, "prompt at 100 to the first call at 130"); assert.equal(r.subagents, 1);
+  assert.equal(api.reportOf(run([prompt(100), ev(150, "SessionEnd")]), 999).state, "ended");
+});
+
+// ---------- stall detector ----------
+test("stall: a faint tag only when a running turn has had no event for 90 s, and not while it waits on you", () => {
+  assert.equal(api.STALL_SECS, 90);
+  const S = run([prompt(100), pre(110, "Bash", { command: "make" }, "a")]);
+  assert.equal(api.stallOf(S, 150), null); const st = api.stallOf(S, 205); assert.ok(st && st.secs === 95 && st.tool === "Bash");
+  assert.equal(api.stallOf(run([prompt(100), ev(110, "Stop")]), 500), null, "a finished turn is not stalled");
+  assert.equal(api.stallOf(run([prompt(100), ev(110, "PermissionRequest", { tool_name: "Bash" })]), 500), null, "waiting on you is not a stall");
+  assert.equal(api.stallOf(run([prompt(100), ev(110, "SessionEnd")]), 500), null);
+});
+
+// ---------- tool latency ----------
+test("latency: the 5 slowest calls, the average per tool, and calls over 30 s flagged (running ones too)", () => {
+  assert.equal(api.SLOW_SECS, 30);
+  const pairs = [prompt(1)]; let t = 10;
+  for (const [tool, secs] of [["Read", 1], ["Read", 3], ["Bash", 45], ["Bash", 5], ["Grep", 2], ["Bash", 31], ["Read", 2]]) { const id = "x" + t; pairs.push(pre(t, tool, { command: "c", file_path: "/r/f", pattern: "p" }, id), post(t + secs, tool, {}, id)); t += 100; }
+  pairs.push(pre(t, "WebFetch", { url: "https://a.b" }, "run"));
+  const L = api.latencyOf(run(pairs), t + 40);
+  same(L.slowest.map((c) => c.secs), [45, 31, 5, 3, 2]); assert.equal(L.over, 2);
+  const bash = L.perTool.find((x) => x.tool === "Bash"); assert.equal(bash.n, 3); assert.ok(Math.abs(bash.avg - 27) < 1e-9); assert.equal(bash.max, 45);
+  assert.equal(L.perTool[0].tool, "Bash", "slowest average first"); assert.equal(L.running.length, 1); assert.equal(L.running[0].tool, "WebFetch");
+});
+
+// ---------- cost by tool and subagent (an estimate) ----------
+test("cost by tool: a model call's cost is split over the tool calls it asked for; one that asked for none is reply / thinking", () => {
+  const S = run([prompt(1), use(10), pre(11, "Read", { file_path: "/r/a" }, "a"), pre(11, "Grep", { pattern: "x" }, "b"), post(12, "Read", {}, "a"), post(12, "Grep", {}, "b"),
+    use(20), pre(21, "Bash", { command: "ls" }, "c"), post(22, "Bash", {}, "c"), use(30), ev(31, "Stop"),
+    [40, { hook_event_name: "Usage", agent_id: "s1", agent_type: "Explore", model: "claude-sonnet-5-5", message_id: "sx", input: 1000, output: 1000 }], [41, { hook_event_name: "PreToolUse", agent_id: "s1", agent_type: "Explore", tool_name: "Glob", tool_input: { pattern: "*" }, tool_use_id: "g" }]]);
+  const c = api.costSplit(S), one = S.usage.get("main").cost / 3, by = (n) => c.tools.find((x) => x.name === n);
+  assert.ok(Math.abs(by("Read").usd - one / 2) < 1e-12 && Math.abs(by("Grep").usd - one / 2) < 1e-12); assert.ok(Math.abs(by("Bash").usd - one) < 1e-12);
+  assert.ok(Math.abs(by("reply / thinking").usd - one) < 1e-12); assert.equal(by("reply / thinking").calls, 0); assert.ok(by("Glob"), "a subagent's tool calls count too");
+  same(c.agents.map((a) => a.label), ["main", "Explore"]); assert.ok(Math.abs(c.total - S.usage.get("main").cost - S.usage.get("s1").cost) < 1e-12);
+  assert.ok(Math.abs(c.tools.reduce((x, t) => x + t.usd, 0) - c.total) < 1e-12, "every dollar is attributed once");
+});
+
+// ---------- attention alerts ----------
+test("attention: waiting on you, a limit hit and 3 failures in a row (each with a key, so a notification fires once)", () => {
+  const nowReal = Date.now() / 1000;
+  same(api.attentionOf(run([prompt(1)]), nowReal).map((a) => a.kind), []);
+  const w = api.attentionOf(run([prompt(1), ev(5, "PermissionRequest", { tool_name: "Bash", tool_use_id: "b" })]), nowReal); same(w.map((a) => a.kind), ["wait"]); assert.equal(w[0].key, "wait:5");
+  assert.equal(api.attentionOf(run([prompt(1), ev(5, "PermissionRequest", { tool_name: "Bash", tool_use_id: "b" }), pre(9, "Bash", { command: "x" }, "b")]), nowReal).length, 0, "answered: gone");
+  const lim = api.attentionOf(run([prompt(1), [nowReal - 60, { hook_event_name: "Limit", reset: nowReal + 3600 }]]), nowReal); same(lim.map((a) => a.kind), ["limit"]);
+  const f = [prompt(1)]; for (let i = 0; i < 3; i++) f.push(pre(10 + i, "Bash", { command: "x" + i }, "f" + i), fail(10.5 + i, "Bash", { command: "x" + i }, "f" + i, "no"));
+  same(api.attentionOf(run(f), nowReal).map((a) => a.kind), ["fails"]);
+  f.push(pre(20, "Bash", { command: "ok" }, "ok"), post(21, "Bash", { command: "ok" }, "ok")); assert.equal(api.attentionOf(run(f), nowReal).length, 0, "a success ends the streak");
+});
+
+// ---------- search ----------
+test("search: ticker rows, messages and nodes that match (case ignored), and matches are marked safely", () => {
+  const S = run([prompt(1, "Fix the LOGIN bug"), pre(2, "Read", { file_path: "/r/src/login.rs" }, "a"), pre(3, "Bash", { command: "cargo build" }, "b"), [4, { hook_event_name: "Typed", text: "The login works now", words: 4 }]]);
+  const h = api.searchHits(S, "Login");
+  assert.equal(h.msgs.length, 2); assert.ok(h.ticker.length >= 2); assert.ok(h.nodes.has("f:src/login.rs")); assert.ok(!h.nodes.has("sh:cargo"));
+  assert.equal(api.searchHits(S, "l"), null, "one letter is too short");
+  assert.equal(api.markQ("a <b>Login</b> login", "login"), "a &lt;b&gt;<mark>Login</mark>&lt;/b&gt; <mark>login</mark>");
+  assert.equal(api.markQ("<x>", ""), "&lt;x&gt;");
+});
+
+// ---------- export ----------
+test("export: the markdown summary carries the report, the files, the slowest calls and the cost estimate", () => {
+  const S = run([prompt(100, "Add OAuth"), use(101), pre(110, "Edit", { file_path: "/r/src/a.rs", old_string: "x", new_string: "y" }, "e"), post(111, "Edit", {}, "e"),
+    pre(112, "Bash", { command: "cargo test" }, "t"), post(150, "Bash", { command: "cargo test" }, "t", { stdout: "test result: ok. 3 passed; 0 failed" }), ev(160, "Stop")]);
+  const md = api.summaryMd(S, "session-abcdef12", 999);
+  assert.ok(md.startsWith("# claude-brain session abcdef12")); assert.ok(md.includes("**Goal:** Add OAuth")); assert.ok(md.includes("`src/a.rs` +1 −1"));
+  assert.ok(md.includes("38.0 s · Bash · cargo test")); assert.ok(md.includes("## Cost by tool (estimate)")); assert.ok(/\*\*Tests:\*\* 1\/1 runs green, 3 passed/.test(md)); assert.ok(md.includes("**State:** stopped"));
+});
+
+// ---------- file history drawer ----------
+test("file history: every action on a file node, newest last, capped at 200 per node (the card keeps its last 5)", () => {
+  const pairs = [prompt(1)]; for (let i = 0; i < 230; i++) pairs.push(pre(10 + i, i % 2 ? "Read" : "Edit", { file_path: "/r/a.rs", old_string: "a", new_string: "b" }, "h" + i));
+  pairs.push(pre(300, "Grep", { pattern: "fn a" }, "g"), post(301, "Grep", { pattern: "fn a" }, "g", { filenames: ["/r/a.rs"] }));
+  pairs.push([302, { hook_event_name: "PreToolUse", agent_id: "s9", agent_type: "Plan", tool_name: "Read", tool_input: { file_path: "/r/a.rs" }, tool_use_id: "z" }]);
+  const S = run(pairs), n = node(S, "f:a.rs");
+  assert.equal(api.FILE_LOG_MAX, 200); assert.equal(n.log.length, 200); assert.equal(n.hist.length, 5);
+  assert.ok(n.log.some((r) => /^grep hit/.test(r[1])), "a grep hit is in it"); const last = n.log[n.log.length - 1]; assert.equal(last[2], "s9", "each row names its agent");
+  assert.equal(node(S, "sh:cargo"), undefined); assert.equal(node(run([pre(1, "Bash", { command: "ls -l" }, "a")]), "sh:ls").log, undefined, "only files keep a drawer");
+  const F = run([pre(1, "Edit", { file_path: "/r/b.rs", old_string: "a", new_string: "b" }, "a"), fail(2, "Edit", { file_path: "/r/b.rs", old_string: "a", new_string: "b" }, "a", "old_string not found")]);
+  assert.ok(node(F, "f:b.rs").log.some((r) => /^✗ Edit: old_string not found/.test(r[1])), "a failure on the file is in it");
+});

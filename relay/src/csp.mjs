@@ -1,0 +1,31 @@
+// The viewer's Content-Security-Policy: scripts run only if their text hashes to one listed here, so no
+// 'unsafe-inline' for scripts. The hash is taken from the served page itself, so it always matches the
+// viewer that is deployed. Used by the worker, the dev relay and the tests.
+
+// the text of every inline <script> (no src) in a page, exactly as the browser hashes it
+export function inlineScripts(html) {
+  const out = [];
+  for (const m of String(html).matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/gi)) if (!/\bsrc\s*=/i.test(m[1] || "")) out.push(m[2]);
+  return out;
+}
+
+export async function sha256b64(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  let s = ""; for (const b of new Uint8Array(buf)) s += String.fromCharCode(b);
+  return btoa(s);
+}
+
+export async function cspFor(html) {
+  const hashes = await Promise.all(inlineScripts(html).map(sha256b64));
+  return [
+    "default-src 'self'",
+    "script-src " + (hashes.length ? hashes.map((h) => `'sha256-${h}'`).join(" ") : "'none'"),
+    "style-src 'unsafe-inline'",   // inline style attributes and the one <style> block; no script can run through them
+    "img-src 'self' blob: data:",
+    "connect-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+  ].join("; ");
+}

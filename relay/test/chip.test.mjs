@@ -82,3 +82,12 @@ test("a district past its cap drops its least recently used block", () => {
   const mcp = [...C.M.blocks.values()].filter((b) => b.d.id === "mcp");
   assert.equal(mcp.length, C.DIST.mcp.cells.length); assert.ok(!C.M.blocks.has("t:mcp:mcp__x__t0"));
 });
+test("the chip page runs under the relay's hash-based CSP: one inline script, no inline handlers, no src scripts", async () => {
+  const { inlineScripts, cspFor } = await import("../src/csp.mjs");
+  const html = fs.readFileSync(new URL("../src/chip.html", import.meta.url), "utf8");
+  assert.equal(inlineScripts(html).length, 1);
+  assert.ok(!/<script[^>]*\bsrc=/i.test(html));
+  assert.ok(!/\son[a-z]+\s*=\s*["']/i.test(html.replace(/<script>[\s\S]*<\/script>/, "")), "no inline event handler attributes");
+  assert.ok(!/\son[a-z]+=["']/i.test(inlineScripts(html)[0].match(/`[^`]*`/g)?.join("") || ""), "no handlers in generated HTML");
+  assert.match(await cspFor(html), /script-src 'sha256-[A-Za-z0-9+/=]+'/);
+});

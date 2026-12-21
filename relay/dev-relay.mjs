@@ -4,14 +4,17 @@
 //   claude-brain demo-feed http://127.0.0.1:8787 --key x --speed 4
 import http from "node:http";
 import fs from "node:fs";
+import { cspFor } from "./src/csp.mjs";
 
 const port = +(process.argv[2] || 8787), rows = [];
 const viewer = new URL("./src/viewer.html", import.meta.url), extra = Object.fromEntries(process.argv.slice(3).map((a) => a.split("=")));
 http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
   const json = (data, status = 200) => { res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(data)); };
-  if (req.method === "GET" && url.pathname === "/") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }); return res.end(fs.readFileSync(viewer)); }
-  if (req.method === "GET" && url.pathname === "/chip") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }); return res.end(fs.readFileSync(new URL("./src/chip.html", import.meta.url))); }
+  if (req.method === "GET" && url.pathname === "/") { const html = fs.readFileSync(viewer, "utf8");   // the same hash-based CSP as the worker
+    cspFor(html).then((csp) => { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache", "Content-Security-Policy": csp }); res.end(html); }); return; }
+  if (req.method === "GET" && url.pathname === "/chip") { const html = fs.readFileSync(new URL("./src/chip.html", import.meta.url), "utf8");   // same CSP as the worker
+    cspFor(html).then((csp) => { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache", "Content-Security-Policy": csp }); res.end(html); }); return; }
   if (req.method === "GET" && /^\/factory\/[\w.-]*$/.test(url.pathname)) { // the factory prototypes (src/factory)
     const f = new URL("./src/factory/" + (url.pathname.slice(9) || "index.html"), import.meta.url);
     if (!fs.existsSync(f)) return json({ error: "not found" }, 404);
