@@ -1,8 +1,8 @@
 # Handoff: the chip view (`relay/src/chip.html`)
 
-**Status:** working first version, on branch `claude/relaxed-ride-xhnf53`. It has been tested with the built-in demo and with made-up events through the dev relay. It has not yet been tested on a real Claude Code session or a real iPhone (only Playwright's iPhone 13 emulation). `viewer.html` is unchanged.
+**Status:** second version: the board turns and zooms, search hits link to their files, artifacts are built on screen, and there is a factory inside the chip. Tested with the built-in demo, `claude-brain demo-feed` and replayed real transcripts through the dev relay, in Chromium at desktop size and with iPhone 13 emulation. Not yet on a real iPhone, nor on a live hooked session. `viewer.html` is unchanged.
 
-![desktop and iPhone](../screenshots/chip-side-by-side.png)
+![board and factory, desktop and iPhone](../screenshots/chip-factory-side-by-side.png)
 
 ## What it is
 
@@ -29,6 +29,12 @@ The user picked sketch **E · chip** from the five factory prototypes in `relay/
   - Transcript side panel (right on desktop, bottom sheet on iPhone): the only place prompt and reply text is shown.
   - Collapsible legend.
 - **Tap anything:** tap a block, subagent chip, Claude's chip or you to see its last five actions. There is no hover handler.
+- **Turning and zooming:** drag to turn and tilt; wheel, pinch or +/− to zoom (up to 26×); twist with two fingers; shift-drag or two fingers to move; ⟳ turns the board by itself; ⌂ resets. Keys: arrows, `+` `-` `0`, `f` for the factory, Escape to leave.
+- **Search hits:** when a Grep, Glob or `grep`/`rg` command returns, streaks run from its pattern's dot to every file it matched (up to 14 lit, 60 linked), and a faint link stays; tapping the search or the file lights it. A matched file without a block gets one only while the files district has room (at most 8 new per search), so hits never push out a file in use. Hits are counted apart from uses.
+- **Inside Claude (the factory):** zoom into the chip past 4× (or double-tap it, or "factory ▸") and the lid lifts off a workshop of small helmeted workers. Each job is a real event: prompt crates on the inbound belt, the engine running while Claude thinks, folders fetched from the archive on Read, edits hammered in the workshop, levers for the shell, a dish, a switchboard and a book stand, helpers leaving by the gate for each subagent, pink parcels for replies, a red lamp and a repair worker on failures, and a tank for the context. With no work they rest. Tap a worker or station for its last five jobs.
+- **Artifacts:** a page is assembled above the chip while the tool runs, then flies to a gallery by "you". Publishing it again re-scans it as v2, v3; a failure cracks it.
+- **Around "you":** todos, permissions, questions (header only) and PRs.
+- **Board life:** changed functions and test cases as dots by their file, commits on a branch line (a push sends them off), cracking deleted files, a ring round background commands, a small machine per district that moves only when it acts, +/− bars for larger edits, a scan line on compaction, a ripple on Stop, a red rim after three failures in a row.
 - **Idle:** with no events for 5 minutes, the board dims and shows "idle · last activity 12m ago".
 
 ## How to run it
@@ -55,7 +61,10 @@ The relay serves it with a hash-based CSP (`relay/src/csp.mjs`): only the page's
 7. **drawing**: `frame()` draws the background, then lanes and traces, then blocks, subagents, chip and you sorted back to front by `u+v`, then streaks with `lighter` blending. `drawChip()` draws the chip.
 8. **panels**: `hud()`, `drawLog()`, legend, and the tap card (`card()`; hit-testing uses projected block tops).
 9. **sessions and feed**: `addRow()`, `show(sid)` (rebuilds the model from that session's history), `follow()`, `poll(key)` (pages `/events?since=` until done, then polls every second).
-10. **`demo()`**: a made-up session sent through `addRow()`, with Usage, subagents, failures and replies.
+10. **`demo()`**: a made-up session sent through `addRow()`, with Usage, subagents, failures, search results and replies, plus each module's own `demo()` scenes in turn.
+11. **modules** (between `// ---------- MODULES` and `// ---------- start`): `life`, `yours` and `factory`, each in its own block, pushed to `MODS`. The hooks (`state`, `event`, `ground`, `items`, `over`, `interior`, `pick`, `demo`) are described at `const MODS`. Session state lives in `M.ext[id]`; a module that throws is logged once and never stops the feed.
+
+**Camera:** `aim` is where the hands put it, `cam` follows, `setP()` turns it into the numbers `proj()` uses, and `inside` (0 to 1) is how far the chip has opened. Draw only through `proj()`/`box()`, sort by `depth()`, and use `P.fu`/`P.fv` for which side faces show. The factory uses the chip's own floor (`proj(a*.11, b*.11, c*.11)`), so zooming in is seamless. `hitFiles()` reads a search's matches from `filenames` or, for Grep's content and count modes and shell searches, from the text.
 
 ## Decisions made so far
 
@@ -65,15 +74,12 @@ The relay serves it with a hash-based CSP (`relay/src/csp.mjs`): only the page's
 
 ## Not done yet (suggested order)
 
-1. **Try it on a real session and a real iPhone.** Watch for: the streak count on busy sessions (capped at 600 live streaks), labels overlapping in the files district, and whether the files cap (64 desktop / 42 iPhone) is too small for big repos.
-2. **Search hits:** link Grep/Glob to the files they matched (parse `PostToolUse.tool_response`, as `viewer.html` does), as streaks from the search block to each file block.
-3. **Satellites:** command flags, search patterns, functions changed and test cases, as tiny pads beside their block. Flags are already collected (`block.flags`) and shown in the tap card.
-4. **You-district nodes:** todo items, permissions (allowed/denied), questions and PRs, as small blocks in the you district (`viewer.html`'s logic for these can be ported).
-5. **Git:** branch blocks and commit satellites; deleted files (`rm`, `git rm`) crack and fade.
-6. **5-hour gauge and limit warning** (both labelled estimates), using the same method as the README.
-7. **Ambient replay** of the day when no session is running (it only dims now), and a replay slider.
-8. **Folder grouping** inside the files district (sub-clusters per folder) once real sessions show whether it's needed.
-9. Optionally, a link between `/` and `/chip` so either view can be reached from the other.
+1. **Try it on a live hooked session and a real iPhone:** frame rate in the factory, overlapping labels in the files district, and whether the files cap (64 desktop / 42 iPhone) is enough for big repos.
+2. **5-hour gauge and limit warning** (both labelled estimates), using the same method as the README.
+3. **Ambient replay** of the day when no session is running (it only dims now), and a replay slider.
+4. **Folder grouping** inside the files district, if real sessions show it's needed.
+
+Known limits: a quiet commit (`git commit -q`) prints no hash, so it isn't drawn; `rm` with globs is ignored; a background command that ends silently keeps its ring until SessionEnd; a subagent's own tool calls blink on the foreman's board but aren't acted out in the factory.
 
 ## Files touched on this branch
 

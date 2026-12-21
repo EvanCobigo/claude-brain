@@ -11,7 +11,7 @@ function load() {
   const ctx = vm.createContext({ document: { getElementById: stub, createElement: stub, body: stub(), documentElement: stub(), activeElement: null }, location: { hash: "", search: "", pathname: "/chip" }, localStorage: { getItem: () => null, setItem() {} }, history: { replaceState() {} },
     innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1, addEventListener() {}, setTimeout() {}, setInterval() {}, requestAnimationFrame() {}, performance: { now: () => 0 },
     URLSearchParams, URL, Date, Math, console, fetch: async () => ({}) });
-  const api = vm.runInContext(src + "\n;({ targets, route, packets, apply, newModel, price, DIST, CHIP, get M() { return M; }, set M(m) { M = m; } })", ctx);
+  const api = vm.runInContext(src + "\n;({ targets, route, packets, apply, newModel, price, DIST, CHIP, MODS, hitFiles, zoomAt, goInside, proj, depth, moveCam, cam, aim, setP, get inside() { return inside; }, get P() { return P; }, now: () => now, get M() { return M; }, set M(m) { M = m; } })", ctx);
   return api;
 }
 const plain = (x) => JSON.parse(JSON.stringify(x));
@@ -81,6 +81,240 @@ test("a district past its cap drops its least recently used block", () => {
   for (let i = 0; i <= cap; i++) C.apply({ ts: 10 + i, event: { hook_event_name: "PreToolUse", tool_name: "mcp__x__t" + i, tool_input: {} } }, false);
   const mcp = [...C.M.blocks.values()].filter((b) => b.d.id === "mcp");
   assert.equal(mcp.length, C.DIST.mcp.cells.length); assert.ok(!C.M.blocks.has("t:mcp:mcp__x__t0"));
+});
+const post = (tool_name, tool_input, tool_response, extra = {}) => ({ ts: 1001, event: { hook_event_name: "PostToolUse", tool_name, tool_input, tool_response, session_id: "s", cwd: "/r", ...extra } });
+test("a search's matched files are read from every shape of result", () => {
+  const f = (...a) => plain(C.hitFiles(...a)).map((x) => [x.path, x.n]);
+  assert.deepEqual(f("Grep", { pattern: "x" }, { mode: "files_with_matches", filenames: ["/r/a.rs", "src/b.rs"] }, "/r"), [["/r/a.rs", 1], ["/r/src/b.rs", 1]]);
+  assert.deepEqual(f("Grep", { pattern: "x" }, { mode: "content", filenames: [], content: "src/a.rs:3:let x\nsrc/a.rs:9:x\nb.md:1:x: y.z" }, "/r"), [["/r/src/a.rs", 2], ["/r/b.md", 1]]);
+  assert.deepEqual(f("Grep", { pattern: "x" }, { mode: "count", content: "a.rs:12" }, "/r"), [["/r/a.rs", 1]]);
+  assert.deepEqual(f("Grep", { pattern: "x", path: "/r/one.rs" }, { mode: "content", content: "4:x\n9:x" }, "/r"), [["/r/one.rs", 2]]);
+  assert.deepEqual(f("Glob", { pattern: "*.rs" }, "/r/a.rs\n/r/b.rs", "/r").length, 2);
+  assert.deepEqual(f("Bash", { command: "cd x && rg -n foo" }, { stdout: "./src/a.rs:3:foo" }, "/r"), [["/r/src/a.rs", 1]]);
+  assert.deepEqual(f("Bash", { command: "cargo test | grep FAILED" }, { stdout: "src/a.rs:3:FAILED" }, "/r"), [], "grep over a pipe searched no files");
+  assert.deepEqual(f("Read", { file_path: "/r/a.rs" }, { filenames: ["/r/a.rs"] }, "/r"), []);
+  for (const junk of [undefined, null, 5, "", [], [null], { filenames: [null, 3] }]) assert.deepEqual(f("Grep", {}, junk, "/r"), []);
+});
+test("a search links its block, through the pattern's pad, to each file it matched", () => {
+  C.M = C.newModel("s");
+  C.apply(pre("Read", { file_path: "/r/a.rs" }), false);
+  C.apply(pre("Grep", { pattern: "foo" }, { tool_use_id: "g" }), false);
+  C.apply(post("Grep", { pattern: "foo" }, { filenames: ["/r/a.rs", "/r/new.rs"] }, { tool_use_id: "g" }), false);
+  const g = C.M.blocks.get("t:search:Grep"), a = C.M.blocks.get("f:/r/a.rs");
+  assert.equal(a.hits, 1); assert.equal(a.uses, 1, "a hit is not a use"); assert.equal(a.reads, 1);
+  assert.ok(C.M.blocks.has("f:/r/new.rs")); assert.equal(g.pads.get("foo").n, 2);
+  const l = [...C.M.links.values()]; assert.equal(l.length, 2); assert.ok(l.every((x) => x.a === g && x.pad === g.pads.get("foo")));
+  assert.deepEqual(plain(l[0].route.at(-1)), [a.u, a.v]);
+});
+test("search hits never push out a file block that is in use", () => {
+  C.M = C.newModel("s"); const cap = C.DIST.files.cells.length;
+  for (let i = 0; i < cap - 2; i++) C.apply(pre("Read", { file_path: `/r/f${i}.rs` }), false);
+  C.apply(post("Grep", { pattern: "x" }, { filenames: Array.from({ length: 30 }, (_, i) => `/r/n${i}.rs`) }), false);
+  assert.equal([...C.M.blocks.values()].filter((b) => b.d.id === "files").length, cap);
+  for (let i = 0; i < cap - 2; i++) assert.ok(C.M.blocks.has(`f:/r/f${i}.rs`));
+});
+test("turning keeps the nearest block in front; the point under the fingers stays put while zooming; the chip opens", () => {
+  const set = (o) => { Object.assign(C.aim, { yaw: 0, tilt: 0, zoom: 1, px: 0, py: 0 }, o); Object.assign(C.cam, C.aim); C.setP(); };
+  const f = { u: .5, v: .5 }, k = { u: -.5, v: -.5 };
+  C.P.base = 400; C.P.tilt0 = .5; C.P.bx = 500; C.P.by = 400;
+  set({}); assert.ok(C.depth(f) > C.depth(k)); set({ yaw: Math.PI }); assert.ok(C.depth(f) < C.depth(k)); assert.ok(C.proj(.5, .5)[1] < C.proj(-.5, -.5)[1]);
+  set({ yaw: .4, zoom: 2 }); const q = [.2, .3], before = C.proj(...q); C.zoomAt(1.3, ...before); set({ ...C.aim }); const after = C.proj(...q);
+  assert.ok(Math.hypot(after[0] - before[0], after[1] - before[1]) < .01);
+  set({}); assert.equal(C.inside, 0); C.goInside(true); set({ ...C.aim }); assert.equal(C.inside, 1);
+  C.goInside(false); set({ ...C.aim }); assert.equal(C.inside, 0);
+});
+test("a module that throws never stops the event stream", () => {
+  const bad = { id: "bad", event() { throw new Error("boom"); } }; C.MODS.push(bad); const err = console.error; console.error = () => {};
+  C.M = C.newModel("s"); C.apply(pre("Read", { file_path: "/r/a.rs" }), false); console.error = err; C.MODS.splice(C.MODS.indexOf(bad), 1);
+  assert.equal(C.M.blocks.size, 1);
+});
+// ---- module: life
+// ---------- life module: tests, git, deletions, background commands, machines, weather
+{
+  const life = () => C.M.ext.life, mod = C.MODS.find((m) => m.id === "life"); let n = 0;
+  const fresh = () => { C.M = C.newModel("s"); };
+  const call = (tool_name, tool_input, tool_response, { live = false, ts = 1000, error, id = "L" + ++n } = {}) => {
+    C.apply({ ts, event: { hook_event_name: "PreToolUse", tool_use_id: id, tool_name, tool_input, cwd: "/r" } }, live);
+    C.apply({ ts: ts + 1, event: { hook_event_name: error != null ? "PostToolUseFailure" : "PostToolUse", tool_use_id: id, tool_name, tool_input, cwd: "/r", ...(error != null ? { error } : { tool_response }) } }, live); return id; };
+  const bash = (command, out = "", o) => call("Bash", { command }, { stdout: out, stderr: "" }, o);
+  const file = (p) => C.M.blocks.get("f:/r/" + p);
+
+  test("life: test output of cargo, node, TAP, pytest and jest is read, with its totals", () => {
+    const r = (t) => { const x = mod._.testRun(t); return [x.list.map((y) => y.name + (y.ok ? "+" : "-")).join(" "), x.pass, x.fail]; };
+    assert.deepEqual(plain(r("     Running unittests src/lib.rs (t)\ntest usage::tests::adds ... ok\ntest b ... FAILED\ntest result: FAILED. 1 passed; 1 failed; 0 ignored")), ["adds+ b-", 1, 1]);
+    assert.deepEqual(plain(r("✔ reads a file (1.25ms)\n✖ breaks (0.3ms)\nℹ pass 1\nℹ fail 1\n✖ failing tests:\n✖ breaks (0.3ms)")), ["reads a file+ breaks-", 1, 1]);
+    assert.deepEqual(plain(r("ok 1 - one\nnot ok 2 - two\n# pass 1\n# fail 1")), ["one+ two-", 1, 1]);
+    assert.deepEqual(plain(r("tests/test_a.py::test_x PASSED [50%]\ntests/test_a.py::test_y[1] FAILED\n=== 1 failed, 1 passed in 0.10s ===")), ["test_x+ test_y-", 1, 1]);
+    assert.deepEqual(plain(r("PASS src/a.test.js\n  ✓ adds (2 ms)\nTests:       1 passed, 1 total")), ["adds+", 1, 0]);
+  });
+  test("life: an edit's functions and a run's test cases become pads on their file", () => {
+    fresh(); call("Edit", { file_path: "/r/src/a.rs", old_string: "fn old() {}", new_string: "fn renamed() {}" }, {});
+    assert.deepEqual([...file("src/a.rs").pads.keys()].sort(), ["old", "renamed"]);
+    bash("cargo test", "Running tests/p.rs (x)\ntest good ... ok\ntest result: ok. 1 passed; 0 failed");
+    call("Bash", { command: "cargo test" }, null, { error: "Exit code 101\nRunning tests/p.rs (x)\ntest good ... FAILED" });
+    const pads = file("tests/p.rs").pads; assert.equal(pads.size, 1); assert.equal(pads.get("good").kind, "test"); assert.equal(pads.get("good").fcol, "#ff5546");
+  });
+  test("life: a unit test is only placed on a file that has a block, never on a guess", () => {
+    fresh(); call("Read", { file_path: "/r/src/usage.rs" }, {});
+    bash("cargo test", "Running unittests src/main.rs (x)\ntest usage::tests::dedupes ... ok\ntest other::tests::nope ... ok");
+    assert.ok(file("src/usage.rs").pads.has("dedupes")); assert.ok(!file("src/main.rs")); assert.ok(!file("src/other.rs"));
+  });
+  test("life: commits are strung on their branch in order, with the staged files; a push marks them", () => {
+    fresh(); call("Edit", { file_path: "/r/a.rs", old_string: "a", new_string: "b" }, {}); call("Write", { file_path: "/r/b.rs", content: "x" }, { type: "create" });
+    bash("git add a.rs && git commit -m 'One'", "[main 1111111] One\n 1 file changed"); bash("git commit -am \"$(cat <<'EOT'\nTwo; rm a.rs\nEOT\n)\" && git push", "[main 2222222] Two\nabc1234..2222222  main -> main");
+    const br = life().branches.get("main"); assert.deepEqual(plain(br.commits.map((c) => [c.hash, c.files])), [["1111111", ["f:/r/a.rs"]], ["2222222", ["f:/r/b.rs"]]]);
+    assert.ok(br.commits.every((c) => c.pushed)); assert.ok(br.commits[0].u < br.commits[1].u); assert.ok(file("a.rs"), "a heredoc's text is not a command");
+    const card = br.commits[0].card(); assert.match(card.h, /1111111 · One/); assert.match(card.m, /main · pushed/); assert.equal(card.rows[0][1], "a.rs");
+    bash("git commit --amend --no-edit", "[main 3333333] Two"); assert.deepEqual(plain(br.commits.map((c) => c.hash)), ["1111111", "3333333"]); assert.equal(br.commits[1].pushed, null);
+    bash("git push --dry-run", "x"); assert.equal(br.commits[1].pushed, null); bash("git commit -m x", "nothing to commit"); assert.equal(br.commits.length, 2);
+  });
+  test("life: rm removes the block and frees its cell; a failed rm does not; the file can come back", () => {
+    fresh(); for (const p of ["a.rs", "d/x.rs", "d/y.rs"]) call("Read", { file_path: "/r/" + p }, {});
+    const used = () => C.M.cells.files.filter(Boolean).length; assert.equal(used(), 3);
+    call("Bash", { command: "rm a.rs" }, null, { error: "no" }); assert.ok(file("a.rs"));
+    bash("rm a.rs"); assert.ok(!file("a.rs")); assert.equal(used(), 2); assert.equal(life().ghosts.length, 0, "history has no animation");
+    bash("cd d && rm x.rs"); assert.ok(!file("d/x.rs")); assert.ok(file("d/y.rs")); bash("rm -rf d", "", { live: true }); assert.equal(used(), 0); assert.equal(life().ghosts.length, 1);
+    call("Write", { file_path: "/r/a.rs", content: "x" }, {}); assert.ok(file("a.rs")); bash("git rm --cached a.rs"); assert.ok(file("a.rs"));
+  });
+  test("life: background commands run until they are stopped, killed or finished", () => {
+    fresh(); const bg = () => life().bg.size;
+    call("Bash", { command: "npm run dev", run_in_background: true }, { backgroundTaskId: "b1" }); bash("node s.mjs > log 2>&1 &"); bash("ls 2>&1 && ls"); assert.equal(bg(), 2);
+    call("TaskStop", { task_id: "b1" }, {}); assert.equal(bg(), 1); assert.equal([...life().bg.values()][0].key, "t:shell:node"); bash("pkill -f other"); assert.equal(bg(), 1); bash("kill 1234"); assert.equal(bg(), 0);
+    call("Bash", { command: "sleep 9", run_in_background: true }, "Command running in background with ID: b7"); C.apply({ ts: 2000, event: { hook_event_name: "UserPromptSubmit", prompt: "<task-notification><task-id>b7</task-id><status>completed</status></task-notification>" } }, false); assert.equal(bg(), 0);
+  });
+  test("life: edits are measured from the patch, or from what changed in the text", () => {
+    const s = mod._.editSize; assert.deepEqual(plain(s("Edit", {}, { structuredPatch: [{ lines: ["+a", "+b", "-c", " d"] }] })), { add: 2, del: 1 });
+    assert.deepEqual(plain(s("Edit", { old_string: "a\nb\nc", new_string: "a\nx\ny\nc" }, null)), { add: 2, del: 1 }); assert.deepEqual(plain(s("Write", { content: "a\nb\n" }, { type: "create" })), { add: 2, del: 0 });
+    assert.deepEqual(plain(s("Write", { content: "a\nb\n" }, "The file has been updated")), { add: 0, del: 0 });
+  });
+  test("life: weather follows compactions and failures in a row; machines count their district", () => {
+    fresh(); const use = (id, cr, ts) => C.apply({ ts, event: { hook_event_name: "Usage", message_id: id, model: "claude-opus-5-5", input: 1, output: 1, cache_read: cr } }, false);
+    use("a", 150000, 10); use("b", 140000, 20); assert.equal(life().compacts, 0); C.apply({ ts: 30, event: { hook_event_name: "PreCompact" } }, false); use("c", 30000, 40); assert.equal(life().compacts, 1); use("d", 160000, 500); use("e", 20000, 600); assert.equal(life().compacts, 2);
+    for (let i = 0; i < 3; i++) call("Bash", { command: "x" }, null, { error: "e" }); assert.equal(life().fails, 3); call("Grep", { pattern: "x" }, {}); assert.equal(life().fails, 0); assert.equal(life().mach.search.n, 1); assert.equal(life().mach.search.busy.size, 0);
+  });
+  test("life: malformed events never throw, live or from history", () => {
+    fresh(); const cx = { ag: "main", sub: false }, junk = [undefined, null, "", 5, [], [null, "x", { text: 3 }], { stdout: 4 }, { structuredPatch: [null, { lines: null }] }, { file: null }, "{bad", "{\"stdout\":null}"];
+    const inputs = [undefined, null, {}, { command: 5 }, { command: "git commit -m \"x && rm" }, { command: "git" }, { command: "rm && kill && cargo test" }, { command: "rm -rf / * ~ ." }, { file_path: 7 }, { file_path: "/r/a_test.rs", edits: [null], content: 9 }, { file_path: "/r/a.rs", edits: "x", new_string: {} }];
+    for (const live of [false, true]) for (const tool_name of [undefined, "Bash", "Edit", "MultiEdit", "Write", "Read", "TaskStop", "TaskOutput"]) for (const tool_input of inputs) for (const tool_response of junk) for (const hook_event_name of ["PreToolUse", "PostToolUse", "PostToolUseFailure"]) mod.event({ hook_event_name, tool_name, tool_input, tool_response, error: tool_response }, 1, live, cx);
+    for (const e of [{}, { hook_event_name: "Usage" }, { hook_event_name: "Git", branch: 4 }, { hook_event_name: "UserPromptSubmit", prompt: "<task-id>" }]) mod.event(e, 1, true, cx);
+    assert.ok(life().fx.length <= 20); assert.ok(life().ghosts.length <= 12); C.M = C.newModel("s"); mod.ground(.016, 1); mod.items(1); mod.over(.016, 1);
+  });
+}
+// ---- module: yours
+// ---- yours: pages made for you, todos, permissions, questions, pull requests
+{
+  const ID = "01234567-89ab-4def-8123-456789abcdef", S = () => C.M.ext.yours;
+  const ev = (hook_event_name, e = {}, live = false, ts = 1000) => C.apply({ ts, event: { hook_event_name, session_id: "s", cwd: "/r", ...e } }, live);
+  const use = (tool_name, tool_input, id, response, live) => { ev("PreToolUse", { tool_name, tool_input, tool_use_id: id }, live); if (response !== undefined) ev("PostToolUse", { tool_name, tool_input, tool_use_id: id, tool_response: response }, live); };
+  const fresh = () => { C.M = C.newModel("s"); };
+  const draw = () => { const m = C.MODS.find((x) => x.id === "yours"); m.ground(.016, 1000); const it = m.items(1000); for (const o of it) { o.draw(.016, 1000); const c = o.card(); assert.equal(typeof c.h, "string"); assert.ok(c.rows.length <= 5); } m.over(.016, 1000); return it; };
+
+  test("yours: a published page joins the gallery, and publishing it again makes it v2, by slug, url, file or title", () => {
+    fresh(); use("mcp__claude-artifacts__publish_version", { title: "Report", content: "x" }, "a", [{ type: "text", text: JSON.stringify({ slug: ID, title: "Report" }) }]);
+    assert.equal(S().arts.length, 1); assert.equal(S().arts[0].n, 1); assert.equal(S().arts[0].a, null);
+    use("mcp__claude-artifacts__edit_version", { slug: ID, edits: [] }, "b", "ok"); assert.equal(S().arts[0].n, 2);
+    use("Artifact", { url: "https://claude.ai/artifact/" + ID + "?x=1", file_path: "/r/p.html" }, "c", "Published"); assert.equal(S().arts[0].n, 3);
+    use("Artifact", { file_path: "/r/p.html" }, "d", { url: "https://claude.ai/artifact/" + ID }); assert.equal(S().arts[0].n, 4);
+    use("mcp__my_artifacts__publish_files", { title: "report", files: [{ as: "index.html", path: "/r/q/index.html" }] }, "e", {}); assert.equal(S().arts[0].n, 5);
+    assert.equal(S().arts.length, 1); assert.ok(S().arts[0].card().m.includes("version 5"));
+  });
+  test("yours: the result can show that a page is new, or that it is one we have", () => {
+    fresh(); const other = ID.replace("0", "f");
+    use("Artifact", { title: "A" }, "a", { slug: ID }); use("Artifact", { title: "A" }, "b", { slug: other }); assert.equal(S().arts.length, 2);
+    use("Artifact", { file_path: "/r/zzz.html" }, "c", { slug: ID }); assert.equal(S().arts.length, 2); assert.equal(S().arts[0].n, 2);
+    use("mcp__claude-artifacts__create_from_type", { slug: ID, title: "From a type" }, "d", { slug: other.replace("1", "e") }); assert.equal(S().arts.length, 3); // that slug is the type's
+  });
+  test("yours: only calls that make something count; kinds differ", () => {
+    fresh(); use("mcp__claude-artifacts__read_artifact", { slug: ID }, "a", {}); use("mcp__Claude_Docs__create", { object: "utterance", container: { kind: "project", id: "d1" }, payload: "hi" }, "b", {}); use("Artifact", { action: "list" }, "c", {});
+    assert.equal(S().arts.length, 0);
+    use("mcp__Claude_Docs__batch", { batch: [], container: { kind: "project", create: { name: "Plan" } } }, "d", {}); use("SendUserFile", { files: ["/r/a.png", "/r/b.png"] }, "e", {}); use("SendUserFile", { files: ["/r/a.csv"] }, "f", {});
+    assert.deepEqual(plain(S().arts.map((a) => [a.title, a.kind])), [["Plan", "doc"], ["a.png +1", "image"], ["a.csv", "file"]]);
+  });
+  test("yours: a failed or refused call leaves no page, a failed update leaves the version", () => {
+    fresh(); use("Artifact", { title: "A" }, "a"); assert.equal(S().calls.size, 1); ev("PostToolUseFailure", { tool_name: "Artifact", tool_use_id: "a", error: "boom" }); assert.equal(S().arts.length, 0); assert.equal(S().calls.size, 0);
+    use("Artifact", { title: "A" }, "b", { isError: true }); assert.equal(S().arts.length, 0);
+    use("Artifact", { title: "A" }, "c", "ok"); use("Artifact", { title: "A" }, "d"); ev("PostToolUseFailure", { tool_name: "Artifact", tool_use_id: "d", error: "x" }, true); assert.equal(S().arts[0].n, 1);
+    use("Artifact", { title: "B" }, "e"); ev("Stop"); assert.equal(S().calls.size, 0); assert.equal(S().arts.length, 1);
+  });
+  test("yours: the gallery is bounded, each page on its own stand, the oldest leaves", () => {
+    fresh(); for (let i = 0; i < 20; i++) { ev("PreToolUse", { tool_name: "Artifact", tool_input: { title: "T" + i }, tool_use_id: "g" + i }, false, 1000 + i); ev("PostToolUse", { tool_name: "Artifact", tool_input: { title: "T" + i }, tool_use_id: "g" + i }, i % 2 === 0, 1000 + i); }
+    assert.equal(S().arts.length, 12); assert.equal(new Set(S().arts.map((a) => a.slot)).size, 12); assert.ok(S().arts.some((a) => a.title === "T19")); assert.ok(!S().arts.some((a) => a.title === "T0")); draw();
+  });
+  test("yours: only files really written this turn feed a page", () => {
+    fresh(); use("Write", { file_path: "/r/a.html" }, "a", {}); use("Edit", { file_path: "/r/b.html" }, "b"); ev("PostToolUseFailure", { tool_name: "Edit", tool_use_id: "b", error: "x" }); use("Read", { file_path: "/r/c.html" }, "c", {});
+    use("Artifact", { title: "A" }, "d", undefined, true); assert.deepEqual(plain(S().calls.get("d").page.src), ["f:/r/a.html"]);
+    ev("UserPromptSubmit", { prompt: "next" }); assert.equal(S().wrote.length, 0);
+  });
+  test("yours: todos follow TodoWrite and TaskCreate/TaskUpdate; a subagent's list is not yours", () => {
+    fresh(); const w = (a, b) => use("TodoWrite", { todos: [{ content: "one", status: a }, { content: "two", status: b }] }, "t", {});
+    w("in_progress", "pending"); const first = S().todo[0]; w("completed", "in_progress"); assert.equal(S().todo[0], first); assert.deepEqual(plain(S().todo.map((t) => t.st)), ["completed", "in_progress"]);
+    ev("PreToolUse", { tool_name: "TodoWrite", agent_id: "x", tool_input: { todos: [] } }); assert.equal(S().todo.length, 2);
+    fresh(); use("TaskCreate", { subject: "a" }, "1", { task: { id: "7" } }); use("TaskCreate", { subject: "b" }, "2", "Task #8 created successfully"); use("TaskUpdate", { taskId: "7", status: "completed" }, "3", {}); use("TaskUpdate", { taskId: "8", status: "deleted" }, "4", {});
+    assert.deepEqual(plain(S().todo.map((t) => [t.label, t.st])), [["a", "completed"]]);
+    fresh(); use("TodoWrite", { todos: Array.from({ length: 40 }, (_, i) => ({ content: "t" + i, status: i < 30 ? "completed" : "pending" })) }, "l", {}); assert.equal(S().todo.length, 16); assert.ok(S().todo.some((t) => t.label === "t30"));
+  });
+  test("yours: a permission waits, then is allowed by its own call or denied", () => {
+    fresh(); use("Bash", { command: "a" }, "1"); use("Bash", { command: "b" }, "2"); ev("PermissionRequest", { tool_name: "Bash", tool_input: { command: "a" } });
+    ev("PostToolUse", { tool_name: "Bash", tool_use_id: "2", tool_input: { command: "b" } }); assert.equal(S().perm[0].st, "waiting");
+    ev("PostToolUse", { tool_name: "Bash", tool_use_id: "1", tool_input: { command: "a" } }); assert.equal(S().perm[0].st, "allowed");
+    ev("PermissionRequest", { tool_name: "Edit", tool_use_id: "3" }); ev("PermissionDenied", { tool_name: "Edit", tool_use_id: "3" }); assert.equal(S().perm[1].st, "denied");
+    ev("PermissionRequest", { tool_name: "Edit" }); ev("Stop"); assert.equal(S().perm[2].st, "denied");
+    for (let i = 0; i < 30; i++) ev("PermissionRequest", { tool_name: "T" + i }); assert.equal(S().perm.length, 6);
+  });
+  test("yours: a question shows its header only and is answered", () => {
+    fresh(); const q = { questions: [{ header: "Layout", question: "SECRET WORDS?", options: [] }] }; use("AskUserQuestion", q, "1"); assert.equal(S().ask[0].st, "waiting");
+    ev("PostToolUse", { tool_name: "AskUserQuestion", tool_input: q, tool_use_id: "1", tool_response: { answers: { "SECRET WORDS?": "x" } } }); const c = S().ask[0].card();
+    assert.equal(S().ask[0].st, "answered"); assert.equal(c.h, "Layout"); assert.ok(!JSON.stringify(plain(c)).includes("SECRET"));
+  });
+  test("yours: pull requests are opened, merged and closed, never made up", () => {
+    fresh(); use("Bash", { command: 'git push && gh pr create --title "Fix it" --body "$(cat <<\'EOF\'\ngh pr merge 5\nEOF\n)"' }, "1", { stdout: "https://github.com/a/b/pull/12\n" });
+    assert.equal(S().pr[0].label, "#12 Fix it"); assert.equal(S().pr[0].st, "open");
+    use("Bash", { command: "gh pr create --title x" }, "2", { stdout: "aborted" }); use("mcp__github__create_pull_request", {}, "3", {}); assert.equal(S().pr.length, 1);
+    use("Bash", { command: "gh pr merge 12 --auto" }, "4", {}); assert.equal(S().pr[0].st, "open"); use("Bash", { command: "gh pr merge --squash" }, "5", "Squashed and merged pull request #12"); assert.equal(S().pr[0].st, "merged");
+    use("mcp__github__create_pull_request", { owner: "a", repo: "b", title: "Two" }, "6", [{ type: "text", text: '{"number":13}' }]); use("mcp__github__update_pull_request", { pullNumber: 13, state: "closed" }, "7", {}); assert.equal(S().pr[1].st, "closed");
+  });
+  test("yours: malformed events never throw, live or from history, and everything still draws", () => {
+    const junk = [undefined, null, 0, 7, "", "x", "{bad", [], [null], [1, "a"], {}, { text: null }, { content: [{ text: 5 }] }, { files: [null, {}, 3], title: {}, slug: 9, todos: [1, null, {}], questions: [null, { header: 3 }], container: 4, command: {}, subject: [], taskId: null }];
+    const tools = ["Artifact", "SendUserFile", "mcp__x-artifact__publish_files", "mcp__x-artifact__edit_version", "mcp__artifacts__create_from_type", "mcp__Claude_Docs__batch", "mcp__Claude_Docs__create", "TodoWrite", "TaskCreate", "TaskUpdate", "AskUserQuestion", "mcp__github__create_pull_request", "mcp__github__merge_pull_request", undefined];
+    const err = console.error, seen = []; console.error = (...a) => seen.push(a.map((x) => x?.stack || x).join(" ")); fresh(); let n = 0;
+    try { for (const live of [false, true]) for (const tool_name of tools) for (const j of junk) { const id = n++ % 3 ? "j" + n : undefined; for (const k of ["PreToolUse", "PermissionRequest", n % 2 ? "PostToolUse" : "PostToolUseFailure"]) { const row = { ts: 1, event: { hook_event_name: k, tool_name, tool_input: j && typeof j === "object" ? j : undefined, tool_use_id: id, tool_response: j, error: n % 5 ? "x" : undefined } }; C.MODS.find((m) => m.id === "yours").event(row.event, 1, live, { ag: "main" }); } if (n % 10 === 0) draw(); } } finally { console.error = err; }
+    assert.deepEqual(seen, []); const s = S(); assert.ok(s.arts.length <= 12 && s.calls.size <= 8 && s.fx.length <= 6 && s.todo.length <= 16 && s.ask.length <= 4 && s.pr.length <= 6);
+  });
+}
+// ---- module: factory
+const facEv = (k, extra = {}, ts = 1000) => ({ ts, event: { hook_event_name: k, session_id: "s", cwd: "/r", ...extra } });
+const fac = (rows) => { C.M = C.newModel("s"); for (const r of rows) C.apply(r, false); return C.M.ext.factory; };
+test("factory: each tool call goes to its station and is over when its result comes", () => {
+  const s = fac([pre("Read", { file_path: "/r/a.rs" }, { tool_use_id: "1" }), pre("Edit", { file_path: "/r/a.rs" }, { tool_use_id: "2" }), pre("Bash", { command: "cargo test" }, { tool_use_id: "3" }), pre("WebFetch", { url: "https://docs.rs/x" }, { tool_use_id: "4" }), pre("mcp__github__get_issue", {}, { tool_use_id: "5" }), pre("Skill", { skill: "simplify" }, { tool_use_id: "6" }), pre("TodoWrite", { todos: [] }, { tool_use_id: "7" }), pre("Artifact", { file_path: "/r/page.html" }, { tool_use_id: "8" })]);
+  assert.deepEqual(plain([...s.open.values()].map((o) => o.at)), ["read", "write", "shell", "web", "mcp", "skill", "plan", "art"]);
+  C.apply(facEv("PostToolUse", { tool_use_id: "3" }, 1005), false); assert.equal(s.open.size, 7); assert.equal(s.last.shell.done, 1005);
+  C.apply(facEv("Stop", {}, 1010), false); assert.equal(s.open.size, 0); assert.equal(s.last.read.done, 1010);
+});
+test("factory: a search counts its matches; a failure lights the lamp of its station; workers keep their last five jobs", () => {
+  const s = fac([pre("Grep", { pattern: "x" }, { tool_use_id: "g" }), facEv("PostToolUse", { tool_use_id: "g", tool_response: { filenames: ["/r/a.rs", "/r/b.rs"] } })]);
+  assert.equal(s.last.search.n, 2);
+  for (let i = 0; i < 9; i++) C.apply(pre("Bash", { command: "ls" }, { tool_use_id: "b" + i }), false);
+  assert.equal(s.log.shell.n, 9); assert.equal(s.log.shell.rows.length, 5);
+  C.apply(facEv("PostToolUseFailure", { tool_use_id: "b8", is_interrupt: true }), false); assert.ok(!s.fail.shell);
+  C.apply(facEv("PostToolUseFailure", { tool_use_id: "b7", error: "exit 1" }, 1007), false); assert.equal(s.fail.shell, 1007);
+});
+test("factory: subagents are out until they stop, prompts are counted in crates and their words are not kept", () => {
+  const s = fac([facEv("UserPromptSubmit", { prompt: "please keep this secret sentence away from the board" }), facEv("SubagentStart", { agent_id: "a", agent_type: "Explore" }), pre("Read", { file_path: "/r/a.rs" }, { agent_id: "a" }), pre("Read", { file_path: "/r/b.rs" }, { agent_id: "late" })]);
+  assert.deepEqual([...s.agents.keys()], ["a", "late"]); assert.equal(s.agents.get("a").n, 1); assert.equal(s.open.size, 0);
+  assert.match(s.log.load.rows[0][1], /^prompt · \d crates$/); assert.ok(!JSON.stringify(s.log).includes("secret"));
+  C.apply(facEv("SubagentStop", { agent_id: "a" }), false); assert.equal(s.agents.size, 1);
+});
+test("factory: one compaction is noted once, from the hook or from a sudden drop of the context", () => {
+  const use = (id, n, ts) => facEv("Usage", { message_id: id, model: "claude-opus-5-5", input: 10, output: 1, cache_read: n }, ts);
+  const s = fac([use("1", 150000, 1), facEv("PreCompact", {}, 500), use("2", 30000, 520)]); assert.equal(s.log.core.n, 1);
+  C.apply(use("3", 160000, 900), false); C.apply(use("4", 20000, 1000), false); assert.equal(s.log.core.n, 2); assert.equal(s.compact, 1000);
+});
+test("factory: malformed events never throw and its state stays small", () => {
+  const f = C.MODS.find((m) => m.id === "factory"); C.M = C.newModel("s"); const cx = { ag: "main", sub: false };
+  for (const k of ["UserPromptSubmit", "Typed", "SubagentStart", "SubagentStop", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PreCompact", "Usage", "Stop", "SessionEnd", "Whatever", undefined])
+    for (const x of [{}, { prompt: 5, text: 7, tool_input: null, tool_name: null, agent_id: 9 }, { tool_input: "str", tool_name: "Read", tool_response: [null, 3] }, { tool_input: { file_path: 4 }, tool_name: "Write" }, { tool_name: "Artifact", tool_input: { title: {} } }]) { f.event({ hook_event_name: k, ...x }, 1, false, cx); f.event({ hook_event_name: k, ...x }, 1, true, { ag: 9, sub: true }); f.event({ hook_event_name: k, ...x }, 1, false, undefined); }
+  for (let i = 0; i < 500; i++) { C.apply(pre("Bash", { command: "ls" }, { tool_use_id: "n" + i }), false); C.apply(facEv("SubagentStart", { agent_id: "x" + i }), false); }
+  const s = C.M.ext.factory; assert.ok(s.open.size <= 60); assert.ok(s.agents.size <= 40);
 });
 test("the chip page runs under the relay's hash-based CSP: one inline script, no inline handlers, no src scripts", async () => {
   const { inlineScripts, cspFor } = await import("../src/csp.mjs");
