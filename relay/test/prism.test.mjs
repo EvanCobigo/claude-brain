@@ -447,3 +447,11 @@ test("file history: every action on a file node, newest last, capped at 200 per 
   const F = run([pre(1, "Edit", { file_path: "/r/b.rs", old_string: "a", new_string: "b" }, "a"), fail(2, "Edit", { file_path: "/r/b.rs", old_string: "a", new_string: "b" }, "a", "old_string not found")]);
   assert.ok(node(F, "f:b.rs").log.some((r) => /^✗ Edit: old_string not found/.test(r[1])), "a failure on the file is in it");
 });
+
+test("CSP: a viewer deployed with Windows line endings (CRLF) still gets the hash the browser computes", async () => {
+  const crlf = VIEWER.replace(/\r?\n/g, "\r\n"), lf = VIEWER.replace(/\r\n?/g, "\n");
+  assert.equal(await cspFor(crlf), await cspFor(lf), "the browser hashes the script after turning CRLF into LF");
+  const want = crypto.createHash("sha256").update(lf.match(/<script>([\s\S]*)<\/script>/)[1], "utf8").digest("base64");
+  assert.ok((await cspFor(crlf)).includes(`'sha256-${want}'`));
+  assert.equal(await cspFor(VIEWER.replace(/\r?\n/g, "\r")), await cspFor(lf), "a lone CR counts as a newline too");
+});
