@@ -115,6 +115,12 @@ impl Sim {
 
     /// A tool call: PreToolUse, a pause, PostToolUse.
     fn tool(&mut self, agent: Option<(&str, &str)>, name: &str, input: Value, resp: Value) -> bool {
+        self.tool_for(agent, name, input, resp, None)
+    }
+
+    /// A tool call that runs `secs` before its result: a slow call for the latency panel, or a quiet stretch. These seconds
+    /// are real time, not sped up, because the viewer measures them against the clock (over 30 s, no event for 90 s).
+    fn tool_for(&mut self, agent: Option<(&str, &str)>, name: &str, input: Value, resp: Value, secs: Option<f64>) -> bool {
         if agent.is_none() {
             // Claude thinks between a finished tool and the next call.
             self.pause(0.5, 2.2);
@@ -123,7 +129,10 @@ impl Sim {
         self.n += 1;
         let id = format!("toolu_demo_{}", self.n);
         let ok = self.send("PreToolUse", agent, json!({"tool_name": name, "tool_input": input, "tool_use_id": id}));
-        self.pause(0.2, 0.7);
+        match secs {
+            Some(s) => thread::sleep(Duration::from_secs_f64(s)),
+            None => self.pause(0.2, 0.7),
+        }
         let kind = if resp["error"].is_null() { "PostToolUse" } else { "PostToolUseFailure" };
         ok && self.send(kind, agent, json!({"tool_name": name, "tool_input": input, "tool_use_id": id, "tool_response": resp}))
     }
@@ -513,6 +522,12 @@ impl Sim {
         self.send("UserPromptSubmit", None, json!({"prompt": "Never mind, just run the checks"}));
         self.tool(None, "Bash", json!({"command": "cargo clippy -- -D warnings"}), json!({"exit_code": 0}));
         self.tool(None, "Bash", json!({"command": "npm test"}), json!({"stdout": "Tests: 6 passed, 6 total", "exit_code": 0}));
+        // Once, in the first episode: a slow release build (over 30 s: flagged in the latency panel), then a long test run
+        // that sends nothing for 95 s mid-turn, so the viewer's faint STALLED? tag shows.
+        if round == 0 {
+            self.tool_for(None, "Bash", json!({"command": "cargo build --release"}), json!({"stdout": "Finished `release` profile", "exit_code": 0}), Some(34.0));
+            self.tool_for(None, "Bash", json!({"command": "cargo test --release -- --include-ignored"}), json!({"stdout": "test result: ok. 31 passed; 0 failed", "exit_code": 0}), Some(95.0));
+        }
         self.typed_words(180);
         self.send("Stop", None, json!({}));
         if !self.many {
