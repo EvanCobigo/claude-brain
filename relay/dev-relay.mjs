@@ -11,6 +11,12 @@ http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
   const json = (data, status = 200) => { res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(data)); };
   if (req.method === "GET" && url.pathname === "/") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }); return res.end(fs.readFileSync(viewer)); }
+  if (req.method === "GET" && /^\/factory\/[\w.-]*$/.test(url.pathname)) { // the factory prototypes (src/factory)
+    const f = new URL("./src/factory/" + (url.pathname.slice(9) || "index.html"), import.meta.url);
+    if (!fs.existsSync(f)) return json({ error: "not found" }, 404);
+    res.writeHead(200, { "Content-Type": f.pathname.endsWith(".js") ? "text/javascript" : "text/html; charset=utf-8", "Cache-Control": "no-cache" }); return res.end(fs.readFileSync(f));
+  }
+  if (req.method === "GET" && url.pathname === "/factory") { res.writeHead(302, { Location: "/factory/" }); return res.end(); }
   if (req.method === "GET" && extra[url.pathname.slice(1)]) { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }); return res.end(fs.readFileSync(extra[url.pathname.slice(1)])); }
   if (req.method === "POST" && url.pathname === "/event") {
     let body = ""; req.on("data", (c) => (body += c)); req.on("end", () => {

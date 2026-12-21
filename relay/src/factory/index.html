@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>claude-brain · factory prototypes</title>
+<style>
+  html,body{margin:0;background:#000;color:#9effb0;font:12px/1.45 ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace}
+  header{padding:10px 14px;border-bottom:1px solid #123a1d} header b{color:#e2ffe6;letter-spacing:.06em}
+  header p{margin:4px 0 0;color:#3a8a52;max-width:900px}
+  main{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px;height:calc(100vh - 90px);min-height:520px}
+  .card{display:flex;flex-direction:column;border:1px solid #123a1d;border-radius:4px;overflow:hidden;background:#030a05}
+  .card a{display:flex;justify-content:space-between;padding:6px 10px;color:#9effb0;text-decoration:none;border-bottom:1px solid #123a1d}
+  .card a:hover{background:#06180c} .card a span{color:#3a8a52} .card p{margin:0;padding:6px 10px;color:#3a8a52;font-size:11px}
+  iframe{flex:1;border:0;width:100%;background:#000}
+  @media (max-width:700px){ main{grid-template-columns:1fr;height:auto} iframe{height:62vh} }
+</style></head><body>
+<header><b>claude-brain · factory</b> &nbsp;four small prototypes of the same idea: instead of the node web, Claude's work runs a little factory that builds a computer. Each runs the same demo session (add <code>#key=…</code> to any of them, served by the dev relay, to run it on live events).
+<p>Pick one (or the bits you like from several) to grow into the full viewer.</p></header>
+<main>
+  <div class="card"><a href="a-assembly.html">A · assembly line <span>open ▸</span></a><p>Tool stations stamp parts onto a conveyor; an arm flings them into a pixel computer printed bottom-up. It boots, prints the reply, rolls off.</p><iframe src="a-assembly.html" loading="lazy"></iframe></div>
+  <div class="card"><a href="b-pipeworks.html">B · pipe works <span>open ▸</span></a><p>Claude is a boiler; droplets run through pipes to tool machines, fill file flasks (cyan read, amber write) and paint scanlines on a CRT.</p><iframe src="b-pipeworks.html" loading="lazy"></iframe></div>
+  <div class="card"><a href="c-swarm.html">C · pixel swarm <span>open ▸</span></a><p>Claude DJs a beat; every action sends a conga line of dancers that settle into a computer silhouette and bob as a wave. Full: rainbow boot, burst, again.</p><iframe src="c-swarm.html" loading="lazy"></iframe></div>
+  <div class="card"><a href="d-board.html">D · pick &amp; place <span>open ▸</span></a><p>A laptop from above: a gantry picks parts from tool reels and places file chips on the motherboard around the Claude CPU, wired with copper traces.</p><iframe src="d-board.html" loading="lazy"></iframe></div>
+</main>
+</body></html>

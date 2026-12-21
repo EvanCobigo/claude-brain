@@ -58,3 +58,6 @@ Paths (a light only passes through nodes the action really went through; never i
 - Files used in the same turn are pulled slowly closer (small minimum gap); pairs unused for long drift apart more slowly.
 - Satellites never fade out; a node holds at most 5, further ones hang on overflow nodes chained to it (5 each, and so on). Deleted files (rm, git rm) crack apart, then fade out. Background commands (run_in_background or a trailing `&`) are slowly pulsing tool nodes until a kill/stop (matched by task id, else the most recent).
 - The thinking label rotates Claude Code's own -ing verbs every 4 s. The replay slider rebuilds the prism from the last hour of events at a fixed lag (panels stay live); per-session history is capped at 60,000 events.
+
+## Factory prototypes
+- `relay/src/factory/` holds four experimental "factory" views (assembly line, pipe works, pixel swarm, pick & place) on branch `claude/relaxed-ride-xhnf53`. They are sketches to choose from, not the viewer: the PR #9 baseline rules above apply to `viewer.html`, not to them. Keep them self-contained (shared `feed.js`), working on desktop and iPhone, and don't change `viewer.html` for them.

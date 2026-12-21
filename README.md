@@ -13,6 +13,20 @@ cd relay && npm test                                      # tests of the viewer'
 ```
 `node dev-relay.mjs 8787 old=path/to/other-viewer.html` also serves another viewer file at `/old`, to compare versions on the same events.
 
+## Factory prototypes (experimental, `relay/src/factory/`)
+
+Four small, deliberately limited sketches of a different picture: instead of the node web, Claude's work runs a little factory that builds a computer. They share one feed (`feed.js`: a built-in demo session, or the relay's live events with `#key=…`) and the same colours (cyan read, amber write, blue prompts, pink replies). They don't touch `viewer.html`.
+
+- **A · assembly line**: tool stations stamp parts onto a conveyor; an arm flings them into a pixel computer printed bottom-up, which boots, prints the reply packets and rolls off.
+- **B · pipe works**: Claude is a boiler; droplets run through pipes to tool machines, fill a flask per file and paint scanlines on a pixel CRT.
+- **C · pixel swarm**: Claude keeps a beat; each action sends a conga line of dancers that settle into a computer silhouette and bob as a wave; when it is full it boots in a rainbow and bursts.
+- **D · pick & place**: a laptop from above; a gantry picks parts from tool reels and places a chip per file on the motherboard around the Claude CPU, joined by copper traces.
+
+```
+cd relay && node dev-relay.mjs 8787      # then open http://127.0.0.1:8787/factory/  (all four side by side)
+```
+Each page also opens straight from disk (demo only), `?speed=4` speeds the demo up, and `#key=x` on the dev relay plays live events.
+
 ## Added on top of PR #9
 
 - **Tools and files as separate layers.** PR #9's middle layer is now two planes: **tools** above (shell command names, web domains, connectors, skills, repos, git branches) as small bright warm **diamonds** packed into small clumps near the centre, one clump per type (Bash, Grep/Glob, web, MCP and skills); **files** below as soft cool **circles** (a third smaller than at first, still bigger than a diamond with their halo), spread all around the layer with some randomness and drifting as before; tools are also spread evenly up and down their plane. Nodes fade much less: the dimmest keeps about half its brightness. A legend in the view shows the same shapes. Up to 300 nodes each on a desktop and 120 on an iPhone, then `+N`. Read/Edit/Write make no tool node (they go straight to the file), so they have no clump of their own.
