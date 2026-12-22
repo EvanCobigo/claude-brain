@@ -200,11 +200,18 @@ const oneLine = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); ret
 const money = (x) => "$" + (x >= 100 ? x.toFixed(0) : x.toFixed(2));
 const toks = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
 const hhmm = (t) => new Date(t * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
-function fnv(s) {
-  let h = 0xcbf29ce484222325n;
-  for (const b of new TextEncoder().encode(s)) { h ^= BigInt(b); h = (h * 0x100000001b3n) & 0xffffffffffffffffn; }
-  return h;
+const HM24 = { hour: "2-digit", minute: "2-digit", hour12: false }, clocks = new Map(), clock = (opts, t) => { const d = new Date(t * 1000); if (isNaN(d)) return d.toLocaleTimeString([], opts); let f = clocks.get(opts); if (!f) clocks.set(opts, f = new Intl.DateTimeFormat([], opts)); return f.format(d); };   // toLocaleTimeString makes a new formatter on every call; this keeps one
+// FNV-1a, 64 bit, worked out in two 32-bit halves (fnvHi, fnvLo): the same number as with BigInt, many times faster. The prime is 2^40 + 435.
+let fnvHi = 0, fnvLo = 0;
+function hash2(s) {
+  s = s === undefined ? "" : String(s); let hi = 0xcbf29ce4, lo = 0x84222325, bytes = null; const n = s.length;
+  for (let i = 0; i < n; i++) if (s.charCodeAt(i) > 127) { bytes = new TextEncoder().encode(s); break; }
+  for (let i = 0, m = bytes ? bytes.length : n; i < m; i++) { lo = (lo ^ (bytes ? bytes[i] : s.charCodeAt(i))) >>> 0; const x = lo * 435; hi = (hi * 435 + (x - (x >>> 0)) / 4294967296 + ((lo << 8) >>> 0)) >>> 0; lo = x >>> 0; }
+  fnvHi = hi; fnvLo = lo;
 }
+function fnv(s) { hash2(s); return (BigInt(fnvHi) << 32n) | BigInt(fnvLo); }
+const hashMod = (hi, lo, shift, m) => { if (shift) { lo = ((hi << (32 - shift)) | (lo >>> shift)) >>> 0; hi >>>= shift; } return ((hi % m) * (4294967296 % m) + lo % m) % m; };   // (h >> shift) % m of a hash in halves (shift under 32, m under 2^26)
+const fnvMod = (s, m) => { hash2(s); return hashMod(fnvHi, fnvLo, 0, m); };
 function unitPair(s) { const h = fnv(s); return [Number(h & 0xffffn) / 65535, Number((h >> 16n) & 0xffffn) / 65535, Number((h >> 32n) & 0xffffn) / 65535]; }
 function lettersHue(text) {
   const c = new Array(26).fill(0); let n = 0;
@@ -340,6 +347,7 @@ function parseSeg(seg) {
   const args = rest.filter((x) => !x.startsWith("-")), plain = args.filter((x) => !/^["'`]/.test(x));
   return { prog, toks: rest, flags: flagsOf(rest), args, sub: plain[0] || "", files: [...new Set(args.map(fileArg).filter(Boolean))].slice(0, 3), seg };
 }
+const segMemo = new Map(), segsOf = (cmd) => { cmd = String(cmd || ""); let v = segMemo.get(cmd); if (!v) { v = shSplit(cmd).map(parseSeg).filter(Boolean); if (segMemo.size >= 200) segMemo.delete(segMemo.keys().next().value); segMemo.set(cmd, v); } return v; };   // a command's parsed segments, kept for its result (read only)
 const isTestCmd = (prog, args) => ["pytest", "jest", "vitest", "ctest", "rspec", "phpunit"].includes(prog) || args.slice(0, 2).some((a) => ["test", "nextest", "t"].includes(a));
 
 // ---- code in an edit or a file: the functions it defines and, in a test file, its test cases ----
@@ -426,8 +434,10 @@ function rel(root, p) {
 }
 function regionOf(p) { const parts = p.split("/").filter(Boolean); return parts.length <= 1 ? "." : parts.length === 2 ? parts[0] : parts[0] + "/" + parts[1]; }
 
-function build(sess) {
-  const S = {
+// Everything build works out is on S (S.layers and S.talk too); what else a builder holds is worked out again from S when it goes on from a
+// saved copy (`from`, see copyState). New state belongs on S too: a variable kept beside it would be lost there (test/build.test.mjs fails then).
+function builder(sess, from) {
+  const S = from ? from.S : {
     goals: [], todos: [], stoppedAt: null, agents: new Map(), nextColor: 0, alerts: [], alertIdx: new Map(),
     neurons: [], index: new Map(), regions: [], syn: new Map(), recent: [], pulses: [], flashes: [], lastBy: new Map(), penHue: 200, thinkN: 0,
     clusters: [], clusterIdx: new Map(),
@@ -437,7 +447,7 @@ function build(sess) {
     prompts: [], git: null, effort: null, limit: null, ultra: false, ultraAt: null, ultraEff: false, ultraTurn: false,
     heat: new Map(), tests: [], testPend: new Map(),
     msgs: [], think: [], cache: [],
-    calls: [], callIdx: new Map(), turns: [], waits: [], longestThink: null, costTool: new Map(), costPend: new Map(), firstTs: null,
+    calls: [], callIdx: new Map(), turns: [], waits: [], longestThink: null, costTool: new Map(), costPend: new Map(), firstTs: null, last: 0,
   };
   const ultraNow = (ts) => { const on = S.ultraEff || S.ultraTurn; if (on && !S.ultra) S.ultraAt = ts; S.ultra = on; };
   const agent = (id, kind, parent, task, ts, status) => {
@@ -445,12 +455,13 @@ function build(sess) {
     if (parent && S.agents.has(parent) && !S.agents.get(parent).children.includes(id)) S.agents.get(parent).children.push(id);
     return S.agents.get(id);
   };
-  agent("main", "main", null, "", 0, "idle");
+  if (!from) agent("main", "main", null, "", 0, "idle");
   const raise = (ts, ag, kind, key, msg) => {
     const k = ag + "|" + key;
     if (S.alertIdx.has(k)) { const a = S.alerts[S.alertIdx.get(k)]; a.ts = ts; a.msg = msg; }
     else { S.alertIdx.set(k, S.alerts.length); S.alerts.push({ ts, agent: ag, kind, msg }); }
   };
+  let placed = from ? S.neurons.length : 0; const placeAll = () => { for (; placed < S.neurons.length; placed++) place(S.neurons[placed]); };
   const place = (n) => {
     const tau = 2 * Math.PI, others = S.regions.filter((r) => r !== ".");
     const k = Math.max(0, others.indexOf(n.region)), cnt = Math.max(1, others.length);
@@ -466,7 +477,7 @@ function build(sess) {
     if (fresh) { S.regions.push(region); S.regions.sort(); }
     const n = { path, region, level: 0, lt: 0, edited: false, reads: 0, edits: 0, plus: 0, minus: 0, hue: lettersHue(base(path)) ?? 200, touches: [], conflict: null, p: [0, 0, 0] };
     S.neurons.push(n); S.index.set(path, S.neurons.length - 1);
-    if (fresh) S.neurons.forEach(place); else place(n);
+    if (fresh) placed = 0;   // a new folder moves every file's spot, so the spots are worked out once, at the end of the build
     return S.neurons.length - 1;
   };
   const act = (n, t) => n.level * Math.pow(.5, Math.max(0, t - n.lt) / 3);
@@ -488,6 +499,7 @@ function build(sess) {
   };
   const fireCluster = (ag, amount, ts) => { const c = S.clusters[cluster(ag)]; c.level = Math.min(1, act(c, ts) + amount); c.lt = ts; return S.clusters.indexOf(c); };
   const pairs = [], pairsOf = (i) => pairs[i] || (pairs[i] = []);   // each file's own pairs of S.syn, in the order they were made, so a touch looks at its pairs and not at every pair there is
+  if (from) for (const [k, s] of S.syn) { const [a, b] = k.split(":").map(Number); pairsOf(a).push([b, s]); pairsOf(b).push([a, s]); }
   const spike = (path, edit, ag, ts) => {
     const i = neuron(path), n = S.neurons[i], amount = edit ? 1 : .4, color = S.agents.get(ag)?.color ?? 0;
     let clash = null;
@@ -505,51 +517,52 @@ function build(sess) {
       S.pulses.push({ from: ["n", i], to: ["n", j], start: ts, color });
     }
     // A transfer: a wave from the agent's cluster into the file it writes, or back from a file it reads.
-    const ci = fireCluster(ag, .5, ts), node = ["c", ci, Number(fnv(path) % 6n)];
+    const ci = fireCluster(ag, .5, ts), node = ["c", ci, fnvMod(path, 6)];
     S.pulses.push(edit ? { from: node, to: ["n", i], start: ts, color } : { from: ["n", i], to: node, start: ts, color });
     S.lastBy.set(ag, i);
     if (S.pulses.length > 300) S.pulses.splice(0, S.pulses.length - 300);
     return clash;
   };
-  const think = (ag, ts) => {
-    S.thinkN++;
-    const ci = fireCluster(ag, .35, ts);
-    const touched = []; for (let i = 0; i < S.neurons.length; i++) if (S.neurons[i].reads + S.neurons[i].edits > 0) touched.push(i);
-    const seed = fnv(ag + S.thinkN), focus = S.lastBy.get(ag);
-    const cnt = 3 + Number(seed % 4n);
+  // only the last 200 flashes are kept, so a thought is noted here and its flashes are drawn up at the end of the build, newest first, until there are 200
+  const thoughts = [], think = (ag, ts) => { S.thinkN++; thoughts.push([ag, S.thinkN, fireCluster(ag, .35, ts), S.lastBy.get(ag), S.neurons.length, S.penHue, ts]); if (thoughts.length > 4000) thoughts.splice(0, 2000); };
+  const flashesOf = ([ag, N, ci, focus, files, hue, ts]) => {   // files: how many there were then (every file in S.neurons has been touched)
+    const seed = fnv(ag + N), cnt = 3 + (fnvLo & 3), out = [], node = (x) => ["c", ci, x], at = (sh, m) => hashMod(fnvHi, fnvLo, sh, m);
     for (let k = 0; k < cnt; k++) {
-      const h = fnv(seed + "-" + k), node = (x) => ["c", ci, Number(x % 6n)];
-      let a, b;
-      if (k % 3 === 0) { a = node(h); b = node(h >> 8n); }
-      else if (k % 3 === 1) { a = node(h); b = focus !== undefined ? ["n", focus] : touched.length ? ["n", touched[Number((h >> 8n) % BigInt(touched.length))]] : ["k", Number((h >> 8n) % 12n)]; }
-      else if (touched.length > 2 && h % 4n !== 0n) { a = ["n", touched[Number(h % BigInt(touched.length))]]; b = ["n", touched[Number((h >> 8n) % BigInt(touched.length))]]; }
-      else { a = node(h); b = ["k", Number((h >> 16n) % 12n)]; }
-      if (a.join() !== b.join()) S.flashes.push({ a, b, start: ts + k * .05, hue: S.penHue + Number((h >> 24n) % 60n) - 30 });
+      hash2(seed + "-" + k); let a, b;
+      if (k % 3 === 0) { a = node(at(0, 6)); b = node(at(8, 6)); }
+      else if (k % 3 === 1) { a = node(at(0, 6)); b = focus !== undefined ? ["n", focus] : files ? ["n", at(8, files)] : ["k", at(8, 12)]; }
+      else if (files > 2 && (fnvLo & 3) !== 0) { a = ["n", at(0, files)]; b = ["n", at(8, files)]; }
+      else { a = node(at(0, 6)); b = ["k", at(16, 12)]; }
+      if (a.join() !== b.join()) out.push({ a, b, start: ts + k * .05, hue: hue + at(24, 60) - 30 });
     }
-    if (S.flashes.length > 200) S.flashes.splice(0, S.flashes.length - 200);
+    return out;
   };
+  const drawThoughts = () => { let got = []; for (let i = thoughts.length - 1; i >= 0 && got.length < 200; i--) got = flashesOf(thoughts[i]).concat(got); S.flashes = S.flashes.concat(got).slice(-200); thoughts.length = 0; };
 
   // ---- the three layers: classified from hook data only (same rules as src/layers.rs).
   // 0 Claude (no nodes), 1 everything Claude uses, 2 the user: what is handed over. ----
   const newNode = (key, label, ts) => ({ key, label, count: 0, what: "", lastTs: ts, level: 0, lt: 0, color: 0, hist: [] });
   const note = (n, ts, what) => { n.hist.push([ts, what]); if (n.hist.length > 5) n.hist.shift(); if (n.log) { n.log.push([ts, what, curAg]); if (n.log.length > FILE_LOG_MAX) n.log.splice(0, n.log.length - FILE_LOG_MAX); } };   // a file also keeps a longer history for its drawer
-  const L = S.layers = newLayers(newNode);
+  const L = S.layers = from ? S.layers : newLayers(newNode);
   S.phys = sess.phys;
   const nAct = (n, t) => n.level * Math.pow(.5, Math.max(0, t - n.lt) / 3);
   const fire = (n, ts, amt) => { n.level = Math.min(1, nAct(n, ts) + amt); n.lt = ts; n.lastTs = ts; n.count++; };
   // tools and files each hold up to CAP_KIND nodes (300, or 120 on a phone); the you ring is as in PR #9; the new you nodes have a cap per kind. Past a cap the least used (the oldest, for you nodes) fold into "+N".
-  const kindOfKey = (k) => String(k).split(":")[0];
+  const kindOfKey = (k) => { k = String(k); const i = k.indexOf(":"); return i < 0 ? k : k.slice(0, i); };
+  const slots = [0, 1, 2, 3].map(() => new Map()), groups = new Map(), slotOf = (l, key) => slots[l].get(key) ?? -1, nodeOf = (l, key) => { const i = slots[l].get(key); return i === undefined ? undefined : L.sets[l].nodes[i]; };   // where a node is, by its key; and how many nodes each group has
+  const grp = (k) => !isFileNode(k) ? "t" : k.startsWith("f:") ? "f" : kindOfKey(k), groupOf = (l, key, kind) => l === 1 ? grp(key) : l === 3 ? kind : "";
+  if (from) L.sets.forEach((set, l) => set.nodes.forEach((n, i) => { slots[l].set(n.key, i); const g = l + groupOf(l, n.key, n.kind); groups.set(g, (groups.get(g) || 0) + 1); }));
   const placeNew = (set, l, n) => { if (l === 1) seedNode(S, set, n); else if (l === 3) seedYou(S, n); };
   const touch = (l, key, label, what, ts, color, via) => {
-    const set = L.sets[l]; let n = set.nodes.find((x) => x.key === key);
-    if (n) { fire(n, ts, .8); note(n, ts, what); n.what = what; n.label = label; n.color = color; n.via = via; return set.nodes.indexOf(n); }
+    const set = L.sets[l], had = slotOf(l, key); let n = set.nodes[had];
+    if (n) { fire(n, ts, .8); note(n, ts, what); n.what = what; n.label = label; n.color = color; n.via = via; return had; }
     n = newNode(key, label, ts); n.what = what; n.color = color; n.via = via; n.kind = kindOfKey(key); if (n.kind === "f") n.log = [];
     if (set.folded.has(key)) { fire(set.more, ts, .8); set.more.via = via; set.more.what = label + " " + what; note(set.more, ts, set.more.what); return -1; }
     fire(n, ts, .8); note(n, ts, what);
-    const grp = (k) => !isFileNode(k) ? "t" : k.startsWith("f:") ? "f" : kindOfKey(k), pool = l === 1 ? set.nodes.filter((x) => grp(x.key) === grp(key)) : l === 3 ? set.nodes.filter((x) => x.kind === n.kind) : set.nodes, cap = l === 1 ? (/^[tf]$/.test(grp(key)) ? CAP_KIND : CAP_AUX) : l === 3 ? youCap(key) : CAP_BOT;
-    if (pool.length < cap) { set.nodes.push(n); placeNew(set, l, n); return set.nodes.length - 1; }
-    let victim = pool[0]; for (const x of pool) { if (l === 3 ? x.lastTs < victim.lastTs : (x.count < victim.count || (x.count === victim.count && x.lastTs < victim.lastTs))) victim = x; }
-    const v = set.nodes.indexOf(victim), old = victim; set.nodes[v] = n; placeNew(set, l, n); 
+    const g = groupOf(l, key, n.kind), gk = l + g, size = groups.get(gk) || 0, cap = l === 1 ? (/^[tf]$/.test(g) ? CAP_KIND : CAP_AUX) : l === 3 ? youCap(key) : CAP_BOT;
+    if (size < cap) { groups.set(gk, size + 1); slots[l].set(key, set.nodes.length); set.nodes.push(n); placeNew(set, l, n); return set.nodes.length - 1; }
+    let victim = null; for (const x of set.nodes) { if (l === 1 ? grp(x.key) !== g : l === 3 && x.kind !== g) continue; if (!victim) { victim = x; continue; } if (l === 3 ? x.lastTs < victim.lastTs : (x.count < victim.count || (x.count === victim.count && x.lastTs < victim.lastTs))) victim = x; }
+    const v = slotOf(l, victim.key); slots[l].delete(victim.key); slots[l].set(key, v); set.nodes[v] = n; placeNew(set, l, n);
     return v;
   };
   const markRW = (n, m, ts) => { if (!n || !m) return; if (m === "r") n.rd = (n.rd || 0) + 1; else { n.wr = (n.wr || 0) + 1; n.deleted = null; } n.mode = m; n.modeT = ts + 2 * HOP; };
@@ -566,7 +579,7 @@ function build(sess) {
     }
     L.subs.push(fresh); return L.subs.length - 1;
   };
-  let rr = 0;   // every signal gets a running number, so successive ones take the spires in turn
+  let rr = from ? from.rr : 0;   // every signal gets a running number, so successive ones take the spires in turn
   const lpush = (p) => { p.seq = rr++; L.pulses.push(p); if (L.pulses.length > 160) L.pulses.splice(0, L.pulses.length - 160); };
   const act_ = (l, key, label, what, tag, inbound, test) => ({ l, key, label, what, tag, inbound: !!inbound, test: !!test, after: null, laser: false, pattern: null });
   // things that carry what you want live on the you layer: CLAUDE.md, DESIGN.md, PLAN.md and plan-mode files
@@ -639,7 +652,7 @@ function build(sess) {
         else if (tool === "NotebookEdit") p = lines(input.new_source); else { p = lines(input.new_string); m = lines(input.old_string); }
         out.push(fileAct(path, tool === "Write" ? "write +" + p : `edit +${p} −${m}`, `+${p} −${m}`, false, true));
       }
-      { const a = out[out.length - 1]; if (a && a.l === 1) { const text = isRead ? "" : tool === "Write" ? input.content : tool === "NotebookEdit" ? input.new_source : tool === "MultiEdit" ? (input.edits || []).map((x) => x.new_string).join("\n") : input.new_string;
+      if (isRead === !!post) { const a = out[out.length - 1]; if (a && a.l === 1) { const text = isRead ? "" : tool === "Write" ? input.content : tool === "NotebookEdit" ? input.new_source : tool === "MultiEdit" ? (input.edits || []).map((x) => x.new_string).join("\n") : input.new_string;
           const rtext = isRead ? readText(resp) : "", tcs = isTestPath(path) ? tcNames(isRead ? rtext : text) : [], old = isRead ? "" : tool === "MultiEdit" ? (input.edits || []).map((x) => x.old_string).join("\n") : input.old_string;
           const ranged = isRead && (input.offset != null || input.limit != null) && lines(rtext) <= 150;   // a Read of a line range names the functions in it; a whole file names none
           a.tcs = tcs.slice(0, 8); a.fns = [...new Set([...fnNames(old, tcs), ...fnNames(text, tcs), ...(ranged ? fnNames(rtext.replace(/^\s*\d+[→\t|]/gm, ""), tcs) : [])])].slice(0, 3); a.fnMode = isRead ? "r" : "w";
@@ -707,17 +720,20 @@ function build(sess) {
     for (const [cmd, node] of L.openFail.slice()) addTrace("fix", node, key, cmd, ts); };
   const noteRead = (key, ts) => { L.reads = L.reads.filter(([k]) => k !== key); L.reads.push([key, ts]); if (L.reads.length > 40) L.reads.shift(); };
   // a pattern was used: its satellite appears (hidden until used) or is refreshed
+  const satOf = new Map(), satSlots = new Map(), slotsOf = (tool) => { let v = satSlots.get(tool); if (!v) satSlots.set(tool, v = { used: new Set(), low: 0 }); return v; };   // the satellites by key, and each parent's taken spots with its lowest free one
+  if (from) { for (const x of L.sats) { satOf.set(x.key, x); slotsOf(x.tool).used.add(x.slot); } for (const v of satSlots.values()) while (v.used.has(v.low)) v.low++; }
   const touchSat = (tool, pattern, ts, kind, label) => {
-    const key = tool + "|" + pattern, used = L.sats.filter((x) => x.tool === tool && x.slot != null).map((x) => x.slot); let free = null; for (let k = 0; k < 5000; k++) if (!used.includes(k)) { free = k; break; }
-    const takeSlot = () => { if (free != null) return free; let old = null; for (const x of L.sats) if (x.tool === tool && x.slot != null && x.key !== key && (!old || x.last < old.last)) old = x; if (!old) return null; const k = old.slot; old.slot = null; return k; };   // satellites never vanish: the least recently used one folds into "+N" when all eight spots are taken
-    const sat = L.sats.find((x) => x.key === key);
-    if (sat) { sat.count++; sat.last = ts; sat.level = Math.min(1, satAct(sat, ts) + .8); sat.lt = ts; if (sat.slot == null) sat.slot = takeSlot(); }
-    else { L.sats.push({ key, tool, pattern, kind: kind || "pt", label: label || oneLine(pattern, 16), count: 1, last: ts, level: .8, lt: ts, slot: null, files: [], state: null }); L.sats[L.sats.length - 1].slot = takeSlot(); if (L.sats.length > 2000) L.sats.shift(); }
+    const key = tool + "|" + pattern, sat = satOf.get(key);
+    if (sat) { sat.count++; sat.last = ts; sat.level = Math.min(1, satAct(sat, ts) + .8); sat.lt = ts; return key; }
+    const sp = slotsOf(tool), x = { key, tool, pattern, kind: kind || "pt", label: label || oneLine(pattern, 16), count: 1, last: ts, level: .8, lt: ts, slot: sp.low, files: [], state: null };
+    sp.used.add(sp.low); while (sp.used.has(sp.low)) sp.low++;   // satellites never vanish: a new one takes the lowest free spot
+    L.sats.push(x); satOf.set(key, x);
+    if (L.sats.length > 2000) { const o = L.sats.shift(), q = slotsOf(o.tool); satOf.delete(o.key); q.used.delete(o.slot); q.low = Math.min(q.low, o.slot); }
     return key; };
-  const satMode = (sk, m, ts) => { const so = L.sats.find((x) => x.key === sk); if (so && m) { so.mode = m; so.modeT = ts + 2 * HOP; } };   // a function flashes cyan or amber like its file
+  const satMode = (sk, m, ts) => { const so = satOf.get(sk); if (so && m) { so.mode = m; so.modeT = ts + 2 * HOP; } };   // a function flashes cyan or amber like its file
   const mkPulse = (path, start, tag, color) => ({ from: path[0], to: path[path.length - 1], via: path.slice(1, -1), start, tag, color, laser: false });
   // ---- the new you-layer nodes (set 3): todo items, your prompts, permissions you answered, questions, PRs ----
-  const hm = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  const hm = (ts) => clock(HM24, ts);
   const you3 = (key, label, what, ts, color) => { const i = touch(3, key, label, what, ts, color, /^(prompt|appr):/.test(key) ? ["y"] : ["c"]); return i < 0 ? null : [i, L.sets[3].nodes[i]]; };
   const wave = (i, ts, color, tag) => { if (i != null) T.waves.push({ from: ["n", 3, i], to: ["c"], start: ts, rgb: Array.isArray(color) ? color : PALETTE[(color || 0) % 8], dur: 1, tag: tag || "" }); };
   const laserTo = (i, ts, color, tag) => { const p = mkPulse([["c"], ["n", 3, i]], ts, tag || "", color); p.laser = true; lpush(p); };
@@ -735,22 +751,22 @@ function build(sess) {
     const r = you3("appr:" + p.ts, short, `${ok ? "allowed" : "denied"} ${p.tool || "a tool"}`, ts, color); if (!r) return; r[1].state = ok ? "allowed" : "denied"; wave(r[0], ts, ok ? [90, 255, 140] : RED, ok ? "allowed" : "denied");
   };
   const settleAll = (ts, color) => { while (L.pending.length) settleApproval(ts, "denied", null, null, "main", color);
-    for (const [id, key] of [...L.asks]) { L.asks.delete(id); const i = L.sets[3].nodes.findIndex((n) => n.key === key); if (i >= 0 && L.sets[3].nodes[i].state === "waiting") { L.sets[3].nodes[i].state = "answered"; wave(i, ts, color); } } };
+    for (const [id, key] of [...L.asks]) { L.asks.delete(id); const i = slotOf(3, key); if (i >= 0 && L.sets[3].nodes[i].state === "waiting") { L.sets[3].nodes[i].state = "answered"; wave(i, ts, color); } } };
   const askEvent = (post, e, ag, ts, color) => {
     if (!post) { const r = you3("ask:" + ts, "question", "asked you", ts, color); if (r) { r[1].state = "waiting"; L.asks.set(e.tool_use_id || "ask:" + ts, "ask:" + ts); laserTo(r[0], ts, color, "?"); } return; }
-    const key = L.asks.get(e.tool_use_id) || [...L.asks.values()].pop(), i = L.sets[3].nodes.findIndex((n) => n.key === key); L.asks.delete(e.tool_use_id);
+    const key = L.asks.get(e.tool_use_id) || [...L.asks.values()].pop(), i = slotOf(3, key); L.asks.delete(e.tool_use_id);
     if (i >= 0) { const n = L.sets[3].nodes[i]; n.state = "answered"; fire(n, ts, .5); note(n, ts, "answered"); wave(i, ts, color); }
   };
   const prNode = (r, title, ts, color) => { const x = you3(`pr:${r.repo}#${r.n}`, `#${r.n} ${oneLine(title || "pull request", 18)}`, `opened #${r.n} ${oneLine(title, 30)}`, ts, color); if (x) { x[1].state = "open"; x[1].title = title; laserTo(x[0], ts, color, "#" + r.n); } };
   const prEnd = (num, how, ts) => { for (const n of L.sets[3].nodes) if (n.kind === "pr" && n.key.endsWith("#" + num) && n.state === "open") { n.state = how; n.label = `#${num} ${oneLine(n.title || "pull request", 14)} · ${how}`; fire(n, ts, 1); note(n, ts, how + " #" + num); } };
   // what only the result shows: a commit (branch and satellite), a pull request opened or ended, test cases passing or failing
   const postExtras = (e, acts, at, head, ts, color) => {
-    const tool = e.tool_name || "", input = e.tool_input || {}, out = respText(e.tool_response), segs = tool === "Bash" ? shSplit(input.command).map(parseSeg).filter(Boolean) : [], nodes = L.sets[1].nodes;
+    const tool = e.tool_name || "", input = e.tool_input || {}, out = respText(e.tool_response), segs = tool === "Bash" ? segsOf(input.command) : [];
     if (segs.some((p) => p.prog === "git" && p.sub === "commit")) { const c = commitOf(out); if (c) {
-      const ops = L.gitOps.get(e.tool_use_id) || {}, bi = touch(1, "br:" + c.branch, c.branch, "commit " + c.hash, ts, color, ["c"]), gi = nodes.findIndex((n) => n.key === "sh:git");
-      if (bi >= 0) { const sk = touchSat("br:" + c.branch, c.hash, ts, "cm", `${c.hash} ${c.msg.split(/\s+/).slice(0, 4).join(" ")}`), so = L.sats.find((x) => x.key === sk), inc = new Set(L.staged);
+      const ops = L.gitOps.get(e.tool_use_id) || {}, bi = touch(1, "br:" + c.branch, c.branch, "commit " + c.hash, ts, color, ["c"]), gi = slotOf(1, "sh:git");
+      if (bi >= 0) { const sk = touchSat("br:" + c.branch, c.hash, ts, "cm", `${c.hash} ${c.msg.split(/\s+/).slice(0, 4).join(" ")}`), so = satOf.get(sk), inc = new Set(L.staged);
         if (ops.all || !inc.size) for (const k of L.edited) inc.add(k);
-        so.files = [...inc].filter((k) => nodes.some((n) => n.key === k)); so.msg = c.msg; if (gi >= 0) lpush(mkPulse([...head, ["n", 1, gi], ["n", 1, bi], ["t", sk]], ts, c.hash, color));
+        so.files = [...inc].filter((k) => slotOf(1, k) >= 0); so.msg = c.msg; if (gi >= 0) lpush(mkPulse([...head, ["n", 1, gi], ["n", 1, bi], ["t", sk]], ts, c.hash, color));
         L.staged.clear(); L.edited.clear(); L.branch = c.branch; } } }
     { const pr = segs.find((p) => p.prog === "gh" && p.args[0] === "pr"), mn = tool.startsWith("mcp__") ? tool.split("__").slice(2).join("__") : "";
       if (pr && pr.args[1] === "create") { const r = prRefOf(out); if (r) prNode(r, prTitleOf(input.command), ts, color); }
@@ -762,8 +778,8 @@ function build(sess) {
     if (ci >= 0) { let lit = 0;
       for (const r of testResults(out)) {
         let sat = L.sats.find((x) => x.kind === "tc" && (x.pattern === r.name || x.pattern.endsWith(r.name) || r.name.endsWith(x.pattern)));
-        if (!sat) { const ow = [...L.tcOwner].find(([nm]) => nm === r.name || nm.endsWith(r.name) || r.name.endsWith(nm)); if (ow && nodes.some((n) => n.key === ow[1])) sat = L.sats.find((x) => x.key === touchSat(ow[1], ow[0], ts, "tc")); }
-        if (!sat) continue; sat.state = r.ok ? "pass" : "fail"; const fi = nodes.findIndex((n) => n.key === sat.tool);
+        if (!sat) { const ow = [...L.tcOwner].find(([nm]) => nm === r.name || nm.endsWith(r.name) || r.name.endsWith(nm)); if (ow && slotOf(1, ow[1]) >= 0) sat = satOf.get(touchSat(ow[1], ow[0], ts, "tc")); }
+        if (!sat) continue; sat.state = r.ok ? "pass" : "fail"; const fi = slotOf(1, sat.tool);
         if (fi >= 0 && at[ci] && lit++ < 6) lpush(mkPulse([["t", sat.key], ["n", 1, fi], at[ci], ...head.slice().reverse()], ts, r.ok ? "✓" : "✗", r.ok ? color : 99));   // test case -> file -> command -> Claude
       } }
   };
@@ -771,7 +787,7 @@ function build(sess) {
   const actMode = (a, tool) => a.mode !== undefined ? a.mode : (tool === "Read" || tool === "NotebookRead") ? "r" : ["Edit", "MultiEdit", "NotebookEdit", "Write"].includes(tool) ? "w" : null;
   // a folder hub per folder with touched files (and up to two parents above it); it lights whenever a file inside is read or written
   const hubFor = (fileKey, mode, ts, color) => {
-    const parts = fileKey.slice(2).split("/"); parts.pop(); let child = fileKey, childNode = L.sets[1].nodes.find((n) => n.key === fileKey);
+    const parts = fileKey.slice(2).split("/"); parts.pop(); let child = fileKey, childNode = nodeOf(1, fileKey);
     for (let k = 0; k < 3 && parts.length; k++, parts.pop()) {
       const d = parts.join("/"), key = "d:" + d, i = touch(1, key, base(d) + "/", "files in " + d, ts, color, ["c"]); if (i < 0) return;
       const h = L.sets[1].nodes[i]; (h.members || (h.members = new Set())).add(child); if (childNode && childNode !== h && !childNode.hubNode) childNode.hubNode = h; markRW(h, mode, ts); child = key; childNode = h;
@@ -792,9 +808,9 @@ function build(sess) {
     else if (tool.startsWith("mcp__") && /browser|playwright|puppeteer|chrome|navigate/i.test(tool)) add(input.url);
     return out; };
   // the folder hub a file sits under (if it has one yet): signals to the file route through it
-  const hubRef = (fileKey) => { const parts = fileKey.slice(2).split("/"); parts.pop(); if (!parts.length) return null; const j = L.sets[1].nodes.findIndex((n) => n.key === "d:" + parts.join("/")); return j >= 0 ? ["n", 1, j] : null; };
+  const hubRef = (fileKey) => { const parts = fileKey.slice(2).split("/"); parts.pop(); if (!parts.length) return null; const j = slotOf(1, "d:" + parts.join("/")); return j >= 0 ? ["n", 1, j] : null; };
   const fileLayer = (e, tool, acts, at, head, post, ts, color, ag) => {
-    const input = e.tool_input || {}, origin = ag === "main" ? ["c"] : ["s", ag], segs = tool === "Bash" ? shSplit(String(input.command || "")).map(parseSeg).filter(Boolean) : [];
+    const input = e.tool_input || {}, origin = ag === "main" ? ["c"] : ["s", ag], segs = tool === "Bash" ? segsOf(input.command) : [];
     acts.forEach((a, i) => {
       if (!at[i] || at[i][0] !== "n" || !a.key.startsWith("f:")) return;
       if (/^read/.test(a.what) !== post || !a.code) return;   // a read shows its imports when the result is in, an edit when it is made
@@ -824,7 +840,7 @@ function build(sess) {
       if (/permission|denied|rejected|doesn't want|not allowed|declined/i.test(first)) { settleApproval(ts, "denied", e.tool_name || "", e.tool_use_id, ag, color); return; }
       settleApproval(ts, "allowed", e.tool_name || "", e.tool_use_id, ag, color);
       if (e.tool_name === "AskUserQuestion") { askEvent(true, e, ag, ts, color); return; }
-      for (const a of classify(e.tool_name || "", e.tool_input, e.cwd || "", R, true)) if (a.l === 1) { const n = L.sets[1].nodes.find((x) => x.key === a.key); if (!n) continue; if (a.after == null) n.scar = [ts, first]; if (n.log) { n.log.push([ts, "✗ " + (e.tool_name || "") + ": " + first, ag]); if (n.log.length > FILE_LOG_MAX) n.log.shift(); } }
+      for (const a of classify(e.tool_name || "", e.tool_input, e.cwd || "", R, true)) if (a.l === 1) { const n = nodeOf(1, a.key); if (!n) continue; if (a.after == null) n.scar = [ts, first]; if (n.log) { n.log.push([ts, "✗ " + (e.tool_name || "") + ": " + first, ag]); if (n.log.length > FILE_LOG_MAX) n.log.shift(); } }
       // a failed command waits for the edit that fixes it
       L.reruns.delete(e.tool_use_id);
       if (e.tool_name === "Bash") { const cmd = cmdSig(e.tool_input), node = classify("Bash", e.tool_input, e.cwd || "", R, true).find((a) => a.l === 1 && a.after == null);
@@ -842,8 +858,8 @@ function build(sess) {
       const origin = ag === "main" ? ["c"] : ["s", ag], toks = Math.floor(respText(e.tool_response).length / 4), together = [], at = []; let testRun = false;
       const lead = leadFor(tool, e.tool_input || {});
       for (const a of acts) {
-        if (post && a.bg) { const nd = L.sets[1].nodes.find((n) => n.key === a.key), m = /(?:backgroundTaskId|bash_id|shell_id|task_id|taskId)"\s*:\s*"([^"]+)"|ID:\s*([\w-]+)/.exec(JSON.stringify(e.tool_response || "")); if (nd && nd.bg && m) nd.bg.id = m[1] || m[2]; }
-        if (post) { const i = L.sets[a.l].nodes.findIndex((n) => n.key === a.key); at.push(i >= 0 ? ["n", a.l, i] : null); continue; }
+        if (post && a.bg) { const nd = nodeOf(1, a.key), m = /(?:backgroundTaskId|bash_id|shell_id|task_id|taskId)"\s*:\s*"([^"]+)"|ID:\s*([\w-]+)/.exec(JSON.stringify(e.tool_response || "")); if (nd && nd.bg && m) nd.bg.id = m[1] || m[2]; }
+        if (post) { const i = slotOf(a.l, a.key); at.push(i >= 0 ? ["n", a.l, i] : null); continue; }
         const i = touch(a.l, a.key, a.label, a.what, ts, color, origin);
         if (i >= 0 && a.l === 1) { const nd = L.sets[1].nodes[i];
           if (a.key.startsWith("f:")) {
@@ -866,16 +882,16 @@ function build(sess) {
       // search patterns: Claude -> search tool -> pattern, then (when the result is in) on to each matched file that has a node
       acts.forEach((a, i) => {
         if (!a.pattern || !at[i]) return;
-        const sk = a.key + "|" + a.pattern; if (!L.sats.some((x) => x.key === sk)) return;
+        const sk = a.key + "|" + a.pattern; if (!satOf.has(sk)) return;
         const head = ag === "main" ? ["c"] : ["s", ag], sat = ["t", sk];
         if (!post) { lpush(mkPulse([head, at[i], sat], ts, oneLine(a.pattern, 14), color)); return; }
         const hit = [];
-        for (const f of (Array.isArray(e.tool_response?.filenames) ? e.tool_response.filenames : []).slice(0, 40)) { const key = "f:" + R(f), j = L.sets[1].nodes.findIndex((n) => n.key === key); if (j >= 0 && !hit.some((h) => h[0] === key)) hit.push([key, j]); }
+        for (const f of (Array.isArray(e.tool_response?.filenames) ? e.tool_response.filenames : []).slice(0, 40)) { const key = "f:" + R(f), j = slotOf(1, key); if (j >= 0 && !hit.some((h) => h[0] === key)) hit.push([key, j]); }
         for (const [key, j] of hit.slice(0, 8)) { markRW(L.sets[1].nodes[j], "r", ts); hubFor(key, "r", ts, color); }
         for (const [, j] of hit) { const fn = L.sets[1].nodes[j]; if (fn.log) { fn.log.push([ts, a.key.slice(5).toLowerCase() + " hit “" + oneLine(a.pattern, 30) + "”", ag]); if (fn.log.length > FILE_LOG_MAX) fn.log.shift(); } }
         grepFns(respText(e.tool_response), hit, ts, R);
         for (const [key, j] of hit.slice(0, 8)) { const h = hubRef(key); lpush(mkPulse([head, at[i], sat, ...(h ? [h] : []), ["n", 1, j]], ts, base(key.slice(2)), color)); }
-        const sObj = L.sats.find((x) => x.key === sk); if (sObj) sObj.files = hit.map((h) => h[0]);
+        const sObj = satOf.get(sk); if (sObj) sObj.files = hit.map((h) => h[0]);
       });
       // flags: Claude -> command -> flag -> file (one light per flag), and the result returns the same way; functions and test cases hang on their file
       const flagged = new Set(), head = ag === "main" ? [["c"]] : [["c"], ["s", ag]], tokTag = toks >= 1000 ? `~${(toks / 1000).toFixed(1)}k tok` : toks >= 25 ? `~${toks} tok` : "";
@@ -883,12 +899,12 @@ function build(sess) {
         if (!at[i] || at[i][0] !== "n" || a.l !== 1) return;
         if (a.flags && a.flags.length) {
           flagged.add(i); const files = acts.map((b, j) => (b.after === i ? j : -1)).filter((j) => j >= 0 && at[j]); files.forEach((j) => flagged.add(j));
-          const flagRefs = a.flags.map((f) => ["t", a.key + "|" + f]).filter((r) => L.sats.some((x) => x.key === r[1])), tails = files.map((j) => at[j]); let n = 0;
+          const flagRefs = a.flags.map((f) => ["t", a.key + "|" + f]).filter((r) => satOf.has(r[1])), tails = files.map((j) => at[j]); let n = 0;
           for (const fr of flagRefs) for (const tl of (tails.length ? tails : [null])) { if (n++ >= 12) break; const path = [...head, at[i], fr, ...(tl ? [tl] : [])]; if (!post) lpush(mkPulse(path, ts, tl ? "" : a.tag, color)); else lpush(mkPulse(path.reverse(), ts, tokTag, color)); }
         }
         if (!post || /^read/.test(a.what)) for (const [list, k2] of [[a.fns, "fn"], [a.tcs, "tc"]]) { let n = 0; for (const nm of list || []) {
           if (post) { const sk2 = touchSat(a.key, nm, ts, k2); if (k2 === "fn") satMode(sk2, a.fnMode, ts); else L.tcOwner.set(nm, a.key); }
-          const sk = a.key + "|" + nm; if (L.sats.some((x) => x.key === sk) && n++ < 4) lpush(mkPulse([...head, at[i], ["t", sk]], ts, k2 === "fn" ? nm : "", color)); } }
+          const sk = a.key + "|" + nm; if (satOf.has(sk) && n++ < 4) lpush(mkPulse([...head, at[i], ["t", sk]], ts, k2 === "fn" ? nm : "", color)); } }
       });
       if (!post) acts.forEach((a, i) => { if (at[i] && at[i][0] === "n" && a.key.startsWith("f:")) hubFor(a.key, actMode(a, tool), ts, color); });
       for (const [i, steps] of buildPaths(ag, acts, lead)) {
@@ -897,7 +913,7 @@ function build(sess) {
         if (flagged.has(i)) continue;     // and so were the paths of commands with flags
         for (const st of steps) {
           if (st[0] === "a") { if (at[st[1]]) path.push(at[st[1]]); }
-          else if (st[0] === "k") { const j = L.sets[1].nodes.findIndex((n) => n.key === st[1]); if (j >= 0) path.push(["n", 1, j]); }
+          else if (st[0] === "k") { const j = slotOf(1, st[1]); if (j >= 0) path.push(["n", 1, j]); }
           else path.push(st);
         }
         if (path.length < 2 || !at[i]) continue;
@@ -935,17 +951,17 @@ function build(sess) {
   };
 
   // ---- the conversation: prompt packets, reply lasers, permission gate, interrupt, waiting (same rules as src/talk.rs) ----
-  const T = S.talk = { packets: [], waves: [], lasers: [], gateAt: null, snapAt: null, waitSince: null, lastTyped: null };
-  for (const arr of [T.waves, T.packets]) { const push = arr.push; arr.push = function (...xs) { for (const x of xs) x.seq = rr++; return push.apply(this, xs); }; }
+  const T = S.talk = from ? S.talk : { packets: [], waves: [], lasers: [], gateAt: null, snapAt: null, waitSince: null, lastTyped: null };
+  for (const arr of [T.waves, T.packets]) { if (from && !Object.prototype.hasOwnProperty.call(arr, "push")) continue; const push = Array.prototype.push; arr.push = function (...xs) { for (const x of xs) x.seq = rr++; return push.apply(this, xs); }; }
   // Claude's reply, the way your prompt goes the other way: phrase packets (2 to 5 words each) run from Claude down to a user node, staggered, in their own colour
-  const laser = (ts, power, words) => { const node = Number(fnv(ts + "L") % 6n); let at = ts;
-    phraseSizes(Math.max(1, words || 1), "r" + ts).forEach((_, k) => { T.waves.push({ from: ["c"], to: ["y"], node, start: at, rgb: REPLY_RGB, dur: 1, power, tag: "" }); at += .1 + .08 * Number(fnv("r" + ts + "s" + k) % 100n) / 100; });
+  const laser = (ts, power, words) => { const node = fnvMod(ts + "L", 6); let at = ts;
+    phraseSizes(Math.max(1, words || 1), "r" + ts).forEach((_, k) => { T.waves.push({ from: ["c"], to: ["y"], node, start: at, rgb: REPLY_RGB, dur: 1, power, tag: "" }); at += .1 + .08 * fnvMod("r" + ts + "s" + k, 100) / 100; });
     if (T.waves.length > 120) T.waves.splice(0, T.waves.length - 120); };
   const phraseSizes = (words, salt) => {
     const out = []; let rem = Math.max(1, words);
     while (rem > 0 && out.length < 12) {
       if (rem <= 5) { out.push(rem); break; }
-      let n = 2 + Number(fnv(salt + ":" + out.length) % 4n); if (rem - n === 1) n = n < 5 ? n + 1 : n - 1;
+      let n = 2 + fnvMod(salt + ":" + out.length, 4); if (rem - n === 1) n = n < 5 ? n + 1 : n - 1;
       out.push(n); rem -= n;
     }
     return out;
@@ -954,8 +970,8 @@ function build(sess) {
     if (kind === "UserPromptSubmit" && ag === "main") {
       T.waitSince = null; T.gateAt = null;
       const words = String(e.prompt || "").trim().split(/\s+/).filter(Boolean).length, salt = String(ts); let at = ts;
-      const pi = L.lastPrompt ? L.sets[3].nodes.findIndex((n) => n.key === L.lastPrompt) : -1;
-      phraseSizes(words, salt).forEach((_, k) => { if (pi >= 0) { T.waves.push({ from: ["n", 3, pi], via: [["y"]], to: ["c"], start: at, rgb: USER, tag: "" }); if (T.waves.length > 120) T.waves.shift(); } else T.packets.push({ start: at, node: Number(fnv(salt + "n" + k) % 6n) }); at += .1 + .08 * Number(fnv(salt + "s" + k) % 100n) / 100; });
+      const pi = L.lastPrompt ? slotOf(3, L.lastPrompt) : -1;
+      phraseSizes(words, salt).forEach((_, k) => { if (pi >= 0) { T.waves.push({ from: ["n", 3, pi], via: [["y"]], to: ["c"], start: at, rgb: USER, tag: "" }); if (T.waves.length > 120) T.waves.shift(); } else T.packets.push({ start: at, node: fnvMod(salt + "n" + k, 6) }); at += .1 + .08 * fnvMod(salt + "s" + k, 100) / 100; });
       if (T.packets.length > 60) T.packets.splice(0, T.packets.length - 60);
     } else if (kind === "Typed") {
       // each block of text Claude writes, when it lands in the transcript
@@ -975,8 +991,7 @@ function build(sess) {
     else if (kind === "SessionEnd") { T.gateAt = T.snapAt = T.waitSince = null; T.packets = []; T.waves = []; T.lasers = []; }
   };
 
-  const evs = sess.events.slice().sort((a, b) => a.ts - b.ts);
-  for (const { ts, event: e } of evs) {
+  const step = ({ ts, event: e }) => {
     const kind = e.hook_event_name, ag = e.agent_id || "main", tool = e.tool_name || "", input = e.tool_input || {};
     if (!sess.root && e.cwd) sess.root = e.cwd;
     curAg = ag; if (S.firstTs == null) S.firstTs = ts;
@@ -986,9 +1001,9 @@ function build(sess) {
       else if (["PreToolUse", "Stop", "StopFailure", "SessionEnd", "Interrupt"].includes(kind)) { if (S.thinking != null && (!S.longestThink || ts - S.thinking > S.longestThink.secs)) S.longestThink = { secs: ts - S.thinking, at: S.thinking }; S.thinking = null; } }
     const R = (p) => rel(sess.root, p);
     if (kind === "Usage") {
-      if (e.message_id && S.seen.has(e.message_id)) continue;
+      if (e.message_id && S.seen.has(e.message_id)) return;
       if (e.message_id) S.seen.add(e.message_id);
-      if (e.model === "<synthetic>") continue;
+      if (e.model === "<synthetic>") return;
       const [pi, po, pr] = price(e.model), w5 = e.cache_write_5m || 0, w1 = e.cache_write_1h || 0;
       const cost = ((e.input || 0) * pi + (e.output || 0) * po + w5 * pi * 1.25 + w1 * pi * 2 + (e.cache_read || 0) * pr) / 1e6;
       const tk = (e.input || 0) + (e.output || 0) + w5 + w1 + (e.cache_read || 0);
@@ -1002,15 +1017,15 @@ function build(sess) {
       if (ag === "main") { S.context.push([ts, (e.input || 0) + w5 + w1 + (e.cache_read || 0)]); if (e.model) S.mainModel = e.model; S.think.push([ts, e.think || 0]); if (S.think.length > 50) S.think.shift(); }
       { // cache meter: the share of this step's input that came from the cache, flagged when it falls off a cliff
         const rd = e.cache_read || 0, tot = (e.input || 0) + w5 + w1 + rd;
-        if (tot > 0) { const share = rd / tot, before = S.cache.filter((c) => c.ag === ag).map((c) => c.share), n = Math.min(3, before.length), avg = n ? before.slice(-n).reduce((x, y) => x + y, 0) / n : 0;
+        if (tot > 0) { const share = rd / tot, before = []; for (let i = S.cache.length - 1; i >= 0 && before.length < 3; i--) if (S.cache[i].ag === ag) before.unshift(S.cache[i].share); const n = before.length, avg = n ? before.reduce((x, y) => x + y, 0) / n : 0;
           S.cache.push({ ts, ag, share, was: avg, drop: n > 0 && avg >= .5 && avg - share >= .3 }); if (S.cache.length > 200) S.cache.shift(); }
       }
       think(ag, ts);
-      continue;
+      return;
     }
-    if (kind === "Git") { S.git = { branch: e.branch || "", dirty: e.dirty || 0, pr: e.pr || null }; continue; }
-    if (kind === "Effort") { S.effort = e.effort || null; S.ultraEff = ULTRA_RE.test(String(S.effort || "")); ultraNow(ts); continue; }
-    if (kind === "Limit") { S.limit = { ts, reset: typeof e.reset === "number" ? e.reset : parseReset(e.text, ts) }; continue; }
+    if (kind === "Git") { S.git = { branch: e.branch || "", dirty: e.dirty || 0, pr: e.pr || null }; return; }
+    if (kind === "Effort") { S.effort = e.effort || null; S.ultraEff = ULTRA_RE.test(String(S.effort || "")); ultraNow(ts); return; }
+    if (kind === "Limit") { S.limit = { ts, reset: typeof e.reset === "number" ? e.reset : parseReset(e.text, ts) }; return; }
     if (kind === "SessionEnd") S.endedAt = ts;
     if (kind === "PreCompact") { S.compactions.push(ts); S.sig.compactAt = ts; const pc = S.prompts[S.prompts.length - 1]; if (pc) pc.compactions++; }
     if (kind === "UserPromptSubmit" && ag === "main" && String(e.prompt || "").trim()) S.prompts.push({ ts, text: String(e.prompt).trim(), tokens: 0, cost: 0, compactions: 0, done: null, interrupted: false });
@@ -1127,12 +1142,64 @@ function build(sess) {
     const label = ag === "main" ? "main" : (S.agents.get(ag)?.kind || "agent");
     const what = kind === "PreToolUse" ? summary(tool, input) : kind === "PostToolUseFailure" ? "✗ " + tool : kind === "UserPromptSubmit" ? `prompt “${oneLine(e.prompt, 40)}”` : kind === "SubagentStart" ? "started" : kind === "SubagentStop" ? "finished" : kind === "Stop" ? "turn done" : kind === "PreCompact" ? "compacting" : null;
     if (what) S.ticker.push({ ts, ag, label, what });
+  };
+  return {
+    feed(ev) { S.last = ev.ts; try { step(ev); } catch (err) { if (!badEvent) { badEvent = true; console.warn("an event could not be read and was skipped", err); } } },   // one broken event must not stop the whole session
+    // the state as it is now: S with the costs still waiting for a tool call given out, in copies, so that reading it changes nothing here
+    view() {
+      placeAll(); drawThoughts();
+      const V = { ...S, act, synW, costTool: new Map(), costPend: new Map(S.costPend) }; for (const [k, x] of S.costTool) V.costTool.set(k, { ...x });
+      for (const a of S.costPend.keys()) flushCost(V, a);
+      V.total = [...S.usage.values()].reduce((x, u) => x + u.cost, 0); return V;
+    },
+    last: () => S.last,
+    save() { placeAll(); drawThoughts(); return { S: copyState(S), rr }; },
+  };
+}
+let badEvent = false;
+const byTime = (evs) => { for (let i = 1; i < evs.length; i++) if (!(evs[i - 1].ts <= evs[i].ts)) return evs.slice().sort((a, b) => a.ts - b.ts); return evs; };   // in time order, equal times as they came
+function build(sess) { const b = builder(sess); for (const ev of byTime(sess.events)) b.feed(ev); return b.view(); }
+
+// ---- the same state without starting over: only new events are fed. An event that sorts before ones already used (transcript events reach the
+// viewer a little after the hook events they precede) goes back to a copy of the state saved a few hundred events ago; one older than that, or a
+// trimmed history, builds everything again. test/build.test.mjs holds every step of this against a full build. ----
+const ROWS = new Set(["ticker", "samples", "context", "think", "cache", "msgs", "goals", "flashes", "pulses", "waves", "packets", "recent", "touches", "hist", "log"]);   // lists whose entries never change once they are in: the copy shares the entries
+function copyState(S) {
+  const seen = new Map(), cp = (v, k) => {
+    if (v === null || typeof v !== "object" || k === "pos" || k === "phys") return v;   // where nodes have drifted to is shared: it is the session's, not the build's
+    let o = seen.get(v); if (o) return o;
+    if (Array.isArray(v)) {
+      o = v.slice(); seen.set(v, o); if (Object.prototype.hasOwnProperty.call(v, "push")) o.push = v.push;
+      if (k === "calls") { for (let i = 0; i < o.length; i++) if (o[i].end == null) o[i] = cp(o[i]); }   // a finished call never changes
+      else if (!ROWS.has(k)) for (let i = 0; i < o.length; i++) if (typeof o[i] === "object") o[i] = cp(o[i]);
+    } else if (v instanceof Map) { o = new Map(v); seen.set(v, o); if (k === "callIdx") { for (const c of S.calls) if (c.end == null && o.get(c.id) === c) o.set(c.id, cp(c)); } else for (const [a, b] of v) if (typeof b === "object" && b !== null) o.set(a, cp(b)); }
+    else if (v instanceof Set) { o = new Set(v); seen.set(v, o); }
+    else { o = { ...v }; seen.set(v, o); for (const a in o) if (typeof o[a] === "object" && o[a] !== null) o[a] = cp(o[a], a); }
+    return o;
+  };
+  return cp(S);
+}
+const SAVE_EVERY = 300;   // events between two saved copies; the last two are kept
+function advance(sess) {
+  const evs = sess.events, n = evs.length; let I = sess.inc;
+  if (I && (I.redo || I.odd || I.phys !== sess.phys || I.root !== sess.root || I.n > n || (I.n && (evs[0] !== I.first || evs[I.n - 1] !== I.newest)))) I = null;
+  sess.inc = null;   // set again only when all went well
+  let list = I ? byTime(evs.slice(I.n)) : byTime(evs);
+  if (I && list.length && !(list[0].ts >= I.b.last())) {   // a late one: back to the newest saved copy it does not sort before
+    let k = I.saved.length - 1; while (k >= 0 && !(list[0].ts >= I.saved[k].S.last)) k--;
+    if (k < 0) { I = null; list = byTime(evs); }
+    else { list = byTime([].concat(...I.saved.slice(k).map((x) => x.rest), list)); I.saved.length = k + 1; I.saved[k].rest = []; I.b = builder(sess, { S: copyState(I.saved[k].S), rr: I.saved[k].rr }); }
   }
-  for (const a of [...S.costPend.keys()]) flushCost(S, a);
-  S.act = act; S.synW = synW;
-  S.total = [...S.usage.values()].reduce((x, u) => x + u.cost, 0);
-  S.last = evs.length ? evs[evs.length - 1].ts : 0;
-  return S;
+  if (!I) I = { b: builder(sess), saved: [], since: 0, start: list[0], root0: sess.root };
+  else if (I.saved.length) I.since = I.saved[I.saved.length - 1].rest.length;
+  list.forEach((ev, i) => {
+    if (I.since >= SAVE_EVERY && list.length - i <= 2 * SAVE_EVERY) { I.saved.push({ ...I.b.save(), rest: [] }); if (I.saved.length > 2) I.saved.shift(); I.since = 0; }
+    I.b.feed(ev); I.since++; if (!Number.isFinite(ev.ts)) I.odd = true;   // no time to go by: always build everything
+    if (I.saved.length) I.saved[I.saved.length - 1].rest.push(ev);
+  });
+  I.n = n; I.first = evs[0]; I.newest = evs[n - 1]; I.phys = sess.phys; I.root = sess.root;
+  I.redo = !I.root0 && !!sess.root && !(I.start || list[0])?.event?.cwd;   // the project's folder only became known after the first event: earlier paths have to be read again with it
+  sess.inc = I; return I.b.view();
 }
 
 // ==== FEATURES: panels added on top of PR #9 (pure: tested by relay/test/prism.test.mjs, no DOM) ====
@@ -1144,7 +1211,7 @@ let curAg = "main";          // the agent of the event being built (file history
 const callWhat = (tool, input) => { const sm = summary(tool, input); return sm.startsWith(tool + " ") ? sm.slice(tool.length + 1) : sm === tool ? "" : sm; };   // what a call did, without its tool's name
 // every tool call (start, end, failed), every turn (prompt to Stop) and every wait on you (permission, question)
 function trackCalls(S, kind, e, ag, ts) {
-  const closeWaits = () => { for (const w of S.waits) if (w.end == null) w.end = ts; };
+  const closeWaits = () => { for (let i = S.waits.length - 1; i >= 0 && S.waits[i].end == null; i--) S.waits[i].end = ts; };   // only the newest can be open
   if (kind === "PreToolUse") {
     const c = { id: e.tool_use_id || "c" + S.calls.length + ":" + ts, tool: e.tool_name || "", ag, start: ts, end: null, fail: false, what: callWhat(e.tool_name || "", e.tool_input || {}) };
     S.calls.push(c); S.callIdx.set(c.id, c); if (S.calls.length > CALLS_MAX) S.callIdx.delete(S.calls.shift().id);
@@ -1154,7 +1221,7 @@ function trackCalls(S, kind, e, ag, ts) {
     const c = S.callIdx.get(e.tool_use_id); if (c && c.end == null) { c.end = ts; c.fail = kind === "PostToolUseFailure" && e.is_interrupt !== true; c.intr = e.is_interrupt === true; }
     closeWaits();
   } else if (kind === "PermissionRequest" || (kind === "Notification" && /permission_prompt|elicitation_dialog/.test(e.notification_type || (/permission/i.test(e.message || "") ? "permission_prompt" : "")))) {
-    if (!S.waits.some((w) => w.end == null)) S.waits.push({ start: ts, end: null, kind: "perm" });
+    if (!S.waits.length || S.waits[S.waits.length - 1].end != null) S.waits.push({ start: ts, end: null, kind: "perm" });
   } else if (kind === "UserPromptSubmit" && ag === "main") {
     closeWaits(); const last = S.turns[S.turns.length - 1]; if (last && last.end == null) last.end = ts; S.turns.push({ start: ts, end: null });
   } else if ((kind === "Stop" && ag === "main") || kind === "StopFailure" || kind === "Interrupt" || kind === "SessionEnd" || kind === "PermissionDenied") {
@@ -1321,7 +1388,7 @@ function checkPrompts() {
 let pickLive = false;
 function stateOf(s) {
   if (s.dirty || !s.state) {
-    s.dirty = false; s.state = build(s); s.samples = s.state.samples;
+    s.dirty = false; s.state = advance(s); s.samples = s.state.samples;
     s.goalText = s.state.goals.length ? s.state.goals[s.state.goals.length - 1].prompt : "";
     s.changed = true;
   }
