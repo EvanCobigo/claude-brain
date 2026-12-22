@@ -131,6 +131,95 @@
   #nodecard button { font-size:10.5px; padding:1px 6px; margin-top:4px; }
   .gate { max-width:420px; margin:18vh auto; padding:20px; }
   .gate input { width:100%; margin:10px 0; }
+  /* ==== CLAUDE SCENE ==== the page behind Claude and the Processes rows (.sc-*). Four layer colours, set from LAYER_COL as --l-*; states are words and marks, never a hue. */
+  .sc-on, .sc-on body { overflow:hidden; }
+  #scene { --t:#b9e9c4; --h:#f0fff2; --dm:#6fa57f; --f:rgba(140,220,165,.13); position:fixed; inset:0; z-index:40; display:flex; flex-direction:column; background:#000; color:var(--t); font-size:13px; line-height:1.45; }
+  #scene[hidden], #scene [hidden] { display:none !important; }
+  #scene.in { animation:sc-dive .52s cubic-bezier(.2,.75,.25,1); }
+  #scene.in .sc-glyph { animation:sc-near .6s cubic-bezier(.2,.75,.25,1); } #scene.in .sc-trail, #scene.in .sc-plan, #scene.in .sc-del { animation:sc-rise .5s .12s ease-out backwards; }
+  @keyframes sc-dive { from { clip-path:circle(8px at var(--x) var(--y)); } to { clip-path:circle(150vmax at var(--x) var(--y)); } }
+  @keyframes sc-near { from { transform:scale(.25); opacity:.3; } } @keyframes sc-rise { from { transform:translateY(18px); opacity:0; } }
+  #scene button { font:inherit; color:inherit; background:none; border:0; border-radius:0; padding:0; text-align:left; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  #scene [role=button] { cursor:pointer; -webkit-tap-highlight-color:transparent; } #scene :focus-visible, #agents :focus-visible { outline:1px solid var(--hot); outline-offset:-1px; }
+  #scene h3 { margin:0 0 6px; font-size:11px; font-weight:400; color:var(--dm); letter-spacing:.04em; } #scene p, #scene ol, #scene ul { margin:0; padding:0; list-style:none; } #scene em { font-style:normal; }
+  .sc-top { flex:none; display:flex; align-items:center; gap:16px; min-height:44px; padding:env(safe-area-inset-top) max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left)); border-bottom:1px solid var(--f); }
+  #scene .sc-back { display:flex; align-items:center; gap:7px; min-height:44px; padding:0 14px 0 0; color:var(--h); } .sc-back i { font-style:normal; font-size:22px; line-height:1; margin-top:-4px; }
+  .sc-name { color:var(--dm); } .sc-sum { margin-left:auto; color:var(--t); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
+  .sc-body { flex:1; min-height:0; display:flex; position:relative; } .sc-scroll { flex:1; min-width:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+  .sc-page { position:relative; max-width:1240px; margin:0 auto; padding:22px 28px calc(36px + env(safe-area-inset-bottom)); }
+  .sc-wire { position:absolute; left:0; top:0; width:100%; pointer-events:none; overflow:visible; } .sc-wire path { fill:none; stroke:rgba(var(--l-claude),.13); stroke-width:1; }
+  .sc-wire .go { stroke:rgb(var(--l-claude)); stroke-width:2.2; stroke-linecap:round; stroke-dasharray:9 200; stroke-dashoffset:9; animation:sc-go 1.1s cubic-bezier(.45,.05,.4,1) forwards; } .sc-wire .go.up { animation-direction:reverse; }
+  @keyframes sc-go { from { stroke-dashoffset:9; } to { stroke-dashoffset:-100; } }
+  /* Claude in the middle, what led here on the left, where it is going on the right */
+  .sc-core { display:grid; grid-template-columns:minmax(0,1fr) minmax(280px,340px) minmax(0,1fr); gap:36px; align-items:start; margin-bottom:44px; }
+  #scene .sc-me { display:flex; flex-direction:column; align-items:center; text-align:center; min-width:0; }
+  .sc-glyph { width:132px; height:132px; margin:-6px 0 6px; overflow:visible; } .sc-glyph .hex { fill:none; stroke:rgba(var(--l-claude),.28); stroke-width:1; } .sc-glyph line { stroke:rgba(var(--l-claude),.2); stroke-width:.8; }
+  .sc-glyph .nd { fill:rgb(var(--l-claude)); opacity:.75; } .sc-glyph .mid { opacity:1; } .sc-glyph .spin { fill:none; stroke:rgb(var(--l-claude)); stroke-width:1.6; stroke-dasharray:22 78; transform-origin:60px 60px; opacity:0; }
+  .sc-glyph[data-st=working] .spin { opacity:.9; animation:sc-spin 1.6s linear infinite; } .sc-glyph[data-st=delegating] .spin { opacity:.5; stroke-dasharray:3 9.5; animation:sc-spin 14s linear infinite; }
+  .sc-glyph[data-st=thinking] .nd { animation:sc-breathe 2.4s ease-in-out infinite; } .sc-glyph[data-st=thinking] .mid { animation-delay:-1.2s; }
+  .sc-glyph[data-st=waiting] .spin { opacity:1; stroke:rgb(var(--l-you)); stroke-dasharray:5 5; animation:sc-breathe 1.6s ease-in-out infinite; }
+  @keyframes sc-spin { to { transform:rotate(360deg); } } @keyframes sc-breathe { 50% { opacity:.3; } }
+  .sc-state { font-size:21px; line-height:1.25; color:var(--h); } .sc-what { max-width:100%; min-height:1.45em; color:var(--t); overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere; }
+  .sc-clock { font-size:30px; line-height:1.3; color:rgb(var(--l-claude)); font-variant-numeric:tabular-nums; } .sc-note { font-size:12px; color:var(--dm); font-variant-numeric:tabular-nums; }
+  .sc-trail li, .sc-log li, .sc-fails li { display:grid; grid-template-columns:5.6em minmax(0,1fr) auto; gap:10px; padding:2.5px 0; } .sc-trail li > span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #scene li time, #scene li > em { color:var(--dm); font-variant-numeric:tabular-nums; white-space:nowrap; } #scene li b, .sc-kinds b { font-weight:400; display:inline-block; min-width:3.9em; }
+  .sc-trail li + li { opacity:.82; } #scene li.on { color:var(--h); } #scene li.none { display:block; color:var(--dm); }
+  .k-claude { color:rgb(var(--l-claude)); } .k-tools { color:rgb(var(--l-tools)); } .k-files { color:rgb(var(--l-files)); } .k-you { color:rgb(var(--l-you)); }
+  .sc-goal { color:var(--h); } .sc-plan p { overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere; } #scene .sc-plan > h3:not(:first-child) { margin-top:16px; }
+  .sc-steps { display:flex; gap:3px; margin-top:7px; } .sc-steps i { flex:1; max-width:34px; height:5px; border:1px solid rgba(var(--l-claude),.4); } .sc-steps .d { background:rgba(var(--l-claude),.75); } .sc-steps .c { background:linear-gradient(90deg, rgba(var(--l-claude),.75) 50%, transparent 50%); }
+  .sc-ctx { display:flex; align-items:center; gap:10px; } .sc-ctx span { flex:1; height:5px; background:var(--f); } .sc-ctx i { display:block; height:100%; background:rgb(var(--l-claude)); opacity:.75; } .sc-ctx em { color:var(--dm); font-variant-numeric:tabular-nums; }
+  /* one lane per agent: badge | who and what for | what it does now over its time bar | numbers. All bars share one time axis. */
+  .sc-axis, .sc-lane { --i:calc(var(--d, 0) * 26px); display:grid; grid-template-columns:calc(38px + var(--i)) calc(32% - var(--i)) minmax(0,1fr) 148px; gap:0 18px; align-items:center; }
+  .sc-axis h3 { grid-column:2; margin:0 !important; color:var(--t) !important; font-size:13px !important; } .sc-span { grid-column:3; display:flex; justify-content:space-between; font-size:11px; color:var(--dm); font-variant-numeric:tabular-nums; }
+  .sc-axis { padding:0 10px 6px; margin:0 -10px; } .sc-lane { padding:11px 10px; margin:0 -10px; border-top:1px solid var(--f); } .sc-lane > .sc-badge { justify-self:end; margin-right:4px; }
+  .sc-lane:hover, .sc-old:hover { background:rgba(var(--l-claude),.045); } #scene .sel { background:rgba(var(--l-claude),.09); }
+  .sc-badge { position:relative; width:34px; height:34px; display:grid; place-items:center; color:rgb(var(--l-claude)); background:#000; border-radius:50%; } .sc-badge svg { position:absolute; inset:0; width:100%; height:100%; } .sc-badge circle { fill:none; stroke:rgb(var(--l-claude)); stroke-width:1.4; }
+  .sc-badge .a { opacity:.28; } .sc-badge .b { opacity:0; transform-origin:18px 18px; } .sc-badge b { position:relative; font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; }
+  [data-st=working] > .sc-badge .b { opacity:1; stroke-dasharray:24 76; animation:sc-spin 1.6s linear infinite; } [data-st=thinking] > .sc-badge .a { opacity:.85; animation:sc-breathe 2.4s ease-in-out infinite; }
+  [data-st=delegating] > .sc-badge .b { opacity:.7; stroke-dasharray:3 9.5; animation:sc-spin 14s linear infinite; } [data-st=waiting] > .sc-badge .b { opacity:1; stroke:rgb(var(--l-you)); stroke-dasharray:5 5; } [data-st=waiting] > .sc-badge .a { opacity:0; }
+  [data-st=queued] > .sc-badge .a { stroke-dasharray:1.5 4.3; opacity:.7; } [data-st=done] > .sc-badge b, [data-st=failed] > .sc-badge b, [data-st=stopped] > .sc-badge b, [data-st=cut] > .sc-badge b { font-size:15px; } [data-st=failed] > .sc-badge { color:var(--h, var(--hot)); }
+  .sc-lane.ping .sc-badge .a { animation:sc-ping 1.2s .5s ease-out; } @keyframes sc-ping { 30% { opacity:1; stroke-width:4; } }
+  .sc-who, .sc-do, .sc-nums { min-width:0; } .sc-h { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--dm); } .sc-h b { font-weight:600; color:var(--h); }
+  .sc-task { overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere; }
+  .sc-do { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px 12px; } .sc-now { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--dm); } .sc-now b { font-weight:400; color:var(--h); } .sc-do time { color:var(--h); font-variant-numeric:tabular-nums; }
+  .sc-bar { position:relative; display:block; height:14px; grid-column:1 / -1; } .sc-bar svg { display:block; width:100%; height:100%; } .sc-bar .life { fill:rgba(var(--l-claude),.5); }
+  .w-claude { fill:rgb(var(--l-claude)); background:rgb(var(--l-claude)); } .w-tools { fill:rgb(var(--l-tools)); background:rgb(var(--l-tools)); } .w-files { fill:rgb(var(--l-files)); background:rgb(var(--l-files)); } .w-you { fill:rgb(var(--l-you)); background:rgb(var(--l-you)); }
+  .sc-x i { position:absolute; top:-3px; font-style:normal; font-weight:700; font-size:13px; line-height:20px; color:#fff; transform:translateX(-50%); text-shadow:0 0 3px #000, 0 0 3px #000; }
+  .sc-nums { display:grid; justify-items:end; font-size:11.5px; line-height:1.5; color:var(--dm); font-variant-numeric:tabular-nums; white-space:nowrap; } .sc-nums b { font-weight:400; font-size:13px; color:var(--t); }
+  .sc-lane[data-st=done], .sc-lane[data-st=failed], .sc-lane[data-st=stopped], .sc-lane[data-st=cut] { opacity:.78; }
+  .dense .sc-lane { padding-top:6px; padding-bottom:6px; } .dense .sc-task { -webkit-line-clamp:1; } .dense .sc-badge { width:30px; height:30px; } .dense .sc-nums b { display:none; } .dense .sc-do { row-gap:2px; }
+  .sc-self { border-top:1px solid var(--f); padding:18px 0 4px 56px; } .sc-self > p { color:var(--dm); max-width:66ch; margin-bottom:22px !important; } .sc-self > div { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:22px 48px; }
+  .sc-files li { display:grid; grid-template-columns:9px minmax(0,1fr) auto; gap:9px; align-items:center; padding:2.5px 0; } .sc-files i { width:9px; height:9px; border-radius:50%; border:1px solid rgb(var(--l-files)); } .sc-files .e { background:rgb(var(--l-files)); } .sc-files span { overflow-wrap:anywhere; }
+  .sc-files + p { color:var(--dm); } .sc-kinds li { display:grid; grid-template-columns:4em minmax(0,1fr) 8.5em; gap:10px; align-items:center; padding:2.5px 0; } .sc-kinds i { display:block; height:6px; min-width:2px; } .sc-kinds em { text-align:right; }
+  #scene .sc-fold { display:block; width:100%; min-height:40px; border-top:1px solid var(--f); padding-left:56px; color:var(--t); }
+  .sc-old { display:grid; grid-template-columns:38px 32% minmax(0,1fr) auto; gap:0 18px; align-items:baseline; min-height:38px; padding:8px 10px; margin:0 -10px; border-top:1px solid var(--f); } .sc-old i { font-style:normal; color:rgb(var(--l-claude)); text-align:center; } .sc-old[data-st=failed] i, .sc-old[data-st=failed] .a { color:var(--h); }
+  .sc-old b { font-weight:600; } .sc-old .t, .sc-old .a { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .sc-old .a, .sc-old .n { color:var(--dm); } .sc-old .n { font-size:11.5px; font-variant-numeric:tabular-nums; }
+  .sc-legend { display:flex; flex-wrap:wrap; gap:4px 18px; margin-top:20px; font-size:11px; color:var(--dm); } .sc-legend span { display:inline-flex; align-items:center; gap:6px; } .sc-legend svg { width:14px; height:14px; } .sc-legend em { color:var(--h); font-weight:700; } .sc-legend u { width:14px; height:1px; background:rgba(var(--l-claude),.6); }
+  /* one agent's details, beside the lanes (over them when there is no room) */
+  .sc-detail { flex:none; width:min(440px, 100%); overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; background:#020704; border-left:1px solid var(--f); padding:0 22px calc(32px + env(safe-area-inset-bottom)); }
+  .sc-dh { position:sticky; top:0; z-index:2; background:#020704; margin:0 -22px; padding:0 22px; } .sc-id { display:grid; grid-template-columns:38px minmax(0,1fr) auto; gap:12px; align-items:center; margin-top:6px; } .sc-id b { font-weight:600; color:var(--h); display:block; } .sc-id .sc-badge b { color:inherit; } .sc-id > span:nth-child(2) > span { color:var(--dm); } .sc-id time { font-size:21px; color:rgb(var(--l-claude)); font-variant-numeric:tabular-nums; }
+  .sc-full { margin-top:14px !important; color:var(--h); overflow:hidden; display:-webkit-box; -webkit-line-clamp:5; -webkit-box-orient:vertical; overflow-wrap:anywhere; } .sc-full.open { -webkit-line-clamp:none; display:block; } #scene .sc-moretask { min-height:38px; color:var(--dm); text-decoration:underline; text-underline-offset:3px; } .sc-by { color:var(--dm); margin-top:4px !important; } .sc-nowbox { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 12px; margin:18px 0 10px; color:var(--dm); } .sc-nowbox b { font-weight:400; color:var(--h); overflow-wrap:anywhere; grid-row:2; } .sc-nowbox time { grid-row:2; color:var(--h); font-variant-numeric:tabular-nums; }
+  .sc-ends { display:flex; justify-content:space-between; font-size:11px; color:var(--dm); margin-top:3px; } .sc-facts { display:grid; grid-template-columns:repeat(4, auto); justify-content:space-between; margin-top:16px; font-size:11.5px; color:var(--dm); } .sc-facts b { display:block; font-weight:400; font-size:15px; color:var(--h); font-variant-numeric:tabular-nums; }
+  #scene .sc-detail h3 { margin-top:22px; } .sc-log li span, .sc-fails li span { overflow-wrap:anywhere; } .sc-fails li { grid-template-columns:5.6em minmax(0,1fr); } .sc-fails b { color:var(--h); min-width:0 !important; } .sc-fails em { display:block; color:var(--dm); }
+  @media (min-width: 1100px) and (max-width: 1599px) { #scene.focus .sc-trail li { grid-template-columns:minmax(0,1fr) auto; } #scene.focus .sc-trail time { display:none; } }
+  @media (min-width: 900px) and (max-width: 1199px) { .sc-core { grid-template-columns:minmax(0,1fr) minmax(250px,280px) minmax(0,1fr); gap:28px; } .sc-trail li { grid-template-columns:minmax(0,1fr) auto; } .sc-trail time { display:none; } }
+  @media (max-width: 1099px) { .sc-detail { position:absolute; inset:0; width:100%; border-left:0; z-index:3; } #scene.focus .sc-scroll { visibility:hidden; } }
+  @media (max-width: 899px) {
+    .sc-page { padding:14px max(16px, env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); } .sc-top { gap:10px; padding-left:max(16px, env(safe-area-inset-left)); padding-right:max(16px, env(safe-area-inset-right)); } .sc-name { display:none; } .sc-sum { font-size:12px; }
+    .sc-core { grid-template-columns:minmax(0,1fr); gap:18px; margin-bottom:34px; } #scene .sc-me { order:-2; display:grid; grid-template-columns:96px minmax(0,1fr); gap:0 18px; text-align:left; align-items:start; } .sc-plan { order:-1; } .sc-glyph { width:96px; height:96px; margin:2px 0 0; grid-row:1 / 6; }
+    .sc-state { font-size:18px; } .sc-clock { font-size:24px; } .sc-trail li:nth-child(n+4) { display:none; } #scene .sc-plan > h3:not(:first-child) { margin-top:11px; }
+    .sc-axis, .sc-lane { --i:calc(var(--d, 0) * 14px); grid-template-columns:calc(34px + var(--i)) minmax(0,1fr); gap:0 12px; } .sc-axis h3, .sc-span { grid-column:1 / -1; } .sc-axis { padding-bottom:8px; } .sc-span { margin-top:4px; padding-left:46px; }
+    .sc-lane { padding-top:13px; padding-bottom:13px; align-items:start; } .sc-do, .sc-nums { grid-column:2; } .sc-do { margin-top:7px; } #scene .sc-now { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere; }
+    .sc-nums { display:flex; gap:14px; margin-top:6px; } .sc-nums b { font-size:11.5px; } .dense .sc-nums b { display:block; } .sc-self { padding-left:0; } #scene .sc-fold { padding-left:46px; min-height:44px; }
+    .sc-old { grid-template-columns:34px minmax(0,1fr) auto; gap:2px 12px; padding-top:9px; padding-bottom:9px; } .sc-old .a { grid-column:2 / -1; } .sc-detail { padding-left:max(16px, env(safe-area-inset-left)); padding-right:max(16px, env(safe-area-inset-right)); }
+  }
+  /* the Processes panel */
+  #agents { --f:rgba(140,220,165,.13); --h:var(--hot); --dm:#6fa57f; } #agents button { font:inherit; color:var(--text); background:none; border:0; border-radius:0; text-align:left; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  #agents .sc-row { display:grid; grid-template-columns:34px minmax(0,1fr); gap:0 11px; width:100%; padding:9px 0 9px calc(var(--d2, 0) * 14px); border-top:1px solid var(--f); align-items:start; } #agents .sc-row:first-child { border-top:0; padding-top:2px; }
+  .sc-rb { min-width:0; display:block; } #agents .sc-h { display:flex; gap:7px; } #agents .sc-h time { margin-left:auto; font-variant-numeric:tabular-nums; } #agents .sc-task { -webkit-line-clamp:1; font-size:12px; } #agents .sc-now { display:flex; gap:6px; font-size:12px; } #agents .sc-h span, #agents .sc-now span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #agents .sc-now span { flex:0 0 auto; max-width:75%; } #agents .sc-h b, #agents time { flex:none; } #agents .sc-now b { overflow:hidden; text-overflow:ellipsis; } #agents .sc-now time { margin-left:auto; color:var(--hot); font-variant-numeric:tabular-nums; } #agents .sc-bar { height:8px; margin-top:5px; }
+  #agents .sc-x { display:none; } #agents .sc-more { min-height:38px; width:100%; border-top:1px solid var(--f); color:var(--dm); }
+  @media (prefers-reduced-motion: reduce) { #scene *, #scene, #agents * { animation:none !important; transition:none !important; } }
+  /* ==== END CLAUDE SCENE ==== */
 </style>
 </head>
 <body>
@@ -142,6 +231,7 @@
   <p id="gateErr" style="color:var(--red)"></p>
 </div>
 <div id="drawer" hidden><div class="dh"><b class="grow" id="drawtitle"></b><span id="drawcount"></span><button id="drawclose" type="button" aria-label="close">✕</button></div><div id="drawlist"></div></div>
+<div id="scene" role="dialog" aria-modal="true" aria-label="inside Claude" hidden></div>
 <div id="app" hidden>
   <header>
     <div class="row">
@@ -170,7 +260,7 @@
     <section class="card"><h2>Cost by tool · agent <span class="est">(estimate)</span></h2><div id="costsplit" class="muted">No model calls yet.</div></section>
     <section class="card wide" id="chatsec"><div id="chathead"><h2 class="grow" style="margin:0">Conversation <span class="muted" id="chatname"></span></h2><button id="chatmin" title="Minimize or expand">–</button><button id="chatmax" title="Maximize or restore">▢</button></div><div id="chatlist"></div></section>
     <section class="card"><h2>Hot files · tests</h2><div id="heat" class="heat"></div><div id="tests" class="tests"></div></section>
-    <section class="card"><h2>Processes</h2><table class="proc" id="agents"></table></section>
+    <section class="card"><h2>Processes</h2><div id="agents"></div></section>
     <section class="card"><h2>Alerts</h2><div id="attn"></div><div id="alerts" class="muted">No loops or conflicts.</div><div class="btns"><button id="notify" type="button">Notify me: off</button><span class="muted" id="notifyNote"></span></div></section>
     <section class="card"><h2>Files changed</h2><div id="files" class="muted">None yet.</div></section>
     <section class="card" id="reportsec"><h2>Report <span class="est" id="repstate"></span></h2><div id="report" class="muted">The report appears when a turn stops or the session ends.</div><div class="btns"><button id="copymd" type="button">Copy summary</button><button id="savepng" type="button">Save PNG</button><span class="muted" id="expnote"></span></div></section>
@@ -446,6 +536,20 @@ function build(sess) {
     return S.agents.get(id);
   };
   agent("main", "main", null, "", 0, "idle");
+  // a queued hand-over (q) turns out to be this running agent: they become one entry, which keeps the task, the parent and the number
+  const adopt = (ag, q) => {
+    const cur = S.agents.get(ag); if (cur && cur.parent) { const pp = S.agents.get(cur.parent); if (pp) pp.children = pp.children.filter((c) => c !== ag); }
+    S.agents.delete(q.id); const p = S.agents.get(q.parent); if (p) p.children = p.children.map((c) => c === q.id ? ag : c);
+    q.id = ag; if (cur) { q.tools = cur.tools; q.inflight = cur.inflight; q.last = cur.last; q.lastAt = cur.lastAt; q.gate = cur.gate; q.children = cur.children; q.kind = cur.kind; q.started = cur.started; q.status = cur.status; q.ended = cur.ended; q.msg = cur.msg; }
+    S.agents.set(ag, q);
+  };
+  // the Agent call's result names the agent that ran it: put the task right when the start was matched to another call of the same kind
+  const linkSpawn = (tuid, id) => {
+    const own = [...S.agents.values()].find((a) => a.spawn === tuid), cur = S.agents.get(id); if (!own || own === cur) return;
+    if (String(own.id).startsWith("q:") && !cur?.spawn) { adopt(id, own); if (own.status === "queued") own.status = "working"; }
+    else if (cur) { [own.task, cur.task] = [cur.task, own.task]; [own.spawn, cur.spawn] = [cur.spawn, own.spawn];
+      if (own.parent !== cur.parent) { const kids = (x) => S.agents.get(x)?.children, a = kids(own.parent), b = kids(cur.parent); if (a) a[a.indexOf(own.id)] = cur.id; if (b) b[b.indexOf(cur.id)] = own.id; [own.parent, cur.parent] = [cur.parent, own.parent]; } }
+  };
   const raise = (ts, ag, kind, key, msg) => {
     const k = ag + "|" + key;
     if (S.alertIdx.has(k)) { const a = S.alerts[S.alertIdx.get(k)]; a.ts = ts; a.msg = msg; }
@@ -1023,6 +1127,7 @@ function build(sess) {
     if (kind === "UserPromptSubmit" && e.prompt) { S.goals.push({ prompt: e.prompt, start: ts }); S.stoppedAt = null; A.status = "working"; A.task = oneLine(e.prompt, 80); think(ag, ts); }
     if (kind === "Stop") { S.stoppedAt = ts; A.status = "idle"; A.inflight = []; }
     if (kind === "Interrupt" && ag === "main") { A.status = "idle"; A.inflight = []; }
+    if (kind === "PermissionRequest") A.gate = ts; else if (kind !== "Notification" && kind !== "PreToolUse") A.gate = null;   // this agent waits for your yes until something else happens to it
     if (kind === "PreToolUse" && ag === "main") {
       if (/^(KillShell|KillBash|TaskStop)$/.test(tool)) { const id = String(input.shell_id || input.bash_id || input.task_id || input.taskId || ""); if (!id || !endBg(ts, (n) => n.bg.id === id)) endBg(ts, () => true); }
       else if (tool === "Bash" && /\b(pkill|killall|kill)\b/.test(String(input.command || ""))) { const words = String(input.command).split(/\s+/).filter((w) => /^[a-z][\w.-]{2,}$/i.test(w) && !/^(pkill|killall|kill|sudo)$/.test(w)); if (!endBg(ts, (n) => words.some((w) => n.key.includes(w)))) endBg(ts, () => true); }
@@ -1055,16 +1160,16 @@ function build(sess) {
     }
     if (kind === "PostToolUse" || kind === "PostToolUseFailure") {
       A.inflight = A.inflight.filter((x) => x !== e.tool_use_id); if (!A.inflight.length && A.status === "tool") A.status = "working";
-      if (tool === "Agent" || tool === "Task") for (const c of S.agents.values()) if (c.spawn === e.tool_use_id && c.status !== "done") { c.status = kind === "PostToolUseFailure" ? "failed" : "done"; c.ended = ts; }
+      if (tool === "Agent" || tool === "Task") { const res = e.tool_response; if (res && res.agentId) linkSpawn(e.tool_use_id, String(res.agentId));
+        if (res && (res.isAsync || res.status === "async_launched")) { for (const c of S.agents.values()) if (c.spawn === e.tool_use_id) c.bg = true; }   // started in the background: the call is over, the agent is not
+        else for (const c of S.agents.values()) if (c.spawn === e.tool_use_id && c.status !== "done") { c.status = kind === "PostToolUseFailure" ? "failed" : "done"; c.ended = ts; } }
+      if (/^(TaskStop|KillShell)$/.test(tool) && kind === "PostToolUse") { const c = S.agents.get(String(input.task_id || input.shell_id || "")); if (c && c.id !== "main" && c.status !== "done") { c.status = "done"; c.stopped = true; c.ended = ts; } }
     }
     if (kind === "SubagentStart") {
-      const qs = [...S.agents.values()].filter((a) => a.status === "queued").sort((a, b) => a.started - b.started);
-      const q = qs.find((a) => a.kind === e.agent_type) || qs[0];
-      if (q && q.id !== ag) {
-        const cur = S.agents.get(ag); if (cur && cur.parent && cur !== q) { const pp = S.agents.get(cur.parent); if (pp) pp.children = pp.children.filter((c) => c !== ag); }
-        S.agents.delete(q.id); const p = S.agents.get(q.parent); if (p) p.children = p.children.map((c) => c === q.id ? ag : c);
-        q.id = ag; q.tools = cur ? cur.tools : q.tools; S.agents.set(ag, q);
-      }
+      // the call it came from, if the event names it; else the oldest waiting call of its kind. An agent that already has its task (woken again) takes no other.
+      const own = S.agents.get(ag), qs = own && own.spawn ? [] : [...S.agents.values()].filter((a) => a.status === "queued").sort((a, b) => a.started - b.started);
+      const q = (e.parent_tool_use_id && qs.find((a) => a.spawn === e.parent_tool_use_id)) || qs.find((a) => a.kind === e.agent_type) || qs[0];
+      if (q && q.id !== ag) adopt(ag, q);
       const a2 = S.agents.get(ag); a2.status = "working"; a2.kind = e.agent_type || a2.kind; a2.started = ts; think(ag, ts);
     }
     if (kind === "SubagentStop") { A.status = "done"; A.ended = ts; A.msg = e.last_assistant_message || ""; if (/max(imum)? (number of )?turns|turn limit/i.test(A.msg)) raise(ts, ag, "limit", "turn", "hit its turn limit"); }
@@ -1131,7 +1236,7 @@ function build(sess) {
   for (const a of [...S.costPend.keys()]) flushCost(S, a);
   S.act = act; S.synW = synW;
   S.total = [...S.usage.values()].reduce((x, u) => x + u.cost, 0);
-  S.last = evs.length ? evs[evs.length - 1].ts : 0;
+  S.last = evs.length ? evs[evs.length - 1].ts : 0; S.root = sess.root;
   return S;
 }
 
@@ -1142,17 +1247,21 @@ const SLOW_SECS = 30;        // tool calls longer than this are flagged in the l
 const CALLS_MAX = 5000;      // tool calls kept per session for the timeline and the latency panel
 let curAg = "main";          // the agent of the event being built (file history rows name it)
 const callWhat = (tool, input) => { const sm = summary(tool, input); return sm.startsWith(tool + " ") ? sm.slice(tool.length + 1) : sm === tool ? "" : sm; };   // what a call did, without its tool's name
+// what the Claude scene needs beyond that: the file, whether it is a test run, and the target at a length worth reading
+const callMore = (tool, x) => { const file = fileOf(tool, x), cmd = tool === "Bash" ? String(x.command || "") : "", run = cmd.replace(/^\s*cd\s+(?:"[^"]*"|'[^']*'|[^\s;&]+)\s*(?:&&|;|\n)\s*(?=\S)/, "");   // "cd somewhere &&" says nothing about the work
+  return { file, test: !!cmd && TEST_CMD.test(cmd), tgt: file ? "" : oneLine((run && x.description ? oneLine(x.description, 70) + " · " : "") + run || (tool === "Grep" || tool === "Glob" ? (x.pattern || "") + (x.path || x.glob ? " in " + (x.path || x.glob) : "") : x.url || x.query || x.skill || (tool === "Agent" || tool === "Task" ? x.description : "") || ""), 160) }; };
 // every tool call (start, end, failed), every turn (prompt to Stop) and every wait on you (permission, question)
 function trackCalls(S, kind, e, ag, ts) {
   const closeWaits = () => { for (const w of S.waits) if (w.end == null) w.end = ts; };
   if (kind === "PreToolUse") {
-    const c = { id: e.tool_use_id || "c" + S.calls.length + ":" + ts, tool: e.tool_name || "", ag, start: ts, end: null, fail: false, what: callWhat(e.tool_name || "", e.tool_input || {}) };
+    const c = { id: e.tool_use_id || "c" + S.calls.length + ":" + ts, tool: e.tool_name || "", ag, start: ts, end: null, fail: false, what: callWhat(e.tool_name || "", e.tool_input || {}), ...callMore(e.tool_name || "", e.tool_input || {}) };
     S.calls.push(c); S.callIdx.set(c.id, c); if (S.calls.length > CALLS_MAX) S.callIdx.delete(S.calls.shift().id);
     const p = S.costPend.get(ag); if (p) p.tools.push(c.tool);
     closeWaits(); if (c.tool === "AskUserQuestion") S.waits.push({ start: ts, end: null, kind: "ask" });
   } else if (kind === "PostToolUse" || kind === "PostToolUseFailure") {
-    const c = S.callIdx.get(e.tool_use_id); if (c && c.end == null) { c.end = ts; c.fail = kind === "PostToolUseFailure" && e.is_interrupt !== true; c.intr = e.is_interrupt === true; }
+    const c = S.callIdx.get(e.tool_use_id); if (c && c.end == null) { c.end = ts; c.fail = kind === "PostToolUseFailure" && e.is_interrupt !== true; c.intr = e.is_interrupt === true; if (c.fail) { const r = e.tool_response; c.err = oneLine([e.error, r?.error, r?.stderr, r?.stdout, r].find((x) => typeof x === "string" && x.trim()) || "", 160); } }
     closeWaits();
+  } else if (kind === "PermissionDenied" && S.callIdx.get(e.tool_use_id)?.end === null) { const c = S.callIdx.get(e.tool_use_id); c.end = ts; c.denied = true; closeWaits();   // you said no: the call never ran
   } else if (kind === "PermissionRequest" || (kind === "Notification" && /permission_prompt|elicitation_dialog/.test(e.notification_type || (/permission/i.test(e.message || "") ? "permission_prompt" : "")))) {
     if (!S.waits.some((w) => w.end == null)) S.waits.push({ start: ts, end: null, kind: "perm" });
   } else if (kind === "UserPromptSubmit" && ag === "main") {
@@ -1445,25 +1554,7 @@ function renderPanels() {
       "" + [].map(([id, u]) => `<tr><td style="color:rgb(${colorOf(id)})">${esc(label(id))}</td><td>${toks(u.input)}</td><td>${toks(u.output)}</td><td>${toks(u.cached)}</td><td>${money(u.cost)}</td></tr>`).join("") +
       `<tr class="total"><td>total</td><td>${toks(sum.input)}</td><td>${toks(sum.output)}</td><td>${toks(sum.cached)}</td><td>${money(sum.cost)}</td></tr>`
     : `<tr><td class="muted">No token counts yet.</td></tr>`;
-  // processes
-  const state_ = { working: "running", tool: "running", done: "done", failed: "failed", queued: "queued", idle: "idle" };
-  const dur = (s) => { s = Math.max(0, Math.floor(s)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
-  const alertFor = (id) => S.alerts.some((x) => x.agent === id && now - x.ts < 300);
-  const walk = (id, depth, last) => {
-    const a = S.agents.get(id); if (!a) return "";
-    const c = PALETTE[a.color % 8], st = state_[a.status] || a.status;
-    const tools = [...a.tools.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([t, n]) => `${t}×${n}`).join(" ");
-    const end = a.status === "done" || a.status === "failed" ? (a.ended || now) : now;
-    const time = a.started ? dur(end - a.started) : "";
-    const prefix = depth ? "&nbsp;".repeat((depth - 1) * 2) + (last ? "└─" : "├─") : "";
-    let h = `<tr><td><span class="muted">${prefix}</span><b style="color:rgb(${c})">${esc(depth ? a.kind : "main")}</b>${alertFor(id) ? ' <span style="color:var(--amber)">!</span>' : ""}<div class="task">${"&nbsp;".repeat(depth * 2)}${esc(a.status === "tool" ? a.last : tools || a.task)}</div></td><td class="st-${st}">${st}</td><td>${time}</td></tr>`;
-    const kids = a.children.slice().sort((x, y) => (S.agents.get(x)?.started || 0) - (S.agents.get(y)?.started || 0));
-    const keep = kids.filter((k) => { const x = S.agents.get(k); return !x || !["done", "failed"].includes(x.status) || now - (x.ended || 0) < 120; });
-    keep.forEach((k, i) => { h += walk(k, depth + 1, i === keep.length - 1 && keep.length === kids.length); });
-    if (keep.length < kids.length) h += `<tr><td class="muted">${"&nbsp;".repeat(depth * 2)}└─ +${kids.length - keep.length} finished</td><td></td><td></td></tr>`;
-    return h;
-  };
-  $("agents").innerHTML = `<tr><th>name</th><th style="text-align:left">state</th><th>time</th></tr>` + walk("main", 0, true);
+  renderAgents(S, now); if (sceneOpen()) scRender();   // processes, and the scene when it is open (CLAUDE SCENE below)
   // hot files and tests: quiet by design
   const hot = [...S.heat.entries()].sort((a, b) => b[1].n - a[1].n || b[1].ts - a[1].ts), hmax = hot.length ? hot[0][1].n : 1;
   $("heat").innerHTML = hot.slice(0, 8).map(([p, h]) => `<div class="file" style="color:rgba(120,255,160,${(.25 + .6 * h.n / hmax).toFixed(2)})"><span>${esc(p)}</span><span>${h.edit ? "◆" : ""}${h.n}</span></div>`).join("") +
@@ -2300,6 +2391,301 @@ function signalDOM(g, t) {
   if (g.waitAt && g.waitAt !== notifiedWait) { notifiedWait = g.waitAt; if (Date.now() / 1000 - g.waitAt < 30 && navigator.vibrate) try { navigator.vibrate([200, 100, 200]); } catch (e) {} }
 }
 
+// ==== CLAUDE SCENE ==== press Claude (or a subagent) to dive in: what Claude does right now, what it handed to which agent, and what each one is doing.
+// One data function, delegation(), feeds the scene and the Processes panel. Every agent has the one colour of Claude's layer; they differ by number, kind and task.
+const LAYER_COL = { claude: [90, 255, 215], tools: [255, 176, 60], files: [178, 128, 255], you: [80, 150, 255] };   // MERGE: drop this line once the graph's own LAYER_COL (same name and shape) is in
+const SC_QUIET = 90;      // a running agent without any event for this long says so
+const SC_LINGER = 20;     // a finished agent keeps its lane this long, then it folds into the finished list
+// what a tool call is, in one word, and the layer whose colour it wears
+const SC_WORK = { edit: ["files", "editing"], read: ["files", "reading"], run: ["tools", "running"], test: ["tools", "testing"], search: ["tools", "searching"], web: ["tools", "on the web:"], tool: ["tools", "using"], agent: ["claude", "handing over:"], plan: ["claude", "planning"], ask: ["you", "asking you"] };
+const workOf = (c) => c.test ? "test" : /^(Edit|MultiEdit|Write|NotebookEdit)$/.test(c.tool) ? "edit" : /^(Read|NotebookRead)$/.test(c.tool) ? "read" : /^(Bash|BashOutput|KillShell|KillBash|Monitor)$/.test(c.tool) ? "run" : /^(Grep|Glob|LS|ToolSearch)$/.test(c.tool) ? "search"
+  : /^Web/.test(c.tool) ? "web" : /^(Agent|Task)$/.test(c.tool) ? "agent" : /^(TodoWrite|TodoRead|Task(Create|Update|List|Get)|EnterPlanMode)$/.test(c.tool) ? "plan" : /^(AskUserQuestion|ExitPlanMode)$/.test(c.tool) ? "ask" : "tool";
+const SC_OVER = new Set(["done", "failed", "stopped", "cut"]);
+// The tree of who does what. Only what the events say: a task, parent, token count or answer that no event named is null ("unknown" on screen).
+// States: thinking, working, delegating (only waits for its agents), waiting (for you), queued, done, failed, stopped (you or Claude ended it), cut (the turn or session ended first); for Claude also finished, interrupted, idle and ended.
+function delegation(S, now) {
+  const list = [...S.agents.values()].sort((a, b) => (a.id === "main" ? -1 : b.id === "main" ? 1 : a.color - b.color)), per = new Map(list.map((a) => [a.id, []])), at = new Map(), nodes = [];
+  for (const c of S.calls) { const p = per.get(c.ag); if (p) p.push(c); }
+  const turn = S.turns[S.turns.length - 1], ended = S.endedAt != null; let lastStop = null; for (let i = S.turns.length - 1; i >= 0 && lastStop == null; i--) lastStop = S.turns[i].end;
+  const agentGate = list.some((a) => a.id !== "main" && a.gate != null && !["done", "failed"].includes(a.status));
+  for (const a of list) {
+    const main = a.id === "main", calls = per.get(a.id), use = S.usage.get(a.id), spawn = a.spawn ? S.callIdx.get(a.spawn) : null, open = [], tools = new Map(), files = new Map(), fails = []; let lastEnd = null, seen = main ? S.last : Math.max(a.started || 0, a.lastAt || 0);
+    for (const c of calls) {
+      const w = workOf(c); tools.set(c.tool, (tools.get(c.tool) || 0) + 1);
+      if (c.end == null) open.push(c); else { if (lastEnd == null || c.end > lastEnd) lastEnd = c.end; if (c.end > seen) seen = c.end; } if (c.start > seen) seen = c.start;
+      if (c.fail) fails.push(c);
+      if (c.file && !c.fail && !c.denied) { const p = scFile(S, c.file), f = files.get(p) || { path: p, reads: 0, edits: 0, last: 0 }; if (w === "edit") f.edits++; else f.reads++; f.last = c.start; files.set(p, f); }
+    }
+    if (use && use.recent.length) seen = Math.max(seen, use.recent[use.recent.length - 1][0]);
+    const up = at.get(a.parent), started = main ? (turn ? turn.start : S.firstTs) : a.started || null, ask = open.find((c) => workOf(c) === "ask"), work = open.filter((c) => workOf(c) !== "agent");
+    // the call that started it is still open and the turn (or the agent above it) is over: nobody is waiting for it any more
+    const orphan = !main && !a.bg && spawn && spawn.end == null && ((lastStop != null && lastStop > seen) || (up && SC_OVER.has(up.state)));
+    let state, since = null;
+    if (main) {
+      const wait = S.waits.find((w) => w.end == null);
+      if (ended) { state = "ended"; since = S.endedAt; }
+      else if (a.gate != null || ask || (wait && !agentGate)) { state = "waiting"; since = a.gate ?? (ask ? ask.start : wait.start); }
+      else if (turn && turn.end != null) { const p = S.prompts[S.prompts.length - 1]; state = p && p.interrupted ? "interrupted" : "finished"; since = turn.end; }
+      else if (!turn && S.stoppedAt != null) { state = "finished"; since = S.stoppedAt; }
+      else if (work.length) state = "working";
+      else if (open.length) { state = "delegating"; since = open[0].start; }
+      else if (!turn && !calls.length) state = "idle";
+      else { state = "thinking"; since = S.thinking ?? lastEnd ?? started; }
+    } else {
+      if (a.stopped || (spawn && spawn.intr)) state = "stopped";
+      else if (a.status === "failed" || (a.status === "done" && spawn && spawn.fail)) state = "failed";
+      else if (a.status === "done") state = "done";
+      else if (ended || orphan) state = "cut";
+      else if (a.status === "queued") { state = "queued"; since = a.started; }
+      else if (a.gate != null || ask) { state = "waiting"; since = a.gate ?? ask.start; }
+      else if (work.length) state = "working";
+      else if (open.length) { state = "delegating"; since = open[0].start; }
+      else { state = "thinking"; since = Math.max(lastEnd ?? 0, a.started || 0) || null; }
+    }
+    const over = SC_OVER.has(state) || (main && ["ended", "finished", "interrupted", "idle"].includes(state)), cur = over ? null : (state === "waiting" && (ask || work[work.length - 1])) || work[work.length - 1] || open[open.length - 1] || null;
+    if (cur && since == null) since = cur.start;
+    const endAt = over ? (main ? since : state === "cut" ? seen : a.ended ?? seen) : null;
+    const lc = calls[calls.length - 1], n = { last: lc ? { work: workOf(lc), what: scTarget(S, lc) } : null, turn: main && !!turn, id: a.id, key: a.color, no: nodes.length, main, kind: main ? "Claude" : a.kind || "subagent", task: main ? null : a.task || null, parent: main ? null : a.spawn ? a.parent : null, under: main ? null : a.parent || "main", kids: [], state, over, since,
+      started, ended: endAt, secs: started ? Math.max(0, (endAt ?? now) - started) : 0, bg: !!a.bg,
+      now: cur ? { tool: cur.tool, work: workOf(cur), what: scTarget(S, cur), since: cur.start, more: Math.max(0, (work.length || open.length) - 1) } : null,
+      quiet: !over && state !== "queued" && state !== "waiting" && state !== "delegating" && now - seen > SC_QUIET ? now - seen : 0,
+      calls: calls.length, tools: [...tools.entries()].sort((x, y) => y[1] - x[1]), files: [...files.values()].sort((x, y) => (y.edits > 0) - (x.edits > 0) || y.last - x.last), fails, log: calls,
+      tokens: use ? use.tokens : null, usd: use ? use.cost : null, answer: !main && SC_OVER.has(state) && a.msg ? oneLine(a.msg, 140) : null };
+    nodes.push(n); at.set(a.id, n); if (n.under && at.has(n.under)) at.get(n.under).kids.push(a.id);
+  }
+  const subs = nodes.slice(1), num = (f) => subs.filter(f).length, live = subs.filter((n) => !n.over), M = nodes[0];
+  // the lanes share one time axis: from the start of the oldest agent shown (a little earlier, so the hand-over shows) to now; with none running, this turn
+  let t0 = Infinity; for (const n of subs) if (n.started && n.started < t0 && (!n.over || (live.length && now - (n.ended ?? 0) < SC_LINGER))) t0 = n.started; t0 = t0 < Infinity ? t0 - Math.max(1, (now - t0) * .03) : M.started ?? S.last;
+  return { main: M, nodes, at, live: live.length, queued: num((n) => n.state === "queued"), waiting: num((n) => n.state === "waiting"), done: num((n) => n.state === "done"), failed: num((n) => n.state === "failed"), stopped: num((n) => n.state === "stopped" || n.state === "cut"),
+    axis: { t0, t1: Math.max(t0 + 1, live.length || !M.over ? now : Math.max(M.ended ?? 0, ...subs.map((n) => (n.started >= t0 ? n.ended || 0 : 0)))) } };
+}
+// what a call works on: the file from the project's root, else the command, pattern, address or task
+// (an agent in its own git worktree works on the same project: its copy's folder is left out of the path)
+const scFile = (S, f) => rel(S.root, f).replace(/^(?:.*\/)?\.claude\/worktrees\/[^/]+\//, "");
+const scTarget = (S, c) => c.file ? scFile(S, c.file) : workOf(c) === "tool" ? [toolName(c.tool), c.tgt].filter(Boolean).join(" ") : c.tgt || c.what || (workOf(c) === "plan" ? "" : toolName(c.tool));
+// the lanes: running agents under the running agent that started them (else under Claude), oldest first, just finished ones after them; the older finished ones, newest first
+function laneOrder(D, now) {
+  const show = (n) => !n.main && (!n.over || (n.ended != null && now - n.ended < SC_LINGER && (D.live > 0 || !D.main.over))), lanes = [], kids = new Map();
+  for (const n of D.nodes) if (show(n)) { let p = D.at.get(n.under); while (p && !p.main && !show(p)) p = D.at.get(p.under); const k = p ? p.id : "main"; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(n); }
+  const walk = (id, depth) => { for (const n of (kids.get(id) || []).sort((a, b) => a.over - b.over)) { lanes.push({ n, depth, from: id }); walk(n.id, depth + 1); } }; walk("main", 0);
+  return { lanes, past: D.nodes.filter((n) => !n.main && !show(n)).sort((a, b) => (b.ended || 0) - (a.ended || 0)) };
+}
+// the time bar: per kind of work, the stretches of [t0, t1] with such a call, on 0..W; overlapping and touching ones are one stretch, a very short call keeps 2 units so it stays visible
+function barSpans(calls, t0, t1, now, W = 1000) {
+  const out = {}, k = W / Math.max(1, t1 - t0);
+  for (const c of calls) { const e = c.end ?? now; if (e < t0 || c.start > t1) continue; const w = workOf(c), x = Math.max(0, Math.min(W - 2, (c.start - t0) * k)), y = Math.min(W, Math.max(x + 2, (e - t0) * k)), l = out[w] || (out[w] = []), p = l[l.length - 1]; if (p && x <= p[1] + .5) p[1] = Math.max(p[1], y); else l.push([x, y]); }
+  return out;
+}
+// the context meter: the same rule as the header's (1M for ids ending in [1m] or once past 200k; empty right after a compaction)
+function ctxOf(S) {
+  const seen = Math.max(0, ...S.context.map((c) => c[1])), last = S.context[S.context.length - 1], cmp = S.compactions[S.compactions.length - 1] ?? -1; let win = /\[1m\]\s*$/i.test(S.mainModel) || seen > 2e5 ? 1e6 : 2e5; win = Math.max(win, seen);
+  const used = last && !(cmp > last[0]) ? last[1] : 0; return last ? { used, win, ratio: Math.min(1, used / win), compactions: S.compactions.length } : null;
+}
+// ---------- the scene on screen ----------
+let scOpen = false, scFocus = null, scTimer = 0, scReady = false, scSid = null, scAnim = 0, scPrimed = false, scPast = false, scAll = false, scWireKey = "";
+const scRows = new Map(), scSeen = new Map(), scRef = {};   // lanes by agent number; which agents had started / ended when last looked at (a light runs only for a hand-over seen happening)
+const SC_WORD = { thinking: "thinking", working: "working", delegating: "waiting for its agents", waiting: "waiting for you", queued: "queued", done: "done", failed: "failed", stopped: "stopped", cut: "never finished", finished: "turn finished", interrupted: "interrupted", ended: "session ended", idle: "idle" };
+const SC_KIND = { edit: "edit", read: "read", run: "run", test: "test", search: "search", web: "web", tool: "tool", agent: "agent", plan: "plan", ask: "ask" };
+const scNo = (n) => n.main ? "C" : String(n.no).padStart(2, "0");
+const scDur = (s) => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), p = (x) => String(x).padStart(2, "0"); return h ? `${h}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
+const scText = (el, v) => { if (el.scT !== v) { el.scT = v; el.textContent = v; } }, scHtml = (el, v) => { if (el.scH !== v) { el.scH = v; el.innerHTML = v; return true; } return false; }, scAttr = (el, k, v) => { if (el.getAttribute(k) !== v) el.setAttribute(k, v); }, scHide = (el, h) => { if (el.hidden !== h) el.hidden = h; };
+const scRefs = (el) => { const o = {}; for (const x of el.querySelectorAll("[data-r]")) o[x.dataset.r] = x; return o; };
+const scCalm = () => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
+const scColors = (el) => { if (el.scC) return; el.scC = true; for (const k of ["claude", "tools", "files", "you"]) el.style.setProperty("--l-" + k, LAYER_COL[k].join(",")); };
+// a round badge with the agent's number; its ring tells the state: turning = working, breathing = thinking, dashed = waiting for you, dotted = queued; over = no ring but a mark
+const SC_BADGE = '<span class="sc-badge" data-r="badge"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="a" cx="18" cy="18" r="15"/><circle class="b" cx="18" cy="18" r="15" pathLength="100"/></svg><b data-r="no"></b></span>';
+const scMark = (st) => st === "done" || st === "finished" ? "✓" : st === "failed" ? "✕" : st === "stopped" || st === "cut" || st === "interrupted" ? "■" : "";
+// the time bar: one shape per kind of work in its layer's colour. Files: edit full height, read low. Tools: run full, test full with a gap, search low, web a thin line. Agents and plans: an open box. You: dots.
+const SC_SHAPE = { edit: [[1, 12]], read: [[8, 5]], run: [[1, 12]], test: [[1, 3], [6, 7]], search: [[8, 5]], web: [[5, 3]], tool: [[3, 8]], agent: [[1, 2], [11, 2]], plan: [[11, 2]], ask: [[6, 2]] };
+const SC_BAR = '<span class="sc-bar" data-r="bar"><svg viewBox="0 0 1000 14" preserveAspectRatio="none" aria-hidden="true"><path class="life" data-w="life"/>' + Object.keys(SC_SHAPE).map((w) => `<path class="w-${SC_WORK[w][0]}" data-w="${w}"/>`).join("") + '</svg><span class="sc-x" data-r="barx"></span></span>';
+function scBar(el, xs, n, t0, t1, now) {
+  const sp = barSpans(n.log, t0, t1, now), f = (x) => x.toFixed(1), k = 1000 / Math.max(1, t1 - t0);
+  for (const p of el.scP || (el.scP = [...el.querySelectorAll("path")])) { const w = p.dataset.w; let d = "";
+    if (w === "life") { const a = Math.max(0, ((n.started ?? t0) - t0) * k), b = Math.min(1000, ((n.over ? n.ended ?? now : now) - t0) * k); if (b > a) d = `M${f(a)} 6.7H${f(b)}V7.3H${f(a)}Z`; }
+    else for (const [a, b] of sp[w] || []) for (const [y, h] of SC_SHAPE[w]) d += `M${f(a)} ${y}H${f(b)}V${y + h}H${f(a)}Z`;
+    scAttr(p, "d", d); }
+  scHtml(xs, n.fails.filter((c) => c.start >= t0).slice(-24).map((c) => `<i style="left:${Math.min(99, ((c.end ?? c.start) - t0) * k / 10).toFixed(1)}%">✕</i>`).join(""));
+}
+const SC_LEGEND = '<div class="sc-legend" aria-label="what the bars show">' + [["edit", "edit"], ["read", "read"], ["run", "run"], ["test", "test"], ["search", "search"], ["web", "web"], ["tool", "other tool"], ["agent", "waits for an agent"], ["ask", "asks you"]].map(([w, t]) => `<span><svg viewBox="0 0 14 14" aria-hidden="true">${SC_SHAPE[w].map(([y, h]) => `<rect class="w-${SC_WORK[w][0]}" y="${y}" width="14" height="${h}"/>`).join("")}</svg>${t}</span>`).join("") + "<span><em>✕</em>failed</span><span><u></u>between calls</span></div>";
+const scNowWord = (n) => n.now ? n.state === "waiting" ? (n.now.work === "ask" ? "asks you" : "wants your yes for") : n.state === "delegating" ? "waits for" : SC_WORK[n.now.work][1] : n.state === "waiting" ? "waiting for your yes" : n.state === "queued" ? "not started yet" : SC_WORD[n.state];
+// one agent in one line: [what it is doing (or how it ended), on what]
+const scPath = (p, max = 46) => { if (p.length <= max) return p; const s = p.split("/"); let t = s.pop(); while (s.length > 1 && (s[0] + "/…/" + s[s.length - 1] + "/" + t).length <= max) t = s.pop() + "/" + t; return s.length ? s[0] + "/…/" + t : t; };   // a long path loses its middle, never the file's name
+const scWhat = (n, max) => !n.now ? "" : n.state === "delegating" && n.now.more ? `${n.now.more + 1} agents` : (max && SC_WORK[n.now.work][0] === "files" ? scPath(n.now.what, max) : n.now.what) + (n.now.more ? `  +${n.now.more} more` : "");
+const scAfter = (n, max) => n.last ? (max && SC_WORK[n.last.work][0] === "files" ? scPath(n.last.what, max) : n.last.what) : "";
+const scSay = (n, max) => n.state === "thinking" && !n.quiet && n.last ? [`thinking after ${SC_KIND[n.last.work]}`, scAfter(n, max)] : n.over ? n.main ? [SC_WORD[n.state], ""] : n.answer ? [n.state === "done" ? "answered:" : "came back:", n.answer] : [{ done: "finished; its answer was not seen", failed: "failed without a message", stopped: "stopped before it answered", cut: "no end seen: the turn or session ended first" }[n.state], ""]
+  : [n.quiet ? `no event for ${scDur(n.quiet)} · last seen ${scNowWord(n)}` : scNowWord(n), scWhat(n, max)];
+const scTick = (n, now) => n.since && !n.over && n.state !== "queued" ? scDur(now - (n.now && n.state !== "waiting" ? n.now.since : n.since)) : "";   // how long the current step has been going on
+const scNums = (n) => `${n.calls} call${n.calls === 1 ? "" : "s"}${n.fails.length ? ` · ${n.fails.length} ✕` : ""}`;
+const scCost = (n) => n.usd == null ? "tokens unknown" : `${toks(n.tokens)} tok · ${money(n.usd)}`;
+const scTools = (n, k = 4) => n.tools.slice(0, k).map(([t, c]) => `${toolName(t)} ${c}`).join(" · ") + (n.tools.length > k ? ` · +${n.tools.length - k}` : "");
+
+function scBuild() {
+  const el = $("scene"); scReady = true; scColors(el);
+  const hexa = (r, a0 = 0) => [...Array(6)].map((_, i) => { const a = (i * 60 + a0) * Math.PI / 180; return [60 + r * Math.cos(a), 60 + r * Math.sin(a)]; }), pts = (l) => l.map((p) => p.map((x) => x.toFixed(1)).join()).join(" "), inner = hexa(24, 30);
+  el.innerHTML = `<div class="sc-top"><button type="button" class="sc-back" data-act="close"><i>‹</i> graph</button><span class="sc-name">inside Claude</span><span class="sc-sum" data-r="sum"></span></div>
+  <div class="sc-body"><div class="sc-scroll" data-r="scroll"><div class="sc-page" data-r="page"><svg class="sc-wire" data-r="wire" aria-hidden="true"><path data-r="rest"/></svg>
+    <section class="sc-core" data-r="core">
+      <div class="sc-trail"><h3>last steps</h3><ol data-r="trail"></ol></div>
+      <button type="button" class="sc-me" data-ag="main" aria-label="Claude: every step of this session">
+        <svg class="sc-glyph" data-r="glyph" viewBox="0 0 120 120" aria-hidden="true"><polygon class="hex" points="${pts(hexa(54))}"/><circle class="spin" cx="60" cy="60" r="40" pathLength="100"/><g class="net">${inner.map((p, i) => `<line x1="60" y1="60" x2="${p[0].toFixed(1)}" y2="${p[1].toFixed(1)}"/><line x1="${p[0].toFixed(1)}" y1="${p[1].toFixed(1)}" x2="${inner[(i + 1) % 6][0].toFixed(1)}" y2="${inner[(i + 1) % 6][1].toFixed(1)}"/>`).join("")}</g>${inner.map((p) => `<circle class="nd" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.4"/>`).join("")}<circle class="nd mid" cx="60" cy="60" r="6"/></svg>
+        <span class="sc-state"><span data-r="state"></span></span><span class="sc-what" data-r="what"></span><span class="sc-clock" data-r="clock"></span><span class="sc-note" data-r="note"></span></button>
+      <div class="sc-plan"><h3>goal</h3><p class="sc-goal" data-r="goal"></p><h3 data-r="planh">plan</h3><p data-r="todo"></p><div class="sc-steps" data-r="steps"></div><h3>context</h3><div class="sc-ctx"><span><i data-r="ctxb"></i></span><em data-r="ctxt"></em></div></div>
+    </section>
+    <section class="sc-del"><div class="sc-axis" data-r="axis"><h3 data-r="delh"></h3><span class="sc-span"><em data-r="ax0"></em><em data-r="ax1"></em></span></div>
+      <div data-r="lanes"></div><div class="sc-self" data-r="self" hidden></div>
+      <button type="button" class="sc-fold" data-act="past" data-r="fold" hidden></button><div class="sc-past" data-r="past" hidden></div>${SC_LEGEND}</section></div></div>
+  <aside class="sc-detail" data-r="detail" hidden aria-label="agent details"></aside></div>`;
+  Object.assign(scRef, scRefs(el));
+  const go = (e) => { const a = e.target.closest("[data-act]"), g = a ? null : e.target.closest("[data-ag]"); if (a) { const x = a.dataset.act; if (x === "close") closeClaudeScene(); else if (x === "back") scUnfocus(); else if (x === "past") { scPast = !scPast; scRender(); } else if (x === "all") { scAll = true; scRender(); } else if (x === "more") { a.previousElementSibling.classList.toggle("open"); scText(a, a.previousElementSibling.classList.contains("open") ? "show less" : "show all"); } } else if (g) scGo(g.dataset.ag); };
+  el.addEventListener("click", go);
+  el.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.getAttribute("role") === "button") { e.preventDefault(); go(e); } });
+  addEventListener("keydown", (e) => { if (!scOpen || e.key !== "Escape") return; e.preventDefault(); e.stopImmediatePropagation(); if (scFocus) scUnfocus(); else closeClaudeScene(); }, true);
+  // the back gesture: the scene is one history entry and an agent's details one more, so "back" leaves them one at a time
+  addEventListener("popstate", (e) => { const st = e.state && e.state.scene; if (st) scShow(st === "main" ? null : st); else if (scOpen) scClose(); });
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { if (scOpen) scWires(); }).observe(scRef.page);
+}
+const sceneOpen = () => scOpen;
+// dive in. agentId: "main" for Claude, or a subagent (its details open too). at: [x, y] on the screen, where the dive starts (default: the middle of the graph)
+function openClaudeScene(agentId = "main", at = null) {
+  const id = agentId && agentId !== "main" ? String(agentId) : null;
+  if (scOpen) return id ? scGo(id) : scUnfocus();
+  try { history.pushState({ scene: id || "main" }, ""); } catch (e) {}
+  scShow(id, at || (() => { const r = cv.getBoundingClientRect(); return [r.left + r.width / 2, Math.max(60, r.top + r.height * .3)]; })());
+}
+function closeClaudeScene() {
+  if (!scOpen) return; const st = scHist(); scClose(); if (st.scene) try { history.go(st.deep ? -2 : -1); } catch (e) {}   // give back the entries the scene added
+}
+let scBackTo = null; const scHist = () => { try { return history.state || {}; } catch (e) { return {}; } }, scKey = (n) => n.main ? "claude" : n.id;   // "claude": Claude's own details
+function scShow(id, at) {
+  if (!scReady) scBuild();
+  const el = $("scene"), first = !scOpen; scOpen = true; if (first) { scBackTo = document.activeElement; scSeen.clear(); scPrimed = false; scWireKey = ""; scPast = scAll = false; }
+  scFocus = id; el.hidden = false; $("app").inert = true; document.documentElement.classList.add("sc-on");
+  if (first && at && !scCalm()) { el.style.setProperty("--x", at[0] + "px"); el.style.setProperty("--y", at[1] + "px"); el.classList.remove("in"); void el.offsetWidth; el.classList.add("in"); clearTimeout(scAnim); scAnim = setTimeout(() => { el.classList.remove("in"); if (scOpen) scWires(); }, 700); }   // the lines are measured again once nothing moves
+  scRender(); if (first) { scRef.scroll.scrollTop = 0; el.querySelector(".sc-back").focus({ preventScroll: true }); }
+  clearInterval(scTimer); scTimer = setInterval(() => { if (!document.hidden) scRender(); }, 1000);
+}
+function scClose() {
+  scOpen = false; scFocus = null; clearInterval(scTimer); clearTimeout(scAnim); $("app").inert = false; document.documentElement.classList.remove("sc-on"); const el = $("scene"); el.classList.remove("in"); el.hidden = true;
+  if (scBackTo && scBackTo.focus) scBackTo.focus({ preventScroll: true }); scBackTo = null;
+}
+function scGo(id) {   // an agent's details ("main": Claude's own); the same one again closes them
+  if (id === "main") id = "claude"; if (scFocus === id) return scUnfocus(); const deep = scFocus == null || !!scHist().deep;
+  try { history[scFocus == null ? "pushState" : "replaceState"]({ scene: id, deep }, ""); } catch (e) {} scFocus = id; scRender();
+}
+function scUnfocus() { if (!scFocus) return; if (scHist().deep) return history.back(); scFocus = null; try { history.replaceState({ scene: "main" }, ""); } catch (e) {} scRender(); }
+
+// redraw what changed: called every second while open, and whenever the panels are
+function scRender() {
+  if (!scOpen) return; const S = state, R = scRef, now = Date.now() / 1000 - LAG;
+  if (scSid !== current) { scSid = current; scSeen.clear(); scPrimed = false; for (const r of scRows.values()) r.el.remove(); scRows.clear(); }
+  if (!S) { scText(R.state, "waiting for a session"); return; }
+  const D = delegation(S, now), M = D.main, { lanes, past } = laneOrder(D, now);
+  // Claude itself
+  scAttr(R.glyph, "data-st", M.state);
+  scText(R.state, M.state === "working" ? SC_WORK[M.now.work][1].replace(/:$/, "") : M.state === "waiting" && M.now ? scNowWord(M) : M.state === "delegating" ? "waiting for its agents" : SC_WORD[M.state]);
+  scText(R.what, M.state === "delegating" ? `${D.live} not finished yet` : M.now ? (M.now.work === "ask" ? "a question" : scWhat(M, 70)) : M.state === "finished" && D.live ? `${D.live} agent${D.live === 1 ? "" : "s"} still at work` : M.state === "idle" ? "no prompt yet" : M.state === "thinking" ? M.last ? `after ${SC_KIND[M.last.work]} ${scAfter(M, 60)}` : "about your prompt" : "");
+  scText(R.clock, M.over ? M.secs && M.state !== "idle" ? scDur(M.secs) : "" : M.since ? scDur(now - M.since) : "");
+  scText(R.note, M.over ? M.since ? `${M.turn ? "the turn’s length · " : ""}over at ${hhmmss(M.since)}` : "" : M.quiet ? `no event for ${scDur(M.quiet)}` : M.started ? `turn ${scDur(M.secs)} · ${scNums(M)}` : "");
+  const g = S.goals[S.goals.length - 1]; scText(R.goal, g ? oneLine(g.prompt, 140) : "no prompt yet");
+  { const T = S.todos.filter((t) => t.status !== "deleted"), done = T.filter((t) => t.status === "completed").length, cur = T.find((t) => t.status === "in_progress"), next = T.find((t) => t.status === "pending");
+    scText(R.planh, T.length ? `plan · ${done} of ${T.length} done` : "plan"); scText(R.todo, !T.length ? "no plan written in this session" : cur ? (M.over ? "left at: " : "▸ ") + (cur.active || cur.content) : next ? "next: " + next.content : "every step is done");
+    scHtml(R.steps, T.length <= 40 ? T.map((t) => `<i class="${t.status === "completed" ? "d" : t.status === "in_progress" ? "c" : ""}"></i>`).join("") : ""); }
+  { const c = ctxOf(S); scText(R.ctxt, c ? `${Math.round(c.ratio * 100)}% · ${toks(c.used)} of ${toks(c.win)}${c.ratio / COMPACT_AT > .9 ? " · compacts soon (est.)" : ""}` : "unknown"); R.ctxb.style.width = c ? (c.ratio * 100).toFixed(1) + "%" : "0"; }
+  scHtml(R.trail, M.log.slice(-6).reverse().map((c) => { const w = workOf(c), kid = w === "agent" ? D.nodes.find((n) => !n.main && S.agents.get(n.id).spawn === c.id) : null;
+    return `<li class="${c.end == null && !M.over ? "on" : ""}"><time>${esc(hhmmss(c.start))}</time><span><b class="k-${SC_WORK[w][0]}">${kid ? "to " + scNo(kid) : SC_KIND[w]}</b> ${esc(kid && kid.task || scTarget(S, c))}</span><em>${c.fail ? "✕ failed" : c.denied ? "✕ denied" : c.end == null ? "" : esc(secsStr(c.end - c.start))}</em></li>`; }).join("") || '<li class="none">no tool call yet</li>');
+  scText(R.sum, [[D.waiting, "waiting for you"], [D.live - D.queued - D.waiting, "at work"], [D.queued, "queued"], [D.done, "done"], [D.failed, "failed"], [D.stopped, "cut short"]].filter((x) => x[0] > 0).map((x) => x.join(" ")).join(" · ") || "no subagents");
+  // the lanes
+  const none = D.nodes.length === 1; scText(R.delh, none ? "Claude works alone" : lanes.length ? "who does what" : "no agent is running"); { const run = D.live > 0 || !M.over; scText(R.ax0, run ? scDur(D.axis.t1 - D.axis.t0) + " ago" : hhmmss(D.axis.t0)); scText(R.ax1, run ? "now" : hhmmss(D.axis.t1)); }
+  R.lanes.classList.toggle("dense", lanes.length > 8);
+  const rows = [{ n: M, depth: 0, from: null }, ...lanes], keep = new Set(rows.map((r) => r.n.key)); let shape = "";
+  for (const [k, r] of scRows) if (!keep.has(k)) { r.el.remove(); scRows.delete(k); }
+  rows.forEach(({ n, depth, from }, i) => { let r = scRows.get(n.key); if (!r) { const el = document.createElement("div"); el.className = "sc-lane" + (n.main ? " me" : ""); el.setAttribute("role", "button"); el.tabIndex = 0;
+      el.innerHTML = `${SC_BADGE}<span class="sc-who"><span class="sc-h"><b data-r="kind"></b> <span data-r="st"></span></span><span class="sc-task" data-r="task"></span></span><span class="sc-do"><span class="sc-now"><span data-r="verb"></span> <b data-r="tgt"></b></span><time data-r="tm"></time>${SC_BAR}</span><span class="sc-nums"><b data-r="secs"></b><span data-r="cnt"></span><span data-r="cost"></span></span>`;
+      r = { el, r: scRefs(el) }; scRows.set(n.key, r); }
+    if (R.lanes.children[i] !== r.el) R.lanes.insertBefore(r.el, R.lanes.children[i] || null);
+    const x = r.r, el = r.el; r.from = from; r.no = n.no; scAttr(el, "data-ag", n.id); scAttr(el, "data-st", n.state); scAttr(el, "aria-expanded", String(scFocus === scKey(n))); el.classList.toggle("sel", scFocus === scKey(n)); if (r.depth !== depth) { r.depth = depth; el.style.setProperty("--d", Math.min(4, depth)); }
+    shape += n.key + ":" + depth + ":" + from + ",";
+    scText(x.no, scMark(n.state) && !n.main ? scMark(n.state) : scNo(n)); scText(x.kind, (n.main ? "" : scNo(n) + " ") + n.kind); scText(x.st, n.main ? "its own work" : SC_WORD[n.state] + (n.under !== "main" && from === "main" && D.at.get(n.under) ? " · from " + scNo(D.at.get(n.under)) : ""));
+    scText(x.task, n.main ? scTools(n) || "no tool call yet" : n.task || "task unknown");
+    const say = scSay(n, 52); scText(x.verb, say[0]); scText(x.tgt, say[1]); scText(x.tm, scTick(n, now)); scText(x.secs, n.started ? scDur(n.secs) : ""); scText(x.cnt, scNums(n)); scText(x.cost, scCost(n));
+    scBar(x.bar, x.barx, n, D.axis.t0, D.axis.t1, now); });
+  // no subagents: what Claude itself has been doing, so the page still answers the question
+  scHide(R.self, !none); if (none) scHtml(R.self, `<p>No subagent in this session${M.over ? "" : " so far"}. When Claude hands work over, each agent gets its own line here: its task, what it is doing, and what it brought back.</p><div><section><h3>files it worked on</h3>${scFiles(M, 8) || "<p>none yet</p>"}</section><section><h3>kinds of work</h3>${scKinds(M) || "<p>none yet</p>"}</section></div>`);
+  // the finished ones: folded while others run, open when nothing else is left to see
+  scHide(R.fold, !past.length); const showPast = past.length > 0 && (scPast !== !lanes.length); if (past.length) scText(R.fold, `${showPast ? "▾" : "▸"} ${past.length} finished ${past.length === 1 ? "agent" : "agents"}`); scAttr(R.fold, "aria-expanded", String(showPast)); scHide(R.past, !showPast);
+  if (showPast) { const lim = scAll ? past.length : 60; scHtml(R.past, past.slice(0, lim).map((n) => `<div class="sc-old${scFocus === scKey(n) ? " sel" : ""}" role="button" tabindex="0" data-ag="${esc(n.id)}" data-st="${n.state}"><i>${scMark(n.state)}</i><span class="t"><b>${scNo(n)} ${esc(n.kind)}</b> ${esc(n.task || "task unknown")}</span><span class="a">${n.state === "done" ? "" : esc(SC_WORD[n.state]) + (n.answer ? ": " : "")}${esc(n.answer || (n.state === "done" ? "done, answer unknown" : ""))}</span><span class="n">${esc(scDur(n.secs))} · ${scNums(n)}${n.usd == null ? "" : " · " + money(n.usd)}</span></div>`).join("") + (past.length > lim ? `<button type="button" class="sc-fold" data-act="all">show ${past.length - lim} older</button>` : "")); }
+  scDetail(S, D, now);
+  if (shape !== scWireKey) { scWireKey = shape; scWires(); }
+  // a light only for a hand-over that happened while you watch: down when an agent is started, up when it is over
+  for (const n of D.nodes) { if (n.main) continue; const was = scSeen.get(n.key), st = n.over ? 2 : 1; if (was !== st) { if (scPrimed && (was !== undefined || now - (n.started || 0) < 20)) { if (st === 2 || was === undefined) scLight(n.key, st === 2); } scSeen.set(n.key, st); } }
+  scPrimed = true;
+}
+const scFiles = (n, lim) => { const f = n.files.slice(0, lim); return f.length ? '<ul class="sc-files">' + f.map((x) => `<li><i class="${x.edits ? "e" : ""}"></i><span>${esc(scPath(x.path, 60))}</span><em>${[x.edits ? "changed " + x.edits + "×" : "", x.reads ? "read " + x.reads + "×" : ""].filter(Boolean).join(", ")}</em></li>`).join("") + "</ul>" + (n.files.length > lim ? `<p>+${n.files.length - lim} more</p>` : "") : ""; };
+const scKinds = (n) => { const m = new Map(); for (const c of n.log) { const w = workOf(c), x = m.get(w) || [0, 0]; x[0]++; if (c.end != null) x[1] += c.end - c.start; m.set(w, x); } const top = Math.max(1, ...[...m.values()].map((x) => x[0]));
+  return m.size ? '<ul class="sc-kinds">' + [...m.entries()].sort((a, b) => b[1][0] - a[1][0]).map(([w, x]) => `<li><b>${SC_KIND[w]}</b><span><i class="w-${SC_WORK[w][0]}" style="width:${(x[0] / top * 100).toFixed(0)}%"></i></span><em>${x[0]}× · ${esc(secsStr(x[1]))}</em></li>`).join("") + "</ul>" : ""; };
+// one agent's details: its task, what it does now, its own time bar, files, failures and every action (the last SC_LOG)
+const SC_LOG = 300;
+function scDetail(S, D, now) {
+  const el = scRef.detail, id = scFocus === "claude" ? "main" : scFocus; let n = id ? D.at.get(id) : null;
+  if (id && !n && String(id).startsWith("q:")) { n = D.nodes.find((x) => S.agents.get(x.id).spawn === id.slice(2)); if (n) scFocus = n.id; }   // it was queued when you tapped it and has started since
+  if (id && !n) scFocus = null;   // an agent this session does not have
+  scHide(el, !n); $("scene").classList.toggle("focus", !!n); if (!n) return;
+  if (el.scId !== scSid + n.key) { el.scId = scSid + n.key; el.scSig = ""; el.scrollTop = 0; el.innerHTML = `<div class="sc-dh"><button type="button" class="sc-back" data-act="back"><i>‹</i> all agents</button></div><div class="sc-id">${SC_BADGE}<span><b data-r="kind"></b><span data-r="st"></span></span><time data-r="secs"></time></div>
+    <p class="sc-full" data-r="task"></p><button type="button" class="sc-moretask" data-act="more" data-r="moret" hidden>show all</button><p class="sc-by" data-r="by"></p><div class="sc-nowbox" data-r="nowbox"><span data-r="verb"></span><b data-r="tgt"></b><time data-r="tm"></time></div>${SC_BAR}<div class="sc-ends"><em data-r="b0"></em><em data-r="b1"></em></div>
+    <div class="sc-facts" data-r="facts"></div><div data-r="secs2"></div><h3 data-r="logh"></h3><ol class="sc-log" data-r="log"></ol>`; el.scR = scRefs(el); }
+  const x = el.scR, by = n.parent ? D.at.get(n.parent) : null, g = S.goals[S.goals.length - 1], t1 = n.over ? n.ended ?? now : now, t0 = n.started ?? t1 - 1;
+  scAttr(el, "data-st", n.state); scAttr(x.badge.parentElement, "data-st", n.state); scText(x.no, scMark(n.state) && !n.main ? scMark(n.state) : scNo(n)); scText(x.kind, (n.main ? "" : scNo(n) + " ") + n.kind); scText(x.st, SC_WORD[n.state]); scText(x.secs, n.started ? scDur(n.secs) : "");
+  scText(x.task, n.main ? (g ? oneLine(g.prompt, 140) : "no prompt yet") : n.task || "task unknown: the call that started it was not seen");
+  scText(x.by, n.main ? `${D.nodes.length - 1} agent${D.nodes.length === 2 ? "" : "s"} started in this session` : (by ? `from ${by.main ? "Claude" : scNo(by) + " " + by.kind}` : "started by: unknown") + (n.started ? ` · ${hhmmss(n.started)}` : "") + (n.bg ? " · in the background" : "") + (n.kids.length ? ` · started ${n.kids.length} itself` : ""));
+  if (!x.task.classList.contains("open")) scHide(x.moret, x.task.scrollHeight <= x.task.clientHeight + 2);
+  const say = scSay(n); scText(x.verb, say[0]); scText(x.tgt, say[1]); scText(x.tm, scTick(n, now));
+  scBar(x.bar, x.barx, n, t0, t1, now); scText(x.b0, hhmmss(t0)); scText(x.b1, n.over ? hhmmss(t1) : "now");
+  scHtml(x.facts, [["calls", String(n.calls)], ["failed", String(n.fails.length)], ["tokens", n.tokens == null ? "unknown" : toks(n.tokens)], ["cost", n.usd == null ? "unknown" : money(n.usd)]].map(([k, v]) => `<span><b>${esc(v)}</b>${k}</span>`).join(""));
+  const l = n.log, sig = [scSid, n.key, l.length, l.length ? l[l.length - 1].id : "", l.reduce((k, c) => k + (c.end == null), 0), n.fails.length, n.over].join("|"); if (el.scSig === sig) return; el.scSig = sig;   // the lists below only change with a new or a finished call
+  scHtml(x.secs2, `<h3>kinds of work</h3>${scKinds(n) || "<p>no tool call yet</p>"}<h3>files${n.files.length ? " · " + n.files.length : ""}</h3>${scFiles(n, 30) || "<p>none opened or changed with its file tools</p>"}` + (n.fails.length ? `<h3>failures</h3><ul class="sc-fails">${n.fails.slice(-20).reverse().map((c) => `<li><time>${esc(hhmmss(c.end ?? c.start))}</time><span><b>✕ ${SC_KIND[workOf(c)]}</b> ${esc(scTarget(S, c))}${c.err ? `<em>${esc(c.err)}</em>` : ""}</span></li>`).join("")}</ul>` : ""));
+  const log = n.log.slice(-SC_LOG).reverse(); scText(x.logh, `every action · newest first${n.log.length > SC_LOG ? ` · last ${SC_LOG} of ${n.log.length}` : ""}`);
+  const h0 = el.scrollHeight, past = el.scrollTop > x.log.offsetTop - 40;
+  if (scHtml(x.log, log.map((c) => { const w = workOf(c); return `<li class="${c.end == null && !n.over ? "on" : ""}"><time>${esc(hhmmss(c.start))}</time><span><b class="k-${SC_WORK[w][0]}">${SC_KIND[w]}</b> ${esc(scTarget(S, c) || toolName(c.tool))}</span><em>${c.fail ? "✕ failed" : c.denied ? "✕ denied" : c.intr ? "■" : c.end == null ? n.over ? "no end seen" : "now" : esc(secsStr(c.end - c.start))}</em></li>`; }).join("") || '<li class="none">no tool call yet</li>') && past) el.scrollTop += el.scrollHeight - h0;   // new rows arrive on top: keep the row you read where it is
+}
+// the lines: one faint tree from Claude to every lane's badge (nested agents hang on the agent that started them)
+function scGeom() {
+  const R = scRef, o = R.page.getBoundingClientRect(), g = R.glyph.getBoundingClientRect(), c = R.core.getBoundingClientRect(), wide = innerWidth >= 900, pos = new Map(), out = new Map();
+  for (const [k, r] of scRows) { const b = r.r.badge.getBoundingClientRect(); pos.set(k, [b.left - o.left + b.width / 2, b.top - o.top + b.height / 2, b.width / 2, r]); }
+  const main = [...pos.values()].find((p) => p[3].no === 0); if (!main) return { out, rest: "", w: o.width, h: o.height };
+  const f = (x) => x.toFixed(1), y0 = c.bottom - o.top + 6, bus = y0 + (wide ? 16 : 12), rail = main[0] - main[2] - 7, cx = g.left - o.left + g.width / 2; let rest = "", low = bus; const lows = new Map();
+  for (const [k, p] of pos) { if (p[3].no === 0) continue; const up = p[3].from === "main" ? null : [...pos.values()].find((q) => q[3].el.dataset.ag === p[3].from), x = p[0] - p[2], y = p[1];
+    if (up) { out.set(k, `M${f(up[0])} ${f(up[1] + up[2])}V${f(y)}H${f(x)}`); rest += `M${f(up[0])} ${f(y)}H${f(x)}`; lows.set(up, Math.max(y, lows.get(up) || 0)); }
+    else { out.set(k, `M${f(cx)} ${f(y0)}V${f(bus)}H${f(rail)}V${f(y)}H${f(x)}`); rest += `M${f(rail)} ${f(y)}H${f(x)}`; low = Math.max(low, y); } }
+  for (const [u, y] of lows) rest += `M${f(u[0])} ${f(u[1] + u[2])}V${f(y)}`;   // every stretch once, so shared ones are no brighter
+  return { out, rest: low > bus ? `M${f(cx)} ${f(y0)}V${f(bus)}H${f(rail)}V${f(low)}` + rest : rest, w: o.width, h: o.height };
+}
+function scWires() { const G = scGeom(), R = scRef; scAttr(R.wire, "viewBox", `0 0 ${Math.round(G.w)} ${Math.round(G.h)}`); R.wire.style.height = G.h + "px"; scAttr(R.rest, "d", G.rest); }
+function scLight(key, up) {
+  if (scCalm()) return; const x = scGeom().out.get(key); if (!x || scRef.wire.childElementCount > 24) return;
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("class", "go" + (up ? " up" : "")); p.setAttribute("d", x); p.setAttribute("pathLength", "100"); scRef.wire.appendChild(p); setTimeout(() => p.remove(), 1300);
+  const r = scRows.get(key); if (r) { r.el.classList.remove("ping"); void r.el.offsetWidth; r.el.classList.add("ping"); }
+}
+
+// ---------- the Processes panel: the same data, one row per agent; a tap opens the scene on it ----------
+const agRows = new Map(); let agSid = null;
+function renderAgents(S, now) {
+  const box = $("agents"), D = delegation(S, now), { lanes, past } = laneOrder(D, now), M = D.main; scColors(box);
+  if (!box.scOn) { box.scOn = true; box.addEventListener("click", (e) => { const b = e.target.closest("[data-ag]"); if (b) { const r = b.getBoundingClientRect(); openClaudeScene(b.dataset.ag, [r.left + 24, r.top + r.height / 2]); } }); }
+  if (agSid !== current) { agSid = current; for (const r of agRows.values()) r.el.remove(); agRows.clear(); }
+  const rows = [{ n: M, depth: 0 }, ...lanes, ...(lanes.length ? [] : past.slice(0, 3).map((n) => ({ n, depth: 0 })))], keep = new Set(rows.map((r) => r.n.key)); keep.add("rest");
+  for (const [k, r] of agRows) if (!keep.has(k)) { r.el.remove(); agRows.delete(k); }
+  rows.forEach(({ n, depth }, i) => { let r = agRows.get(n.key);
+    if (!r) { const el = document.createElement("button"); el.type = "button"; el.className = "sc-row"; el.innerHTML = `${SC_BADGE}<span class="sc-rb"><span class="sc-h"><b data-r="kind"></b> <span data-r="st"></span><time data-r="tm"></time></span><span class="sc-task" data-r="task"></span><span class="sc-now"><span data-r="verb"></span> <b data-r="tgt"></b><time data-r="tick"></time></span>${SC_BAR}</span>`; r = { el, r: scRefs(el) }; agRows.set(n.key, r); }
+    if (box.children[i] !== r.el) box.insertBefore(r.el, box.children[i] || null);
+    const x = r.r, el = r.el, t1 = n.over ? n.ended ?? now : now, warn = S.alerts.some((a) => a.agent === n.id && now - a.ts < 300); scAttr(el, "data-ag", n.id); scAttr(el, "data-st", n.state); el.style.setProperty("--d2", Math.min(3, depth));
+    scText(x.no, scMark(n.state) && !n.main ? scMark(n.state) : scNo(n)); scText(x.kind, (n.main ? "" : scNo(n) + " ") + n.kind); scText(x.st, SC_WORD[n.state] + (warn ? " · alert" : "")); scText(x.tm, n.started ? scDur(n.secs) : "");
+    scText(x.task, n.main ? scTools(n) || "no tool call yet" : n.task || "task unknown");
+    const say = scSay(n, 36), tick = scTick(n, now); scText(x.verb, say[0]); scText(x.tgt, say[1]); scText(x.tick, tick);
+    scBar(x.bar, x.barx, n, n.main ? D.axis.t0 : n.started ?? t1 - 1, t1, now); });
+  { let r = agRows.get("rest"); const k = past.length - (lanes.length ? 0 : Math.min(3, past.length)); if (!r) { const el = document.createElement("button"); el.type = "button"; el.className = "sc-more"; el.dataset.ag = "main"; r = { el }; agRows.set("rest", r); } if (box.lastElementChild !== r.el) box.appendChild(r.el); scText(r.el, k > 0 ? `+${k} finished · see all inside Claude ▸` : "look inside Claude ▸"); }
+}
+// ==== END CLAUDE SCENE ====
+
 // ---------- start ----------
 function start() {
   $("gate").hidden = true; $("app").hidden = false;
@@ -2315,6 +2701,9 @@ function start() {
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     if (fleetOn) { const h = fleetHits.find((h) => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h); if (h) pick(h.id, true); }
     else if (!diffOn) {
+      // TEMP scene: a tap on Claude or a subagent opens the scene (the graph's own hit-testing replaces these three lines)
+      if (state && !rp && !ambientOn) { const W = cv.clientWidth, H = cv.clientHeight, an = performance.now() / 1000 * .175 + dragA, hit = [["main", [0, .7, 0]], ...state.layers.subs.slice(0, MAX_SUBS).map((s, k) => [s.id, subPos(k)])].map(([id, p]) => { const q = project(p, an, W / H); return [id, Math.hypot(q[0] * W - x, (1 - q[1]) * H - y)]; }).sort((a, b) => a[1] - b[1])[0];
+        if (hit && hit[1] < 20) return openClaudeScene(hit[0], [e.clientX, e.clientY]); }
       const near = nodeHits.map((h) => [Math.hypot(h[0] - x, h[1] - y), h]).filter((d) => d[0] < 20).sort((a, b) => a[0] - b[0])[0];
       if (near) { const [, , l, n] = near[1]; selNode = selNode && selNode.l === l && selNode.key === n.key ? null : { l, key: n.key }; }
       else if (selNode) selNode = null;
