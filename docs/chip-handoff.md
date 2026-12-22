@@ -1,6 +1,6 @@
 # Handoff: the chip view (`relay/src/chip.html`)
 
-**Status:** fourth version: rooms as models on the board, glass tubes and trucks, wave machines, gnome workers, coin room, walk mode, detail levels, GitHub links. Tested with the demo, `claude-brain demo-feed`, hand-made events and replayed real transcripts, in Chromium at desktop size and with iPhone 13 emulation. Not yet on a real iPhone, in Safari, or on a live hooked session.
+**Status:** fifth version: closed houses on the board that open when you zoom in, everything solid drawn in 3D with a depth test, first-person walk mode, glass tubes and trucks, wave machines, gnome workers, coin room, walk mode, detail levels, GitHub links. Tested with the demo, `claude-brain demo-feed`, hand-made events and replayed real transcripts, in Chromium at desktop size and with iPhone 13 emulation. Not yet on a real iPhone, in Safari, or on a live hooked session.
 
 ![board and factory, desktop and iPhone](../screenshots/chip-rooms-desktop.png)
 
@@ -8,7 +8,8 @@
 
 The user picked sketch **E · chip** from the five factory prototypes in `relay/src/factory/`. It was modelled on a reference picture of a glowing isometric CPU on a circuit board, with light running along the traces. This file grows that sketch into a live view:
 
-- **Board:** an isometric circuit board in deep blue, with faint gold and blue decorative traces, pads and a grid. All of this is painted on its own canvas, repainted only when the camera or layout changes.
+- **Board:** an isometric circuit board in deep blue, with faint gold and blue decorative traces, pads and a grid. All of this is painted on its own canvas, repainted only when the camera or layout changes. It is a thin, calm sheet.
+- **Solid things:** `SCREEN` is a WebGL canvas between the still board and the labels. `REC` notes shapes in board units (a 2D-canvas-like pen that finds the point in space behind each page point, plus boxes, round bodies, balls and glows); lists that stand still are noted once (`TUBES`, `STAND`, `REST`), moving ones every frame (`LIVE`, `MOVES`). Each shape lies a hair in front of the one before it, scaled to the size of a pixel, and `REC.under()` puts a floor below all else; that prevents z-fighting. Without WebGL the triangles are sorted and painted about four times a second.
 - **Claude:** the raised, glowing chip in the middle, with four "bus lanes" running to the board's edges. The glow deepens while Claude is thinking. While thinking, a label above the chip shows a rotating -ing verb (every 4 s) and a timer.
 - **Districts:** areas around the chip, placed by angle in board space: **files**, **shell**, **search**, **web**, **connectors** (MCP), **skills**, and **you** at the front. Each file or tool name is one small block in its district, filled from the centre outwards. Blocks grow taller with use (log scale). Files rest cyan (read) or amber (written), whichever they get more. A block that hasn't been used for a while keeps at least half its brightness.
 - **Tubes, road and ring:** `DEPOT` places each room's door and tube, `tubeWay(a, b)` gives the way between two ends (rooms, "claude" or a subagent's chip) along the ring at `LOOP`. `ball()` sends a ball, `sendOff()` first makes it from a wave at `MILL`, `gotBall()` turns it back into one. Trucks run on the road between you and Claude only.
@@ -36,9 +37,9 @@ The user picked sketch **E · chip** from the five factory prototypes in `relay/
 - **Artifacts:** a page is assembled above the chip while the tool runs, then flies to a gallery by "you". Publishing it again re-scans it as v2, v3; a failure cracks it.
 - **Around "you":** todos, permissions, questions (header only) and PRs.
 - **Board life:** changed functions and test cases as dots by their file, commits on a branch line (a push sends them off), cracking deleted files, a ring round background commands, a small machine per district that moves only when it acts, +/− bars for larger edits, a scan line on compaction, a ripple on Stop, a red rim after three failures in a row.
-- **Rooms:** `ROOMS` maps an id to a room; `openRoom(id)`, `closeRoom()`, `roomOpen()`. District rooms are made with `makeRoom(def)` and drawn with `RK`; subagent rooms (`agent:<id>`) stand still. The API is documented at the top of slot `rooms`.
+- **Rooms:** `ROOMS` maps an id to a room; `openRoom(id)`, `closeRoom()`, `roomOpen()`. District rooms are made with `makeRoom(def)` and drawn with `RK`; subagent rooms (`agent:<id>`) stand still (shell and writing on a 2D canvas below, machines and gnome solid in front). On the board a room is a closed house (`house`, `ROOFS`) at the same scale, so `TUBES` serves both. The API is documented at the top of slot `rooms`.
 - **Coin room** (`coins`): `M.ext.coins` counts tokens by minute and by room; `chart()`, `saysSpike()` and `worth()` are exported for the tests.
-- **Walk mode** (`walk`): `GUEST` is the visitor and where they are (the board, a room, or "ride"); `free(a, b)` is the collision test.
+- **Walk mode** (`walk`): first person. `GUEST` is the visitor and where they are (the board, a room, or "ride"); its `eye()` freezes the board camera and sets `EYE`, which `proj()` then uses; `paintTop()` gives the ground its picture; `free(a, b)` is the collision test.
 - **Detail:** `lvl`, `QUAL`, `tune()` (auto: down at once when frames come slowly, up only after ten good verdicts).
 - **GitHub links** (`github`): learns the repository from git's output; `ghLink(path)` returns a link or the reason there is none.
 - **Panel tabs:** a module's `panel: {id, title, render}` adds one: crew, agents, compare, alerts.
@@ -66,13 +67,13 @@ The relay serves it with a hash-based CSP (`relay/src/csp.mjs`): only the page's
 4. **the session model**: `newModel()`, `blockFor()` (allocates a cell, evicting the district's least recently used block when full), `subFor()`.
 5. **`apply(row, live)`**: one relay row into the model. History is applied with `live=false` (no streaks). Live rows also call `light()`, which schedules the streaks with their hop delays. Usage is deduplicated by `message_id`; cost uses the same formula as `viewer.html`.
 6. **geometry**: `proj(u, v, z)` maps board space (−1..1) to the screen, with a steeper tilt on iPhone. `route()` builds the right-angled path. `layout()` handles resize and the side panel, and repaints `bg`.
-7. **drawing**: `frame()` draws the background, then lanes and traces, then blocks, subagents, chip and you sorted back to front by `u+v`, then streaks with `lighter` blending. `drawChip()` draws the chip.
+7. **drawing**: `frame()` draws the background, then lanes and traces, then notes blocks, houses, tubes, balls and trucks for `SCREEN`, whose depth test sorts them, then paints labels and streaks with `lighter` blending. `drawChip()` draws the chip.
 8. **panels**: `hud()`, `drawLog()`, legend, and the tap card (`card()`; hit-testing uses projected block tops).
 9. **sessions and feed**: `addRow()`, `show(sid)` (rebuilds the model from that session's history), `follow()`, `poll(key)` (pages `/events?since=` until done, then polls every second).
 10. **`demo()`**: a made-up session sent through `addRow()`, with Usage, subagents, failures, search results and replies, plus each module's own `demo()` scenes in turn.
 11. **modules** (between `// ---------- MODULES` and `// ---------- start`): `life`, `yours`, `factory`, and the slots `agents`, `compare`, `alerts`, `rooms` and `agent rooms`, each in its own block, pushed to `MODS`. The hooks (`state`, `event`, `ground`, `items`, `over`, `interior`, `pick`, `demo`) are described at `const MODS`. Session state lives in `M.ext[id]`; a module that throws is logged once and never stops the feed.
 
-**Camera:** `aim` is where the hands put it, `cam` follows, `setP()` turns it into the numbers `proj()` uses, and `inside` (0 to 1) is how far the chip has opened. Draw only through `proj()`/`box()`, sort by `depth()`, and use `P.fu`/`P.fv` for which side faces show. The factory uses the chip's own floor (`proj(a*.11, b*.11, c*.11)`), so zooming in is seamless. `hitFiles()` reads a search's matches from `filenames` or, for Grep's content and count modes and shell searches, from the text.
+**Camera:** `aim` is where the hands put it, `cam` follows, `setP()` turns it into the numbers `proj()` uses, and `inside` (0 to 1) is how far the chip has opened. Draw only through `proj()`/`box()`, and use `P.fu`/`P.fv` for which side faces show. The factory uses the chip's own floor (`proj(a*.11, b*.11, c*.11)`), so zooming in is seamless. `hitFiles()` reads a search's matches from `filenames` or, for Grep's content and count modes and shell searches, from the text.
 
 ## Decisions made so far
 
