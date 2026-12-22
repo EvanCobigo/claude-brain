@@ -53,9 +53,9 @@ test("jobs come from events only, and queues stay short however fast events come
   show("s"); for (const id of IDS) { C.openRoom(id); run(20); for (let i = 0; i < 150; i++) WORK[id](i)({}); const s = C.M.ext.rooms[id]; run(1); for (const w of s.men) assert.ok(w.q.length <= 3, id); assert.ok(s.calls.length <= 40); assert.ok(s.lane.length <= 10 && s.bits.length <= 90); }
   assert.ok(C.M.ext.rooms.open.size <= 80); assert.deepEqual(errors, []);
 });
-test("a room that nobody can see does nothing but note its calls; its model on the board works", () => {
+test("a room that nobody can see does nothing but note its calls, also while the board shows its closed house", () => {
   C.goInside(false); run(120); show("closed"); C.openRoom("web"); run(60); show("closed2"); WORK.shell(0); run(20); const s = C.M.ext.rooms.shell; assert.equal(s.men, null); assert.equal(s.calls.length, 1); assert.equal(s.calls[0].done, 0);
-  C.goInside(false); run(200); assert.ok(s.men?.length, "at work on the board");
+  C.goInside(false); run(200); assert.equal(s.men, null, "nobody works where nobody looks"); C.openRoom("shell"); run(60); assert.ok(s.men?.length, "at work once it is open");
 });
 test("switching the session while a room is open shows the other session's room", () => {
   C.openRoom("shell"); run(60); const a = C.M.ext.rooms.shell; ev({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "make" }, tool_use_id: "q" }, "other"); assert.equal(a.calls.length, 1);
