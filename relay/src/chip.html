@@ -43,6 +43,34 @@
   /* end css: agents */
 
   /* css: compare */
+  .cmp { font-size:12px; color:var(--text); --a:#e3eeff; --b:#6f93c9; }
+  .cmp button { min-height:30px; } .cmp button:disabled { opacity:.4; }
+  .cmp-tools { display:flex; gap:6px; justify-content:flex-end; margin-bottom:8px; }
+  .cmp-pick { display:grid; grid-template-columns:20px minmax(0,1fr); gap:3px 6px; align-items:center; margin-bottom:9px; }
+  .cmp-pick select { width:100%; max-width:none; min-width:0; min-height:30px; text-overflow:ellipsis; }
+  .cmp-sub, .cmp-part { grid-column:2; font-size:11px; color:#7f9fd0; } .cmp-part { color:var(--hot); } .cmp-part:empty, .cmp-sub:empty { display:none; }
+  .cmp-key { font-style:normal; display:inline-block; width:18px; height:18px; line-height:18px; text-align:center; border-radius:3px; font-size:11px; font-weight:bold; }
+  .cmp .kA { background:var(--a); } .cmp .kB { background:repeating-linear-gradient(135deg, var(--b) 0 3px, #2f4a78 3px 5px); }
+  .cmp-key.kA { color:#01040b; } .cmp .cmp-key.kB { background:#01040b; color:var(--hot); box-shadow:inset 0 0 0 2px var(--b); }
+  .cmp-fair { font-size:11px; color:#7f9fd0; margin:2px 0 8px; } .cmp-note { color:var(--hot); border:1px solid var(--line); border-radius:4px; padding:6px 8px; margin-bottom:8px; }
+  .cmp [hidden] { display:none; }
+  .cmp-row { display:grid; grid-template-columns:minmax(0,1fr) 62px 62px; grid-template-areas:"l a b" "w d d"; gap:1px 8px; padding:4px 0; border-top:1px solid rgba(19,40,77,.55); align-items:baseline; }
+  .cmp-row .cl { grid-area:l; } .cmp-row .ca { grid-area:a; } .cmp-row .cb { grid-area:b; } .cmp-row .cd { grid-area:d; } .cmp-row .cw { grid-area:w; align-self:center; }
+  .cmp-row .ca, .cmp-row .cb { text-align:right; color:var(--hot); font-variant-numeric:tabular-nums; white-space:nowrap; } .cmp-row .cd { text-align:right; font-size:11px; } .cmp-row .cd.same { color:#6c8cbd; }
+  .cmp-row small { display:block; font-size:10px; color:#6c8cbd; } .cmp-head { border-top:0; position:sticky; top:0; background:#020610; z-index:1; } .cmp-head .cd { color:#7f9fd0; }
+  .cmp-sec { margin-top:12px; font-size:11px; letter-spacing:.08em; color:#7f9fd0; }
+  .cmp-bar { display:grid; grid-template-columns:9px 1fr; gap:3px; align-items:center; height:8px; } .cmp-bar em { font:normal 8px/8px ui-monospace,monospace; color:#7f9fd0; } .cmp-bar b { height:5px; } .cmp-bar i { display:block; height:5px; width:0; border-radius:0 2px 2px 0; transition:width .3s; }
+  .cmp-slow { margin-top:14px; display:grid; gap:12px; } .cmp-slow h4 { margin:0 0 4px; font-size:12px; font-weight:normal; color:var(--hot); } .cmp-slow ol { margin:0; padding-left:20px; } .cmp-slow li { margin:3px 0; overflow-wrap:anywhere; } .cmp-slow li.none { list-style:none; margin-left:-20px; color:#7f9fd0; } .cmp-slow li b { color:var(--hot); font-weight:normal; }
+  .cmp-away { color:#7f9fd0; padding:8px 0; }
+  .cmp-full { position:fixed; inset:var(--top,40px) 0 0; z-index:6; background:#020610; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+  .cmp-page { position:relative; max-width:1180px; margin:0 auto; padding:14px max(14px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); } .cmp-page h2 { margin:0 0 12px; font-size:15px; line-height:30px; font-weight:normal; color:var(--hot); }
+  .cmp-full .cmp-tools { position:absolute; top:14px; right:max(14px, env(safe-area-inset-right)); }
+  @media (min-width:900px) {
+    .cmp-full .cmp { font-size:13px; } .cmp-full .cmp-picks { display:grid; grid-template-columns:1fr 1fr; gap:24px; } .cmp-full .cmp-slow { grid-template-columns:1fr 1fr; gap:24px; }
+    .cmp-full .cmp-row { grid-template-columns:minmax(180px,1.2fr) 110px 110px 200px minmax(200px,2fr); grid-template-areas:"l a b d w"; gap:0 18px; padding:5px 0; } .cmp-full .cmp-row .cd { font-size:13px; text-align:left; } .cmp-full .cmp-row small { display:inline; margin-left:8px; font-size:11px; }
+  }
+  @media (max-width:700px) { .cmp button, .cmp-pick select { min-height:38px; } .cmp-pick select { font-size:16px; } .cmp-row { grid-template-columns:minmax(0,1fr) 78px 78px; } }
+  @media (prefers-reduced-motion:reduce) { .cmp-bar i { transition:none; } }
   /* end css: compare */
 
   /* css: alerts */
@@ -2004,7 +2032,206 @@ MODS.push({
 // ---------- end of slot: agents
 
 // ---------- slot: compare
-{ /* two sessions side by side */ }
+// Two sessions side by side: a panel, and a full view over the board. The session on the board is counted as its events arrive (this module's
+// event hook, after the core has counted them); any other one is read on demand through the same core() and life into a model that is never drawn,
+// a few milliseconds at a time, kept, and then followed. So both sides, and the page's other panels, count with the same code.
+{
+  const LIFE = MODS.find((m) => m.id === "life"), SLICE = 6, KEEP = 4, OLD = 7 * 86400;   // ms of reading per step; sessions kept read; the relay's retention
+  const KINDS = [["read", "file reads"], ["write", "file edits"], ["shell", "shell"], ["search", "search"], ["web", "web"], ["mcp", "connectors"], ["skill", "skills"], ["agent", "subagents started"], ["you", "todos and questions"], ["other", "other tools"]];
+  const SHELL = /^(Bash|BashOutput|KillShell|KillBash|TaskOutput|TaskStop|Monitor)$/;
+  const kindOf = (tool, t) => (t?.d === "files" ? t.op : SHELL.test(tool) ? "shell" : tool === "Task" || tool === "Agent" ? "agent" : YOU_TOOLS.has(tool) ? "you" : t && t.d !== "shell" ? t.d : "other");
+
+  // ----- counting: `a` is one session's tally, m its model after the core took the same event
+  const tally = () => ({ first: null, last: 0, begun: null, history: 0, steps: 0, tok: 0, input: 0, output: 0, cacheWrite: 0, cacheRead: 0, turn: null, turns: 0, worked: 0, ended: null, calls: 0, failures: 0, kinds: {}, open: new Map(), slow: [],
+    tests: null, runs: 0, read: new Set(), changed: new Set(), add: 0, del: 0, sized: 0, unsized: 0, commits: 0, subs: new Set(), waits: [], nwaits: 0, waited: 0, waitFrom: null });
+  // an unfinished turn or wait counts until now, but not for long once the session has gone quiet (it may have been killed): 5 minutes, an hour during a call, half a day while it waits on you
+  const until = (a, t) => Math.max(a.last, Math.min(t, a.last + (a.waits.length ? 43200 : a.open.size ? 3600 : IDLE_AFTER)));
+  const waitOn = (a, w, ts) => { if (!a.waits.length) a.waitFrom = ts; a.waits.push(w); a.nwaits++; };
+  const waitOff = (a, ts, which) => { if (!a.waits.length) return; a.waits = a.waits.filter((w) => !which(w)); if (!a.waits.length) { a.waited += Math.max(0, ts - a.waitFrom); a.waitFrom = null; } };   // waits at the same time count once
+  const closeTurn = (a, ts) => { if (a.turn != null) a.worked += Math.max(0, ts - a.turn); a.turn = null; };
+  function slowest(a, c) { a.slow.push(c); a.slow.sort((x, y) => y.secs - x.secs); if (a.slow.length > 5) a.slow.pop(); }
+  function count(a, m, e, ts, live, cx) {
+    const k = e.hook_event_name, ag = cx.ag, main = !cx.sub, tool = String(e.tool_name || cx.call?.name || ""), id = e.tool_use_id;
+    if (!live) a.history++;
+    if (a.first == null) a.first = ts; a.first = Math.min(a.first, ts);
+    if (a.begun == null && /^(SessionStart|UserPromptSubmit|(Pre|Post)ToolUse|PostToolUseFailure|Stop|Subagent|Typed|SessionEnd|Interrupt|Permission|PreCompact)/.test(k)) a.begun = k === "SessionStart" ? !/^(resume|compact)$/.test(e.source || "") : k === "UserPromptSubmit"; // does the record open where a session can open?
+    if (!main) a.subs.add(ag);
+    if (k === "Usage") { // the core has already dropped repeats: what it counted shows in the model's total
+      if (m.tokens !== a.tok) { a.tok = m.tokens; a.steps++; a.input += e.input || 0; a.output += e.output || 0; a.cacheWrite += (e.cache_write_5m || 0) + (e.cache_write_1h || 0); a.cacheRead += e.cache_read || 0; }
+    } else if (k === "UserPromptSubmit" && main) {
+      const at = until(a, ts); waitOff(a, at, (w) => w.ag === "main"); closeTurn(a, at); a.open.clear(); a.turn = ts; a.turns++; a.ended = null;
+    } else if (k === "PreToolUse") {
+      const t = targets(e, m.root)[0], kind = kindOf(tool, t); a.calls++; a.kinds[kind] = (a.kinds[kind] || 0) + 1; a.ended = null;
+      if (main && a.turn == null) { a.turn = ts; a.turns++; } // at work without a prompt: its record starts inside a turn, or a background task woke it
+      waitOff(a, ts, (w) => !w.ask && w.ag === ag && ts - w.at > 5); // a later step of the same agent: it was answered, without an event. Calls of one step come together
+      if (id) { a.open.set(id, { tool, ag, ts, text: kind === "agent" ? "subagent · " + String(e.tool_input?.subagent_type || "agent") : t?.text || tool }); if (a.open.size > 400) a.open.delete(a.open.keys().next().value); }
+      if (tool === "AskUserQuestion") waitOn(a, { ask: true, id, ag, tool, at: ts }, ts);
+    } else if (k === "PostToolUse" || k === "PostToolUseFailure") {
+      const c = a.open.get(id), ok = k === "PostToolUse"; a.open.delete(id);
+      if (!ok && e.is_interrupt !== true) a.failures++;
+      waitOff(a, ts, (w) => w.ag === ag && (w.id && id ? w.id === id : w.tool === tool));
+      if (c && !c.ask && tool !== "AskUserQuestion" && e.is_interrupt !== true) slowest(a, { text: c.text, secs: Math.max(0, ts - c.ts), waited: !!c.waited, failed: !ok });
+      if (cx.tests) { a.tests = { pass: cx.tests.pass, fail: cx.tests.fail }; a.runs++; }
+      if (cx.commits) a.commits += /\s--amend\b/.test(String((e.tool_input || cx.call?.input)?.command || "")) && a.commits ? cx.commits.length - 1 : cx.commits.length; // an amended commit is still one
+      if (!ok) return;
+      const input = e.tool_input || cx.call?.input || {}; let hidden = false;
+      for (const t of cx.call?.targets || targets({ tool_name: tool, tool_input: input }, m.root)) if (t.d === "files") { (t.op === "write" ? a.changed : a.read).add(t.key); if (t.op === "write" && !FILE_TOOLS[tool]) hidden = true; }
+      if (FILE_TOOLS[tool] === "write") { const r = e.tool_response, z = cx.size || LIFE._.editSize(tool, input, r); if (z.add + z.del || Array.isArray(r?.structuredPatch)) { a.add += z.add; a.del += z.del; a.sized++; } else hidden = true; }
+      if (hidden) a.unsized++; // changed by a command, or overwritten without a patch: how many lines isn't known
+    } else if (k === "PermissionRequest" || (k === "Notification" && !a.waits.length && (e.notification_type ? /^(permission_prompt|elicitation_dialog)$/.test(e.notification_type) : /permission/i.test(e.message || "")))) {
+      if (tool === "AskUserQuestion") return; // counted when it was asked
+      const mine = [...a.open].filter(([, c]) => c.ag === ag && (!tool || c.tool === tool)), sig = JSON.stringify(e.tool_input), hit = mine.find(([u]) => u === id) || mine.find(([u]) => JSON.stringify(m.byUse.get(u)?.input) === sig) || mine[mine.length - 1];
+      if (hit) hit[1].waited = true; if (hit && a.waits.some((w) => w.id === hit[0])) return; waitOn(a, { id: hit?.[0] || id, ag, tool, at: ts }, ts);
+    } else if (k === "PermissionDenied") waitOff(a, ts, (w) => !w.ask && w.ag === ag && (w.id && id ? w.id === id : !tool || w.tool === tool));
+    else if (k === "SubagentStop") { waitOff(a, ts, (w) => w.ag === ag); for (const [u, c] of a.open) if (c.ag === ag) a.open.delete(u); }
+    else if (k === "SessionEnd" || (main && /^(Stop|StopFailure|Interrupt)$/.test(k))) {
+      const all = k === "SessionEnd"; waitOff(a, ts, (w) => all || w.ag === "main"); closeTurn(a, all ? until(a, ts) : ts); for (const [u, c] of a.open) if (all || c.ag === "main") a.open.delete(u); if (all) a.ended = ts;
+    }
+  }
+  const take = (a, m, e, ts, live, cx) => { try { count(a, m, e, ts, live, cx); } finally { a.last = Math.max(a.last, ts); } };
+
+  // ----- the numbers of one session from its tally and model; null = not known
+  function statsOf(a, m, wall) {
+    const end = until(a, wall), quiet = wall > end, inTok = a.input + a.cacheWrite + a.cacheRead, has = a.first != null, use = a.steps > 0;
+    return {
+      start: a.first, last: has ? a.last : null, model: m.model || "", state: !has ? "empty" : a.ended != null ? "ended" : a.waits.length && !quiet ? "waiting" : a.turn != null && !quiet ? "running" : a.turn != null ? "quiet" : "between",
+      worked: a.turns ? a.worked + (a.turn != null ? Math.max(0, end - a.turn) : 0) : null, turns: has ? a.turns : null, prompts: has ? m.prompts : null,
+      cost: use ? m.cost : null, perPrompt: use && m.prompts ? m.cost / m.prompts : null, tokens: use ? m.tokens : null, input: use ? a.input : null, cacheWrite: use ? a.cacheWrite : null, cacheRead: use ? a.cacheRead : null, output: use ? a.output : null, cacheShare: inTok > 0 ? a.cacheRead / inTok : null,
+      calls: has ? a.calls : null, kinds: Object.fromEntries(KINDS.map(([k]) => [k, has ? a.kinds[k] || 0 : null])), failures: has ? a.failures : null, failRate: a.calls ? a.failures / a.calls : null, slow: a.slow.map((c) => ({ ...c })),
+      testsPass: a.tests ? a.tests.pass : null, testsFail: a.tests ? a.tests.fail : null, testRuns: has ? a.runs : null,
+      filesRead: has ? a.read.size : null, filesChanged: has ? a.changed.size : null, added: !has || (a.unsized && !a.sized) ? null : a.add, removed: !has || (a.unsized && !a.sized) ? null : a.del, unsized: a.unsized,
+      commits: has ? a.commits : null, subagents: has ? a.subs.size : null, waits: has ? a.nwaits : null, waited: has ? a.waited + (a.waits.length ? Math.max(0, end - a.waitFrom) : 0) : null,
+      part: a.history >= EV_CAP ? "cap" : a.begun === false ? "start" : has && a.first < wall - OLD + 3600 ? "old" : "",
+    };
+  }
+
+  // ----- reading a session that isn't on the board
+  const reader = (rows) => ({ rows, m: newModel(null), last: null, done: false, at: 0 });
+  function readSome(r, ms) { // true when it has caught up; ms: how long it may take (Infinity: all of it)
+    const rows = r.rows, old = M, log = logDirty; let i = r.last ? rows.lastIndexOf(r.last) + 1 : 0; if (r.last && !i) { r.m = newModel(null); r.done = false; } // what it had read was removed in the meantime: from the start
+    const t0 = performance.now(); let n = 0; M = r.m;
+    try {
+      for (; i < rows.length; i++) {
+        const row = rows[i], e = row.event || {}, ts = row.ts || clock(); r.last = row;
+        try { const cx = { ag: e.agent_id || "main", sub: !!e.agent_id && e.agent_id !== "main", ...(core(row, false) || {}) }; LIFE.event(e, ts, false, cx); take(M.ext.compare, M, e, ts, r.done, cx); } catch (err) { if (!modErr.has("compare.read")) { modErr.add("compare.read"); console.error("module compare: an event could not be read", err); } }
+        M.log.length = 0; // no words are kept here
+        if (++n % 8 === 0 && performance.now() - t0 > ms) { i++; break; }
+      }
+    } finally { M = old; logDirty = log; }
+    r.at = rows.length ? i / rows.length : 1; if (i >= rows.length) r.done = true; return i >= rows.length;
+  }
+  function sessionStats(rows, wall = Date.now() / 1000) { const r = reader(rows); readSome(r, Infinity); return statsOf(r.m.ext.compare, r.m, wall); }
+  const readers = new Map(); let pumping = false;
+  const pump = () => { pumping = false; for (const id of [side(0), side(1)]) { const r = readers.get(id); if (r && id !== cur && !readSome(r, SLICE)) { pumping = true; setTimeout(pump, 0); return; } } };
+  function statsFor(id) { // {s} the numbers, or {at} how far the reading is
+    const ses = sessions.get(id); if (!ses) return {};
+    if (id === cur && M.sid === id) return { s: statsOf(M.ext.compare, M, clock()) };
+    let r = readers.get(id); if (!r || r.rows !== ses.events) r = reader(ses.events); readers.delete(id); readers.set(id, r); if (readers.size > KEEP) readers.delete(readers.keys().next().value);
+    if (r.last !== ses.events[ses.events.length - 1] && !pumping) { if (r.done) readSome(r, SLICE); if (r.last !== ses.events[ses.events.length - 1]) { pumping = true; setTimeout(pump, 0); } }
+    return r.done ? { s: statsOf(r.m.ext.compare, r.m, Date.now() / 1000) } : { at: r.at };
+  }
+
+  // ----- which two: the one on the board and the most recent other one, until you pick
+  const pick = [null, null]; let other = null;
+  function side(i) {
+    const a = sessions.has(pick[0]) ? pick[0] : cur; if (!i) return a; if (sessions.has(pick[1])) return pick[1];
+    if (!other || other === a || !sessions.has(other)) other = [...sessions.values()].filter((s) => s.id !== a).sort((x, y) => y.last - x.last)[0]?.id ?? null; // stays the same while others come and go
+    return other;
+  }
+  const nameOf = (s) => [...($("sess").options || [])].find((o) => o.value === s.id)?.textContent || `${base(s.root) || "session"} · ${s.id.slice(0, 6)}`; // as the page's own picker has it
+
+  // ----- the rows: what is shown for each number, and the difference in words (B compared with A)
+  const span = (s) => { s = Math.round(s); return s < 60 ? s + "s" : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m`; };
+  const num = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ","), pct = (x) => (x > 0 && x < .01 ? "<1%" : Math.round(x * 100) + "%"), cents = (x) => (x >= 100 ? Math.round(x) : Math.round(x * 100) / 100);
+  const when = (t) => new Date(t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const usd = (x) => (x > 0 && x < .005 ? "<$0.01" : money(x));
+  const F = { // [as text, the difference d = b - a in words]
+    usd: [usd, (a, b) => { const d = cents(b) - cents(a); return Math.abs(d) < .005 ? (a === b ? "the same" : "about the same") : money(Math.abs(d)) + (d > 0 ? " more" : " less"); }],
+    tok: [toks, (a, b) => (a === b ? "the same" : `${toks(Math.abs(b - a))} ${b > a ? "more" : "fewer"}`)],
+    n: [num, (a, b, u) => (a === b ? "the same" : `${num(Math.abs(b - a))} ${b > a ? "more" : "fewer"}${u ? " " + (Math.abs(b - a) === 1 ? u[0] : u[1]) : ""}`)],
+    secs: [span, (a, b) => { const d = Math.round(b) - Math.round(a); return d ? `${span(Math.abs(d))} ${d > 0 ? "longer" : "shorter"}` : "the same"; }],
+    share: [pct, (a, b) => { const d = Math.round(b * 100) - Math.round(a * 100); return d ? `${Math.abs(d)} point${Math.abs(d) > 1 ? "s" : ""} ${d > 0 ? "higher" : "lower"}` : a === b ? "the same" : "about the same"; }],
+    time: [when, (a, b) => (Math.abs(b - a) < 60 ? "at the same time" : `${ago(Math.abs(b - a))} ${b > a ? "later" : "earlier"}`)],
+  };
+  const f = (s) => [s, s + "s"];
+  const ROWS = [ // [key, label, format, get, bar: null | "own" (its two bars against each other) | a shared scale | 1 (against 100%), unit, a note under the label]
+    ["TIME"], ["start", "first event", "time", (s) => s.start], ["last", "last event", "time", (s) => s.last], ["worked", "working time", "secs", (s) => s.worked, "own", null, "inside turns, with your waits"], ["turns", "turns", "n", (s) => s.turns, null, f("turn")], ["prompts", "prompts", "n", (s) => s.prompts, null, f("prompt")],
+    ["COST AND TOKENS"], ["cost", "cost", "usd", (s) => s.cost, "own"], ["perPrompt", "cost per prompt", "usd", (s) => s.perPrompt, "own"], ["cacheShare", "input read from cache", "share", (s) => s.cacheShare, 1, null, "bar: out of 100%"], ["tokens", "tokens", "tok", (s) => s.tokens, "tok"], ["input", "· new input", "tok", (s) => s.input, "tok"], ["cacheWrite", "· written to cache", "tok", (s) => s.cacheWrite, "tok"], ["cacheRead", "· read from cache", "tok", (s) => s.cacheRead, "tok"], ["output", "· output", "tok", (s) => s.output, "tok"],
+    ["TOOL CALLS"], ["calls", "calls", "n", (s) => s.calls, "call", f("call")], ...KINDS.map(([k, l]) => ["k:" + k, "· " + l, "n", (s) => s.kinds[k], "call"]), ["failures", "failures", "n", (s) => s.failures, "own", f("failure")], ["failRate", "failure rate", "share", (s) => s.failRate, null, null, "of all calls"],
+    ["RESULTS"], ["testsPass", "tests passed", "n", (s) => s.testsPass, null, null, "last run"], ["testsFail", "tests failed", "n", (s) => s.testsFail, null, null, "last run"], ["filesRead", "files read", "n", (s) => s.filesRead, "file", f("file")], ["filesChanged", "files changed", "n", (s) => s.filesChanged, "file", f("file")], ["added", "lines added", "n", (s) => s.added, "line", f("line")], ["removed", "lines removed", "n", (s) => s.removed, "line", f("line")], ["commits", "commits", "n", (s) => s.commits, null, f("commit")],
+    ["SUBAGENTS AND YOU"], ["subagents", "subagents", "n", (s) => s.subagents, null, f("subagent")], ["waits", "waits on you", "n", (s) => s.waits, null, f("wait"), "permissions and questions"], ["waited", "waiting time (est.)", "secs", (s) => s.waited, "own", null, "until the allowed call returned"],
+  ].map(([key, label, fmt, get, bar = null, unit, note = ""]) => ({ key, label, fmt, get, bar, unit, note }));
+  function rowsOf(A, B) { // A, B: numbers or null -> per row {key, a, b, diff, wa, wb: bar widths 0..1 or null, hide}
+    const get = (r, s) => { const x = s ? r.get(s) : null; return x == null || !isFinite(x) ? null : x; }, top = {};
+    for (const r of ROWS) if (typeof r.bar === "string" && r.bar !== "own") top[r.bar] = Math.max(top[r.bar] || 0, get(r, A) || 0, get(r, B) || 0);
+    return ROWS.filter((r) => r.fmt).map((r) => {
+      const a = get(r, A), b = get(r, B), [text, say] = F[r.fmt], max = r.bar === 1 ? 1 : r.bar === "own" ? Math.max(a || 0, b || 0) : top[r.bar], w = (x) => (r.bar && x != null ? (max ? x / max : 0) : null), least = (s) => (/^(added|removed)$/.test(r.key) && s?.unsized ? "≥ " : "");
+      return { key: r.key, a: a == null ? "—" : least(A) + text(a), b: b == null ? "—" : least(B) + text(b), diff: a == null || b == null ? "—" : least(A) || least(B) ? "not fully known" : say(a, b, r.unit), wa: w(a), wb: w(b), hide: /^k:/.test(r.key) && !a && !b };
+    });
+  }
+  const STATE = { empty: "nothing recorded yet", running: "running", waiting: "waiting for you", ended: "ended", between: "turn finished", quiet: "went quiet in a turn" };
+  const PART = { cap: `Only its latest ${num(EV_CAP)} events are kept, so its totals are too low.`, start: "Its start isn't in the record, so its totals may be too low.", old: "It is nearly 7 days old or more. The relay removes older events, so its totals may be too low." };
+  const partText = (s) => (s && s.part ? PART[s.part] : "") + (s && s.unsized ? `${s.part ? " " : ""}${s.unsized} change${s.unsized > 1 ? "s" : ""} didn't say how many lines.` : "");
+
+  // ----- the view: built once, then only what changed is written, so nothing flickers and an open picker stays open
+  const put = (el, text) => { if (el && el.textContent !== text) el.textContent = text; }, mk = (tag, cls, ...kids) => { const el = document.createElement(tag); if (cls) el.className = cls; el.append(...kids); return el; };
+  let ui = null, full = null, back = null, timer = 0;
+  function build() {
+    const u = { root: mk("div", "cmp"), sel: [], sub: [], part: [], rows: new Map(), slow: [] }, cell = (cls, role = "cell") => { const c = mk("div", cls); c.setAttribute("role", role); return c; };
+    const picks = mk("div", "cmp-picks"); for (const i of [0, 1]) { const s = mk("select"), nm = "AB"[i]; s.setAttribute("aria-label", "session " + nm); s.onchange = () => { pick[i] = s.value; tick(); }; u.sel.push(s); const sub = mk("div", "cmp-sub"), part = mk("div", "cmp-part"); u.sub.push(sub); u.part.push(part); picks.append(mk("div", "cmp-pick", mk("i", "cmp-key k" + nm, nm), s, sub, part)); }
+    const swap = mk("button", "", "⇄ swap"), big = mk("button", "", "full view"); swap.onclick = () => { const a = side(0), b = side(1); if (b) { pick[0] = b; pick[1] = a; tick(); } }; big.onclick = () => (full ? closeFull() : openFull()); u.big = big; u.swap = swap;
+    u.note = mk("div", "cmp-note"); u.note.setAttribute("role", "status"); const table = mk("div", "cmp-table"); table.setAttribute("role", "table"); table.setAttribute("aria-label", "two sessions compared"); u.table = table;
+    const head = cell("cmp-row cmp-head", "row"), names = ["", "A", "B", "B compared with A", ""].map((t, i) => { const c = cell(["cl", "ca", "cb", "cd", "cw"][i], "columnheader"); c.textContent = t; return c; }); head.append(...names); table.append(head);
+    for (const r of ROWS) {
+      if (!r.fmt) { const h = cell("cmp-sec", "row"), c = cell("", "cell"); c.textContent = r.key; h.append(c); table.append(h); continue; }
+      const row = cell("cmp-row", "row"), l = cell("cl", "rowheader"), a = cell("ca"), b = cell("cb"), d = cell("cd"), w = mk("div", "cw"); l.append(r.label); if (r.note) l.append(mk("small", "", r.note)); w.setAttribute("aria-hidden", "true");
+      const o = { row, a, b, d, bars: [] }; if (r.bar) for (const n of "AB") { const f = mk("i", "k" + n); w.append(mk("span", "cmp-bar", mk("em", "", n), mk("b", "", f))); o.bars.push(f); } else row.classList.add("nobar");
+      row.append(l, a, b, d, w); table.append(row); u.rows.set(r.key, o);
+    }
+    const slow = mk("div", "cmp-slow"); for (const n of "AB") { const ol = mk("ol"); u.slow.push(ol); slow.append(mk("div", "", mk("h4", "", mk("i", "cmp-key k" + n, n), " slowest calls"), ol)); }
+    u.root.append(mk("div", "cmp-tools", swap, big), picks, mk("div", "cmp-fair", "Different tasks can't be ranked by these numbers. They only show what each session did."), u.note, table, slow); u.slowBox = slow; return u;
+  }
+  function options(sel, id, none) { // rewritten only when it would read differently, and never while it is open
+    const list = [...sessions.values()].sort((a, b) => b.last - a.last).map((s) => [s.id, nameOf(s)]); if (!id) list.unshift(["", none]);
+    const sig = JSON.stringify([list, id]); if (sel.sig === sig || (document.activeElement === sel && sel.want === id && sel.n === list.length)) return;
+    sel.sig = sig; sel.want = id; sel.n = list.length; sel.replaceChildren(...list.map(([v, t]) => { const o = mk("option", "", t); o.value = v; return o; })); sel.value = id || ""; sel.disabled = list.length < 2;
+  }
+  function tick() {
+    if (!ui) return; const ids = [side(0), side(1)], got = ids.map((id) => (id == null ? {} : statsFor(id))), S = got.map((g) => g.s || null), wall = Date.now() / 1000;
+    ids.forEach((id, i) => {
+      options(ui.sel[i], id, sessions.size ? "no other session yet" : "no session yet"); const s = S[i], at = got[i].at;
+      put(ui.sub[i], s ? STATE[s.state] + (/^(quiet|between|ended)$/.test(s.state) ? ` · last event ${ago(Math.max(0, wall - s.last))} ago` : "") + (s.model ? " · " + s.model.replace(/^claude-/, "").replace(/-\d{8}$/, "") : "") : at != null ? `reading its events, ${Math.round(at * 100)}%` : ""); put(ui.part[i], partText(s));
+    });
+    put(ui.note, key && !live ? "Still loading events from the relay." : !ids[0] ? "No session has sent events yet." : !ids[1] ? "This page knows only one session. A second one shows up here once it has sent events." : ids[0] === ids[1] ? "The same session is chosen twice, so there is nothing to compare." : "");
+    ui.note.hidden = !ui.note.textContent; ui.swap.disabled = !ids[1] || ids[0] === ids[1];
+    for (const r of rowsOf(...S)) { const o = ui.rows.get(r.key); put(o.a, r.a); put(o.b, r.b); put(o.d, r.diff); o.d.classList.toggle("same", /^(—|the same|not )/.test(r.diff)); if (o.row.hidden !== r.hide) o.row.hidden = r.hide; o.bars.forEach((f, i) => { const w = i ? r.wb : r.wa, t = w == null ? "0" : w > 0 ? `max(2px, ${(w * 100).toFixed(1)}%)` : "0"; if (f.w !== t) f.style.width = f.w = t; }); }
+    S.forEach((s, i) => { const lines = s ? s.slow.map((c) => `${span(c.secs)}  ${oneLine(c.text, 90)}${c.failed ? " · failed" : ""}${c.waited ? " · with your wait" : ""}`) : [], sig = JSON.stringify([!!s, lines]), ol = ui.slow[i]; if (ol.sig === sig) return; ol.sig = sig; ol.replaceChildren(...(lines.length ? lines : [s ? "no finished calls" : "—"]).map((t) => { const [d, ...x] = t.split("  "); return x.length ? mk("li", "", mk("b", "", d), " " + x.join("  ")) : mk("li", "none", t); })); });
+  }
+  // the full view lies over the board; the panel then only says so
+  function openFull() {
+    if (full) return; ui = ui || build(); back = document.activeElement; full = mk("div", "cmp-full"); full.setAttribute("role", "dialog"); full.setAttribute("aria-label", "compare two sessions"); full.append(mk("div", "cmp-page", mk("h2", "", "Compare two sessions"), ui.root));
+    document.body.append(full); put(ui.big, "close"); tick(); ui.big.focus?.(); clearInterval(timer); timer = setInterval(tick, 500);
+  }
+  function closeFull() { if (!full) return; clearInterval(timer); full.remove(); full = null; put(ui.big, "full view"); ui.root.remove(); back?.focus?.(); }
+  addEventListener("keydown", (ev) => { if (!full) return; ev.stopImmediatePropagation(); if (ev.key === "Escape") { ev.preventDefault(); closeFull(); } }, true); // the board's keys rest while it is covered
+  function earlier() { // the built-in demo has one session: an earlier, finished one to compare it with
+    const sid = "earlier-demo", root = "/home/you/claude-brain", t0 = Date.now() / 1000 - 7600; let t = t0, n = 0; const add = (dt, e) => addRow({ seq: 0, ts: (t += dt), event: { session_id: sid, cwd: root, ...e } }, false);
+    const use = () => add(1, { hook_event_name: "Usage", message_id: "e" + n++, model: "claude-opus-5-5", input: 300, output: 900, cache_read: 30000 + n * 2500, cache_write_5m: 2500 }), call = (tool_name, tool_input, secs, tool_response, error) => { const o = { tool_use_id: "eu" + n++, tool_name, tool_input }; add(2, { hook_event_name: "PreToolUse", ...o }); add(secs, { hook_event_name: error ? "PostToolUseFailure" : "PostToolUse", ...o, ...(error ? { error } : { tool_response }) }); use(); };
+    add(0, { hook_event_name: "SessionStart", source: "startup" });
+    for (const p of ["src/app.rs", "src/model.rs", "src/usage.rs"]) {
+      add(200, { hook_event_name: "UserPromptSubmit", prompt: "demo" }); use(); call("Grep", { pattern: "fn apply" }, 1, { filenames: [root + "/" + p] }); call("Read", { file_path: root + "/" + p }, 1, {});
+      call("Edit", { file_path: root + "/" + p }, 2, { structuredPatch: [{ lines: [...Array(24).fill("+x"), ...Array(9).fill("-x")] }] }); call("Bash", { command: "cargo build" }, 41, { stdout: "" }); if (p === "src/model.rs") call("Bash", { command: "cargo test" }, 33, null, "test result: FAILED. 40 passed; 2 failed; 0 ignored");
+      call("Bash", { command: "cargo test" }, 35, { stdout: "test result: ok. 42 passed; 0 failed; 0 ignored" }); add(3, { hook_event_name: "Stop" });
+    }
+    add(60, { hook_event_name: "SessionEnd" });
+  }
+  function render(el) {
+    if (!key && sessions.size === 1) earlier(); ui = ui || build();
+    if (full) { if (!el.querySelector(".cmp-away")) el.replaceChildren(mk("div", "cmp-away", "The comparison is open over the board.")); return; }
+    if (ui.root.parentNode !== el) el.replaceChildren(ui.root); tick();
+  }
+  MODS.push({ id: "compare", state: tally, event(e, ts, live, cx) { take(M.ext.compare, M, e, ts, live, cx); }, panel: { id: "compare", title: "Compare", render }, _: { sessionStats, rowsOf, reader, readSome, statsOf, side, pick, statsFor, partText } });
+}
 // ---------- end of slot: compare
 
 // ---------- slot: alerts
