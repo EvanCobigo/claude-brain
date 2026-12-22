@@ -98,7 +98,7 @@ test("three failures in a row of one agent, once per streak; no's and interrupts
   assert.deepEqual(play([f(1, "1"), f(2, "2"), f(3, "3"), ok(4), f(5, "4"), f(6, "5"), f(7, "6")]), [["fails", 3], ["fails", 7]]);
   assert.deepEqual(play([f(1, "1"), f(2, "2", { agent_id: "a" }), f(3, "3"), f(4, "4", { agent_id: "a" })]), [], "two agents, two each");
   assert.deepEqual(play([f(1, "1"), f(2, "2"), f(3, "3", { is_interrupt: true }), f(4, "4", { error: "The user doesn't want to proceed with this tool use." })]), []);
-  assert.deepEqual(play([f(1, "1"), f(2, "2"), f(3, "3", { error: "cat: /root/x: Permission denied" })]), [["fails", 3]], "a file's permission is a failure like any other");
+  assert.deepEqual(play([f(1, "1"), f(2, "2"), f(3, "3", { error: "cat: /root/x: Permission denied" })]), [["fails", 3]], "a file's permission is a failure like any other"); assert.deepEqual(play([f(1, "1"), f(2, "2"), f(2, "2")]), [], "the same event sent twice");
 });
 test("the turn's end: only the main one, only if it stays ended, and only if wanted", () => {
   assert.deepEqual(play([[0, "Stop"]]), [["done", 5]]); assert.deepEqual(play([[0, "Stop"]], { want: al.WANT }), [], "off by default");

@@ -61,6 +61,7 @@ export function step(st, x, { ts, event: e }, now) {
     if (quiet.length) for (const w of quiet) w.d = Math.min(w.d || Infinity, now + NOTED_DELAY);
     else if (!st.w.length && !x.ended.some((c) => c.t >= ts)) push(st.w, { a: ag, s: "", i: "", q: perm ? 0 : 1, t: ts, d: now + NOTED_DELAY, o: 0 }, 20);
   } else if (k === "PostToolUse" || k === "PostToolUseFailure" || k === "PermissionDenied") {
+    if (id && k !== "PermissionDenied" && x.ended.some((c) => c.i === id && c.t === ts)) return;   // the hook sent it again because an answer got lost
     const s = sigOf(tool, e.tool_input); push(x.ended, { a: ag, i: id, s, t: ts }, 20); x.calls = x.calls.filter((c) => !(c.a === ag && (id ? c.i === id : c.s === s)));
     end((w) => !w.s || (w.a === ag && ((id && w.i === id) || w.s === s || (k === "PermissionDenied" && !w.i && w.s.startsWith(tool + ":")))));
     if (k === "PostToolUse") delete st.f[ag];

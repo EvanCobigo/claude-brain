@@ -394,3 +394,46 @@ test("life leaves what it read from a result on the shared context for the modul
     assert.equal(run("f", "rm a.rs", "").gone, 1); assert.equal(seen.at(-1).bg, 0);
   } finally { C.MODS.splice(C.MODS.indexOf(spy), 1); }
 });
+// ---------- the factory: freight line, test lab, couriers, bell, fans, shredder, shift report
+const facRun = (tool_name, tool_input, tool_response, x = {}, live = false, ts = 1000) => { const tool_use_id = "fr" + facRun.n++, o = { tool_name, tool_input, tool_use_id, session_id: "s", cwd: "/r", ...x };
+  C.apply({ ts, event: { hook_event_name: "PreToolUse", ...o } }, live); C.apply({ ts: ts + 1, event: { hook_event_name: "PostToolUse", ...o, tool_response } }, live); }; facRun.n = 0;
+const factory = () => C.MODS.find((m) => m.id === "factory"), fresh = () => { C.M = C.newModel("s"); return C.M.ext.factory; };
+const tests = (n, bad = () => false) => ({ stdout: Array.from({ length: n }, (_, i) => `test t${i} ... ${bad(i) ? "FAILED" : "ok"}`).join("\n") + `\ntest result: ok. ${Array.from({ length: n }, (_, i) => i).filter((i) => !bad(i)).length} passed; ${Array.from({ length: n }, (_, i) => i).filter(bad).length} failed;` });
+const steps = (n, dt = .05) => { for (let i = 0; i < n; i++) factory().ground(dt, 1010 + i * dt); };
+
+test("factory: no station, resting place or cat spot is inside a machine, and a way between any two at most brushes a corner", () => {
+  const { ST, CREW, SOLID, CATS, POSTS, NEARCORE, way } = factory()._, BENCH = [.49, .86], // the one solid thing workers sit on
+    hit = (a, b, slack = 1e-6) => SOLID.find((s) => (s[0] !== BENCH[0] || s[1] !== BENCH[1]) && Math.abs(a - s[0]) < s[2] - slack && Math.abs(b - s[1]) < s[3] - slack);
+  const spots = [...Object.values(ST).flatMap((s) => [s.spot, s.fix]), ...CREW.flatMap((c) => c.slice(3)), ...Object.values(CATS), ...POSTS, ...NEARCORE].filter(Boolean).map((p) => [p[0], p[1]]);
+  assert.ok(spots.length > 40); for (const p of spots) assert.equal(hit(...p), undefined, "free: " + p);
+  for (const p of spots) for (const q of spots) { let [a, b] = p; const path = way(a, b, q[0], q[1]); assert.ok(Array.isArray(path), `${p} to ${q}`);
+    for (const [x, y] of path) { for (let i = 1; i < 20; i++) assert.equal(hit(a + (x - a) * i / 20, b + (y - b) * i / 20, .01), undefined, `${p} to ${q}`); a = x; b = y; } assert.ok(Math.hypot(a - q[0], b - q[1]) < .02, `${p} arrives at ${q}`); }
+});
+test("factory: commits stand on the train until a push, also when they come from history", () => {
+  const s = fresh(); for (const h of ["1111111", "2222222"]) { facRun("Edit", { file_path: "/r/a.rs", old_string: "a", new_string: "b" }, {}); facRun("Bash", { command: "git commit -am x" }, { stdout: `[main ${h}] x` }); }
+  assert.equal(s.cargo.length, 2); assert.ok(s.cargo.every((x) => x.on === 2 && !x.c.pushed)); assert.equal(s.log.ship.n, 2);
+  facRun("Bash", { command: "git push" }, { stdout: "abc1234..2222222  main -> main" }); assert.ok(s.cargo.every((x) => x.c.pushed)); steps(5); assert.equal(s.cargo.filter((x) => !x.c.pushed).length, 0);
+  for (let i = 0; i < 90; i++) facRun("Bash", { command: "git commit -am x" }, { stdout: `[main ${(0x3000000 + i).toString(16)}] x` }); assert.ok(s.cargo.length <= 60);
+});
+test("factory: the lab has one lamp per test, bounded, with the failures always among them", () => {
+  const s = fresh(); facRun("Bash", { command: "cargo test" }, tests(6, (i) => i === 2)); assert.deepEqual(plain(s.test.ok), [true, true, false, true, true, true]); assert.equal(s.test.pass, 5);
+  facRun("Bash", { command: "cargo test" }, tests(300, (i) => i > 296)); assert.ok(s.test.ok.length <= 40); assert.equal(s.test.ok.filter((x) => !x).length, 3); assert.equal(s.test.pass + s.test.fail, 300);
+});
+test("factory: background commands get a fan until they end, a deleted file is shredded, junk is not", () => {
+  const s = fresh(); facRun("Bash", { command: "npm run dev", run_in_background: true }, { backgroundTaskId: "b1" }); facRun("Bash", { command: "ls" }, {}); assert.deepEqual([...s.bgSeen.keys()].length, 1);
+  facRun("KillShell", { shell_id: "b1" }, {}); facRun("Bash", { command: "ls" }, {}); assert.equal(s.bgSeen.size, 0);
+  assert.equal(s.shred.n, 0); facRun("Read", { file_path: "/r/old.rs" }, {}); facRun("Bash", { command: "rm old.rs" }, {}); assert.equal(s.log.shred?.n, 1);
+});
+test("factory: the shift report counts one turn, helpers included, and keeps the turn before", () => {
+  const s = fresh(); C.apply({ ts: 1, event: { hook_event_name: "UserPromptSubmit", prompt: "go now" } }, false);
+  facRun("Read", { file_path: "/r/a.rs" }, {}); facRun("Read", { file_path: "/r/a.rs" }, {}); facRun("Read", { file_path: "/r/b.rs" }, {}, { agent_id: "a1" }); facRun("Edit", { file_path: "/r/a.rs", old_string: "a", new_string: "b\nc" }, {}); facRun("Bash", { command: "cargo test" }, tests(3));
+  const t = s.turnNow; assert.deepEqual([t.read, t.edits, t.add, t.del, t.cmds, t.pass, t.fails], [2, 1, 2, 1, 1, 3, 0]);
+  C.apply({ ts: 2000, event: { hook_event_name: "Stop" } }, false); assert.equal(t.to, 2000); C.apply({ ts: 2100, event: { hook_event_name: "UserPromptSubmit", prompt: "and again" } }, false); assert.equal(s.turnWas, t); assert.equal(s.turnNow.read, 0);
+});
+test("factory: thousands of steps with live work, 30 helpers and a waiting permission stay bounded and never throw", () => {
+  const s = fresh(); steps(2);
+  for (let i = 0; i < 30; i++) { C.apply(facEv("SubagentStart", { agent_id: "h" + i, agent_type: "Explore" }), true); C.apply({ ts: 1000, event: { hook_event_name: "PreToolUse", tool_name: i % 2 ? "Read" : "WebFetch", tool_input: { file_path: "/r/x.rs", url: "https://a.dev/b" }, tool_use_id: "hc" + i, agent_id: "h" + i } }, true); }
+  C.apply({ ts: 1000, event: { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "npm publish" }, tool_use_id: "pp" } }, true); C.apply(facEv("PermissionRequest", { tool_name: "Bash", tool_input: { command: "npm publish" } }), true);
+  for (let i = 0; i < 20; i++) { facRun("Bash", { command: "cargo test" }, tests(50, (k) => k === i), {}, true); facRun("Bash", { command: "git commit -am x" }, { stdout: `[main ${(0x4000000 + i).toString(16)}] x` }, {}, true); facRun("Bash", { command: "rm x.rs" }, {}, {}, true); steps(100); }
+  assert.ok(s.wait.length >= 1); assert.ok(s.fleet.size <= 40 && s.cargo.length <= 60 && s.belt.length <= 60 && s.bits.length <= 400); for (const w of s.men) { assert.ok(w.q.length <= 12, w.name); assert.ok(Number.isFinite(w.a) && Number.isFinite(w.b), w.name); }
+});
