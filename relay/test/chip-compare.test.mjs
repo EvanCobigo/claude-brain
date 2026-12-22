@@ -48,16 +48,17 @@ test("the numbers agree with the page's own model, whether a session is shown or
   C.reset(); for (const r of sample("one").rows) C.addRow(r, false); for (const r of sample("two").rows.slice(0, 12)) C.addRow(r, false);
   C.show("one"); const shown = C.statsFor("one").s, m = C.M;
   assert.equal(shown.tokens, m.tokens); assert.equal(shown.cost, m.cost); assert.equal(shown.prompts, m.prompts); assert.equal(shown.input + shown.output + shown.cacheRead + shown.cacheWrite, m.tokens);
-  assert.equal(shown.commits, [...m.ext.life.branches.values()].reduce((a, b) => a + b.total, 0)); assert.equal([...m.blocks.values()].filter((b) => b.d.id === "files").reduce((a, b) => a + b.reads, 0), shown.kinds.read);
+  assert.equal(shown.commits, [...m.ext.life.branches.values()].reduce((a, b) => a + b.total, 0)); assert.equal(m.acts.filter((a) => a.st === "fail").length, shown.failures);
   C.statsFor("two"); while (C.timers.length) { const t = C.timers.shift(); if (t.name === "pump") t(); }
   const side = C.statsFor("two").s; assert.equal(C.M, m, "the board's model is untouched"); assert.equal(m.log.length, 3);
   C.show("two"); const now = C.statsFor("two").s; for (const x of [side, now]) delete x.part; assert.deepEqual(plain(side), plain(now));
 });
 test("a session read on the side follows new events, and is read again when old ones were dropped", () => {
-  const s = sample("x"), rows = s.rows, r = C.reader(rows); C.readSome(r, Infinity); s.add(36100, "UserPromptSubmit", { prompt: "again" }); usage(s, 36101, "m9"); C.readSome(r, Infinity);
-  assert.deepEqual(plain(C.statsOf(r.m.ext.compare, r.m, T + 36102)), plain(C.sessionStats(rows, T + 36102)));
-  assert.equal(C.statsOf(r.m.ext.compare, r.m, T + 36102).state, "running");
-  rows.splice(0, rows.length - 1); s.add(36103, "Stop"); r.last = {}; C.readSome(r, Infinity); assert.equal(C.statsOf(r.m.ext.compare, r.m, T + 36104).calls, 0);
+  const s = sample("x"), rows = s.rows, ses = { events: rows, off: 0 }, r = C.reader(ses); C.readSome(r, Infinity); s.add(36100, "UserPromptSubmit", { prompt: "again" }); usage(s, 36101, "m9"); C.readSome(r, Infinity);
+  assert.deepEqual(plain(C.statsBy(r, T + 36102)), plain(C.sessionStats(rows, T + 36102)));
+  assert.equal(C.statsBy(r, T + 36102).state, "running");
+  ses.off = rows.length - 1; rows.splice(0, ses.off); C.readSome(r, Infinity); assert.equal(C.statsBy(r, T + 36102).calls, 6, "what it has counted stays"); assert.equal(C.statsBy(r, T + 36102).part, "");
+  const late = C.reader({ events: rows, off: 0 }); late.ses.off = 40; C.readSome(late, Infinity); assert.equal(C.statsBy(late, T + 36102).part, "cap");
 });
 test("waits: a permission until its call returns, a question until it is answered, overlaps once", () => {
   const s = maker("w"), perm = { tool_name: "Bash", tool_input: { command: "npm publish" } }; s.add(0, "UserPromptSubmit", { prompt: "x" });
@@ -81,7 +82,7 @@ test("a record that opens in the middle, reached the cap or is a week old says s
   const s = maker("m"); call(s, 0, 1, "Read", { file_path: "/r/a" }); assert.equal(C.sessionStats(s.rows, T + 5).part, "start"); assert.equal(C.sessionStats(s.rows, T + 5).turns, 1);
   const r = maker("r"); r.add(0, "SessionStart", { source: "resume" }); assert.equal(C.sessionStats(r.rows, T).part, "start");
   const o = maker("o"); o.add(0, "SessionStart"); assert.equal(C.sessionStats(o.rows, T + 7 * 86400).part, "old");
-  const c = maker("c"); c.add(0, "SessionStart"); for (let i = 1; i < C.EV_CAP; i++) c.rows.push({ ts: T + i, event: { hook_event_name: "Git" } }); const x = C.sessionStats(c.rows, T + C.EV_CAP); assert.equal(x.part, "cap"); assert.match(C.partText(x), /60,000/);
+  const x = C.sessionStats(sample().rows, T + 40000, 9000); assert.equal(x.part, "cap"); assert.match(C.partText(x), /60,000/);
 });
 test("differences are stated plainly, B compared with A, and bars share one scale per group", () => {
   const A = C.sessionStats(sample().rows, T + 40000), B = { ...A, cost: A.cost + 1.2, failures: 4, worked: A.worked - 65, cacheShare: .7, calls: 3, added: 0, unsized: 0 }, by = Object.fromEntries(C.rowsOf(A, B).map((r) => [r.key, r]));
