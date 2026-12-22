@@ -77,6 +77,35 @@
   /* end css: agents */
 
   /* css: compare */
+  .cmp { font-size:12px; color:var(--text); --a:var(--silk); --b:#8fa0b3; }
+  .cmp button { min-height:30px; } .cmp button:disabled { opacity:.4; }
+  .cmp-tools { display:flex; gap:6px; justify-content:flex-end; margin-bottom:8px; }
+  .cmp-pick { display:grid; grid-template-columns:20px minmax(0,1fr); gap:3px 6px; align-items:center; margin-bottom:9px; }
+  .cmp-pick select { width:100%; max-width:none; min-width:0; min-height:30px; text-overflow:ellipsis; }
+  .cmp-sub, .cmp-part { grid-column:2; font-size:11px; color:var(--dim); } .cmp-part { color:var(--silk); } .cmp-part:empty, .cmp-sub:empty { display:none; }
+  .cmp-key { font-style:normal; display:inline-block; width:18px; height:18px; line-height:18px; text-align:center; font-size:11px; font-weight:bold; }
+  .cmp .kA { background:var(--a); } .cmp .kB { background:repeating-linear-gradient(135deg, var(--b) 0 3px, #3a4757 3px 5px); }
+  .cmp-key.kA { color:var(--mask); } .cmp .cmp-key.kB { background:var(--mask); color:var(--silk); box-shadow:inset 0 0 0 2px var(--b); }
+  .cmp-fair { font-size:11px; color:var(--dim); margin:2px 0 8px; } .cmp-note { color:var(--silk); border:1px solid var(--line); padding:6px 8px; margin-bottom:8px; }
+  .cmp-row { display:grid; grid-template-columns:minmax(0,1fr) 62px 62px; grid-template-areas:"l a b" "w d d"; gap:1px 8px; padding:4px 0; border-top:1px solid var(--line); align-items:baseline; }
+  .cmp-row .cl { grid-area:l; } .cmp-row .ca { grid-area:a; } .cmp-row .cb { grid-area:b; } .cmp-row .cd { grid-area:d; } .cmp-row .cw { grid-area:w; align-self:center; }
+  .cmp-row .ca, .cmp-row .cb { text-align:right; color:var(--silk); font-variant-numeric:tabular-nums; white-space:nowrap; } .cmp-row .cd { text-align:right; font-size:11px; } .cmp-row .cd.same { color:var(--dim); }
+  .cmp-row.two .ca, .cmp-row.two .cb { white-space:normal; }
+  .cmp-row small { display:block; font-size:10px; color:var(--dim); } .cmp-head { border-top:0; position:sticky; top:0; background:var(--panel); z-index:1; } .cmp-head .cd { color:var(--dim); }
+  .cmp-sec { margin-top:12px; font-size:11px; color:var(--dim); }
+  .pane .cmp-head { top:-10px; } .cmp-row.nobar .cw { visibility:hidden; }
+  .cmp-bar { display:grid; grid-template-columns:9px 1fr; gap:3px; align-items:center; height:8px; } .cmp-bar em { font:normal 8px/8px ui-monospace,monospace; color:var(--dim); } .cmp-bar b { height:5px; } .cmp-bar i { display:block; height:5px; width:0; transition:width .3s; }
+  .cmp-slow { margin-top:14px; display:grid; gap:12px; } .cmp-slow h4 { margin:0 0 4px; font-size:12px; font-weight:normal; color:var(--silk); } .cmp-slow ol { margin:0; padding-left:20px; } .cmp-slow li { margin:3px 0; overflow-wrap:anywhere; } .cmp-slow li.none { list-style:none; margin-left:-20px; color:var(--dim); } .cmp-slow li b { color:var(--silk); font-weight:normal; }
+  .cmp-away { color:var(--dim); padding:8px 0; }
+  .cmp-full { position:fixed; inset:var(--top,48px) 0 0; z-index:6; background:var(--panel); overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+  .cmp-page { position:relative; max-width:1180px; margin:0 auto; padding:14px max(14px, var(--sr)) max(24px, var(--sb)) max(14px, var(--sl)); } .cmp-page h2 { margin:0 0 12px; font-size:15px; line-height:30px; font-weight:normal; color:var(--silk); }
+  .cmp-full .cmp-tools { position:absolute; top:14px; right:max(14px, var(--sr)); }
+  @media (min-width:900px) {
+    .cmp-full .cmp { font-size:13px; } .cmp-full .cmp-picks { display:grid; grid-template-columns:1fr 1fr; gap:24px; } .cmp-full .cmp-slow { grid-template-columns:1fr 1fr; gap:24px; }
+    .cmp-full .cmp-row { grid-template-columns:minmax(300px,1.2fr) 100px 100px 190px minmax(200px,2fr); grid-template-areas:"l a b d w"; gap:0 24px; padding:5px 0; } .cmp-full .cmp-row .cd { font-size:13px; text-align:left; } .cmp-full .cmp-row small { display:inline; margin-left:8px; font-size:11px; }
+  }
+  @media (max-width:700px) { .cmp-page h2 { line-height:38px; } .cmp button, .cmp-pick select { min-height:38px; } .cmp-pick select { font-size:16px; } .cmp-row { grid-template-columns:minmax(0,1fr) 78px 78px; } }
+  @media (prefers-reduced-motion:reduce) { .cmp-bar i { transition:none; } }
   /* end css: compare */
 
   /* css: alerts */
@@ -1874,11 +1903,12 @@ MODS.push({
 });
 }
 
-// ---------- factory: the inside of the chip. A cutaway hall where little workers do what the session's events ask for.
+// ---------- factory: the inside of the chip. A cutaway hall where little workers do what the session's events ask for. Outside its walls a freight
+// line takes the commits away and a fan turns for every background command. A drone flies for each subagent.
 // Interior coordinates are a, b in -1..1 and the height c, on the chip's own scale (F), so zooming and turning go straight through.
 // Events only fill queues and counters; step() moves the workers (also while the lid is shut, so it is at work when you look in).
 {
-  const F = .11, R = .92, BODY = "#1c3468", STEEL = "#27437f", DARK = "#101f45";
+  const F = .11, R = .92, ICE = "#d6e8ff", PASS = "#7dff9a", WAIT = "#ffd071", MERGED = "#b48cff", BODY = "#1c3468", STEEL = "#27437f", DARK = "#101f45";
   // stations: where its label floats, the worker's place, what it faces, its colour
   const ST = {
     in: { h: "inbound dock", lab: "PROMPTS", col: COL.prompt, at: [.74, 0, .13], role: "load", fix: [.6, .13] },
@@ -1890,9 +1920,16 @@ MODS.push({
     web: { h: "radio room", lab: "WEB", col: COL.web, at: [.74, -.31, .25], spot: [.62, -.42], face: [.62, -.2], role: "web", fix: [.72, -.42] },
     mcp: { h: "switchboard", lab: "CONNECTORS", col: COL.mcp, at: [-.87, .38, .31], spot: [-.75, .38], face: [-1, .38], role: "mcp", fix: [-.75, .5] },
     skill: { h: "book stand", lab: "SKILLS", col: COL.skill, at: [-.84, .74, .28], spot: [-.64, .74], face: [-1, .74], role: "skill", fix: [-.64, .64] },
-    plan: { h: "foreman's board", lab: "PLAN", col: COL.agent, at: [-.2, -.86, .32], spot: [-.2, -.74], face: [-.2, -1], role: "plan", fix: [-.13, -.72] },
+    plan: { h: "foreman's board", lab: "PLAN", col: COL.agent, at: [-.24, -.86, .28], spot: [-.2, -.74], face: [-.2, -1], role: "plan", fix: [-.13, -.72] },
     art: { h: "artifact bench", lab: "ARTIFACTS", col: "#ffe3f1", at: [.58, .6, .15], spot: [.58, .47], face: [.58, .7], role: "art", fix: [.45, .56] },
     out: { h: "outbound dock", lab: "REPLIES", col: COL.reply, at: [0, .74, .13], role: "pack", fix: [-.1, .56] },
+    lab: { h: "test lab", lab: "TESTS", col: PASS, at: [.24, -.42, .25], spot: [.24, -.34], face: [.24, -.42], role: "test", fix: [.34, -.34] },
+    shred: { h: "shredder", lab: "SHREDDER", col: "#ff9a8a", at: [-.4, .28, .19], spot: [-.4, .37], face: [-.4, .28], role: "shred", fix: [-.33, .36] },
+    ship: { h: "freight line", lab: "FREIGHT", col: ICE, at: [.52, 1.13, .2], spot: [.22, .78], face: [.3, .78], role: "ship", fix: [.2, .8] },
+    bell: { h: "call bell", lab: "", col: WAIT, at: [.86, -.17, .43], spot: [.76, -.15], face: [.9, -.15], role: "bell", fix: [.76, -.15] },
+    bg: { h: "background machines", lab: "", col: COL.shell, at: [1.01, .5, .12], role: "bg", fix: [.8, .5] },
+    prs: { h: "pull requests", lab: "", col: COL.agent, at: [.965, .965, .46], role: "prs", fix: [.74, .74] },
+    pile: { h: "edited, not committed", lab: "", col: COL.write, at: [-.36, .84, .1], spot: [-.25, .84], role: "write", fix: [-.25, .84] },
     tank: { h: "context tank", lab: "", col: BLUE, at: [.26, -.8, .4], spot: [.26, -.67], face: [.26, -.8], role: "core", fix: [.26, -.67] },
   };
   // the crew: role, name, helmet, resting places (a, b, looking at)
@@ -1910,23 +1947,67 @@ MODS.push({
     ["art", "maker", "#ffe3f1", [.6, .85, 0, -1]],
     ["pack", "packer", COL.reply, [.38, .85, 0, -1], [.49, .85, 0, -1]],
     ["fix", "repair worker", COL.fail, [.72, .26, .2, 1]],
+    ["test", "inspector", PASS, [.4, -.34, -1, -.3]],
+    ["ship", "dispatcher", ICE, [.13, .84, 1, .2]],
   ];
   const ROLE = Object.fromEntries(CREW.map((c) => [c[0], { name: c[1], col: c[2] }]));
   const SOLID = [[0, 0, .2, .2], [.71, 0, .23, .045], [0, .71, .045, .23], [-.6, -.82, .25, .035], [-.6, -.6, .25, .035], [-.6, -.38, .25, .035], [-.55, -.13, .07, .035], [.6, -.76, .22, .1], [.62, -.31, .08, .045], [.8, -.31, .06, .06],
-    [.26, -.8, .08, .08], [-.2, -.87, .09, .02], [-.19, -.5, .055, .055], [-.44, .62, .11, .05], [-.24, .62, .05, .05], [-.87, .38, .035, .14], [-.88, .74, .03, .1], [-.75, .74, .035, .035], [.58, .6, .1, .07], [.16, .62, .04, .08], [.49, .86, .18, .03], [.84, .28, .045, .05], [.84, .84, .04, .04]];
-  const pt = (a, b, c = 0) => proj(a * F, b * F, c * F);
+    [.26, -.8, .08, .08], [-.2, -.87, .09, .02], [-.19, -.5, .055, .055], [-.44, .62, .11, .05], [-.24, .62, .05, .05], [-.87, .38, .035, .14], [-.88, .74, .03, .1], [-.75, .74, .035, .035], [.58, .6, .1, .07], [.16, .62, .04, .08], [.49, .86, .18, .03], [.84, .28, .045, .05], [.84, .84, .04, .04],
+    [.24, -.42, .13, .022], [-.4, .28, .05, .04], [-.36, .84, .07, .045], [.26, .87, .025, .03], [.87, -.17, .015, .015]];
+  // interior to screen, with this frame's camera already multiplied in (axes() runs before anything is drawn or tapped)
+  let ox = 0, oy = 0, xa = 0, xb = 0, ya = 0, yb = 0, zc = 0, kx = 0, ky = 0;
+  const axes = (u = 0, v = 0, f = F, z = 0) => { kx = f * P.sx; ky = f * P.sy; xa = kx * (P.c - P.s); xb = -kx * (P.c + P.s); ya = ky * (P.c + P.s); yb = ky * (P.c - P.s); zc = f * P.sz; [ox, oy] = proj(u, v, z); }; // a room of size f around (u, v) on the board; without arguments, the hall
+  const X = (a, b) => ox + a * xa + b * xb, Y = (a, b, c) => oy + a * ya + b * yb - c * zc, pt = (a, b, c = 0) => [X(a, b), Y(a, b, c)];
   let g = null; // the context being drawn to
 
   // ---------- state, kept per session
-  const state = () => ({ on: {}, lab: {}, log: {}, open: new Map(), agents: new Map(), fail: {}, last: {}, ctx: 0, compact: 0, stopped: 0, inq: 0, belt: [], out: [], bits: [], men: null, glint: new Map(), pulse: 0, spin: 0, turn: 0, level: null, page: 0, files: null, filesAt: 0 });
-  const note = (s, role, ts, text) => { const l = s.log[role] || (s.log[role] = { n: 0, rows: [] }); l.n++; l.rows.push([ts, text]); if (l.rows.length > 5) l.rows.shift(); };
+  const state = () => ({ on: {}, lab: {}, log: {}, open: new Map(), agents: new Map(), fail: {}, last: {}, ctx: 0, compact: 0, stopped: 0, inq: 0, belt: [], out: [], bits: [], men: null, glint: new Map(), pulse: 0, spin: 0, turn: 0, level: null, page: 0, files: null, filesAt: 0,
+    test: null, shred: { n: 0, t: -9 }, cargo: [], lift: [], train: null, bgSeen: new Map(), bgn: 0, fans: [], fleet: new Map(), lit: {}, turnNow: null, turnWas: null, night: null, alarm: 0, woke: -9, cat: null, sig: "", hour: 12 });
+  const note = (s, role, ts, text, more) => { const l = s.log[role] || (s.log[role] = { n: 0, rows: [] }); if (!more) l.n++; // `more`: a line about a job already counted
+    l.rows.push([ts, text]); if (l.rows.length > 5) l.rows.shift(); };
   const isArt = (n) => n === "Artifact" || /^mcp__[^_]*artifact.*__(publish|create|edit|update)/i.test(n);
   const place = (e, list) => { const n = String(e.tool_name || ""), t = list[0]; if (isArt(n)) return "art"; if (!t) return /^(Task|Agent)$/.test(n) ? "plan" : null; return t.d === "files" ? (t.op === "write" ? "write" : "read") : t.d === "you" ? "plan" : t.d; };
-  const agentOf = (s, id, kind, ts) => { let a = s.agents.get(id); if (!a) { a = { id, kind: String(kind || "agent"), ts, n: 0, rows: [], flash: 0 }; s.agents.set(id, a); if (s.agents.size > 40) s.agents.delete(s.agents.keys().next().value); } return a; };
+  const agentOf = (s, id, kind, ts) => { let a = s.agents.get(id); if (!a) { a = { id, kind: String(kind || "agent"), ts, n: 0, rows: [], flash: 0, calls: [] }; s.agents.set(id, a); if (s.agents.size > 40) s.agents.delete(s.agents.keys().next().value); } return a; };
   const windowOf = () => (/\[1m\]\s*$/i.test(M.model) || M.peakCtx > 2e5 ? 1e6 : 2e5);
 
+  // the shift report: what one turn did, helpers included
+  const newTurn = (ts) => ({ from: ts, to: 0, files: new Set(), read: 0, edits: 0, add: 0, del: 0, cmds: 0, runs: 0, pass: 0, fail: 0, fails: 0, commits: 0 });
+  function report(s, e, k, ts, cx, sub) {
+    if (k === "UserPromptSubmit" && !sub) { if (String(e.prompt || "").trim()) { if (s.turnNow) { s.turnNow.to = s.turnNow.to || ts; s.turnWas = s.turnNow; } s.turnNow = newTurn(ts); } return; }
+    if (["Stop", "StopFailure", "SessionEnd", "Interrupt"].includes(k)) { if (!sub && s.turnNow && !s.turnNow.to) s.turnNow.to = ts; return; }
+    if (!["PreToolUse", "PostToolUse", "PostToolUseFailure"].includes(k)) return;
+    const t = s.turnNow || (s.turnNow = newTurn(ts)), tool = e.tool_name || cx?.call?.name; if (!sub) t.to = 0;
+    if (k === "PreToolUse") { if (tool === "Bash") t.cmds++; for (const x of targets(e, M.root)) if (x.d === "files" && x.op === "read" && !t.files.has(x.key)) { t.read++; if (t.files.size < 2000) t.files.add(x.key); } return; }
+    if (k === "PostToolUseFailure" && e.is_interrupt !== true) t.fails++;
+    if (k === "PostToolUse" && FILE_TOOLS[tool] === "write") t.edits++;
+    if (cx?.size) { t.add += cx.size.add; t.del += cx.size.del; } if (cx?.tests) { t.runs++; t.pass = cx.tests.pass; t.fail = cx.tests.fail; } if (cx?.commits) t.commits += cx.commits.length;
+  }
+  const ofLife = () => M.ext.life || {}, ofYou = () => M.ext.yours || {};
+  const waiting = () => { const y = ofYou(); return [...(y.perm || []), ...(y.ask || [])].filter((o) => o.st === "waiting"); };
+  const LAMPS = PHONE ? 24 : 40, CARGO = 60;
+  function results(s, e, ts, liveNow, cx) { // what a result means for the lab, the freight line, the shredder and the fans
+    if (cx.tests) { // one lamp per test; when there are more than lamps, the failures first
+      const { list, pass, fail } = cx.tests, n = pass + fail || list.length, bad = Math.min(LAMPS, Math.max(fail, list.filter((r) => !r.ok).length)), lamps = Math.min(LAMPS, n), ok = Array(lamps).fill(true);
+      if (n <= LAMPS && list.length === n) list.forEach((r, i) => (ok[i] = r.ok)); else for (let i = 0; i < bad; i++) ok[i] = false;
+      s.test = { ts, ok, pass, fail, bad: list.filter((r) => !r.ok).slice(0, 5).map((r) => oneLine(r.name, 40)), lit: liveNow ? 0 : lamps, done: !liveNow }; const text = fail ? `✗ ${fail} failed, ${pass} passed` : `✓ ${pass} passed`; note(s, "test", ts, text);
+      if (liveNow) { const run = s.test; give(s, "test", job("lab", text, `checking a test run: ${text}`, [{ to: [.15, -.34] }, { act: "reach", t: .4, look: [0, -1], until: () => s.test === run && run.lit < lamps, each: (w, dt) => { run.lit = Math.min(lamps, run.lit + dt * Math.max(12, lamps / 2.4)); w.a = lerp(.15, .33, run.lit / (lamps || 1)); }, end: () => (run.done = true) }, { act: fail ? "look" : "cheer", t: .9, look: [0, -1] }])); }
+    }
+    for (const x of cx.commits || []) { const held = new Set(s.cargo.map((o) => o.c)); let c = null; for (const br of ofLife().branches?.values() || []) for (const o of br.commits) if (o.hash === x.hash && !held.has(o)) c = o; if (!c) continue;
+      s.cargo.push({ c, ts, on: liveNow ? 0 : 2 }); if (s.cargo.length > CARGO) s.cargo.shift(); note(s, "ship", ts, `commit ${x.hash} · ${x.files ? x.files + " file" + (x.files > 1 ? "s" : "") : "files not known"}`); }
+    if (cx.pushed) note(s, "ship", ts, `pushed ${cx.pushed} commit${cx.pushed > 1 ? "s" : ""}: the train leaves`, true);
+    if (cx.gone) { const names = targets({ tool_name: e.tool_name || cx.call?.name, tool_input: e.tool_input || cx.call?.input }, M.root).filter((t) => t.d === "files"), what = names.length ? oneLine(names.map((t) => t.label).join(", "), 40) : `${cx.gone} file${cx.gone > 1 ? "s" : ""}`; note(s, "shred", ts, `deleted ${what}`); s.shred.n += cx.gone;
+      if (liveNow) give(s, "read", job("shred", oneLine(what, 20), `shredding ${what}`, [{ to: atSlot(names[0]?.key || what) }, { act: "reach", t: .4, look: [0, -1], end: (w) => (w.carry = { k: "folder", dead: true }) }, { to: ST.shred.spot }, { act: "reach", t: 1.5, look: [0, -1], st: "shred", on: (w) => { w.carry = null; s.shred.t = now; } }])); }
+  }
+  function machines(s, ts) { // background commands that started or ended since the last event
+    const bg = ofLife().bg; if (!bg || (bg.size === s.bgn && [...bg.keys()].every((k) => s.bgSeen.has(k)))) return; s.bgn = bg.size;
+    for (const [id, x] of bg) if (!s.bgSeen.has(id)) { s.bgSeen.set(id, x.name); note(s, "bg", ts, "started " + oneLine(x.name, 60)); }
+    for (const [id, name] of s.bgSeen) if (!bg.has(id)) { s.bgSeen.delete(id); note(s, "bg", ts, "ended " + oneLine(name, 60), true); }
+  }
+
   function event(e, ts, liveNow, cx) {
-    const s = M.ext.factory, k = e.hook_event_name, sub = cx?.sub; if (!s) return;
+    const s = M.ext.factory, k = e.hook_event_name, sub = cx?.sub; if (!s) return; s.filesAt = Math.min(s.filesAt, now - .8);
+    report(s, e, k, ts, cx, sub); machines(s, ts); if (cx && (k === "PostToolUse" || k === "PostToolUseFailure")) results(s, e, ts, liveNow, cx);
+    if (liveNow && (k === "PermissionRequest" || (k === "PreToolUse" && e.tool_name === "AskUserQuestion"))) snd("bell"); // also while the tab is in the background, where nothing is drawn
     if (k === "UserPromptSubmit" && !sub) {
       const text = String(e.prompt || "").trim(); if (!text) return; const n = packets(text).length;
       for (const o of s.open.values()) o.done = ts; s.open.clear(); s.stopped = 0; note(s, "load", ts, `prompt · ${n} crate${n > 1 ? "s" : ""}`); s.last.load = { ts, n }; if (liveNow) s.inq = Math.min(36, s.inq + n);
@@ -1934,21 +2015,22 @@ MODS.push({
       const text = String(e.text || e.preview || "").trim(); if (!text) return; const n = packets(text).length;
       note(s, "pack", ts, `reply · ${n} parcel${n > 1 ? "s" : ""}`); s.last.pack = { ts, n }; if (liveNow) give(s, "pack", packJob(s, n));
     } else if (k === "SubagentStart" || (k === "PreToolUse" && sub && !s.agents.has(String(cx.ag)))) {
-      const id = String(e.agent_id || "agent"), was = s.agents.has(id), a = agentOf(s, id, e.agent_type, ts); if (k === "PreToolUse") subWork(a, e, ts);
+      const id = String(e.agent_id || "agent"), was = s.agents.has(id), a = agentOf(s, id, e.agent_type, ts); if (k === "PreToolUse") subWork(a, e, ts, liveNow);
       if (!was) { note(s, "plan", ts, `sent out ${oneLine(a.kind, 40)}`); if (liveNow) { give(s, "plan", job("plan", oneLine(a.kind, 18), `sending out ${oneLine(a.kind, 40)}`, [{ to: [-.13, -.68] }, { act: "wave", t: 1, look: [0, -1] }])); sendOut(s, a); } }
     } else if (k === "SubagentStop") {
-      const a = s.agents.get(String(e.agent_id || "agent")); if (!a) return; s.agents.delete(a.id); note(s, "plan", ts, `${oneLine(a.kind, 40)} came back`); if (liveNow) comeBack(s, a);
+      const a = s.agents.get(String(e.agent_id || "agent")); if (!a) return; s.agents.delete(a.id); note(s, "plan", ts, `${oneLine(a.kind, 40)} came back`, true); if (liveNow) comeBack(s, a);
     } else if (k === "PreToolUse") {
-      if (sub) { subWork(s.agents.get(String(cx.ag)), e, ts); return; }
+      if (sub) { subWork(s.agents.get(String(cx.ag)), e, ts, liveNow); return; }
       const list = M.byUse.get(e.tool_use_id)?.targets || targets(e, M.root), at = place(e, list); if (!at || !ST[at]) return;
       const i = e.tool_input || {}, t = list[0], o = { at, ts, done: 0, n: null, key: t?.d === "files" ? t.key : null, lab: at === "art" ? oneLine(i.title || base(i.file_path) || "page", 24) : at === "plan" ? (t ? t.text : "agent") : oneLine(t.label, 24), text: at === "art" ? `artifact ${oneLine(i.title || base(i.file_path) || "", 60)}` : oneLine(t?.text || e.tool_name, 80) };
       if (e.tool_use_id) { s.open.set(e.tool_use_id, o); if (s.open.size > 60) s.open.delete(s.open.keys().next().value); } else o.done = ts;
       note(s, at, ts, o.text); s.last[at] = o; if (liveNow) give(s, at, workJob(s, o));
     } else if (k === "PostToolUse" || k === "PostToolUseFailure") {
-      if (sub) return; const o = s.open.get(e.tool_use_id); s.open.delete(e.tool_use_id); if (o) o.done = ts;
+      if (sub) { const v = s.agents.get(String(cx.ag))?.calls.find((v) => v.id && v.id === e.tool_use_id); if (v) { v.done = ts; v.bad = k !== "PostToolUse" && e.is_interrupt !== true; } return; }
+      const o = s.open.get(e.tool_use_id); s.open.delete(e.tool_use_id); if (o) { o.done = ts; if (cx?.size) o.size = cx.size; }
       if (cx?.hits?.length || o?.at === "search") {
         const hits = cx?.hits || [], n = hits[0]?.pad?.n ?? hits.length; if (o) o.n = n; if (o?.at !== "search") { note(s, "search", ts, `followed ${n} match${n === 1 ? "" : "es"}`); if (liveNow) give(s, "search", workJob(s, { at: "search", ts, done: ts, n, lab: o?.lab || "matches", text: `following ${n} matches` })); }
-        else note(s, "search", ts, `${n} file${n === 1 ? "" : "s"} matched`);
+        else note(s, "search", ts, `${n} file${n === 1 ? "" : "s"} matched`, true);
         if (liveNow) hits.slice(0, 40).forEach((l, i) => s.glint.set(l.b.key, now + i * .06));
       }
       if (k === "PostToolUseFailure" && e.is_interrupt !== true) {
@@ -1959,8 +2041,24 @@ MODS.push({
     else if (k === "Usage" && !sub) { if (s.ctx > 2e4 && M.ctx > 0 && M.ctx < s.ctx * .6 && ts - s.compact > 120) compact(s, ts, liveNow); s.ctx = M.ctx; }
     else if (["Stop", "StopFailure", "SessionEnd", "Interrupt"].includes(k) && !sub) { for (const o of s.open.values()) o.done = ts; s.open.clear(); if (k === "Stop" && liveNow) s.stopped = now; if (k === "SessionEnd") { for (const a of s.agents.values()) if (liveNow) comeBack(s, a); s.agents.clear(); } }
   }
-  function subWork(a, e, ts) { if (!a) return; const t = targets(e, M.root)[0]; a.n++; a.flash = 1; a.rows.push([ts, oneLine(t?.text || e.tool_name, 80)]); if (a.rows.length > 5) a.rows.shift(); }
-  function compact(s, ts, liveNow) { s.compact = ts; note(s, "core", ts, "emptied the context tank"); if (liveNow) give(s, "core", job("tank", "compacting", "emptying the context tank", [{ to: ST.tank.spot }, { act: "wrench", t: 2.6, look: [0, -1], on: () => (s.gush = now + 2.4) }])); }
+  function subWork(a, e, ts, liveNow) { // a helper's own call: noted on its card, and a place for its drone to fly to
+    if (!a) return; const list = targets(e, M.root), t = list[0], at = place(e, list); a.n++; a.flash = 1; a.rows.push([ts, oneLine(t?.text || e.tool_name, 80)]); if (a.rows.length > 5) a.rows.shift();
+    if (!at || !ST[at]) return; if (!liveNow) a.calls = a.calls.filter((v) => !v.done); a.calls.push({ at, ts, id: e.tool_use_id, done: e.tool_use_id ? 0 : ts, key: t?.d === "files" ? t.key : null }); if (a.calls.length > 4) a.calls.splice(1, 1); // it never falls behind: calls it had no time for are skipped
+  }
+  function compact(s, ts, liveNow) { s.compact = ts; note(s, "core", ts, "emptied the context tank"); if (liveNow) give(s, "core", job("tank", "compacting", "emptying the context tank", [{ to: ST.tank.spot }, { act: "wrench", t: 2.6, look: [0, -1], on: () => (s.gush = now + 2.4) }, { run: (w) => (w.carry = { k: "cube" }) }, toCore(), handIn(s)])); }
+
+  // ---------- sound: off until the button in the crew panel is pressed. Made here, quiet, and each kind only every so often
+  const SND = { on: false, ac: null, out: null, last: {} }, EVERY = { hammer: .34, belt: .4, bell: 3, train: .3 };
+  function snd(kind) {
+    const A = SND.ac; if (!SND.on || !A || A.state !== "running") return; const t = A.currentTime; if (t - (SND.last[kind] ?? -9) < EVERY[kind]) return; SND.last[kind] = t;
+    const tone = (type, f0, f1, dur, vol, at = 0) => { const o = A.createOscillator(), v = A.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t + at); o.frequency.exponentialRampToValueAtTime(f1, t + at + dur); v.gain.setValueAtTime(vol, t + at); v.gain.exponentialRampToValueAtTime(.0001, t + at + dur); o.connect(v); v.connect(SND.out); o.start(t + at); o.stop(t + at + dur + .02); };
+    if (kind === "hammer") { tone("square", 820, 260, .05, .25); tone("triangle", 2300, 1900, .12, .3); } else if (kind === "belt") tone("sine", 95, 70, .07, .5); else if (kind === "train") tone("triangle", 150, 60, .1, .35);
+    else for (const at of [0, .28]) { tone("sine", 1318, 1310, .9, .8, at); tone("sine", 2637, 2620, .45, .25, at); }
+  }
+  function sound(on) { // only from a press: browsers start sound no other way
+    SND.on = on; if (!on) { SND.ac?.suspend?.(); return; } const AC = globalThis.AudioContext || globalThis.webkitAudioContext; if (!AC) { SND.on = false; return; }
+    if (!SND.ac) { SND.ac = new AC(); SND.out = SND.ac.createGain(); SND.out.gain.value = .08; SND.out.connect(SND.ac.destination); } SND.ac.resume?.();
+  }
 
   // ---------- jobs: a list of steps, {to: place} walks there, {act: pose, t, until, on, end} does something, {run} is instant
   const job = (st, lab, text, steps) => ({ st, lab, text, steps, n: 1 });
@@ -1982,11 +2080,12 @@ MODS.push({
     if (o.at === "search") { const legs = [[-.84, -.71], [-.33, -.71], [-.33, -.49], [-.84, -.49]]; let i = 0;
       return job("search", o.lab, o.text, [{ run: (w) => (w.carry = { k: "lamp" }) }, { to: () => legs[i++ % 4], fast: 1.5 }, { act: "look", t: .25, look: [0, -1] }, { to: () => legs[i++ % 4], fast: 1.5 }, { act: "look", t: .25, look: [0, -1] }, { run: (w) => { if (open() || (i < 4 && !w.q.length)) w.si -= 4; } }, { run: (w) => (w.carry = { k: "slips", n: o.n ?? 0 }) }, toCore(), handIn(s)]); }
     const work = (pose, t, extra) => ({ act: pose, t, look: [st.face[0] - st.spot[0], st.face[1] - st.spot[1]], until: open, st: o.at, ...extra });
-    if (o.at === "write") return job("write", o.lab, o.text, [{ to: st.spot }, work("hammer", 1.5), { run: (w) => (w.carry = { k: "sheet" }) }, { to: atSlot(o.key || o.lab) }, { act: "reach", t: .35, look: [0, -1], end: (w) => { w.carry = null; if (o.key) s.glint.set(o.key, now); } }]);
+    if (o.at === "write") return job("write", o.lab, o.text, [{ to: st.spot }, work("hammer", 1.5, { on: () => (s.bench = o) }), { act: "hammer", t: .1, look: [0, 1], st: "write", until: () => clock() < (o.t1 = o.t1 || clock() + Math.min(2.4, Math.log2(1 + weight(o)) * .28)) }, { run: (w) => { s.bench = null; w.carry = { k: "sheet", size: o.size }; } }, { to: atSlot(o.key || o.lab) }, { act: "reach", t: .35, look: [0, -1], end: (w) => { w.carry = null; if (o.key) s.glint.set(o.key, now); } }]);
     if (o.at === "art") return job("art", o.lab, o.text, [{ to: st.spot }, work("hammer", 2.6, { each: (w) => (s.page = Math.min(1, w.t / 2.4)) }), { run: (w) => { s.page = 0; w.carry = { k: "page" }; } }, { to: [.09, .46] }, { act: "reach", t: .3, look: [-1, .4], end: (w) => { w.carry = null; s.out.push({ b: .5, k: "page", lab: o.lab }); } }]);
     if (o.at === "plan") return job("plan", o.lab, o.text, [{ to: st.spot }, { act: "reach", t: 1, look: [0, -1], st: "plan" }]);
     return job(o.at, o.lab, o.text, [{ to: st.spot }, work({ shell: "lever", web: "type", mcp: "plug", skill: "read" }[o.at] || "type", 1.1), ...back("slip")]);
   }
+  const weight = (o) => (o.size ? o.size.add + o.size.del : 0); // lines an edit changed; a big one takes more hammering
   const packJob = (s, n) => { const j = job("out", `${n}`, "packing a reply", [toCore(), { act: "reach", t: .25, look: "core", end: (w) => (w.carry = { k: "sheets" }) }, { to: (w) => [.25, w.i ? .67 : .56] }, { act: "pack", t: .2, look: [-1, 0], st: "out", on: (w) => (w.carry = null), until: () => j.left > 0, each: () => { const l = s.out[s.out.length - 1]; if (j.left > 0 && s.out.length < 40 && (!l || l.b > .56)) { s.out.push({ b: .49, k: "parcel" }); j.left--; } } }]); j.left = n; j.more = (x) => (j.left = Math.min(30, j.left + (x.left || 0))); return j; };
   const fixJob = (s, at) => job(at, "repair", `repairing the ${ST[at].h}`, [{ run: (w) => (w.carry = { k: "tool" }) }, { to: ST[at].fix, fast: 1.5 }, { act: "wrench", t: 2, look: [ST[at].at[0] - ST[at].fix[0], ST[at].at[1] - ST[at].fix[1]], end: (w) => { w.carry = null; s.fail[at] = 0; } }]);
   function loadJob(s, w) { const y = w.i ? -.1 : .1; return job("in", "", "carrying a prompt to the engine", [{ to: [.5, y] }, { act: "reach", t: .4, look: [0, -y], st: "in", end: (w) => { let n = 0; while (n < 3 && s.belt.length && s.belt[0].a < .72) { s.belt.shift(); n++; } if (n) w.carry = { k: "crate", n }; else w.si = 99; } }, toCore(), handIn(s)]); }
@@ -2055,192 +2154,348 @@ MODS.push({
     w.shift = null;
     if (w.r === "load" && s.belt.length && s.belt[0].a < .56 + (w.i ? .1 : 0)) { w.job = loadJob(s, w); w.si = 0; w.begun = false; w.rest = 0; return; }
     if (Math.hypot(w.a - w.home[0], w.b - w.home[1]) > 1e-3) { if (!w.path) go(w, w.home); w.rest = 0; walkOn(w, dt, .3); return; }
-    w.path = null; w.rest += dt; turnTo(w, w.home[2], w.home[3], dt); w.pose = s.stopped && now - s.stopped < 1.3 ? "cheer" : w.rest > 20 ? "sleep" : w.rest > 1.5 ? "sit" : "idle";
+    w.path = null; w.rest += dt; turnTo(w, w.home[2], w.home[3], dt); w.pose = (s.stopped && now - s.stopped < 1.3) || now - s.woke < .8 ? "cheer" : w.rest > 20 || s.night > .5 ? "sleep" : w.rest > 1.5 ? "sit" : "idle";
   }
-  const spark = (s, a, b, c, col, n, up = .3, sp = .25, dur = .45, size = 1) => { for (let i = 0; i < n && s.bits.length < (P.narrow ? 70 : 150); i++) { const t = Math.random() * 7, v = Math.random() * sp; s.bits.push({ a, b, c, va: Math.cos(t) * v, vb: Math.sin(t) * v, vc: up * (.5 + Math.random() * .7), t: 0, dur: dur * (.6 + Math.random() * .7), col, size }); } };
+  const spark = (s, a, b, c, col, n, up = .3, sp = .25, dur = .45, size = 1) => { if (calm) return; for (let i = 0; i < n && s.bits.length < (P.narrow ? 70 : 150); i++) { const t = Math.random() * 7, v = Math.random() * sp; s.bits.push({ a, b, c, va: Math.cos(t) * v, vb: Math.sin(t) * v, vc: up * (.5 + Math.random() * .7), t: 0, dur: dur * (.6 + Math.random() * .7), col, size }); } };
+  // ---------- the freight line: one container per commit. The dispatcher fetches it, the crane loads it, a push sends the train round the hall
+  const T = 1.13, RR = .22, SL = 2 * (T - RR), AL = RR * Math.PI / 2, LAP = 4 * (SL + AL), HALT = .84 + T - RR, CARS = 4, GAP = .158, SLOTS = CARS * 4, CRANE = [.26, .87], PAD = [.3, .77], onRail = [0, 0, 0, 0];
+  function rail(d) { // the place on the track and the way it runs there (the same array every time)
+    d = (d % LAP + LAP) % LAP; const k = Math.floor(d / (SL + AL)), t = d - k * (SL + AL); let a = t - T + RR, b = T, da = 1, db = 0; if (t > SL) { const q = (t - SL) / RR; da = Math.cos(q); db = -Math.sin(q); a = T - RR - db * RR; b = T - RR + da * RR; }
+    for (let i = 0; i < k; i++) { let x = a; a = b; b = -x; x = da; da = db; db = -x; } onRail[0] = a; onRail[1] = b; onRail[2] = da; onRail[3] = db; return onRail;
+  }
+  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  function freight(s, dt) {
+    const first = !s.train, tr = s.train || (s.train = { trav: 0, v: 0, go: false, hold: 0, puff: 0, lift: 0 }), C = s.cargo;
+    for (let i = C.length - 1; i >= 0; i--) { const x = C[i], br = x.c.br; if (x.gone || (first && x.c.pushed) || (!x.c.pushed && ofLife().branches?.get(br.name) === br && !br.commits.includes(x.c))) C.splice(i, 1); } // gone, or amended away
+    let sent = 0, ready = 0, idle = 0; for (const x of C) { if (x.c.pushed) { sent++; if (x.on === 2) ready++; } if (!x.on) idle++; if (x.on === 2 && x.slot == null) for (let k = 0; k < SLOTS && x.slot == null; k++) if (!C.some((o) => o.slot === k)) x.slot = k; }
+    if (idle > 8) for (const x of C) if (!x.on && idle-- > 3) x.on = 2; // a long absence: only the latest are carried by hand
+    if (tr.go) {
+      tr.v = Math.min(.95, .1 + 1.5 * Math.min(tr.trav, LAP - tr.trav)); tr.trav += tr.v * dt; tr.puff += dt; if (tr.puff > .16 && inside > 0) { tr.puff = 0; const p = rail(HALT + tr.trav + .04); spark(s, p[0], p[1], .14, "#a9c0ea", 1, .16, .03, 1.5, 3); } if (inside > 0) snd("train");
+      if (tr.trav > LAP * .5) { let k = 0; for (const x of C) if (x.c.pushed && x.on === 2) { x.fly = Math.max(0, (x.fly || 0) + dt / .7 - (k++ && !x.fly ? dt * .5 : 0)); if (x.fly >= 1) x.gone = true; } }
+      if (tr.trav >= LAP) { tr.go = false; tr.trav = tr.v = tr.hold = 0; for (const x of C) if (x.c.pushed && x.on === 2) x.gone = true; } return;
+    }
+    if (sent) { tr.hold += dt; if (tr.hold > 14) for (const x of C) if (x.c.pushed && x.on < 2) { x.on = 2; const i = s.lift.indexOf(x); if (i >= 0) s.lift.splice(i, 1); } if (ready === sent && tr.hold > .6) { tr.go = true; return; } }
+    const w = s.men.find((w) => w.r === "ship"), fast = sent ? 2 : 1.4;
+    if (idle && !w.job && !w.q.length) { const take = C.filter((x) => !x.on).slice(0, 3); for (const x of take) x.on = 1; w.q.push(job("ship", take.map((x) => x.c.hash).join(" "), `bringing ${plural(take.length, "commit")} to the crane`, [{ to: ST.pile.spot, fast }, { act: "reach", t: .35, look: [-1, 0], end: (w) => (w.carry = { k: "cargo", n: take.length }) }, { to: ST.ship.spot, fast }, { act: "reach", t: .3, look: [1, 0], end: (w) => { w.carry = null; for (const x of take) if (x.on === 1) s.lift.push(x); } }])); }
+    if (s.lift.length) { tr.lift += dt * fast / 2.2; if (tr.lift >= 1) { tr.lift = 0; s.lift.shift().on = 2; } } else tr.lift = 0;
+  }
+
+  // ---------- background machines, drones, the cat, the hours
+  const FANS = 6, fanAt = (i) => [1.012, .25 + i * .115];
+  function fanWork(s, dt) {
+    const bg = ofLife().bg, first = !s.fanned; s.fanned = true;
+    if (bg?.size) { let skip = bg.size - FANS; for (const x of bg.values()) { if (skip-- > 0 || s.fans.length >= FANS || s.fans.some((f) => f.x === x)) continue; let i = 0; while (s.fans.some((f) => f.i === i)) i++; s.fans.push({ x, i, k: first ? 1 : 0, t: 0 }); } }
+    for (let n = s.fans.length - 1; n >= 0; n--) { const f = s.fans[n]; let runs = false; if (bg) for (const x of bg.values()) if (x === f.x) runs = true; f.runs = runs; f.k += ((runs ? 1 : 0) - f.k) * Math.min(1, dt * (runs ? 2 : 1.2)); f.t += dt * f.k * 11; if (!runs && f.k < .03) s.fans.splice(n, 1); }
+  }
+  // a drone per running helper. It rests on a ring over the helpers' hut, flies over the machines to the place of the call, and stays there while the call runs
+  const DRONES = 18, perch = (i) => { const t = i % 9 * .698 + (i > 8 ? .35 : 0); return [-.19 + Math.cos(t) * .1, -.5 + Math.sin(t) * .1, i > 8 ? .425 : .315]; };
+  function drones(s, dt, wall) {
+    const first = !s.hover; if (first) s.hover = new Set(); s.hover.clear();
+    if (s.fleet.size < DRONES) for (const a of s.agents.values()) { if (s.fleet.has(a.id) || s.fleet.size >= DRONES) continue; const used = new Set(); for (const f of s.fleet.values()) used.add(f.i); let i = 0; while (used.has(i)) i++; const h = perch(i); if (first) a.calls = a.calls.filter((v) => !v.done); s.fleet.set(a.id, { a, i, home: h, x: h[0], y: h[1], z: h[2], vx: 0, vy: 0, sc: first ? 1 : 0, rot: 0, stay: 0, jump: first, red: 0 }); }
+    for (const [id, f] of s.fleet) {
+      const gone = s.agents.get(id) !== f.a, C = f.a.calls; let v = gone ? null : C[0]; f.red = Math.max(0, f.red - dt);
+      if (v && f.at === v && f.stay > (C.length > 1 ? .4 : 1) && (v.done || wall - v.ts > 1800)) { if (v.bad) f.red = 1.2; C.shift(); v = C[0]; }
+      if (f.at !== v) { f.at = v; f.stay = 0; if (v) { const st = ST[v.at], p = v.at === "read" && v.key ? atSlot(v.key) : st.spot || st.at, q = f.i * 2.4, r = .02 + f.i % 5 * .013; f.to = [p[0] + Math.cos(q) * r, p[1] + Math.sin(q) * r, v.at === "read" ? .33 : st.at[2] + .07]; } }
+      const to = v ? f.to : f.home, dx = to[0] - f.x, dy = to[1] - f.y, h = Math.hypot(dx, dy); if (f.jump) { f.x = to[0]; f.y = to[1]; f.z = to[2]; f.jump = false; }
+      const high = h > .1, up = high ? .46 + f.i % 3 * .025 : to[2], sp = high && f.z < .36 ? .08 : Math.min(1.25, h * 5), k = Math.min(1, dt * 7); f.vx += ((h > 1e-3 ? dx / h * sp : 0) - f.vx) * k; f.vy += ((h > 1e-3 ? dy / h * sp : 0) - f.vy) * k; f.x += f.vx * dt; f.y += f.vy * dt; f.z += (up - f.z) * Math.min(1, dt * 6);
+      f.fly = v || h > .015 || Math.abs(f.z - to[2]) > .015; f.rot += f.fly ? dt * 30 : 0; f.on = !!v && h < .06 && Math.abs(f.z - to[2]) < .05; if (f.on) { f.stay += dt; s.hover.add(v.at); if (v.key) s.glint.set(v.key, now); }
+      f.sc += ((gone && !f.fly ? 0 : 1) - f.sc) * Math.min(1, dt * 5); if (gone && !f.fly && f.sc < .05) s.fleet.delete(id);
+    }
+  }
+  // the cat sleeps by the machine with the most jobs this session, and moves house at most every 20 s
+  const CATS = { read: [-.36, -.27], write: [-.62, .62], shell: [.44, -.6], search: [-.36, -.02], web: [.88, -.42], mcp: [-.66, .46], skill: [-.56, .82], art: [.72, .72] };
+  function catWork(s, dt) {
+    const first = !s.cat, c = s.cat || (s.cat = { a: .3, b: .36, fa: 1, fb: .4, walk: 0, path: null, at: "", hold: 99, ph: 1 }); c.hold += dt; if (c.path) { if (walkOn(c, dt, .2)) c.hold = 0; return; } if (c.hold < 20) return;
+    let best = "", n = 0; for (const id in CATS) { const k = s.log[id]?.n || 0; if (k > n) { n = k; best = id; } } c.hold = 14; if (!best || best === c.at) return; c.at = best; if (first) { [c.a, c.b] = CATS[best]; c.hold = 0; } else go(c, CATS[best]);
+  }
+  function nights(s, dt, wall) { // nothing for two minutes and nothing running: the night shift. The next event wakes the hall
+    const quiet = M.lastTs ? wall - M.lastTs : 0, busy = s.open.size || M.think != null || s.wait.length || s.agents.size, to = quiet > 900 || (quiet > 120 && !busy) ? 1 : 0;
+    if (s.night == null) s.night = to; if (!to && s.night > .6) { s.woke = now; for (const w of s.men) w.rest = 0; } s.night += (to - s.night) * Math.min(1, dt * (to ? .8 : 3)); if (Math.abs(to - s.night) < .01) s.night = to;
+    const bad = (ofLife().fails || 0) >= 3 ? 1 : 0; s.alarm += (bad - s.alarm) * Math.min(1, dt * 3); if (!bad && s.alarm < .01) s.alarm = 0;
+  }
+  const notes = (s) => (ofYou().todo || []).slice(0, 16);
+  function census(s, wall) { // once a second: the files in the racks, the notes on the board, the hour. `sig` says when the painted hall is out of date
+    s.filesAt = now; s.files = [[], [], []]; let sig = M.sid + "|"; for (const b of M.blocks.values()) if (b.d.id === "files") { const q = slotOf(b.key), col = restCol(b); s.files[q.row].push({ ...q, key: b.key, col }); sig += b.key + col; }
+    for (const t of notes(s)) sig += t.st[0]; s.hour = new Date(wall * 1000).getHours(); s.sig = `${sig}|${s.hour}|${s.agents.size > 9 ? 2 : s.agents.size ? 1 : 0}`;
+  }
   function step(dt, wall) {
     const s = M.ext.factory; if (!s || !live) return null; if (!s.men) wake(s, wall);
     const thinking = M.think != null, rush = 1 + Math.min(2, s.inq / 10);
     s.spin += ((thinking ? 1 : .0) - s.spin) * Math.min(1, dt * 1.4); s.turn += dt * s.spin * 1.6; s.pulse = Math.max(0, s.pulse - dt * 1.8);
     if (s.inq > 0 && (!s.belt.length || s.belt[s.belt.length - 1].a < .94)) { s.inq--; s.belt.push({ a: 1.02 }); }
     s.moving = false; s.belt.forEach((c, i) => { const stop = i ? s.belt[i - 1].a + .072 : .515; if (c.a > stop) { c.a = Math.max(stop, c.a - dt * .3 * rush); s.moving = true; } });
+    if (s.moving && inside > 0) snd("belt");
     for (const p of s.out) p.b += dt * .3; while (s.out.length && s.out[0].b > 1.5) s.out.shift();
-    for (const w of s.men) { live1(s, w, dt, thinking); if (w.agent) w.agent.flash = Math.max(0, w.agent.flash - dt); } s.men = s.men.filter((w) => !(w.gone && w.sc <= 0));
-    const mend = s.men.find((w) => w.r === "fix"); for (const id in s.fail) if (s.fail[id] && mend.q.length < 3 && mend.job?.st !== id && !mend.q.some((j) => j.st === id)) mend.q.push(fixJob(s, id)); // a red lamp sends for the repair worker
-    for (const id in ST) { let on = 0; for (const w of s.men) if (w.at === id || (w.job && w.job.st === id && w.r !== "fix" && w.r !== "agent" && !["in", "out"].includes(id))) { on = 1; if (w.job && w.r !== "fix") s.lab[id] = w.job.lab + (w.job.n > 1 ? ` ×${w.job.n}` : ""); } if (id === "in") on = s.belt.length ? 1 : 0; if (id === "out") on = s.out.length || on ? 1 : 0; if (id === "core") on = thinking ? 1 : 0; s.on[id] = (s.on[id] || 0) + (on - (s.on[id] || 0)) * Math.min(1, dt * 5); }
+    for (const w of s.men) { live1(s, w, dt, thinking); } for (const a of s.agents.values()) a.flash = Math.max(0, a.flash - dt); if (s.men.some((w) => w.gone && w.sc <= 0)) s.men = s.men.filter((w) => !(w.gone && w.sc <= 0));
+    const wait = waiting(), boss = s.men.find((w) => w.r === "plan"); // someone has to answer: the foreman goes to the gate and waves until it is settled
+    if (wait.length && boss.job?.st !== "bell" && !boss.q.some((j) => j.st === "bell")) boss.q.unshift(job("bell", "", `calling you: ${wait[0].g === "ask" ? "a question" : "a permission"} is waiting`, [{ to: ST.bell.spot, fast: 1.7 }, { act: "wave", t: .6, look: [1, 0], st: "bell", until: () => M.ext.factory === s && waiting().length > 0 }]));
+    if (wait.length) { s.ringT = (s.ringT || 0) + dt; if (s.ringT < 60 && s.ringT % 6 < dt) snd("bell"); } else s.ringT = 0; s.wait = wait;
+    freight(s, dt); fanWork(s, dt); drones(s, dt, wall); catWork(s, dt); nights(s, dt, wall);
+    const mend = s.men.find((w) => w.r === "fix"); s.on.fix = mend.job ? 1 : 0; for (const id in s.fail) if (s.fail[id] && mend.q.length < 3 && mend.job?.st !== id && !mend.q.some((j) => j.st === id)) mend.q.push(fixJob(s, id)); // a red lamp sends for the repair worker
+    for (const id in ST) { let on = 0; for (const w of s.men) if (w.at === id || (w.job && w.job.st === id && w.r !== "fix" && w.r !== "agent" && !["in", "out"].includes(id))) { on = 1; if (w.job && w.r !== "fix") s.lab[id] = w.job.lab + (w.job.n > 1 ? ` ×${w.job.n}` : ""); } if (id === "in") on = s.belt.length ? 1 : 0; if (id === "out") on = s.out.length || on ? 1 : 0; if (id === "core") on = thinking ? 1 : 0; if (id === "bell") on = wait.length ? 1 : 0; if (id === "bg") on = s.fans.length ? 1 : 0; const lit = on || s.hover?.has(id) ? 1 : 0; s.lit[id] = (s.lit[id] || 0) + (lit - (s.lit[id] || 0)) * Math.min(1, dt * 4); s.on[id] = (s.on[id] || 0) + (on - (s.on[id] || 0)) * Math.min(1, dt * 5); }
     const lv = clamp(M.ctx / windowOf(), 0, 1); s.level = s.level == null ? lv : s.level + (lv - s.level) * Math.min(1, dt * 1.5);
     for (const [k, t] of s.glint) if (now - t > 5) s.glint.delete(k);
     if (inside > 0) { // sparks and steam only when someone can see them
-      for (const w of s.men) if (w.pose === "hammer" && !w.path) { const h = Math.floor(now * 2.6 + w.ph); if (w.hit !== h) { w.hit = h; const st = ST[w.r]; spark(s, st.face[0], lerp(w.b, st.face[1], .55), .1, w.r === "art" ? COL.reply : COL.write, 7, .5, .3); } }
+      for (const w of s.men) if (w.pose === "hammer" && !w.path) { const h = Math.floor(now * 2.6 + w.ph); if (w.hit !== h) { w.hit = h; snd("hammer"); const st = ST[w.r], big = w.r === "write" && s.bench ? Math.min(10, Math.log2(1 + weight(s.bench)) * 1.4) : 0; spark(s, st.face[0], lerp(w.b, st.face[1], .55), .1, w.r === "art" ? COL.reply : COL.write, 7 + big, .5, .3 + big * .02); } }
       for (const w of s.men) if (w.pose === "wrench" && Math.random() < dt * 9) spark(s, w.a + w.fa * .05, w.b + w.fb * .05, .07, "#ffd0a0", 2);
       if (s.spin > .4 && Math.random() < dt * 7 * s.spin) { const q = Math.floor(Math.random() * 4); spark(s, q & 1 ? .14 : -.14, q & 2 ? .14 : -.14, .25, "#8fb4ff", 1, .14, .03, 1.5, 3.2); }
       if ((s.on.shell || 0) > .6 && Math.random() < dt * 5) spark(s, .78, -.8, .29, "#9fb6e8", 1, .14, .03, 1.3, 2.8);
+      if (now - s.shred.t < 1.6 && Math.random() < dt * 30) spark(s, -.4 + (Math.random() - .5) * .06, .28 + .045 * P.fv, .06, Math.random() < .5 ? COL.read : "#e6fdff", 1, .02, .06, .7, 1.5);
       if (s.gush > now) spark(s, .26, -.7, .05, BLUE, 2, .12, .3, .7, 1.4);
     }
     for (const p of s.bits) { p.t += dt; p.a += p.va * dt; p.b += p.vb * dt; p.c += p.vc * dt; if (p.size < 2) { p.vc -= dt * 1.6; if (p.c < .004) { p.c = .004; p.vc *= -.3; } } } s.bits = s.bits.filter((p) => p.t < p.dur);
-    if (now > s.filesAt + 1) { s.filesAt = now; s.files = [[], [], []]; for (const b of M.blocks.values()) if (b.d.id === "files") { const q = slotOf(b.key); s.files[q.row].push({ ...q, key: b.key, col: restCol(b) }); } }
+    if (now > s.filesAt + 1) census(s, wall);
     return s;
   }
 
-  // ---------- drawing helpers, all on interior coordinates
+
+  // ---------- drawing helpers, all on interior coordinates. They note the box they draw in, so that what stands in front can be put back
   const tones = new Map(), mix = (hex, f) => { const n = parseInt(hex.slice(1), 16); return `rgb(${Math.round((n >> 16) * f)},${Math.round((n >> 8 & 255) * f)},${Math.round((n & 255) * f)})`; };
   const tone = (hex) => { let t = tones.get(hex); if (!t) { t = [hex, mix(hex, .5), mix(hex, .7)]; tones.set(hex, t); } return t; };
-  function quad(p, q, r, s, fill) { g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.lineTo(r[0], r[1]); g.lineTo(s[0], s[1]); g.closePath(); if (fill) { g.fillStyle = fill; g.fill(); } }
-  function bx(a, b, sa, sb, c, h, hex, edge, ea = .35) {
-    const t = tone(hex), x = a + sa * P.fu, y = b + sb * P.fv, d = c + h;
-    quad(pt(x, b - sb, c), pt(x, b + sb, c), pt(x, b + sb, d), pt(x, b - sb, d), t[1]); quad(pt(a - sa, y, c), pt(a + sa, y, c), pt(a + sa, y, d), pt(a - sa, y, d), t[2]);
-    quad(pt(a - sa, b - sb, d), pt(a + sa, b - sb, d), pt(a + sa, b + sb, d), pt(a - sa, b + sb, d), t[0]); if (edge) { g.strokeStyle = rgba(edge, ea); g.lineWidth = 1; g.stroke(); }
+  const inks = new Map(), ink = (hex, a) => { let t = inks.get(hex); if (!t) inks.set(hex, (t = Array(33).fill(null))); const i = Math.round(clamp(a, 0, 1) * 32); return t[i] || (t[i] = rgba(hex, i / 32)); }; // rgba() without building the string every time
+  const FONTS = new Map(), font = (px) => { const k = Math.round(px * 4); let f = FONTS.get(k); if (!f) FONTS.set(k, (f = `${k / 4}px ui-monospace,monospace`)); return f; };
+  const ROUND = Array.from({ length: 25 }, (_, i) => [Math.cos(i / 24 * 6.2832), Math.sin(i / 24 * 6.2832)]);
+  let bx0 = 0, by0 = 0, bx1 = 0, by1 = 0; const see = (x, y) => { if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }, fresh = () => { bx0 = by0 = 1e6; bx1 = by1 = -1e6; };
+  function face(x0, y0, x1, y1, x2, y2, x3, y3, fill) { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.lineTo(x2, y2); g.lineTo(x3, y3); g.closePath(); see(x0, y0); see(x1, y1); see(x2, y2); see(x3, y3); if (fill) { g.fillStyle = fill; g.fill(); } }
+  const quad = (p, q, r, s, fill) => face(p[0], p[1], q[0], q[1], r[0], r[1], s[0], s[1], fill);
+  function block(a, b, da, db, l, w, c, h, hex, edge, ea = .35) { // a box whose length runs along (da, db)
+    const t = tone(hex), x = X(a, b), y = Y(a, b, c), d = h * zc; let ux = (da * xa + db * xb) * l, uy = (da * ya + db * yb) * l, vx = (da * xb - db * xa) * w, vy = (da * yb - db * ya) * w; if (uy < 0) { ux = -ux; uy = -uy; } if (vy < 0) { vx = -vx; vy = -vy; } // u and v now point at the viewer
+    if (h > 0) { face(x + ux - vx, y + uy - vy, x + ux + vx, y + uy + vy, x + ux + vx, y + uy + vy - d, x + ux - vx, y + uy - vy - d, t[1]); face(x + vx - ux, y + vy - uy, x + vx + ux, y + vy + uy, x + vx + ux, y + vy + uy - d, x + vx - ux, y + vy - uy - d, t[2]); }
+    face(x - ux - vx, y - uy - vy - d, x + ux - vx, y + uy - vy - d, x + ux + vx, y + uy + vy - d, x - ux + vx, y - uy + vy - d, t[0]); if (edge) { g.strokeStyle = ink(edge, ea); g.lineWidth = 1; g.stroke(); }
   }
-  const vq = (ax, fix, f, t, c0, c1, fill) => (ax ? quad(pt(f, fix, c0), pt(t, fix, c0), pt(t, fix, c1), pt(f, fix, c1), fill) : quad(pt(fix, f, c0), pt(fix, t, c0), pt(fix, t, c1), pt(fix, f, c1), fill)); // a panel standing on the b = fix (ax 1) or a = fix plane
-  const fq = (a0, b0, a1, b1, c, fill) => quad(pt(a0, b0, c), pt(a1, b0, c), pt(a1, b1, c), pt(a0, b1, c), fill);
+  const bx = (a, b, sa, sb, c, h, hex, edge, ea) => block(a, b, 1, 0, sa, sb, c, h, hex, edge, ea);
+  const vq = (ax, fix, f, t, c0, c1, fill) => { const x0 = ax ? X(f, fix) : X(fix, f), x1 = ax ? X(t, fix) : X(fix, t), y0 = ax ? Y(f, fix, 0) : Y(fix, f, 0), y1 = ax ? Y(t, fix, 0) : Y(fix, t, 0), p = c0 * zc, q = c1 * zc; face(x0, y0 - p, x1, y1 - p, x1, y1 - q, x0, y0 - q, fill); }; // a panel standing on the b = fix (ax 1) or a = fix plane
+  const fq = (a0, b0, a1, b1, c, fill) => face(X(a0, b0), Y(a0, b0, c), X(a1, b0), Y(a1, b0, c), X(a1, b1), Y(a1, b1, c), X(a0, b1), Y(a0, b1, c), fill);
   function cyl(a, b, r, c, h, hex, edge, ea = .4) {
-    const t = tone(hex), [x, y] = pt(a, b, c), y1 = pt(a, b, c + h)[1], rx = r * F * P.sx * 1.414, ry = r * F * P.sy * 1.414;
+    const t = tone(hex), x = X(a, b), y = Y(a, b, c), y1 = y - h * zc, rx = r * kx * 1.414, ry = r * ky * 1.414; see(x - rx, y1 - ry); see(x + rx, y + ry);
     g.fillStyle = t[2]; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI); g.lineTo(x - rx, y1); g.ellipse(x, y1, rx, ry, 0, Math.PI, 0, true); g.closePath(); g.fill();
     g.fillStyle = t[1]; g.beginPath(); g.moveTo(x + rx * .25, y + ry * .97); g.ellipse(x, y, rx, ry, 0, 1.32, 0, true); g.lineTo(x + rx, y1); g.ellipse(x, y1, rx, ry, 0, 0, 1.32); g.closePath(); g.fill();
-    g.fillStyle = t[0]; g.beginPath(); g.ellipse(x, y1, rx, ry, 0, 0, 7); g.fill(); if (edge) { g.strokeStyle = rgba(edge, ea); g.lineWidth = 1; g.stroke(); }
+    g.fillStyle = t[0]; g.beginPath(); g.ellipse(x, y1, rx, ry, 0, 0, 7); g.fill(); if (edge) { g.strokeStyle = ink(edge, ea); g.lineWidth = 1; g.stroke(); }
   }
+  const dot = (x, y, r, fill) => { g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); see(x - r, y - r); see(x + r, y + r); };
+  const seg = (a0, b0, c0, a1, b1, c1, col, w = 1) => { const x0 = X(a0, b0), y0 = Y(a0, b0, c0), x1 = X(a1, b1), y1 = Y(a1, b1, c1); g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); see(x0 - w, y0 - w); see(x0 + w, y0 + w); see(x1 - w, y1 - w); see(x1 + w, y1 + w); };
+  const run = (pts) => { for (let i = 0; i < pts.length; i++) { const p = pts[i], x = X(p[0], p[1]), y = Y(p[0], p[1], p[2] || 0); i ? g.lineTo(x, y) : g.moveTo(x, y); see(x, y); } }; // adds to the open path
+  const line = (pts, col, w = 1) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); run(pts); g.stroke(); };
+  const px = (x) => x * kx, thin = (x, min = 1) => Math.max(min, px(x)); // interior length to screen pixels
+  // light is added after everything stands: soft spots and the cones under the lamps
   const glows = new Map(), glowOf = (col) => { let c = glows.get(col); if (!c) { c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), r = x.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, rgba(col, .9)); r.addColorStop(.35, rgba(col, .32)); r.addColorStop(1, rgba(col, 0)); x.fillStyle = r; x.fillRect(0, 0, 64, 64); glows.set(col, c); } return c; };
-  function glow(a, b, c, r, col, al, flat) { if (al < .02) return; const [x, y] = pt(a, b, c), rx = r * F * P.sx * 1.414, ry = flat ? r * F * P.sy * 1.414 : rx; g.globalCompositeOperation = "lighter"; g.globalAlpha = Math.min(1, al); g.drawImage(glowOf(col), x - rx, y - ry, rx * 2, ry * 2); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; }
-  const line = (pts, col, w = 1) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); pts.forEach((p, i) => { const q = pt(p[0], p[1], p[2]); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.stroke(); };
-  const px = (x) => x * F * P.sx; // interior length to screen pixels
+  const lights = [], cones = []; let nLights = 0, nCones = 0;
+  function glow(a, b, c, r, col, al, flat) { if (al < .03) return; const x = X(a, b), y = Y(a, b, c), rx = r * kx * 1.414, ry = flat ? r * ky * 1.414 : rx; if (rx < 1.5 || x + rx < 0 || x - rx > P.aw || y + ry < TOP || y - ry > H) return; const l = lights[nLights] || (lights[nLights] = {}); nLights++; l.im = glowOf(col); l.x = x; l.y = y; l.rx = rx; l.ry = ry; l.al = Math.min(1, al); }
+  function cone(a, b, c, r, col, al, c1 = 0) { if (al < .02 || P.narrow) return; const l = cones[nCones] || (cones[nCones] = {}); nCones++; l.x = X(a, b); l.y = Y(a, b, c); l.y1 = Y(a, b, c1); l.r = r * kx * 1.414; l.q = P.sy / P.sx; l.col = ink(col, al); }
+  function shine() {
+    g.globalCompositeOperation = "lighter"; for (let i = 0; i < nLights; i++) { const l = lights[i]; g.globalAlpha = l.al; g.drawImage(l.im, l.x - l.rx, l.y - l.ry, l.rx * 2, l.ry * 2); } g.globalAlpha = 1;
+    for (let i = 0; i < nCones; i++) { const l = cones[i]; g.fillStyle = l.col; g.beginPath(); g.moveTo(l.x, l.y); g.lineTo(l.x - l.r, l.y1); g.ellipse(l.x, l.y1, l.r, l.r * l.q, 0, Math.PI, 0, true); g.closePath(); g.fill(); } g.globalCompositeOperation = "source-over"; nLights = nCones = 0;
+  }
   function onWall(ax, side, mid, c, draw) { // text and dials painted on a far wall, never mirrored
     const f = side * (R - .004), p = ax ? pt(mid, f, c) : pt(f, mid, c), q = ax ? pt(mid + .1, f, c) : pt(f, mid + .1, c), sg = q[0] >= p[0] ? 1 : -1; if (Math.abs(q[0] - p[0]) < px(.02)) return;
-    g.save(); g.transform((q[0] - p[0]) * 10 * sg, (q[1] - p[1]) * 10 * sg, 0, F * P.sz, p[0], p[1]); draw(); g.restore();
+    for (const m of [-.21, .21]) for (const h of [-.07, .07]) { const [x, y] = ax ? pt(mid + m, f, c + h) : pt(f, mid + m, c + h); see(x, y); }
+    g.save(); g.transform((q[0] - p[0]) * 10 * sg, (q[1] - p[1]) * 10 * sg, 0, zc, p[0], p[1]); draw(); g.restore();
   }
 
-  // ---------- the hall: floor, walls, gates (painted once while the camera rests)
-  const hall = document.createElement("canvas"); let hallKey = "";
+  // ---------- the hall: floor, track, walls, gates
   const wh = [1, 0, 1, 0]; // height of the walls at a = -R, +R, b = -R, +R; the two far ones stand, the near ones sink
   const LOW = .035, HIGH = .4;
+  const TRACES = [[[[-.2, -.05], [-.3, -.15], [-.3, -.3], [-.4, -.4]], COL.read], [[[.2, -.05], [.36, -.2], [.36, -.45], [.5, -.6]], COL.shell], [[[.2, -.02], [.45, -.27], [.55, -.27]], COL.web], [[[-.2, .05], [-.4, .25], [-.7, .38]], COL.mcp], [[[-.1, .2], [-.22, .34], [-.4, .52]], COL.write], [[[-.15, .2], [-.3, .35], [-.62, .4], [-.62, .66], [-.7, .74]], COL.skill], [[[.15, .2], [.4, .42], [.5, .5]], COL.reply], [[[.06, -.2], [.06, -.5], [.2, -.72]], BLUE], [[[-.05, -.2], [-.05, -.6], [-.15, -.75]], COL.agent]];
+  const RAILS = [-.028, .028].map((w) => Array.from({ length: 48 }, (_, i) => { const p = rail(Math.floor(i / 12) * (SL + AL) + (i % 12 ? SL + (i % 12 - 1) / 10 * AL : 0)); return [p[0] - p[3] * w, p[1] + p[2] * w]; })).map((r) => [...r, r[0]]), TIES = Array.from({ length: 74 }, (_, i) => { const p = rail((i + .5) / 74 * LAP), w = .046; return [[p[0] - p[3] * w, p[1] + p[2] * w], [p[0] + p[3] * w, p[1] - p[2] * w]]; });
   function floor() {
-    for (const [du, dv, col] of [[1, 0, COL.prompt], [-1, 0, BLUE], [0, 1, COL.reply], [0, -1, COL.agent]]) for (let i = 0; i < 10; i++) { const p = 1 + i * .5, al = (1 - i / 10) ** 2; // the bus lanes outside
-      for (const off of [-.09, 0, .09]) line([[du * p + dv * off, dv * p + du * off], [du * (p + .5) + dv * off, dv * (p + .5) + du * off]], rgba(off ? BLUE : col, al * (off ? .3 : .5)), off ? 1 : Math.max(1, px(.012))); }
-    fq(-1.3, -1.3, 1.3, 1.3, 0, "#040b1c"); g.strokeStyle = rgba(BLUE, .3); g.lineWidth = 1; g.stroke();
-    for (let k = -5; k <= 5; k++) if (k) for (const z of [-1, 1]) { line([[z * 1.3, k * .227], [z * 1.55, k * .227]], rgba(GOLD, .4), Math.max(1, px(.012))); line([[k * .227, z * 1.3], [k * .227, z * 1.55]], rgba(GOLD, .4), Math.max(1, px(.012))); }
-    const W2 = R + .03; fq(-W2, -W2, W2, W2, 0, "#0a1738");
-    const [cx, cy] = pt(0, 0), rg = g.createRadialGradient(cx, cy, 0, cx, cy, px(1.7)); rg.addColorStop(0, "#1c3a78"); rg.addColorStop(.45, "#122650"); rg.addColorStop(1, "#0a1636"); fq(-R, -R, R, R, 0, rg);
-    const n = 8, w = 2 * R / n; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if ((i + j) % 2) fq(-R + i * w, -R + j * w, -R + (i + 1) * w, -R + (j + 1) * w, 0, "rgba(120,170,255,.035)");
-    for (let i = 1; i < n; i++) { line([[-R + i * w, -R], [-R + i * w, R]], "rgba(130,180,255,.07)"); line([[-R, -R + i * w], [R, -R + i * w]], "rgba(130,180,255,.07)"); }
-    const mat = (a0, b0, a1, b1, col) => { fq(a0, b0, a1, b1, .001, rgba(col, .07)); g.strokeStyle = rgba(col, .28); g.lineWidth = Math.max(1, px(.006)); g.stroke(); };
-    mat(-.88, -.88, -.32, -.24, COL.read); mat(.34, -.88, .88, -.5, COL.shell); mat(.42, -.47, .88, -.22, COL.web); mat(-.88, .22, -.68, .54, COL.mcp); mat(-.88, .6, -.58, .88, COL.skill); mat(-.58, .44, -.17, .72, COL.write); mat(.42, .4, .74, .71, COL.reply); mat(-.3, -.88, -.11, -.64, COL.agent); mat(.11, -.88, .33, -.62, BLUE);
-    // inlaid traces from the engine to the stations, as on the board outside
-    for (const [p, col] of [[[[-.2, -.05], [-.3, -.15], [-.3, -.3], [-.4, -.4]], COL.read], [[[.2, -.05], [.36, -.2], [.36, -.45], [.5, -.6]], COL.shell], [[[.2, -.02], [.45, -.27], [.55, -.27]], COL.web], [[[-.2, .05], [-.4, .25], [-.7, .38]], COL.mcp], [[[-.1, .2], [-.22, .34], [-.4, .52]], COL.write], [[[-.15, .2], [-.3, .35], [-.62, .4], [-.62, .66], [-.7, .74]], COL.skill], [[[.15, .2], [.4, .42], [.5, .5]], COL.reply], [[[.06, -.2], [.06, -.5], [.2, -.72]], BLUE], [[[-.05, -.2], [-.05, -.6], [-.15, -.75]], COL.agent]]) { line(p, rgba(col, .2), Math.max(1, px(.007))); const q = pt(...p[p.length - 1]); g.fillStyle = rgba(col, .4); g.beginPath(); g.ellipse(q[0], q[1], px(.012), px(.012) * P.sy / P.sx, 0, 0, 7); g.fill(); }
-    // a hazard ring around the engine
-    for (let i = 0; i < 40; i++) { const t = (i + .2) / 40 * 8, at = (t) => { t %= 8; const k = Math.floor(t / 2), f = t / 2 % 1 * .48 - .24; return [[f, -.24], [.24, f], [-f, .24], [-.24, -f]][k]; }; if (Math.floor(t / 2) === Math.floor((t + .11) / 2)) line([at(t), at(t + .11)], rgba(COL.write, .5), Math.max(1.2, px(.012))); }
+    g.lineWidth = 1; for (let i = 0; i < 10; i++) { const p = 1.3 + i * .47, q = p + .47, al = (1 - i / 10) ** 2; // the bus lanes outside
+      g.strokeStyle = ink(BLUE, al * .3); g.beginPath(); for (const o of [-.09, .09]) { run([[p, o], [q, o]]); run([[-p, o], [-q, o]]); run([[o, p], [o, q]]); run([[o, -p], [o, -q]]); } g.stroke();
+      for (const [du, dv, col] of [[1, 0, COL.prompt], [-1, 0, BLUE], [0, 1, COL.reply], [0, -1, COL.agent]]) seg(du * p, dv * p, 0, du * q, dv * q, 0, ink(col, al * .5), thin(.012)); }
+    const ring = (o, i, fill) => { g.fillStyle = fill; g.beginPath(); for (const q of [o, i]) { run([[-q, -q], [q, -q], [q, q], [-q, q]]); g.closePath(); } g.fill("evenodd"); }; // the hall's own floor covers the middle, so that part is not painted twice
+    ring(1.3, R - .02, "#050e22"); g.strokeStyle = ink(BLUE, .3); g.lineWidth = 1; g.beginPath(); run([[-1.3, -1.3], [1.3, -1.3], [1.3, 1.3], [-1.3, 1.3]]); g.closePath(); g.stroke();
+    g.strokeStyle = ink(GOLD, .4); g.lineWidth = thin(.012); g.beginPath(); for (let k = -5; k <= 5; k++) if (k) for (const z of [-1, 1]) { run([[z * 1.3, k * .227], [z * 1.55, k * .227]]); run([[k * .227, z * 1.3], [k * .227, z * 1.55]]); } g.stroke();
+    // the track, the loading platform, the strip where the background machines stand, plates where the gates cross
+    fq(.13, .955, .93, 1.075, 0, "#0c1c42"); g.strokeStyle = ink(ICE, .3); g.lineWidth = 1; g.stroke(); fq(.955, .19, 1.072, .9, 0, "#141a38"); g.strokeStyle = ink(COL.shell, .3); g.stroke();
+    g.strokeStyle = "#22345f"; g.lineWidth = thin(.016); g.beginPath(); for (const t of TIES) run(t); g.stroke(); for (const r of RAILS) line(r, "#6f86b8", thin(.007));
+    for (const [a, b, p, q] of [[T, 0, .05, .11], [-T, 0, .05, .11], [0, T, .11, .05], [0, -T, .11, .05]]) fq(a - p, b - q, a + p, b + q, .004, "#16264c"); for (const r of RAILS) line(r, "rgba(150,175,225,.35)", 1);
+    const W2 = R + .03; ring(W2, R - .02, "#0a1738");
+    const cx = X(0, 0), cy = Y(0, 0, 0), rg = g.createRadialGradient(cx, cy, 0, cx, cy, px(1.7)); rg.addColorStop(0, "#1c3a78"); rg.addColorStop(.45, "#122650"); rg.addColorStop(1, "#0a1636"); fq(-R, -R, R, R, 0, rg);
+    const n = 8, w = 2 * R / n; g.fillStyle = "rgba(120,170,255,.035)"; g.beginPath(); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if ((i + j) % 2) { const a = -R + i * w, b = -R + j * w; run([[a, b], [a + w, b], [a + w, b + w], [a, b + w]]); g.closePath(); } g.fill();
+    g.strokeStyle = "rgba(130,180,255,.07)"; g.lineWidth = 1; g.beginPath(); for (let i = 1; i < n; i++) { run([[-R + i * w, -R], [-R + i * w, R]]); run([[-R, -R + i * w], [R, -R + i * w]]); } g.stroke();
+    const mat = (a0, b0, a1, b1, col) => { fq(a0, b0, a1, b1, .001, ink(col, .09)); g.strokeStyle = ink(col, .28); g.lineWidth = thin(.006); g.stroke(); };
+    mat(-.88, -.88, -.32, -.24, COL.read); mat(.34, -.88, .88, -.5, COL.shell); mat(.42, -.47, .88, -.22, COL.web); mat(-.88, .22, -.68, .54, COL.mcp); mat(-.88, .6, -.58, .88, COL.skill); mat(-.58, .44, -.17, .72, COL.write); mat(.42, .4, .74, .71, COL.reply); mat(-.33, -.88, -.07, -.64, COL.agent); mat(.11, -.88, .33, -.62, BLUE); mat(.08, -.47, .4, -.29, PASS); mat(-.47, .21, -.31, .42, "#ff9a8a"); mat(-.46, .77, -.2, .9, COL.write);
+    fq(PAD[0] - .035, PAD[1] - .035, PAD[0] + .035, PAD[1] + .035, .001, ink(ICE, .12)); g.strokeStyle = ink(ICE, .5); g.lineWidth = 1; g.stroke(); // where the crane picks up
+    for (const [p, col] of TRACES) { line(p, ink(col, .2), thin(.007)); const e = p[p.length - 1]; g.fillStyle = ink(col, .4); g.beginPath(); g.ellipse(X(e[0], e[1]), Y(e[0], e[1], 0), px(.012), px(.012) * P.sy / P.sx, 0, 0, 7); g.fill(); } // inlaid traces from the engine to the stations, as on the board outside
+    g.strokeStyle = ink(COL.write, .5); g.lineWidth = thin(.012, 1.2); g.beginPath(); // a hazard ring around the engine
+    for (let i = 0; i < 40; i++) { const t = (i + .2) / 40 * 8, at = (t) => { t %= 8; const k = Math.floor(t / 2), f = t / 2 % 1 * .48 - .24; return [[f, -.24], [.24, f], [-f, .24], [-.24, -f]][k]; }; if (Math.floor(t / 2) === Math.floor((t + .11) / 2)) run([at(t), at(t + .11)]); } g.stroke();
   }
-  function wallRun(ax, side, h) { // one wall in three pieces around its gate
+  const SKY = [["#0e1b45", "#0b1638"], ["#5a4674", "#6f4c6a"], ["#2b5497", "#254a88"]]; // the high windows show the hour of the session's clock: night, dawn and dusk, day
+  function wallRun(ax, side, h, hour) { // one wall in three pieces around its gate
     const f = side * (R + .015), far = h > LOW + .01, hex = far ? "#152a5c" : "#1d376f";
     for (const z of [-1, 1]) { const mid = z * (.12 + R + .03) / 2, half = (R + .03 - .12) / 2; ax ? bx(mid, f, half, .015, 0, h, hex, GLOW, far ? .55 : .4) : bx(f, mid, .015, half, 0, h, hex, GLOW, far ? .55 : .4); }
     if (h > .25) ax ? bx(0, f, .12, .015, .24, h - .24, hex, GLOW, .55) : bx(f, 0, .015, .12, .24, h - .24, hex, GLOW, .55);
     const col = ax ? (side > 0 ? COL.reply : COL.agent) : side > 0 ? COL.prompt : BLUE, gh = Math.min(h, .24), i = side * (R - .001); // the lit frame of the gate
-    if (h > .2) line(ax ? [[-.12, i, 0], [-.12, i, gh], [.12, i, gh], [.12, i, 0]] : [[i, -.12, 0], [i, -.12, gh], [i, .12, gh], [i, .12, 0]], rgba(col, .85), Math.max(1, px(.009)));
+    if (h > .2) line(ax ? [[-.12, i, 0], [-.12, i, gh], [.12, i, gh], [.12, i, 0]] : [[i, -.12, 0], [i, -.12, gh], [i, .12, gh], [i, .12, 0]], ink(col, .85), thin(.009));
     else for (const z of [-.13, .13]) ax ? bx(z, f, .016, .02, 0, .08, hex, col, .9) : bx(f, z, .02, .016, 0, .08, hex, col, .9);
-    if (h < .3) return;
-    for (const z of [-1, 1]) for (let k = 0; k < 4; k++) { const m = z * (.24 + k * .185), w = .06; vq(ax, i, m - w, m + w, .275, .345, k % 2 ? "rgba(90,150,255,.16)" : "rgba(130,190,255,.24)"); g.strokeStyle = rgba(GLOW, .3); g.lineWidth = 1; g.stroke(); } // high windows
-    const at = (m, c) => (ax ? [m, i, c] : [i, m, c]); line([at(-R, .02), at(-.13, .02)], rgba(BLUE, .4), Math.max(1, px(.01))); line([at(.13, .02), at(R, .02)], rgba(BLUE, .4), Math.max(1, px(.01)));
-    for (const c of [.365, .38]) line([at(-R, c), at(R, c)], rgba(c > .37 ? GOLD : BLUE, .4), Math.max(1, px(.006))); // pipes under the edge
+    if (h < .3) return; const sky = SKY[hour >= 8 && hour < 18 ? 2 : (hour >= 6 && hour < 8) || (hour >= 18 && hour < 20) ? 1 : 0];
+    for (const z of [-1, 1]) for (let k = 0; k < 4; k++) { const m = z * (.24 + k * .185), w = .06; vq(ax, i, m - w, m + w, .275, .345, sky[k % 2]); g.strokeStyle = ink(GLOW, .3); g.lineWidth = 1; g.stroke();
+      if (sky === SKY[0]) for (let n = 0; n < 3; n++) { const p = m - w + .02 + hash("st" + side + ax + z + k + n) * .08, c = .285 + hash("sc" + side + ax + z + k + n) * .05; dot(ax ? X(p, i) : X(i, p), ax ? Y(p, i, c) : Y(i, p, c), n ? .7 : 1.1, "#c9dcff"); } }
+    const base = (p, q, c, col, w) => (ax ? seg(p, i, c, q, i, c, col, w) : seg(i, p, c, i, q, c, col, w)); base(-R, -.13, .02, ink(BLUE, .4), thin(.01)); base(.13, R, .02, ink(BLUE, .4), thin(.01)); base(-R, R, .365, ink(BLUE, .4), thin(.006)); base(-R, R, .38, ink(GOLD, .4), thin(.006)); // pipes under the edge
   }
-  function backWalls(k) { const m = ease(clamp(k * 1.3 - .2, 0, 1)); [[0, -1, 0], [0, 1, 1], [1, -1, 2], [1, 1, 3]].forEach(([ax, side, i]) => { if (side === -(ax ? P.fv : P.fu)) wallRun(ax, side, lerp(LOW, HIGH, wh[i]) * m + .001); }); }
-  function frontWalls(k) { const m = ease(clamp(k * 1.3 - .2, 0, 1)); [[0, -1, 0], [0, 1, 1], [1, -1, 2], [1, 1, 3]].forEach(([ax, side, i]) => { if (side === (ax ? P.fv : P.fu)) wallRun(ax, side, lerp(LOW, HIGH, wh[i]) * m + .001); }); }
   function signs(s, wall) { // the two boards over the far gates: the thinking clock and the context
     const sign = (ax, side, title, big, col, bar) => onWall(ax, side, 0, .315, () => {
-      g.fillStyle = "#030a1c"; g.fillRect(-.2, -.06, .4, .115); g.strokeStyle = rgba(col, .7); g.lineWidth = .004; g.strokeRect(-.2, -.06, .4, .115);
-      g.textAlign = "center"; g.scale(.01, .01); g.fillStyle = rgba(col, .75); g.font = "2.4px ui-monospace,monospace"; g.fillText(title, 0, -2.6); g.fillStyle = col; g.font = `${Math.min(4.4, 60 / big.length)}px ui-monospace,monospace`; g.fillText(big, 0, 1.9);
-      if (bar != null) { g.fillStyle = rgba(col, .25); g.fillRect(-17, 3.2, 34, 1); g.fillStyle = col; g.fillRect(-17, 3.2, 34 * bar, 1); }
+      g.fillStyle = "#030a1c"; g.fillRect(-.2, -.06, .4, .115); g.strokeStyle = ink(col, .7); g.lineWidth = .004; g.strokeRect(-.2, -.06, .4, .115);
+      g.textAlign = "center"; g.scale(.01, .01); g.fillStyle = ink(col, .75); g.font = "2.4px ui-monospace,monospace"; g.fillText(title, 0, -2.6); g.fillStyle = col; g.font = `${Math.min(4.4, 60 / big.length)}px ui-monospace,monospace`; g.fillText(big, 0, 1.9);
+      if (bar != null) { g.fillStyle = ink(col, .25); g.fillRect(-17, 3.2, 34, 1); g.fillStyle = col; g.fillRect(-17, 3.2, 34 * bar, 1); }
     });
-    const sec = M.think != null ? Math.max(0, Math.floor(wall - M.think)) : 0, r = clamp(M.ctx / windowOf(), 0, 1), out = s.agents.size;
-    const doing = M.think != null ? `${VERBS[Math.floor(wall / 4) % VERBS.length]} ${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}` : s.open.size ? "at work" : "waiting", hi = (i) => wh[i] > .97;
-    if (hi(P.fv > 0 ? 2 : 3)) sign(1, -P.fv, out ? `ENGINE · ${out} helper${out > 1 ? "s" : ""} out` : "ENGINE", doing, M.think != null ? GLOW : "#6f93cf");
+    const sec = M.think != null ? Math.max(0, Math.floor(wall - M.think)) : 0, r = clamp(M.ctx / windowOf(), 0, 1), out = s.agents.size, wait = s.wait?.length;
+    const doing = wait ? "needs you" : M.think != null ? `${VERBS[Math.floor(wall / 4) % VERBS.length]} ${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}` : s.open.size ? "at work" : s.night > .5 ? "night shift" : "waiting", hi = (i) => wh[i] > .97;
+    if (hi(P.fv > 0 ? 2 : 3)) sign(1, -P.fv, out ? `ENGINE · ${plural(out, "helper")} out` : "ENGINE", doing, wait ? WAIT : M.think != null ? GLOW : "#6f93cf");
     if (hi(P.fu > 0 ? 0 : 1)) sign(0, -P.fu, "CONTEXT", `${Math.round(r * 100)}%  ${toks(M.ctx)}`, r > .85 ? COL.fail : r > .7 ? COL.write : "#7fb4ff", r);
   }
 
-  // ---------- the machines, in pieces small enough to sort by depth: [a, b, draw(s, on)]
-  const flick = (x) => hash(x) , lamp = (s, id, a, b, c) => { // the warning lamp of a station: dark, or red and turning
-    if (!ST[id]) return; const bad = s.fail[id]; line([[a, b, 0], [a, b, c]], "#3a5690", Math.max(1, px(.008))); const [x, y] = pt(a, b, c), r = Math.max(1.5, px(.014)), t = Math.sin(now * 9);
-    g.fillStyle = bad ? (t > -.3 ? COL.fail : "#7a1f1a") : "#33224a"; g.beginPath(); g.arc(x, y - r * .6, r, 0, 7); g.fill(); if (bad) { glow(a, b, c, .13 + t * .03, COL.fail, .8); glow(a, b, 0, .22, COL.fail, .25 + t * .12, true); }
+  // ---------- the machines. `still` is painted once while the camera rests, `move` every frame, after it. Both are sorted by depth, so keep the pieces small
+  const some = Array.from({ length: 512 }, (_, i) => hash("x" + i)), flick = (n) => some[(n * 7919 + (n >> 6) * 31) & 511]; // steady noise
+  const still = [], move = []; // [a, b, draw(s, on, wall)]
+  const add = (a, b, id, st, mv) => { if (st) still.push({ a, b, id, draw: st, d: 0, x0: 0, y0: 0, x1: 0, y1: 0, zone: Math.abs(a) > .95 || Math.abs(b) > .95 }); if (mv) move.push({ a, b, id, draw: mv }); };
+  // a lamp post by each station: the shade lights while there is work, the bulb on the post turns red on a failure
+  const alarm = (a, b, c) => { const t = calm ? 1 : Math.sin(now * 9); dot(X(a, b), Y(a, b, c), thin(.014, 1.8), t > -.3 ? COL.fail : "#7a1f1a"); glow(a, b, c, .13 + t * .03, COL.fail, .8); glow(a, b, 0, .22, COL.fail, .25 + t * .12, true); };
+  const lampAt = (id, a, b, da, db, c = .27, c0 = 0) => {
+    if (!da && !db) { add(a, b, id, () => { seg(a, b, 0, a, b, .13, "#3a5690", thin(.008)); dot(X(a, b), Y(a, b, .135), thin(.012, 1.5), "#33224a"); }, (s) => { const l = s.lit[id] || 0; if (l > .02) glow(a, b, 0, .24, ST[id].col, l * .22, true); if (s.fail[id]) alarm(a, b, .135); }); return; } // a plain post with the warning bulb only
+    const n = Math.hypot(da, db) || 1, w = c0 ? c0 + .03 : .15, x = a + da / n * .06, y = b + db / n * .06, col = ST[id].col;
+    add(a, b, id, () => { seg(a, b, c0, a, b, c, "#3a5690", thin(.009)); seg(a, b, c, x, y, c + .012, "#3a5690", thin(.007)); cyl(x, y, .018, c - .008, .014, "#33508e", col, .5); dot(X(a, b), Y(a, b, w), thin(.012, 1.5), "#33224a"); },
+      (s) => { const l = s.lit[id] || 0, bad = s.fail[id]; if (l > .02) { const q = Y(x, y, c - .008), w = px(.018) * 1.2; g.fillStyle = ink("#fff6df", l); g.beginPath(); g.ellipse(X(x, y), q, w, w * P.sy / P.sx, 0, 0, 7); g.fill(); see(X(x, y) - w, q - w); see(X(x, y) + w, q + w); glow(x, y, c - .02, .06, "#fff1d0", l * .8); cone(x, y, c - .01, .15, "#ffeecb", l * .1); glow(x, y, 0, .3, col, l * .34, true); }
+        if (bad) alarm(a, b, w); });
   };
-  const rack = (row, u) => (s) => { // one bay of the archive: dark folders for show, the bright ones are the files of this session
-    const b = ROWS[row][0], a = -.8 + u * .1, h = .25, y = b + .034 * P.fv, z = P.fu; bx(a, b, .05, .034, 0, h, "#223c78", GLOW, .3);
-    for (let r = 0; r < 3; r++) { const c = .012 + r * .08; vq(1, y, a - .046, a + .046, c, c + .068, "#081331"); if (!P.narrow) for (let k = 0; k < 6; k++) { const v = flick("r" + row + u + r + k); if (v > .3) vq(1, y, a - .043 + k * .0148, a - .031 + k * .0148, c, c + .04 + v * .018, v > .65 ? "#1d3a72" : "#172f60"); } }
-    if (z && (z > 0 ? u === 4 : u === 0)) vq(0, a + .05 * z, b - .026, b + .026, .16, .225, rgba(COL.read, .22));
-    for (const f of s.files?.[row] || []) { if (f.a < a - .05 || f.a >= a + .05) continue; const t = s.glint.get(f.key), lit = t != null && now > t ? Math.max(0, 1 - (now - t) / 5) : 0, c = .012 + f.lev * .08; g.globalAlpha = .7 + lit * .3; vq(1, y, f.a - .009, f.a + .01, c, c + .062, lit > .5 ? "#e6fdff" : f.col); g.globalAlpha = 1; if (lit > .05) glow(f.a, y, c + .03, .05 + lit * .03, f.col, lit); }
+  for (const [id, ...p] of [["read", -.47, -.15, -1, .1], ["shell", .84, -.68, -1, .4], ["web", .7, -.27, -.8, -.6], ["plan", -.2, -.872, 0, 1, .34, .25], ["write", -.545, .655, 1, -.3], ["mcp", -.84, .54, .4, -1], ["skill", -.7, .87, -.4, -1], ["art", .66, .645, -1, -.4], ["out", .16, .69, 0, 0], ["in", .54, .075, 0, 0], ["search", -.5, .04, 0, 0]]) lampAt(id, ...p);
+  const folder = (a, y, lev, fill, al = 1) => { const c = .012 + lev * .08; g.globalAlpha = al; vq(1, y, a - .009, a + .01, c, c + .062, fill); g.globalAlpha = 1; };
+  for (let row = 0; row < 3; row++) for (let u = 0; u < 5; u++) { // one bay of the archive: dark folders for show, the bright ones are the files of this session
+    const b = ROWS[row][0], a = -.8 + u * .1; add(a, b, "read", (s) => {
+      const h = .25, y = b + .034 * P.fv, z = P.fu; bx(a, b, .05, .034, 0, h, "#223c78", GLOW, .3);
+      for (let r = 0; r < 3; r++) { const c = .012 + r * .08; vq(1, y, a - .046, a + .046, c, c + .068, "#081331"); if (!P.narrow) for (let k = 0; k < 6; k++) { const v = flick(row * 90 + u * 18 + r * 6 + k); if (v > .3) vq(1, y, a - .043 + k * .0148, a - .031 + k * .0148, c, c + .04 + v * .018, v > .65 ? "#1d3a72" : "#172f60"); } }
+      if (z > 0 ? u === 4 : u === 0) vq(0, a + .05 * z, b - .026, b + .026, .16, .225, "#1c5468");
+      for (const f of s.files?.[row] || []) if (f.a >= a - .05 && f.a < a + .05) folder(f.a, y, f.lev, f.col, .75);
+    });
+  }
+  add(-.55, -.13, "read", () => { bx(-.55, -.13, .07, .035, 0, .05, STEEL, COL.read, .5); bx(-.58, -.13, .018, .016, .05, .012, "#2f86a8", COL.read, .6); seg(-.51, -.13, .05, -.51, -.13, .095, "#6f93cf", 1.2); seg(-.51, -.13, .095, -.53, -.12, .1, "#6f93cf", 1.2); }, (s, on) => glow(-.53, -.12, .09, .05, COL.read, .35 + on * .4));
+  // shell: a long console with a reel cabinet behind it
+  const reel = (x, turn, on) => { // a tape reel on the cabinet's face
+    const y = -.764, cx = X(x, y), cy = Y(x, y, .18), rr = px(.034), ex = X(x + .1, y) - cx, ey = Y(x + .1, y, .18) - cy, e = Math.abs(ex) / px(.1); see(cx - rr * 1.3, cy - rr * 1.5); see(cx + rr * 1.3, cy + rr * 1.5);
+    g.save(); g.translate(cx, cy); g.transform(Math.max(.2, e), ey / px(.1) * Math.sign(ex), 0, P.sz / P.sx, 0, 0); g.fillStyle = "#0a1430"; g.beginPath(); g.arc(0, 0, rr, 0, 7); g.fill(); g.strokeStyle = ink(COL.shell, .4 + on * .5); g.lineWidth = Math.max(1, rr * .14); g.stroke(); g.beginPath(); for (let k = 0; k < 3; k++) { g.moveTo(0, 0); g.lineTo(Math.cos(turn + k * 2.09) * rr * .8, Math.sin(turn + k * 2.09) * rr * .8); } g.stroke(); g.restore();
   };
-  const PIECES = [
-    ...[0, 1, 2].flatMap((r) => [0, 1, 2, 3, 4].map((u) => [-.8 + u * .1, ROWS[r][0], rack(r, u)])),
-    [-.55, -.13, (s, on) => { bx(-.55, -.13, .07, .035, 0, .05, STEEL, COL.read, .5); bx(-.58, -.13, .018, .016, .05, .012, "#2f86a8", COL.read, .6); line([[-.51, -.13, .05], [-.51, -.13, .095], [-.53, -.12, .1]], "#6f93cf", 1.2); glow(-.53, -.12, .09, .05, COL.read, .35 + (s.on.read || 0) * .4); lamp(s, "read", -.47, -.15, .13); }],
-    // shell: a long console with a reel cabinet behind it
-    ...[-.11, .11].map((d, i) => [.6 + d, -.76, (s) => { const on = s.on.shell || 0; bx(.6 + d, -.81, .11, .045, 0, .27, BODY, COL.shell, .45); bx(.6 + d, -.715, .11, .05, 0, .085, STEEL, COL.shell, .5);
-      if (P.fv > 0) { const y = -.764; if (i) { vq(1, y, .63, .79, .12, .24, "#071020"); g.strokeStyle = rgba(COL.shell, .4); g.lineWidth = 1; g.stroke(); const n = Math.floor(now * 5); for (let l = 0; l < 5; l++) { const w = .03 + flick("l" + (on > .3 ? n + l : l)) * .1; vq(1, y + .001, .642, .642 + w, .226 - l * .022, .235 - l * .022, rgba(COL.shell, .25 + on * .6)); } }
-        else for (const [x, r] of [[.44, 0], [.53, 2]]) { const [cx, cy] = pt(x, y, .18), rr = px(.034); g.save(); g.translate(cx, cy); const q = pt(x + .1, y, .18), e = Math.hypot(q[0] - cx, 0) / px(.1); g.transform(Math.max(.2, e), (q[1] - cy) / px(.1) * Math.sign(q[0] - cx), 0, F * P.sz / (F * P.sx), 0, 0); g.fillStyle = "#0a1430"; g.beginPath(); g.arc(0, 0, rr, 0, 7); g.fill(); g.strokeStyle = rgba(COL.shell, .4 + on * .5); g.lineWidth = Math.max(1, rr * .14); g.stroke(); const t = now * 5 * (on > .2 ? 1 : 0) + r; g.beginPath(); for (let k = 0; k < 3; k++) { g.moveTo(0, 0); g.lineTo(Math.cos(t + k * 2.09) * rr * .8, Math.sin(t + k * 2.09) * rr * .8); } g.stroke(); g.restore(); } }
-      for (let k = 0; k < 2; k++) { const x = .6 + d - .05 + k * .1, t = on > .3 ? Math.sin(now * 5 + (i * 2 + k) * 1.7) * .032 : -.028; line([[x, -.71, .085], [x, -.71 + t, .14]], "#b9cdf2", Math.max(1.2, px(.007))); const [hx, hy] = pt(x, -.71 + t, .14); g.fillStyle = COL.shell; g.beginPath(); g.arc(hx, hy, Math.max(1.4, px(.011)), 0, 7); g.fill(); }
-      if (i) { cyl(.78, -.8, .018, .27, .05, STEEL, COL.shell, .4); lamp(s, "shell", .84, -.68, .15); } else glow(.6, -.66, .1, .3, COL.shell, on * .3); }]),
-    // web: a desk with a radio, and the dish
-    [.62, -.31, (s) => { const on = s.on.web || 0; bx(.62, -.31, .08, .04, 0, .06, STEEL, COL.web, .5); bx(.59, -.3, .035, .02, .06, .045, BODY, COL.web, .6); const [x, y] = pt(.655, -.31, .075); g.fillStyle = rgba(COL.web, .4 + on * .6); g.beginPath(); g.arc(x, y, Math.max(1.3, px(.012)), 0, 7); g.fill(); line([[.555, -.3, .1], [.545, -.3, .18]], "#8fb4ff", 1); if (P.fv > 0) for (let k = 0; k < 5; k++) { const h = .004 + (on > .3 ? Math.abs(Math.sin(now * 8 + k * 1.3)) : .2) * .024; vq(1, -.279, .563 + k * .012, .57 + k * .012, .068, .068 + h, rgba(COL.web, .5 + on * .5)); } lamp(s, "web", .7, -.27, .13); }],
-    [.8, -.31, (s) => { const on = s.on.web || 0, t = -2.2 + Math.sin(now * .5) * .5 * on, f = .6, n = [Math.cos(t) * Math.cos(f), Math.sin(t) * Math.cos(f), Math.sin(f)], e1 = [-Math.sin(t), Math.cos(t), 0], e2 = [-Math.cos(t) * Math.sin(f), -Math.sin(t) * Math.sin(f), Math.cos(f)];
-      cyl(.8, -.31, .05, 0, .03, BODY, COL.web, .5); cyl(.8, -.31, .012, .03, .1, STEEL); const C = [.8, -.31, .17], ring = (r, d) => { g.beginPath(); for (let k = 0; k <= 22; k++) { const q = k / 22 * 6.2832, p = [0, 1, 2].map((i) => C[i] + n[i] * d + (e1[i] * Math.cos(q) + e2[i] * Math.sin(q)) * r), z = pt(...p); k ? g.lineTo(...z) : g.moveTo(...z); } };
-      ring(.085, .02); g.fillStyle = "#2f4f92"; g.fill(); g.strokeStyle = rgba(COL.web, .8); g.lineWidth = Math.max(1, px(.006)); g.stroke(); ring(.05, .008); g.fillStyle = "#1c3368"; g.fill(); const tip = C.map((c, i) => c + n[i] * .09); line([C, tip], "#b9cdf2", Math.max(1, px(.006))); glow(...tip, .035, COL.web, .4 + on * .6);
-      if (on > .1) for (let k = 0; k < 3; k++) { const z = (now * .8 + k / 3) % 1; ring(.03 + z * .09, .1 + z * .22); g.strokeStyle = rgba(COL.web, (1 - z) * .7 * on); g.lineWidth = Math.max(1, px(.006)); g.stroke(); } }],
-    // the context tank
-    [.26, -.8, (s) => { const l = s.level || 0, col = l > .85 ? COL.fail : l > .7 ? COL.write : BLUE, h = .27, rx = px(.068) * 1.414, ry = rx * P.sy / P.sx, [x, y0] = pt(.26, -.8, .03), yl = pt(.26, -.8, .03 + h * l)[1], y1 = pt(.26, -.8, .03 + h)[1];
-      cyl(.26, -.8, .078, 0, .03, STEEL, BLUE, .6); g.fillStyle = "rgba(20,45,100,.55)"; g.beginPath(); g.ellipse(x, y0, rx, ry, 0, 0, Math.PI); g.lineTo(x - rx, y1); g.ellipse(x, y1, rx, ry, 0, Math.PI, 0); g.closePath(); g.fill();
-      g.fillStyle = rgba(col, .5); g.beginPath(); g.ellipse(x, y0, rx * .93, ry * .93, 0, 0, Math.PI); g.lineTo(x - rx * .93, yl); g.ellipse(x, yl, rx * .93, ry * .93, 0, Math.PI, 0, true); g.closePath(); g.fill(); g.fillStyle = rgba(col, .85); g.beginPath(); g.ellipse(x, yl, rx * .93, ry * .93, 0, 0, 7); g.fill();
-      const nb = P.narrow ? 3 : 6; if (l > .05) for (let k = 0; k < nb; k++) { const z = (now * .12 + k / nb) % 1; g.fillStyle = `rgba(220,240,255,${.45 * (1 - z)})`; g.beginPath(); g.arc(x + Math.sin(k * 2.4) * rx * .6, lerp(y0, yl, z), Math.max(.8, px(.006)), 0, 7); g.fill(); }
-      g.strokeStyle = "rgba(190,220,255,.35)"; g.lineWidth = Math.max(1, px(.007)); g.beginPath(); g.moveTo(x - rx * .7, y1 + ry * .8); g.lineTo(x - rx * .7, y0 + ry * .2); g.stroke(); g.lineWidth = 1; for (let k = 1; k < 4; k++) { const y = lerp(y0, y1, k / 4) + ry * .95; g.beginPath(); g.moveTo(x - rx * .12, y); g.lineTo(x + rx * .12, y); g.stroke(); }
-      cyl(.26, -.8, .076, .03 + h, .022, STEEL, GLOW, .6); glow(.26, -.8, .03 + h * l * .5, .17, col, .28); line([[.26, -.72, .05], [.26, -.69, .05], [.26, -.69, .01]], "#7f9fd6", Math.max(1.5, px(.014))); }],
-    // the foreman's board: a lamp for every helper that is out; the hut they come from
-    [-.2, -.87, (s) => { bx(-.2, -.875, .09, .01, 0, .27, BODY, COL.agent, .5); if (P.fv > 0) { vq(1, -.862, -.28, -.12, .08, .255, "#0b1c30"); const on = s.on.plan || 0, n = Math.min(6, s.log.plan?.n || 0); for (let k = 0; k < n; k++) vq(1, -.861, -.27 + k % 3 * .05, -.235 + k % 3 * .05, .2 - Math.floor(k / 3) * .045, .235 - Math.floor(k / 3) * .045, rgba(["#bfe8ff", COL.agent, "#ffe2a8"][k % 3], .55 + on * .3)); [...s.agents.values()].slice(-6).forEach((a, k) => { const [x, y] = pt(-.265 + k * .026, -.86, .105); g.fillStyle = COL.agent; g.beginPath(); g.arc(x, y, Math.max(1.4, px(.008)) * (1 + a.flash * .5), 0, 7); g.fill(); glow(-.265 + k * .026, -.86, .105, .03 + a.flash * .03, COL.agent, .5 + a.flash * .5); }); } lamp(s, "plan", -.1, -.87, .16); }],
-    [-.19, -.5, () => { bx(-.19, -.5, .055, .055, 0, .16, "#1a3a55", COL.agent, .5); bx(-.19, -.5, .062, .062, .16, .014, "#28566a", COL.agent, .7); if (P.fu > 0) { vq(0, -.134, -.53, -.47, 0, .125, "#06121c"); g.strokeStyle = rgba(COL.agent, .7); g.lineWidth = 1; g.stroke(); glow(-.134, -.5, .05, .05, COL.agent, .25); } if (P.fv > 0) vq(1, -.444, -.22, -.16, .07, .12, rgba(COL.agent, .35)); }],
-    // workshop: the bench and the stamp press
-    ...[-.5, -.39].map((a, i) => [a, .62, (s) => { const on = s.on.write || 0; bx(a, .62, .055, .05, 0, .07, STEEL, COL.write, .5); if (i) { bx(-.44, .61, .035, .02, .07, .022, "#5a6b94", "#ffffff", .4); fq(-.465, .597, -.415, .623, .0925, on > .3 ? "#ffcf80" : "#8a6a3a"); glow(-.44, .61, .1, .1 + .03 * Math.sin(now * 16), COL.write, on * .7); glow(-.44, .5, 0, .28, COL.write, on * .25, true); } else { bx(-.52, .62, .014, .02, .07, .018, COL.write); lamp(s, "write", -.545, .655, .16); } }]),
-    [-.24, .62, (s) => { const on = s.on.write || 0, z = on > .3 ? Math.max(0, Math.sin(now * 8)) * .06 : .06; bx(-.24, .62, .05, .05, 0, .06, BODY, COL.write, .5); if (on > .3) fq(-.27, .59, -.21, .65, .061, rgba(COL.write, .9)); bx(-.24, .62, .035, .035, .065 + z, .03, "#6b7fae", "#ffffff", .35); for (const q of [-1, 1]) bx(-.24 + q * .042, .62, .007, .007, .06, .13, "#40609f"); bx(-.24, .62, .05, .05, .19, .035, STEEL, COL.write, .7); if (on > .3 && z < .005) glow(-.24, .62, .08, .12, COL.write, .9); }],
-    // connectors: the switchboard
-    ...[-.07, .07].map((d, i) => [-.87, .38 + d, (s) => { const on = s.on.mcp || 0; bx(-.875, .38 + d, .025, .07, 0, .25, BODY, COL.mcp, .45); bx(-.84, .38 + d, .018, .07, 0, .06, STEEL, COL.mcp, .5); if (P.fu > 0) { const t = Math.floor(now * 4); for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) { const b = .38 + d - .05 + c * .033, l = flick(r + "." + c + "." + i + (on > .3 ? t : "")) > (on > .3 ? .5 : .82); vq(0, -.849, b - .008, b + .008, .1 + r * .036, .116 + r * .036, rgba(COL.mcp, l ? .5 + on * .5 : .15)); } if (on > .1) { const p = pt(-.845, .38 + d - .05 + .033 * (t % 4), .11 + .036 * (t % 3)), q = pt(-.83, .38 + d + .02 - .03 * (t % 2), .06); g.strokeStyle = rgba(i ? COL.skill : COL.mcp, on); g.lineWidth = Math.max(1, px(.008)); g.beginPath(); g.moveTo(...p); g.quadraticCurveTo((p[0] + q[0]) / 2, Math.max(p[1], q[1]) + px(.05), ...q); g.stroke(); } } if (i) lamp(s, "mcp", -.84, .54, .17); else glow(-.82, .4, .12, .2, COL.mcp, on * .35); }]),
-    // skills: a bookcase and the lectern
-    ...[-.05, .05].map((d) => [-.88, .74 + d, (s) => { bx(-.885, .74 + d, .025, .05, 0, .23, "#2a2550", COL.skill, .4); if (P.fu > 0) for (let r = 0; r < 3; r++) { vq(0, -.859, .74 + d - .045, .74 + d + .045, .015 + r * .072, .073 + r * .072, "#0d0c24"); for (let c = 0; c < 6; c++) { const v = flick("b" + d + r + c), b = .74 + d - .042 + c * .0145; vq(0, -.858, b, b + .011, .015 + r * .072, .045 + r * .072 + v * .022, ["#a84f94", "#5f62b8", "#c9a25a", "#3f8fa8"][Math.floor(v * 4)]); } } }]),
-    [-.75, .74, (s) => { const on = s.on.skill || 0; bx(-.75, .74, .012, .012, 0, .075, STEEL); const p = (a, b, c) => pt(-.75 + a, .74 + b, c); quad(p(.03, -.045, .078), p(.03, 0, .072), p(-.035, 0, .1), p(-.035, -.045, .106), "#f3e6ff"); quad(p(.03, .045, .078), p(.03, 0, .072), p(-.035, 0, .1), p(-.035, .045, .106), "#d9c6ee"); if (on > .3) { const t = now * 1.6 % 1, z = Math.sin(t * 3.14); quad(p(.03, 0, .073), p(-.035, 0, .101), p(-.035, lerp(-.044, .044, t), .1 + z * .035), p(.03, lerp(-.044, .044, t), .073 + z * .035), "#ffffff"); } glow(-.75, .74, .1, .1, COL.skill, .2 + on * .6); lamp(s, "skill", -.7, .86, .13); }],
-    // the artifact bench, with the page being put together
-    ...[-.05, .05].map((d, i) => [.58 + d, .6, (s) => { bx(.58 + d, .6, .05, .06, 0, .065, STEEL, COL.reply, .5); if (!i) { bx(.505, .57, .01, .02, .065, .03, COL.skill); return; } const q = s.page, on = s.on.art || 0; if (q > 0) { fq(.54, .565, .63, .565 + .075 * q, .068, "#fff4fa"); for (let k = 0; k < 4 * q; k++) fq(.55, .575 + k * .016, .55 + .05 + (k % 2) * .02, .58 + k * .016, .069, k ? "#d79bb9" : COL.reply); glow(.585, .6, .08, .16, COL.reply, .3 + q * .5); } else bx(.62, .625, .014, .02, .065, .012, "#e9d3e2"); glow(.58, .5, 0, .25, COL.reply, on * .25, true); lamp(s, "art", .66, .645, .15); }]),
-    [.16, .62, (s) => { bx(.16, .62, .04, .08, 0, .06, STEEL, COL.reply, .5); bx(.16, .57, .018, .018, .06, .02, "#b9588a", COL.reply, .5); bx(.165, .66, .02, .02, .06, .008, "#e9a9c8"); lamp(s, "out", .16, .69, .14); }],
-    // the rest corner: a bench, a flask on the side table, the tool locker
-    ...[-.12, 0, .12].map((d) => [.49 + d, .86, () => { bx(.49 + d, .86, .06, .025, .022, .012, "#3a5690", GLOW, .3); bx(.49 + d, .86, .008, .02, 0, .022, DARK); }]),
-    [.84, .84, () => { cyl(.84, .84, .035, 0, .05, STEEL, GLOW, .4); cyl(.83, .84, .01, .05, .035, "#a9c4f5"); cyl(.856, .85, .006, .05, .013, "#ffffff"); }],
-    [.84, .28, (s) => { bx(.84, .28, .035, .045, 0, .17, "#4a2036", COL.fail, .55); const on = s.men?.some((w) => w.r === "fix" && w.job); if (P.fu > 0) vq(0, .8755, .24, .32, .1, .15, rgba(COL.fail, on ? .7 : .25)); if (P.fv > 0) { vq(1, .3255, .815, .865, .1, .115, rgba(COL.fail, .5)); } }],
-    [.5, .075, (s) => lamp(s, "in", .54, .075, .14)],
-    [-.5, .04, (s) => lamp(s, "search", -.5, .04, .14)],
-  ].map(([a, b, draw]) => ({ a, b, draw }));
-  const STOOLS = CREW.flatMap((c) => c.slice(3).map((h) => h)).filter((h) => h[1] !== .85).map(([a, b]) => ({ a: a - .0005, b: b - .0005, draw: () => cyl(a, b, .017, 0, .03, "#36549a", GLOW, .35) }));
+  const tape = (n, on) => { const y = -.764; vq(1, y, .63, .79, .12, .24, "#071020"); g.strokeStyle = ink(COL.shell, .4); g.lineWidth = 1; g.stroke(); for (let l = 0; l < 5; l++) vq(1, y + .001, .642, .672 + flick(n + l) * .1, .226 - l * .022, .235 - l * .022, ink(COL.shell, .25 + on * .6)); };
+  for (const [i, d] of [[0, -.11], [1, .11]]) add(.6 + d, -.76, "shell", () => { bx(.6 + d, -.81, .11, .045, 0, .27, BODY, COL.shell, .45); bx(.6 + d, -.715, .11, .05, 0, .085, STEEL, COL.shell, .5); if (P.fv > 0) { if (i) tape(0, 0); else { reel(.44, 0, 0); reel(.53, 2, 0); } } if (i) cyl(.78, -.8, .018, .27, .05, STEEL, COL.shell, .4); },
+    (s, on) => { if (P.fv > 0 && on > .02) { if (i) tape(on > .3 ? Math.floor(now * 5) : 0, on); else { const t = now * 5 * (on > .2 ? 1 : 0); reel(.44, t, on); reel(.53, t + 2, on); } } if (!i) glow(.6, -.66, .1, .3, COL.shell, on * .22);
+      for (let k = 0; k < 2; k++) { const x = .55 + d + k * .1, t = on > .3 ? Math.sin(now * 5 + (i * 2 + k) * 1.7) * .032 : -.028; seg(x, -.71, .085, x, -.71 + t, .14, "#b9cdf2", thin(.007, 1.2)); dot(X(x, -.71 + t), Y(x, -.71 + t, .14), thin(.011, 1.4), COL.shell); } });
+  // web: a desk with a radio, and the dish
+  const bars = (on) => { for (let k = 0; k < 5; k++) vq(1, -.279, .563 + k * .012, .57 + k * .012, .068, .072 + (on > .3 ? Math.abs(Math.sin(now * 8 + k * 1.3)) : .2) * .024, ink(COL.web, .5 + on * .5)); };
+  add(.62, -.31, "web", () => { bx(.62, -.31, .08, .04, 0, .06, STEEL, COL.web, .5); bx(.59, -.3, .035, .02, .06, .045, BODY, COL.web, .6); dot(X(.655, -.31), Y(.655, -.31, .075), thin(.012, 1.3), "#3c5690"); seg(.555, -.3, .1, .545, -.3, .18, "#8fb4ff", 1); if (P.fv > 0) bars(0); }, (s, on) => { if (on < .02) return; dot(X(.655, -.31), Y(.655, -.31, .075), thin(.012, 1.3), ink(COL.web, .4 + on * .6)); if (P.fv > 0) bars(on); });
+  const ring3 = (C, n, e1, e2, r, d) => { g.beginPath(); for (let k = 0; k < 25; k++) { const p = ROUND[k][0] * r, q = ROUND[k][1] * r, a = C[0] + n[0] * d + e1[0] * p + e2[0] * q, b = C[1] + n[1] * d + e1[1] * p + e2[1] * q, x = X(a, b), y = Y(a, b, C[2] + n[2] * d + e1[2] * p + e2[2] * q); k ? g.lineTo(x, y) : g.moveTo(x, y); see(x, y); } };
+  add(.8, -.31, "web", () => { cyl(.8, -.31, .05, 0, .03, BODY, COL.web, .5); cyl(.8, -.31, .012, .03, .1, STEEL); }, (s, on) => {
+    const t = -2.2 + Math.sin(now * .5) * .5 * on, f = .6, ct = Math.cos(t), st = Math.sin(t), cf = Math.cos(f), sf = Math.sin(f), n = [ct * cf, st * cf, sf], e1 = [-st, ct, 0], e2 = [-ct * sf, -st * sf, cf], C = [.8, -.31, .17];
+    ring3(C, n, e1, e2, .085, .02); g.fillStyle = "#2f4f92"; g.fill(); g.strokeStyle = ink(COL.web, .8); g.lineWidth = thin(.006); g.stroke(); ring3(C, n, e1, e2, .05, .008); g.fillStyle = "#1c3368"; g.fill(); const p = C[0] + n[0] * .09, q = C[1] + n[1] * .09, r = C[2] + n[2] * .09; seg(...C, p, q, r, "#b9cdf2", thin(.006)); glow(p, q, r, .035, COL.web, .4 + on * .6);
+    if (on > .1) for (let k = 0; k < 3; k++) { const z = (now * .8 + k / 3) % 1; ring3(C, n, e1, e2, .03 + z * .09, .1 + z * .22); g.strokeStyle = ink(COL.web, (1 - z) * .7 * on); g.lineWidth = thin(.006); g.stroke(); } });
+  // the context tank
+  add(.26, -.8, "tank", () => cyl(.26, -.8, .078, 0, .03, STEEL, BLUE, .6), (s) => { const l = s.level || 0, col = l > .85 ? COL.fail : l > .7 ? COL.write : BLUE, h = .27, rx = px(.068) * 1.414, ry = rx * P.sy / P.sx, x = X(.26, -.8), y0 = Y(.26, -.8, .03), yl = y0 - h * l * zc, y1 = y0 - h * zc;
+    g.fillStyle = "rgba(20,45,100,.55)"; g.beginPath(); g.ellipse(x, y0, rx, ry, 0, 0, Math.PI); g.lineTo(x - rx, y1); g.ellipse(x, y1, rx, ry, 0, Math.PI, 0); g.closePath(); g.fill();
+    g.fillStyle = ink(col, .5); g.beginPath(); g.ellipse(x, y0, rx * .93, ry * .93, 0, 0, Math.PI); g.lineTo(x - rx * .93, yl); g.ellipse(x, yl, rx * .93, ry * .93, 0, Math.PI, 0, true); g.closePath(); g.fill(); g.fillStyle = ink(col, .85); g.beginPath(); g.ellipse(x, yl, rx * .93, ry * .93, 0, 0, 7); g.fill();
+    const nb = P.narrow ? 3 : 6; if (l > .05) for (let k = 0; k < nb; k++) { const z = (now * .12 + k / nb) % 1; dot(x + Math.sin(k * 2.4) * rx * .6, lerp(y0, yl, z), thin(.006, .8), ink("#dcf0ff", .45 * (1 - z))); }
+    g.strokeStyle = "rgba(190,220,255,.35)"; g.lineWidth = thin(.007); g.beginPath(); g.moveTo(x - rx * .7, y1 + ry * .8); g.lineTo(x - rx * .7, y0 + ry * .2); g.stroke(); g.lineWidth = 1; g.beginPath(); for (let k = 1; k < 4; k++) { const y = lerp(y0, y1, k / 4) + ry * .95; g.moveTo(x - rx * .12, y); g.lineTo(x + rx * .12, y); } g.stroke();
+    cyl(.26, -.8, .076, .03 + h, .022, STEEL, GLOW, .6); glow(.26, -.8, .03 + h * l * .5, .17, col, .25); seg(.26, -.72, .05, .26, -.69, .05, "#7f9fd6", thin(.014, 1.5)); seg(.26, -.69, .05, .26, -.69, .01, "#7f9fd6", thin(.014, 1.5)); });
+  // the foreman's board: a note for every todo in the colour of its state, and a lamp for every helper that is out
+  const NOTE = { pending: "#6f8fcf", in_progress: "#ffd071", completed: "#5fcf82" }, noteAt = (k) => [-.292 + k % 4 * .0465, .206 - Math.floor(k / 4) * .037];
+  const paper = (k, st) => { const [a, c] = noteAt(k), y = -.861; vq(1, y, a, a + .038, c, c + .031, NOTE[st] || NOTE.pending); if (st === "completed") { g.strokeStyle = "#0b2a18"; g.lineWidth = thin(.006); g.beginPath(); run([[a + .009, y, c + .016], [a + .016, y, c + .008], [a + .03, y, c + .025]]); g.stroke(); } else { seg(a + .006, y, c + .021, a + .031, y, c + .021, "rgba(5,14,34,.6)", thin(.004)); seg(a + .006, y, c + .011, a + .022, y, c + .011, "rgba(5,14,34,.6)", thin(.004)); } };
+  add(-.2, -.87, "plan", (s) => { bx(-.2, -.875, .105, .01, 0, .255, BODY, COL.agent, .5); if (P.fv < 0) return; vq(1, -.862, -.298, -.102, .045, .245, "#0b1c30"); notes(s).forEach((t, k) => paper(k, t.st)); },
+    (s, on) => { if (P.fv < 0) return; notes(s).forEach((t, k) => { if (t.st !== "in_progress") return; const [a, c] = noteAt(k); paper(k, t.st); glow(a + .019, -.86, c + .02, .05, WAIT, .5 + (calm ? 0 : .3 * Math.sin(now * 3))); }); let k = 0; for (const a of s.agents.values()) { if (k >= DRONES) break; const x = -.285 + k % 9 * .0215, c = .076 - Math.floor(k / 9) * .018; dot(X(x, -.86), Y(x, -.86, c), thin(.006, 1.2) * (1 + a.flash * .5), COL.agent); if (a.flash > .05) glow(x, -.86, c, .06, COL.agent, a.flash); k++; } });
+  // the helpers' hut, with the ring where their drones rest
+  add(-.19, -.5, "hut", (s) => { bx(-.19, -.5, .055, .055, 0, .16, "#1a3a55", COL.agent, .5); bx(-.19, -.5, .062, .062, .16, .014, "#28566a", COL.agent, .7); if (P.fu > 0) { vq(0, -.134, -.53, -.47, 0, .125, "#06121c"); g.strokeStyle = ink(COL.agent, .7); g.lineWidth = 1; g.stroke(); } if (P.fv > 0) vq(1, -.444, -.22, -.16, .07, .12, "#3b6b5b");
+    const n = s.agents.size > 9 ? 2 : s.agents.size ? 1 : 0; if (!n) return; seg(-.19, -.5, .174, -.19, -.5, n > 1 ? .42 : .31, "#4a7a80", thin(.012, 1.4)); for (let r = 0; r < n; r++) { const c = r ? .415 : .305; g.beginPath(); for (let k = 0; k < 25; k++) { const a = -.19 + ROUND[k][0] * .1, b = -.5 + ROUND[k][1] * .1; k ? g.lineTo(X(a, b), Y(a, b, c)) : g.moveTo(X(a, b), Y(a, b, c)); see(X(a, b), Y(a, b, c)); } g.strokeStyle = "#5fa89a"; g.lineWidth = thin(.009, 1.2); g.stroke(); seg(-.29, -.5, c, -.09, -.5, c, "#4a7a80"); seg(-.19, -.6, c, -.19, -.4, c, "#4a7a80"); } }, () => { if (P.fu > 0) glow(-.134, -.5, .05, .05, COL.agent, .25); });
+  // workshop: the bench with the piece in hand, which grows with the size of the edit, and the stamp press
+  for (const [i, a] of [[0, -.5], [1, -.39]]) add(a, .62, "write", () => { bx(a, .62, .055, .05, 0, .07, STEEL, COL.write, .5); if (i) { bx(-.44, .61, .035, .02, .07, .022, "#5a6b94", "#ffffff", .4); fq(-.465, .597, -.415, .623, .0925, "#8a6a3a"); } else bx(-.52, .62, .014, .02, .07, .018, COL.write); }, i ? (s, on) => {
+    if (on < .02) return; const z = s.bench?.size, up = z ? Math.min(.055, Math.log2(1 + z.add) * .0075) : 0, dn = z ? Math.min(7, Math.ceil(Math.log2(1 + z.del))) : 0; if (on > .3) { fq(-.465, .597, -.415, .623, .0925, "#ffcf80"); if (up) bx(-.44, .61, .025, .013, .0925, up, "#ffc76a", "#fff2d0", .8); for (let k = 0; k < dn; k++) bx(-.385 + k % 4 * .012, .645 + (k >> 2) * .014, .005, .005, .07, .007, "#d8604f"); } glow(-.44, .61, .1, .1 + .03 * Math.sin(now * 16), COL.write, on * .7); } : null);
+  add(-.24, .62, "write", () => bx(-.24, .62, .05, .05, 0, .06, BODY, COL.write, .5), (s, on) => { const z = on > .3 ? Math.max(0, Math.sin(now * 8)) * .06 : .06; if (on > .3) fq(-.27, .59, -.21, .65, .061, COL.write); bx(-.24, .62, .035, .035, .065 + z, .03, "#6b7fae", "#ffffff", .35); for (const q of [-1, 1]) bx(-.24 + q * .042, .62, .007, .007, .06, .13, "#40609f"); bx(-.24, .62, .05, .05, .19, .035, STEEL, COL.write, .7); if (on > .3 && z < .005) glow(-.24, .62, .08, .12, COL.write, .9); });
+  // edited files that are in no commit yet: a crate each
+  add(-.36, .84, "pile", (s) => { bx(-.36, .84, .068, .042, 0, .012, "#2a3a66", COL.write, .5); const n = Math.min(12, ofLife().edited?.size || 0); for (let k = 0; k < n; k++) bx(-.402 + k % 3 * .042 + (k > 8 ? .006 : 0), k % 6 < 3 ? .821 : .859, .018, .016, .012 + Math.floor(k / 6) * .03, .028, k % 2 ? "#c08a3a" : "#d89a40", "#ffe0a8", .6); });
+  // connectors: the switchboard
+  for (const [i, d] of [[0, -.07], [1, .07]]) { const lamps = (on, t) => { for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) { const b = .33 + d + c * .033, l = flick(r * 4 + c + i * 16 + t * 3) > (on > .3 ? .5 : .82); vq(0, -.849, b - .008, b + .008, .1 + r * .036, .116 + r * .036, l ? ink(COL.mcp, .5 + on * .5) : "#2b2c55"); } };
+    add(-.87, .38 + d, "mcp", () => { bx(-.875, .38 + d, .025, .07, 0, .25, BODY, COL.mcp, .45); bx(-.84, .38 + d, .018, .07, 0, .06, STEEL, COL.mcp, .5); if (P.fu > 0) lamps(0, 0); }, (s, on) => { if (on < .02) return; const t = Math.floor(now * 4); if (P.fu > 0) { lamps(on, on > .3 ? t : 0); if (on > .1) { const b0 = .33 + d + .033 * (t % 4), c0 = .11 + .036 * (t % 3), b1 = .4 + d - .03 * (t % 2), x0 = X(-.845, b0), y0 = Y(-.845, b0, c0), x1 = X(-.83, b1), y1 = Y(-.83, b1, .06), yy = Math.max(y0, y1) + px(.05); g.strokeStyle = ink(i ? COL.skill : COL.mcp, on); g.lineWidth = thin(.008); g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo((x0 + x1) / 2, yy, x1, y1); g.stroke(); see(x0, y0); see(x1, yy); } } if (!i) glow(-.82, .4, .12, .2, COL.mcp, on * .35); }); }
+  // skills: a bookcase and the lectern
+  for (const [i, d] of [[0, -.05], [1, .05]]) add(-.88, .74 + d, "skill", () => { bx(-.885, .74 + d, .025, .05, 0, .23, "#2a2550", COL.skill, .4); if (P.fu > 0) for (let r = 0; r < 3; r++) { vq(0, -.859, .74 + d - .045, .74 + d + .045, .015 + r * .072, .073 + r * .072, "#0d0c24"); for (let c = 0; c < 6; c++) { const v = flick(300 + i * 20 + r * 6 + c), b = .74 + d - .042 + c * .0145; vq(0, -.858, b, b + .011, .015 + r * .072, .045 + r * .072 + v * .022, ["#a84f94", "#5f62b8", "#c9a25a", "#3f8fa8"][Math.floor(v * 4)]); } } });
+  const leaf = (a0, b0, c0, a1, b1, c1, a2, b2, c2, a3, b3, c3, fill) => { const u = -.75, v = .74; face(X(u + a0, v + b0), Y(u + a0, v + b0, c0), X(u + a1, v + b1), Y(u + a1, v + b1, c1), X(u + a2, v + b2), Y(u + a2, v + b2, c2), X(u + a3, v + b3), Y(u + a3, v + b3, c3), fill); };
+  add(-.75, .74, "skill", () => { bx(-.75, .74, .012, .012, 0, .075, STEEL); leaf(.03, -.045, .078, .03, 0, .072, -.035, 0, .1, -.035, -.045, .106, "#f3e6ff"); leaf(.03, .045, .078, .03, 0, .072, -.035, 0, .1, -.035, .045, .106, "#d9c6ee"); }, (s, on) => { if (on > .3) { const t = now * 1.6 % 1, z = Math.sin(t * 3.14) * .035, y = lerp(-.044, .044, t); leaf(.03, 0, .073, -.035, 0, .101, -.035, y, .1 + z, .03, y, .073 + z, "#ffffff"); } glow(-.75, .74, .1, .1, COL.skill, .15 + on * .6); });
+  // the artifact bench, with the page being put together
+  for (const [i, d] of [[0, -.05], [1, .05]]) add(.58 + d, .6, "art", () => { bx(.58 + d, .6, .05, .06, 0, .065, STEEL, COL.reply, .5); i ? bx(.62, .625, .014, .02, .065, .012, "#e9d3e2") : bx(.505, .57, .01, .02, .065, .03, COL.skill); }, i ? (s) => { const q = s.page; if (q <= 0) return; fq(.54, .565, .63, .565 + .075 * q, .068, "#fff4fa"); for (let k = 0; k < 4 * q; k++) fq(.55, .575 + k * .016, .6 + (k % 2) * .02, .58 + k * .016, .069, k ? "#d79bb9" : COL.reply); glow(.585, .6, .08, .16, COL.reply, .3 + q * .5); } : null);
+  add(.16, .62, "out", () => { bx(.16, .62, .04, .08, 0, .06, STEEL, COL.reply, .5); bx(.16, .57, .018, .018, .06, .02, "#b9588a", COL.reply, .5); bx(.165, .66, .02, .02, .06, .008, "#e9a9c8"); });
+  // the rest corner: a bench, a flask on the side table, the tool locker
+  for (const d of [-.12, 0, .12]) add(.49 + d, .86, "", () => { bx(.49 + d, .86, .06, .025, .022, .012, "#3a5690", GLOW, .3); bx(.49 + d, .86, .008, .02, 0, .022, DARK); });
+  add(.84, .84, "", () => { cyl(.84, .84, .035, 0, .05, STEEL, GLOW, .4); cyl(.83, .84, .01, .05, .035, "#a9c4f5"); cyl(.856, .85, .006, .05, .013, "#ffffff"); });
+  add(.84, .28, "", () => { bx(.84, .28, .035, .045, 0, .17, "#4a2036", COL.fail, .55); if (P.fu > 0) vq(0, .8755, .24, .32, .1, .15, "#7a2f36"); if (P.fv > 0) vq(1, .3255, .815, .865, .1, .115, "#a03b38"); }, (s) => { if (P.fu > 0 && s.on.fix > .1) vq(0, .8755, .24, .32, .1, .15, COL.fail); });
+  // the test lab: a rack with one lamp per test, readable from both sides
+  const COLS = PHONE ? 8 : 10, bulbs = (s, upTo) => { const t = s.test, y = -.42 + .0225 * P.fv, w = .22 / COLS; for (let k = 0; k < LAMPS; k++) { const a = .13 + (k % COLS + .5) * w, c = .185 - Math.floor(k / COLS) * .036, on = k < upTo && k < (t?.ok.length || 0); vq(1, y, a - w * .33, a + w * .33, c, c + .022, on ? (t.ok[k] ? PASS : COL.fail) : k < (t?.ok.length || 0) ? "#2c4a55" : "#142544"); } };
+  add(.24, -.42, "lab", (s) => { for (const q of [-.115, .115]) bx(.24 + q, -.42, .01, .016, 0, .06, DARK); bx(.24, -.42, .125, .02, .055, .175, "#1a3450", PASS, .5); bulbs(s, s.test?.done ? 99 : 0); s.labOf = s.test?.done ? s.test : null; },
+    (s) => { const t = s.test; if (!t) return; if (s.labOf !== t) bulbs(s, t.lit); const f = clamp(1 - (clock() - t.ts) / 20, 0, 1); glow(.24, -.42 + .03 * P.fv, .14, .2, t.fail ? COL.fail : PASS, (t.lit / (t.ok.length || 1)) * (.12 + f * .3)); });
+  // the shredder for deleted files
+  add(-.4, .28, "shred", () => { bx(-.4, .28, .05, .04, 0, .045, "#2a2438", "#ff9a8a", .5); if (P.fv > 0) for (let k = 0; k < 6; k++) vq(1, .3205, -.44 + k * .0135, -.434 + k * .0135, .004, .012 + flick(400 + k) * .024, k % 2 ? "#4f9fb6" : "#9fb6d6"); bx(-.4, .28, .045, .035, .06, .055, "#5a2f3c", "#ff9a8a", .7); fq(-.432, .273, -.368, .287, .1155, "#0a0410"); },
+    (s) => { const t = now - s.shred.t; if (t > 1.7) return; const q = clamp(t / 1.3, 0, 1), shake = Math.sin(now * 60) * .002; bx(-.4 + shake, .28, .03, .003, .115, .055 * (1 - q), COL.read, "#ffffff", .7); if (P.fv > 0) for (let k = 0; k < 7; k++) vq(1, .316, -.434 + k * .0105, -.429 + k * .0105, .045 - .04 * Math.min(1, q * 1.6) * (.6 + flick(k) * .4), .06, k % 2 ? COL.read : "#e6fdff"); glow(-.4, .28, .11, .1, COL.fail, .7 * (1 - q)); });
+  // the bell by the prompt gate
+  add(.87, -.17, "bell", () => { bx(.87, -.17, .018, .018, 0, .02, DARK, WAIT, .5); seg(.87, -.17, .02, .87, -.17, .3, "#8a7440", thin(.012, 1.4)); seg(.87, -.17, .3, .81, -.17, .3, "#8a7440", thin(.01, 1.2)); }, (s) => {
+    const w = s.wait?.length, t = s.ringT || 0, ring = w && !calm && t % 3 < 1.3 ? 1 : 0, sw = ring ? Math.sin(now * 17) * .5 : 0, x = X(.81, -.17), y = Y(.81, -.17, .3), r = px(.03), q = Math.min(1, P.sz / P.sx); see(x - r * 1.6, y - r); see(x + r * 1.6, y + r * 2.2);
+    g.save(); g.translate(x, y); g.rotate(sw); g.fillStyle = w ? WAIT : "#9a8148"; g.beginPath(); g.moveTo(-r, r * 1.5 * q); g.quadraticCurveTo(-r * .55, r * 1.2 * q, -r * .55, r * .6 * q); g.quadraticCurveTo(-r * .5, 0, 0, 0); g.quadraticCurveTo(r * .5, 0, r * .55, r * .6 * q); g.quadraticCurveTo(r * .55, r * 1.2 * q, r, r * 1.5 * q); g.closePath(); g.fill(); g.fillStyle = "rgba(255,255,255,.4)"; g.fillRect(-r * .3, r * .3 * q, r * .16, r * .8 * q); g.restore(); dot(x + sw * r * 1.6, y + r * 1.65 * q, r * .26, w ? "#fff0c0" : "#6f5d34");
+    if (w) { const p = calm ? .7 : .6 + .4 * Math.sin(now * 5); glow(.81, -.17, .26, .16, WAIT, .5 + p * .4); glow(.8, -.15, 0, .34, WAIT, .25 + p * .2, true); if (ring) { g.strokeStyle = ink(WAIT, .8); g.lineWidth = 1.4; for (let k = 0; k < 2; k++) { const z = (t * 1.6 + k / 2) % 1; g.globalAlpha = 1 - z; g.beginPath(); g.arc(x, y + r * .8, r * (1.5 + z * 2.4), -.5, .5); g.moveTo(x + Math.cos(2.64) * r * (1.5 + z * 2.4), y + r * .8 + Math.sin(2.64) * r * (1.5 + z * 2.4)); g.arc(x, y + r * .8, r * (1.5 + z * 2.4), 2.64, 3.64); g.stroke(); } g.globalAlpha = 1; } } });
+  // the crane: its mast stands inside, its arm reaches over the wall to the wagons
+  add(...CRANE, "ship", () => { bx(...CRANE, .026, .026, 0, .02, DARK, ICE, .5); for (const q of [-.008, .008]) seg(CRANE[0] + q, CRANE[1], .02, CRANE[0] + q, CRANE[1], .44, "#8c97b8", thin(.006)); g.strokeStyle = "#5d6b96"; g.lineWidth = 1; g.beginPath(); for (let c = .03; c < .43; c += .04) run([[CRANE[0] - .008, CRANE[1], c], [CRANE[0] + .008, CRANE[1], c + .04]]); g.stroke(); });
+  add(.965, .965, "prs", () => { cyl(.965, .965, .018, 0, .02, DARK, ICE, .4); seg(.965, .965, .02, .965, .965, .5, "#aebbe0", thin(.009, 1.3)); dot(X(.965, .965), Y(.965, .965, .505), thin(.012, 1.5), GOLD); });
+  for (const h of CREW.flatMap((c) => c.slice(3))) if (h[1] !== .85) add(h[0] - .0005, h[1] - .0005, "", () => cyl(h[0], h[1], .017, 0, .03, "#36549a", GLOW, .35));
+  // the two conveyors: rollers move only when something rides
+  const belt = (ax, dir, moving, col) => { const from = .48, to = 1.04, mid = .76, half = .28, n = 14, sh = moving ? (now * .3 / (2 * half) * n * dir % 1 + 1) % 1 : 0; ax ? bx(0, mid, .042, half, 0, .04, "#1a3060", col, .6) : bx(mid, 0, half, .042, 0, .04, "#1a3060", col, .6); g.strokeStyle = "rgba(140,180,255,.3)"; g.lineWidth = thin(.006); g.beginPath(); for (let k = 0; k < n; k++) { const t = lerp(from, to, (k + sh) / n); run(ax ? [[-.036, t, .041], [.036, t, .041]] : [[t, -.036, .041], [t, .036, .041]]); } g.stroke(); };
+  add(.49, 0, "in", () => belt(0, -1, false, COL.prompt), (s) => { if (s.moving) belt(0, -1, true, COL.prompt); }); add(0, .49, "out", () => belt(1, 1, false, COL.reply), (s) => { if (s.out.length) belt(1, 1, true, COL.reply); });
+  // the thinking engine: gears, pistons, a lit core
+  const gear = (c, r, n, t, hex, ea) => { g.beginPath(); for (let k = 0; k < n * 4; k++) { const q = (k + .5) / (n * 4) * 6.2832 + t, rr = k % 4 < 2 ? r : r * .82, a = Math.cos(q) * rr, b = Math.sin(q) * rr, x = X(a, b), y = Y(a, b, c); k ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); g.fillStyle = hex; g.fill(); if (ea) { g.strokeStyle = ink(GLOW, ea); g.lineWidth = 1; g.stroke(); } };
+  const PISTONS = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => ({ a: a * .15, b: b * .15, ph: (a + b * 2) * 1.1 }));
+  add(0, 0, "core", () => bx(0, 0, .19, .19, 0, .03, "#234284", GLOW, .75), (s, on, wall) => {
+    const z = s.spin, p = s.pulse, tk = M.think != null ? clamp((wall - M.think) / 30, .25, 1) : 0, beat = .5 + .5 * Math.sin(now * (2 + 4 * z)), g0 = .16 + z * (.5 + tk * .35) + p * .3, e = .3 + z * .4;
+    const piston = (o) => { const t = .5 + .5 * Math.sin(s.turn * 5 + o.ph); cyl(o.a, o.b, .026, .03, .1, STEEL, GLOW, .5); cyl(o.a, o.b, .012, .13, .02 + t * .06, "#a9c0ea"); cyl(o.a, o.b, .024, .15 + t * .06, .022, "#5b86d4", GLOW, .7); };
+    glow(0, 0, 0, .5, BLUE, .12 + g0 * .3, true); PISTONS.sort((o, q) => (o.a - q.a) * (P.c + P.s) + (o.b - q.b) * (P.c - P.s)); piston(PISTONS[0]); piston(PISTONS[1]);
+    gear(.034, .172, 18, s.turn * .7, "#16305f"); gear(.042, .172, 18, s.turn * .7, "#3560b0", e); gear(.052, .115, 12, -s.turn * 1.3, "#1a3568"); gear(.06, .115, 12, -s.turn * 1.3, "#4a7acb", e); cyl(0, 0, .07, .06, .02, STEEL, GLOW, .7);
+    const x = X(0, 0), y0 = Y(0, 0, .08), y1 = Y(0, 0, .27), rx = px(.05) * 1.414, ry = rx * P.sy / P.sx; // the glass core
+    g.fillStyle = ink("#5fa8ff", .22 + g0 * .4); g.beginPath(); g.ellipse(x, y0, rx, ry, 0, 0, Math.PI); g.lineTo(x - rx, y1); g.ellipse(x, y1, rx, ry, 0, Math.PI, 0); g.closePath(); g.fill(); glow(0, 0, .175, .13 + z * .05 * beat, "#bfe0ff", .2 + g0 * .8); glow(0, 0, .175, .26, BLUE, g0 * .7);
+    if (z > .1) { g.strokeStyle = ink("#ffffff", z * .9); g.lineWidth = thin(.006); g.beginPath(); for (let k = 0; k < 2; k++) for (let i = 0; i <= 6; i++) { const y = lerp(y0, y1, i / 6), d = i % 6 ? (flick(k * 9 + i + Math.floor(now * 14) * 13) - .5) * rx * 1.3 : 0; i ? g.lineTo(x + d, y) : g.moveTo(x + d, y); } g.stroke(); }
+    g.strokeStyle = "rgba(210,232,255,.5)"; g.lineWidth = 1; g.beginPath(); g.moveTo(x - rx, y0); g.lineTo(x - rx, y1); g.moveTo(x + rx, y0); g.lineTo(x + rx, y1); for (const c of [.14, .21]) { const y = Y(0, 0, c); g.moveTo(x + rx, y); g.ellipse(x, y, rx, ry, 0, 0, Math.PI); } g.stroke();
+    cyl(0, 0, .062, .27, .03, "#3560b0", "#ffffff", .7); gear(.315, .05, 8, s.turn * 2, "#5b8ee0", e); cyl(0, 0, .02, .315, .03 + beat * z * .012, "#a9ccff", "#ffffff", .8); piston(PISTONS[2]); piston(PISTONS[3]); });
+  // the four walls, sorted in as pieces of their own
+  let opened = 1; const WALLS = [[0, -1, 0], [0, 1, 1], [1, -1, 2], [1, 1, 3]].map(([ax, side, i]) => { const w = { a: 0, b: 0, id: "", d: 0, wall: [ax, side], draw: (s) => wallRun(ax, side, lerp(LOW, HIGH, wh[i]) * opened + .001, s.hour) }; still.push(w); return w; });
 
-  function belts(s) { // the two conveyors: rollers move only when something rides
-    const belt = (ax, from, to, dir, moving, col) => { const mid = (from + to) / 2, half = (to - from) / 2; ax ? bx(0, mid, .042, half, 0, .04, "#1a3060", col, .6) : bx(mid, 0, half, .042, 0, .04, "#1a3060", col, .6); const n = 14, sh = moving ? (now * .3 / (2 * half) * n * dir) % 1 : 0; for (let k = 0; k < n; k++) { const t = lerp(from, to, ((k + sh + 1) % n) / n); line(ax ? [[-.036, t, .041], [.036, t, .041]] : [[t, -.036, .041], [t, .036, .041]], "rgba(140,180,255,.3)", Math.max(1, px(.006))); } };
-    belt(0, .48, 1.04, -1, s.moving, COL.prompt); belt(1, .48, 1.04, 1, s.out.length, COL.reply);
+  // ---------- things that move outside: the train, the crane's arm, fans, pennants
+  const BOXES = ["#dfeaff", "#9fd0ff", "#c3b4ff", "#ffdca0"], carOf = (i) => HALT - .165 - i * GAP, slotOn = (k) => [Math.floor(k % 8 / 2), k % 2 ? .031 : -.031, k > 7 ? 1 : 0];
+  const load = (x) => BOXES[(x.c.br.row || 0) % 4]; // a colour per branch
+  function hides(a, b) { // the far wall stands in front of this car (its top is lower than the wall's edge, and it is not in the gate)
+    const da = -P.fu * a, db = -P.fv * b; if (da < .95 && db < .95) return false; const u = da >= .95 ? xb : xa, v = da >= .95 ? xa : xb, off = .2, side = Math.abs(u) > 1e-6 ? off * Math.abs(v / u) : 9, at = da >= .95 ? Math.abs(b) : Math.abs(a); return side < 1 && Math.min(da, db) < .95 && at > .32 && off * Math.abs(da >= .95 ? ya : yb) + side * Math.abs(da >= .95 ? yb : ya) + .16 * zc < HIGH * zc;
   }
-  const crateAt = (a, b, c, r, hex, edge) => { bx(a, b, r, r, c, r * 1.7, hex, edge, .9); };
-  function engine(s, wall) { // the thinking engine: gears, pistons, a lit core
-    const z = s.spin, p = s.pulse, tk = M.think != null ? clamp((wall - M.think) / 30, .25, 1) : 0, beat = .5 + .5 * Math.sin(now * (2 + 4 * z)), g0 = .16 + z * (.5 + tk * .35) + p * .3;
-    glow(0, 0, 0, .55, BLUE, .25 + g0 * .4, true); bx(0, 0, .19, .19, 0, .03, "#234284", GLOW, .75);
-    const gear = (a, b, c, r, n, t, hex) => { g.beginPath(); for (let k = 0; k < n * 4; k++) { const q = (k + .5) / (n * 4) * 6.2832 + t, rr = k % 4 < 2 ? r : r * .82, v = pt(a + Math.cos(q) * rr, b + Math.sin(q) * rr, c); k ? g.lineTo(...v) : g.moveTo(...v); } g.closePath(); g.fillStyle = hex; g.fill(); g.strokeStyle = rgba(GLOW, .5 + z * .3); g.lineWidth = 1; g.stroke(); };
-    for (const [da, db] of [[-1, -1], [1, -1], [-1, 1], [1, 1]].sort((x, y) => depth({ u: x[0], v: x[1] }) - depth({ u: y[0], v: y[1] })).slice(0, 2)) piston(da, db);
-    gear(0, 0, .034, .172, 18, s.turn * .7, "#16305f"); gear(0, 0, .042, .172, 18, s.turn * .7, "#3560b0"); gear(0, 0, .052, .115, 12, -s.turn * 1.3, "#1a3568"); gear(0, 0, .06, .115, 12, -s.turn * 1.3, "#4a7acb");
-    cyl(0, 0, .07, .06, .02, STEEL, GLOW, .7);
-    const [x, y0] = pt(0, 0, .08), y1 = pt(0, 0, .27)[1], rx = px(.05) * 1.414, ry = rx * P.sy / P.sx; // the glass core
-    g.fillStyle = rgba("#5fa8ff", .22 + g0 * .4); g.beginPath(); g.ellipse(x, y0, rx, ry, 0, 0, Math.PI); g.lineTo(x - rx, y1); g.ellipse(x, y1, rx, ry, 0, Math.PI, 0); g.closePath(); g.fill(); glow(0, 0, .175, .13 + z * .05 * beat, "#bfe0ff", .2 + g0 * .8); glow(0, 0, .175, .3, BLUE, g0 * .7);
-    if (z > .1) { g.strokeStyle = `rgba(255,255,255,${z * .9})`; g.lineWidth = Math.max(1, px(.006)); for (let k = 0; k < 2; k++) { g.beginPath(); for (let i = 0; i <= 6; i++) { const y = lerp(y0, y1, i / 6), d = i % 6 ? (flick(k + "z" + i + Math.floor(now * 14)) - .5) * rx * 1.3 : 0; i ? g.lineTo(x + d, y) : g.moveTo(x + d, y); } g.stroke(); } }
-    g.strokeStyle = "rgba(210,232,255,.5)"; g.lineWidth = 1; g.beginPath(); g.moveTo(x - rx, y0); g.lineTo(x - rx, y1); g.moveTo(x + rx, y0); g.lineTo(x + rx, y1); g.stroke(); for (const c of [.14, .21]) { const y = pt(0, 0, c)[1]; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI); g.stroke(); }
-    cyl(0, 0, .062, .27, .03, "#3560b0", "#ffffff", .7); gear(0, 0, .315, .05, 8, s.turn * 2, "#5b8ee0"); cyl(0, 0, .02, .315, .03 + beat * z * .012, "#a9ccff", "#ffffff", .8);
-    for (const [da, db] of [[-1, -1], [1, -1], [-1, 1], [1, 1]].sort((x, y) => depth({ u: x[0], v: x[1] }) - depth({ u: y[0], v: y[1] })).slice(2)) piston(da, db);
-    function piston(da, db) { const a = da * .15, b = db * .15, t = .5 + .5 * Math.sin(s.turn * 5 + (da + db * 2) * 1.1); cyl(a, b, .026, .03, .1, STEEL, GLOW, .5); cyl(a, b, .012, .13, .02 + t * .06, "#a9c0ea"); cyl(a, b, .024, .15 + t * .06, .022, "#5b86d4", GLOW, .7); }
+  function drawCar(o, s) { // i = -1 is the engine
+    const i = o.i, a = o.a, b = o.b, da = o.da, db = o.db;
+    for (const q of [-.6, .6]) for (const w of [-1, 1]) { const l = .045, u = a + da * l * q * 1.7 - db * .036 * w, v = b + db * l * q * 1.7 + da * .036 * w; dot(X(u, v), Y(u, v, .014), thin(.013, 1.4), "#0a1228"); }
+    if (i < 0) { block(a, b, da, db, .072, .036, .018, .022, "#31508f", GOLD, .7); block(a + da * .018, b + db * .018, da, db, .05, .026, .04, .036, "#3d6cc0", GLOW, .6); const back = (-da * (ya) - db * yb) < 0, cab = () => { block(a - da * .045, b - db * .045, da, db, .024, .034, .04, .07, "#2a4a92", GOLD, .7); block(a - da * .045, b - db * .045, da, db, .03, .04, .11, .008, "#c79a45", "#fff0c8", .6); }, front = () => { cyl(a + da * .045, b + db * .045, .011, .076, .034, "#c79a45", "#fff0c8", .7); }; if (back) { cab(); front(); } else { front(); cab(); } glow(a + da * .08, b + db * .08, .05, .07, "#fff3cf", s.train.go ? .9 : .3); return; }
+    block(a, b, da, db, .068, .036, .018, .014, "#2c3f74", ICE, .55);
+    const L = s.cargo.filter((x) => x.on === 2 && x.slot != null && slotOn(x.slot)[0] === i).map((x) => { const q = slotOn(x.slot); return { x, q, k: q[1] * (da * ya + db * yb) + q[2] * 9 }; }).sort((x, y) => x.k - y.k);
+    for (const { x, q } of L) { const f = x.fly || 0; g.globalAlpha = 1 - f; block(a + da * q[1], b + db * q[1], da, db, .028, .031, .033 + q[2] * .046 + f * f * .5, .044, load(x), "#ffffff", .7); g.globalAlpha = 1; if (f > 0) glow(a, b, .1 + f * f * .5, .12, ICE, (1 - f) * .8); }
   }
-
+  const cars = Array.from({ length: CARS + 1 }, (_, i) => ({ i: i - 1, a: 0, b: 0, da: 1, db: 0 }));
+  function arm(s) { // from the pad to the wagon: lift, swing, let down
+    const tr = s.train, x = s.lift[0], q = x && !tr.go ? tr.lift : 0, slot = x ? (() => { for (let k = 0; k < SLOTS; k++) if (!s.cargo.some((o) => o.slot === k)) return k; return 0; })() : 0, sl = slotOn(slot), to = x ? carOf(sl[0]) + sl[1] - T + RR : .62, [ca, cb] = CRANE;
+    const w = x ? ease(clamp((q - .35) / .35, 0, 1)) : 1, a0 = PAD[0] - ca, b0 = PAD[1] - cb, a1 = to - ca, b1 = T - cb, t0 = Math.atan2(b0, a0), t1 = Math.atan2(b1, a1), want = t0 + (t1 - t0) * w, r = lerp(Math.hypot(a0, b0), Math.hypot(a1, b1), w), hook = !x ? .34 : q < .12 ? lerp(.3, .06, q / .12) : q < .35 ? lerp(.06, .32, ease((q - .12) / .23)) : q < .72 ? .32 : lerp(.32, .09 + sl[2] * .046, ease((q - .72) / .28));
+    s.jib = s.jib == null ? want : s.jib + (want - s.jib) * (x && q > .12 ? 1 : .08); const c = Math.cos(s.jib), n = Math.sin(s.jib), J = .52, steel = "#c79a45", z = .44, ha = ca + c * r, hb = cb + n * r;
+    seg(ca - c * .09, cb - n * .09, z, ca + c * J, cb + n * J, z, steel, thin(.013, 1.6)); seg(ca, cb, z + .05, ca + c * J * .9, cb + n * J * .9, z, "#8a7440"); seg(ca, cb, z + .05, ca - c * .08, cb - n * .08, z, "#8a7440"); seg(ca, cb, z, ca, cb, z + .05, steel, thin(.009, 1.2)); bx(ca - c * .085, cb - n * .085, .018, .018, z - .035, .035, "#4a5a8a", ICE, .4);
+    const out = hb > .95 && P.fv < 0; if (out && hook < .36) return; seg(ha, hb, z, ha, hb, hook + .05, "#dfe8fb", 1); dot(X(ha, hb), Y(ha, hb, hook + .05), thin(.008, 1.3), steel); if (x && q > .12) block(ha, hb, 1, 0, .028, .031, hook, .044, load(x), "#ffffff", .8);
+  }
+  function drawFan(f) { // a background command: it turns until the command ends
+    const [a, b] = fanAt(f.i), k = f.k, r = .044 * Math.min(1, .3 + k), x = X(a, b), h = .055, y = Y(a, b, h), rx = r * kx * 1.414, q = P.sy / P.sx; cyl(a, b, r, 0, h, "#3a3a5c", COL.shell, .8); g.fillStyle = "#0a1022"; g.beginPath(); g.ellipse(x, y, rx * .84, rx * .84 * q, 0, 0, 7); g.fill();
+    g.save(); g.translate(x, y); g.scale(1, q); g.rotate(calm ? .4 : f.t); g.fillStyle = f.runs ? "#ffd98a" : "#7a6a48"; g.beginPath(); for (let i = 0; i < 4; i++) { const t = i * 1.5708, z = rx * .78; g.moveTo(0, 0); g.quadraticCurveTo(Math.cos(t + .2) * z * .8, Math.sin(t + .2) * z * .8, Math.cos(t + .55) * z, Math.sin(t + .55) * z); g.lineTo(Math.cos(t + .95) * z * .85, Math.sin(t + .95) * z * .85); g.closePath(); } g.fill(); g.fillStyle = COL.shell; g.beginPath(); g.arc(0, 0, rx * .16, 0, 7); g.fill(); g.restore(); glow(a, b, h, .09, COL.shell, k * .45);
+  }
+  const PRCOL = { open: COL.agent, merged: MERGED, closed: COL.fail };
+  function pennants() { // the pull requests on the mast, the newest on top
+    const L = ofYou().pr || []; for (let i = 0; i < Math.min(6, L.length); i++) { const o = L[L.length - 1 - i], c = .485 - i * .052, x = X(.965, .965), y = Y(.965, .965, c), w = px(.1), h = .036 * zc, t = calm ? 0 : now * 3 + i; const y1 = Math.sin(t) * h * .16, y2 = Math.sin(t - 1.2) * h * .3; g.fillStyle = PRCOL[o.st] || COL.agent; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + w * .5, y + y1, x + w, y + h * .4 + y2); g.quadraticCurveTo(x + w * .5, y + h + y1, x, y + h); g.closePath(); g.fill(); see(x, y - h * .4); see(x + w, y + h * 1.4); g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(x, y, Math.max(1, w * .06), h); if (h > 7) { g.fillStyle = "#07122a"; g.font = font(h * .62); g.textAlign = "left"; g.fillText(oneLine("#" + (o.n ?? ""), 5), x + w * .12, y + h * .72 + y1 * .5); } }
+  }
   // ---------- one worker, drawn upright: small body, big head, a helmet in the colour of the job
+  const STRIPES = [5, 25, 100], stripes = (s, w) => { const n = w.agent ? 0 : s.log[w.r]?.n || 0; return STRIPES.filter((x) => n >= x).length; }; // earned with jobs done
   function draw1(w) {
-    if (w.away || w.sc <= .02) return; const seat = (w.pose === "sit" || w.pose === "sleep") && !w.path, U = Math.max(P.sz, P.sx * .55) * F * (P.narrow ? .0155 : .0125) * w.sc;
+    if (w.away || w.sc <= .02) return; const seat = (w.pose === "sit" || w.pose === "sleep") && !w.path, U = Math.max(zc, kx * .55) * (P.narrow ? .0155 : .0125) * w.sc;
     let a = w.a, b = w.b; if (w.path) { a -= w.fb * .012; b += w.fa * .012; } // keep to one side, so two can pass
-    const [X, Y] = pt(a, b, 0); if (X < -40 || X > W + 40 || Y < -40 || Y > H + 60) return;
+    const [X, Y] = pt(a, b, 0); if (X < -40 || X > W + 40 || Y < -40 || Y > H + 60) { w.sx = null; return; } see(X - 5.5 * U, Y - 15 * U); see(X + 5.5 * U, Y + 2.6 * U);
     const q = pt(a + w.fa * .1, b + w.fb * .1, 0), fl = Math.hypot(q[0] - X, (q[1] - Y) * P.sx / P.sy) || 1, fx = (q[0] - X) / fl, fy = (q[1] - Y) * P.sx / P.sy / fl, front = fy > -.2; w.sx = X; w.sy = Y - 5 * U;
-    const walking = !!w.path, ph = w.walk * 42, bob = walking ? Math.abs(Math.sin(ph)) * .5 * U : w.pose === "cheer" ? Math.abs(Math.sin(now * 9 + w.ph)) * 2.2 * U : Math.sin(now * 2 + w.ph) * .08 * U, lift = seat ? P.sz * F * .03 - 1.4 * U : 0, y = Y - bob - lift, x = X, t = now * 7 + w.ph;
-    const suit = w.agent ? "#3d7a68" : "#4668b4", dark = w.agent ? "#234a42" : "#2a4180", ink = "#040a1a";
+    const walking = !!w.path, ph = w.walk * 42, bob = walking ? Math.abs(Math.sin(ph)) * .5 * U : w.pose === "cheer" ? Math.abs(Math.sin(now * 9 + w.ph)) * 2.2 * U : Math.sin(now * 2 + w.ph) * .08 * U, lift = seat ? zc * .03 - 1.4 * U : 0, y = Y - bob - lift, x = X, t = now * 7 + w.ph;
+    const suit = w.agent ? "#3d7a68" : "#4668b4", dark = w.agent ? "#234a42" : "#2a4180", rim = "#040a1a";
     g.fillStyle = "rgba(0,3,12,.5)"; g.beginPath(); g.ellipse(X, Y, 2.5 * U, 2.5 * U * Math.max(.4, P.sy / P.sx), 0, 0, 7); g.fill(); g.lineCap = "round"; g.lineJoin = "round";
-    const limb = (x0, y0, x1, y1, x2, y2, col, lw) => { g.strokeStyle = ink; g.lineWidth = lw + .7 * U; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.lineTo(x2, y2); g.stroke(); g.strokeStyle = col; g.lineWidth = lw; g.stroke(); };
+    const limb = (x0, y0, x1, y1, x2, y2, col, lw) => { g.strokeStyle = rim; g.lineWidth = lw + .7 * U; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.lineTo(x2, y2); g.stroke(); g.strokeStyle = col; g.lineWidth = lw; g.stroke(); };
     // legs
     for (const z of [-1, 1]) { const sw = walking ? Math.sin(ph + (z > 0 ? 3.14 : 0)) : 0, hx = x + z * .75 * U * (Math.abs(fy) * .6 + .5), hy = y - 3 * U; if (seat) limb(hx, hy, hx + fx * 2 * U, hy + (fy * .6 + .5) * U, hx + fx * 2.1 * U, hy + (fy * .6 + 2.3) * U, dark, 1.2 * U); else { const ex = hx + fx * sw * 1.5 * U, ey = Y - .3 * U + fy * sw * .8 * U - Math.max(0, walking ? Math.cos(ph + (z > 0 ? 3.14 : 0)) : 0) * .9 * U - (w.pose === "cheer" ? bob * .7 : 0); limb(hx, hy, (hx + ex) / 2 + fx * .3 * U, (hy + ey) / 2, ex, ey, dark, 1.25 * U); } }
     const arms = () => {
@@ -2265,78 +2520,184 @@ MODS.push({
     };
     if (!front) arms();
     // body with a vest in the role's colour
-    g.beginPath(); g.moveTo(x - 1.5 * U, y - 2.8 * U); g.lineTo(x - 1.75 * U, y - 5.8 * U); g.quadraticCurveTo(x - 1.6 * U, y - 6.9 * U, x, y - 6.9 * U); g.quadraticCurveTo(x + 1.6 * U, y - 6.9 * U, x + 1.75 * U, y - 5.8 * U); g.lineTo(x + 1.5 * U, y - 2.8 * U); g.quadraticCurveTo(x, y - 2.2 * U, x - 1.5 * U, y - 2.8 * U); g.closePath(); g.strokeStyle = ink; g.lineWidth = .7 * U; g.stroke(); g.fillStyle = suit; g.fill();
+    g.beginPath(); g.moveTo(x - 1.5 * U, y - 2.8 * U); g.lineTo(x - 1.75 * U, y - 5.8 * U); g.quadraticCurveTo(x - 1.6 * U, y - 6.9 * U, x, y - 6.9 * U); g.quadraticCurveTo(x + 1.6 * U, y - 6.9 * U, x + 1.75 * U, y - 5.8 * U); g.lineTo(x + 1.5 * U, y - 2.8 * U); g.quadraticCurveTo(x, y - 2.2 * U, x - 1.5 * U, y - 2.8 * U); g.closePath(); g.strokeStyle = rim; g.lineWidth = .7 * U; g.stroke(); g.fillStyle = suit; g.fill();
     g.fillStyle = w.col; g.globalAlpha = .92; g.fillRect(x - 1.62 * U, y - 5.1 * U, 3.24 * U, .75 * U); if (front) { g.fillRect(x - 1.15 * U, y - 6.7 * U, .55 * U, 1.8 * U); g.fillRect(x + .6 * U, y - 6.7 * U, .55 * U, 1.8 * U); } g.globalAlpha = 1; g.fillStyle = "rgba(2,8,28,.28)"; g.fillRect(x + .5 * U, y - 6.3 * U, 1.1 * U, 3.7 * U);
     // head and helmet
     const nod = w.pose === "sleep" ? .5 * U + Math.sin(now * 1.4 + w.ph) * .15 * U : 0, hx = x + fx * (.25 * U + nod), hy = y - 8.3 * U + nod, r = 1.85 * U;
-    g.beginPath(); g.arc(hx, hy, r, 0, 7); g.strokeStyle = ink; g.lineWidth = .7 * U; g.stroke(); g.fillStyle = front ? w.skin : mix(w.skin, .72); g.fill();
+    g.beginPath(); g.arc(hx, hy, r, 0, 7); g.strokeStyle = rim; g.lineWidth = .7 * U; g.stroke(); g.fillStyle = front ? w.skin : (w.nape = w.nape || mix(w.skin, .72)); g.fill();
     if (front) { g.fillStyle = "#101a33"; if (w.pose === "sleep" || (now * .31 + w.ph) % 1 < .03) { g.fillRect(hx + fx * .7 * U - .95 * U, hy + .45 * U, .6 * U, .2 * U); g.fillRect(hx + fx * .7 * U + .35 * U, hy + .45 * U, .6 * U, .2 * U); } else for (const z of [-1, 1]) { g.beginPath(); g.arc(hx + fx * .75 * U + z * .62 * U * (1 - Math.abs(fx) * .35), hy + .45 * U, .27 * U, 0, 7); g.fill(); } }
-    g.beginPath(); g.arc(hx, hy - .1 * U, r * 1.08, Math.PI * 1.02, Math.PI * 1.98); g.closePath(); g.strokeStyle = ink; g.lineWidth = .6 * U; g.stroke(); g.fillStyle = w.col; g.fill();
+    g.beginPath(); g.arc(hx, hy - .1 * U, r * 1.08, Math.PI * 1.02, Math.PI * 1.98); g.closePath(); g.strokeStyle = rim; g.lineWidth = .6 * U; g.stroke(); g.fillStyle = w.col; g.fill();
     g.strokeStyle = w.col; g.lineWidth = .6 * U; g.beginPath(); g.moveTo(hx - r * 1.1 + fx * .7 * U, hy - .15 * U + (front ? .15 : -.05) * U); g.lineTo(hx + r * 1.1 + fx * .7 * U, hy - .15 * U + (front ? .15 : -.05) * U); g.stroke(); g.fillStyle = "rgba(255,255,255,.5)"; g.beginPath(); g.arc(hx - .7 * U, hy - 1.15 * U, .42 * U, 0, 7); g.fill();
+    if (w.rank) { g.fillStyle = w.col === "#ffffff" || w.col === ICE || w.col === "#e8f3ff" || w.col === "#ffe3f1" ? "#31508f" : "#ffffff"; for (let i = 0; i < w.rank; i++) g.fillRect(hx + (i - (w.rank - 1) / 2) * .8 * U - .22 * U, hy - 1.55 * U, .44 * U, .95 * U); }
     if (front) arms(); g.lineCap = "butt"; g.lineJoin = "miter";
-    if (w.pose === "sleep") for (let k = 0; k < 2; k++) { const z = (now * .35 + w.ph + k * .5) % 1; g.fillStyle = `rgba(170,205,255,${Math.sin(z * 3.14) * .8})`; g.font = `${(1.8 + z * 1.6) * U}px ui-monospace,monospace`; g.textAlign = "center"; g.fillText("z", x + (2 + z * 1.6) * U, y - (10 + z * 3.5) * U); }
+    if (w.pose === "sleep") for (let k = 0; k < 2; k++) { const z = (now * .35 + w.ph + k * .5) % 1; g.fillStyle = ink("#aacdff", Math.sin(z * 3.14) * .8); g.font = font((1.8 + z * 1.6) * U); g.textAlign = "center"; g.fillText("z", x + (2 + z * 1.6) * U, y - (10 + z * 3.5) * U); }
   }
   function item(c, x, y, U, fx) { // what the hands hold
     const cube = (x, y, r, top, l, d) => { quad([x, y - r * 1.5], [x + r, y - r], [x, y - r * .5], [x - r, y - r], top); quad([x - r, y - r], [x, y - r * .5], [x, y + r * .6], [x - r, y + r * .1], l); quad([x + r, y - r], [x, y - r * .5], [x, y + r * .6], [x + r, y + r * .1], d); };
     const shine = (col, r, al) => { g.globalCompositeOperation = "lighter"; g.globalAlpha = al; g.drawImage(glowOf(col), x - r * U, y - r * U, r * 2 * U, r * 2 * U); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; };
     const sheet = (dx, dy, w, h, col, edge) => { g.fillStyle = col; g.strokeStyle = "#040a1a"; g.lineWidth = .3 * U; g.beginPath(); g.rect(x + (dx - w / 2) * U, y + (dy - h) * U, w * U, h * U); g.fill(); g.stroke(); if (edge) { g.fillStyle = edge; for (let k = 0; k < 3; k++) g.fillRect(x + (dx - w / 2 + .45) * U, y + (dy - h + .6 + k * .75) * U, (w - (k === 2 ? 1.8 : .9)) * U, .3 * U); } };
-    if (c.k === "crate") for (let i = 0; i < Math.min(3, c.n); i++) cube(x, y - i * 1.75 * U, 1.65 * U, "#8dbbff", "#3f78d8", "#2a57ad");
-    else if (c.k === "folder" || c.k === "sheet" || c.k === "report") { const col = c.k === "folder" ? COL.read : c.k === "sheet" ? COL.write : COL.agent; shine(col, 4, .45); g.fillStyle = mix(col, .65); g.fillRect(x - 1.7 * U, y - 2.9 * U, 1.5 * U, .8 * U); sheet(0, .3, 3.5, 2.7, col); g.fillStyle = "rgba(255,255,255,.55)"; g.fillRect(x - 1.2 * U, y - 1.5 * U, 2.4 * U, .35 * U); }
+    if (c.k === "cargo") for (let i = 0; i < Math.min(3, c.n); i++) cube(x, y - i * 1.75 * U, 1.65 * U, "#ffffff", "#b9cbea", "#8095c0");
+    else if (c.k === "cube") { shine("#bfe0ff", 8, .9); cube(x, y, 1.5 * U, "#ffffff", "#bfe0ff", "#7fb4ff"); shine("#ffffff", 4, .7); }
+    else if (c.k === "crate") for (let i = 0; i < Math.min(3, c.n); i++) cube(x, y - i * 1.75 * U, 1.65 * U, "#8dbbff", "#3f78d8", "#2a57ad");
+    else if (c.k === "folder" || c.k === "sheet" || c.k === "report") { const col = c.dead ? COL.fail : c.k === "folder" ? COL.read : c.k === "sheet" ? COL.write : COL.agent; shine(col, 4, .45); g.fillStyle = mix(col, .65); g.fillRect(x - 1.7 * U, y - 2.9 * U, 1.5 * U, .8 * U); sheet(0, .3, 3.5, 2.7, col); g.fillStyle = "rgba(255,255,255,.55)"; g.fillRect(x - 1.2 * U, y - 1.5 * U, 2.4 * U, .35 * U);
+      if (c.size && c.size.add + c.size.del) { const f = Math.max(8, 2.2 * U); g.font = font(f); g.strokeStyle = "rgba(2,7,20,.85)"; g.lineWidth = 2.5; const a = "+" + c.size.add, d = "−" + c.size.del, yy = y - 7.6 * U; g.textAlign = "right"; g.strokeText(a, x - 1, yy); g.fillStyle = PASS; g.fillText(a, x - 1, yy); g.textAlign = "left"; g.strokeText(d, x + 3, yy); g.fillStyle = "#ff8a7a"; g.fillText(d, x + 3, yy); see(x - f * 3, yy - f); see(x + f * 3, yy); } }
     else if (c.k === "slip") sheet(0, .2, 2.2, 2.9, "#eaf2ff", "#6d8ec9");
     else if (c.k === "sheets") { sheet(.4, -.1, 2.5, 2.9, "#d889ae"); sheet(0, .2, 2.5, 2.9, "#ffd3e6", COL.reply); }
-    else if (c.k === "slips") { const n = Math.min(P.narrow ? 6 : 9, c.n || 0); if (n) shine(COL.read, 4.5, .45); for (let i = 0; i < n; i++) { const t = (i - (n - 1) / 2) * .26; g.save(); g.translate(x, y + .8 * U); g.rotate(t); g.fillStyle = i % 2 ? "#8ff0ff" : COL.read; g.strokeStyle = "#04202c"; g.lineWidth = .25 * U; g.beginPath(); g.rect(-.6 * U, -4 * U, 1.2 * U, 2.8 * U); g.fill(); g.stroke(); g.restore(); } if (c.n > 1) { g.fillStyle = "#e6fdff"; g.font = `${Math.max(8, 2.6 * U)}px ui-monospace,monospace`; g.textAlign = "center"; g.fillText(String(c.n), x, y - 4.2 * U); } }
+    else if (c.k === "slips") { const n = Math.min(P.narrow ? 6 : 9, c.n || 0); if (n) shine(COL.read, 4.5, .45); for (let i = 0; i < n; i++) { const t = (i - (n - 1) / 2) * .26; g.save(); g.translate(x, y + .8 * U); g.rotate(t); g.fillStyle = i % 2 ? "#8ff0ff" : COL.read; g.strokeStyle = "#04202c"; g.lineWidth = .25 * U; g.beginPath(); g.rect(-.6 * U, -4 * U, 1.2 * U, 2.8 * U); g.fill(); g.stroke(); g.restore(); } if (c.n > 1) { g.fillStyle = "#e6fdff"; g.font = font(Math.max(8, 2.6 * U)); g.textAlign = "center"; g.fillText(String(c.n), x, y - 4.2 * U); } }
     else if (c.k === "page") { shine(COL.reply, 7, .7); sheet(0, .6, 3.8, 4.6, "#fff4fa", COL.reply); }
     else if (c.k === "lamp") { shine(COL.search, 9, .65); shine("#ffffff", 3, .8); g.fillStyle = "#eafff8"; g.fillRect(x - .6 * U, y - .2 * U, 1.2 * U, 1.5 * U); g.strokeStyle = COL.search; g.lineWidth = .35 * U; g.strokeRect(x - .8 * U, y - .3 * U, 1.6 * U, 1.8 * U); }
     else if (c.k === "tool") { g.strokeStyle = "#dfe8fb"; g.lineWidth = .7 * U; g.beginPath(); g.moveTo(x - fx * .6 * U, y + .8 * U); g.lineTo(x + fx * 1.2 * U + .3 * U, y - 1.7 * U); g.stroke(); g.beginPath(); g.arc(x + fx * 1.4 * U + .4 * U, y - 2.3 * U, .8 * U, -.6, 3.9); g.stroke(); }
   }
 
-  // ---------- one frame of the inside
-  function interior(k, dt, wall) {
-    const s = step(dt, wall); if (!s) return;
-    const far = [P.fu > 0 ? 1 : 0, P.fu > 0 ? 0 : 1, P.fv > 0 ? 1 : 0, P.fv > 0 ? 0 : 1]; far.forEach((t, i) => { wh[i] += (t - wh[i]) * Math.min(1, dt * 7); if (Math.abs(t - wh[i]) < .01) wh[i] = t; });
-    const hc = hall.getContext("2d"), open = k < 1, key = [cam.yaw, cam.tilt, cam.zoom, cam.px, cam.py, W, H, ...wh].map((x) => x.toFixed(4)).join();
-    if (hall.width !== cv.width || hall.height !== cv.height) { hall.width = cv.width; hall.height = cv.height; hallKey = ""; }
-    if (open || key !== hallKey) { hallKey = open ? "" : key; hc.setTransform(DPR, 0, 0, DPR, 0, 0); hc.clearRect(0, 0, W, H); g = hc; floor(); backWalls(k); }
-    if (!open) { g = ctx; ctx.drawImage(hall, 0, 0, W, H); } else g = hc; // while it opens, the whole hall is one picture that fades in
-    signs(s, wall);
-    for (const id of ["read", "shell", "mcp", "skill", "web"]) glow(ST[id].at[0], ST[id].at[1] + (id === "shell" ? .2 : 0), 0, .34, ST[id].col, .06 + (s.on[id] || 0) * .24, true);
-    belts(s);
-    const d = (a, b) => (a * P.c - b * P.s) + (a * P.s + b * P.c), list = [];
-    for (const p of PIECES) list.push([d(p.a, p.b), p.draw, s]); for (const p of STOOLS) list.push([d(p.a, p.b), p.draw, s]); list.push([d(0, 0), engine, s]);
-    for (const w of s.men) list.push([d(w.a, w.b) + .004, draw1, w]);
-    for (const c of s.belt) list.push([d(c.a, 0), () => crateAt(c.a, 0, .042, .026, "#5a9bff", "#cfe3ff")]);
-    for (const c of s.out) list.push([d(0, c.b), () => { const f = clamp((1.5 - c.b) / .35, 0, 1); g.globalAlpha = f; if (c.k === "page") { bx(0, c.b, .032, .004, .045, .085, "#fff4fa", COL.reply, .9); g.globalAlpha = 1; glow(0, c.b, .08, .15, COL.reply, .7 * f); } else { crateAt(0, c.b, .042, .022, COL.reply, "#ffe0ee"); fq(-.005, c.b - .022, .005, c.b + .022, .08, "#fff0f7"); } g.globalAlpha = 1; }]);
-    list.sort((x, y) => x[0] - y[0]); for (const [, f, x] of list) f(x, wall);
-    g.globalCompositeOperation = "lighter"; for (const p of s.bits) { const [x, y] = pt(p.a, p.b, p.c), f = 1 - p.t / p.dur, big = p.size > 2; g.fillStyle = rgba(p.col, big ? f * .16 : f); g.beginPath(); g.arc(x, y, Math.max(.7, px(.0035) * p.size * (big ? 1.6 - f * .6 : f + .3)), 0, 7); g.fill(); } g.globalCompositeOperation = "source-over";
-    frontWalls(k); labels(s);
-    if (open) { ctx.globalAlpha = ease(k); ctx.drawImage(hall, 0, 0, W, H); ctx.globalAlpha = 1; }
-  }
-  function labels(s) { // station names: dim, brighter with the tool or file at hand; one that would sit on another is left out
-    const f = clamp(px(.031), P.narrow ? 7.5 : 9, 15), used = []; g.font = `${f}px ui-monospace,monospace`; g.textAlign = "center"; g.lineJoin = "round";
-    const put = (x, y, text, col, al) => { const w = text.length * f * .31 + 3; if (x > -w && x < P.aw + w) x = clamp(x, w + 3, P.aw - w - 3); else return; if (used.some((u) => Math.abs(u[0] - x) < u[2] + w && Math.abs(u[1] - y) < f * 1.15)) return; used.push([x, y, w]); g.strokeStyle = "rgba(2,7,20,.85)"; g.lineWidth = 3; g.globalAlpha = al; g.strokeText(text, x, y); g.fillStyle = col; g.fillText(text, x, y); g.globalAlpha = 1; };
-    for (const [id, st] of Object.entries(ST).sort((x, y) => !!s.fail[y[0]] - !!s.fail[x[0]] || (s.on[y[0]] || 0) - (s.on[x[0]] || 0))) {
-      if (!st.lab) continue; const on = s.on[id] || 0, [x, y] = pt(...st.at), extra = s.fail[id] ? "failed" : on > .5 && !["in", "out"].includes(id) ? s.lab[id] : "";
-      put(x, y, st.lab + (extra ? " · " + oneLine(extra, P.narrow ? 14 : 22) : ""), s.fail[id] ? COL.fail : st.col, .62 + on * .38);
+  // a resting worker is a small picture, drawn anew eight times a second; only while the camera rests
+  let resting = false;
+  function person(w, s) {
+    if (w.away || w.sc <= .02) return; w.rank = stripes(s, w); if (!resting || w.path || w.job || w.carry || w.sc < 1 || !["sit", "sleep", "idle"].includes(w.pose)) { w.pic = 0; draw1(w); return; }
+    const U = Math.max(zc, kx * .55) * (P.narrow ? .0155 : .0125), hw = Math.ceil(6 * U), up = Math.ceil(15 * U), dn = Math.ceil(3 * U), x = X(w.a, w.b), y = Y(w.a, w.b, 0), x0 = Math.floor((x - hw) * DPR) / DPR, y0 = Math.floor((y - up) * DPR) / DPR; if (x < -40 || x > W + 40 || y < -40 || y > H + 60) { w.sx = null; return; }
+    if (!w.pic || w.picView !== view || w.picPose !== w.pose || now > w.pic) {
+      const im = w.im || (w.im = document.createElement("canvas")), cw = Math.ceil((hw * 2 + 1) * DPR), ch = Math.ceil((up + dn) * DPR), old = g; if (im.width !== cw || im.height !== ch) { im.width = cw; im.height = ch; } g = im.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch); g.setTransform(DPR, 0, 0, DPR, -x0 * DPR, -y0 * DPR); draw1(w); g = old; w.pic = now + .125 + (w.ph % 1) * .03; w.picView = view; w.picPose = w.pose; fresh();
     }
-    if (cam.zoom > 13) for (const w of s.men) if (!w.away && w.sx) { const [x, y] = pt(w.a, w.b); put(x, y + f * 1.3, oneLine(w.name, 20), w.col, .6); }
+    g.drawImage(w.im, x0, y0, w.im.width / DPR, w.im.height / DPR); see(x0, y0); see(x0 + hw * 2 + 1, y0 + up + dn);
+  }
+  function drawDrone(f) { // a helper's courier: four rotors, a lamp, a light on the thing it works on
+    if (f.sc < .03) return; const a = f.x, b = f.y, c = f.z + (f.fly && !calm ? Math.sin(now * 3 + f.i) * .006 : 0), x = X(a, b), y = Y(a, b, c), r = px(P.narrow ? .036 : .029) * f.sc, q = P.sy / P.sx, col = f.red > 0 ? COL.fail : COL.agent; f.sx = x; f.sy = y; if (x < -20 || x > W + 20 || y < -20 || y > H + 20) { f.sx = null; return; } see(x - r * 1.7, y - r * 1.4); see(x + r * 1.7, y + r);
+    if (f.fly) { const gx = X(a, b), gy = Y(a, b, 0); g.fillStyle = "rgba(0,3,12,.35)"; g.beginPath(); g.ellipse(gx, gy, r * .9, r * .9 * q, 0, 0, 7); g.fill(); }
+    g.strokeStyle = "#0a1a22"; g.lineWidth = Math.max(1.5, r * .22); g.beginPath(); g.moveTo(x - r, y - r * q * .7); g.lineTo(x + r, y + r * q * .7); g.moveTo(x + r, y - r * q * .7); g.lineTo(x - r, y + r * q * .7); g.stroke(); g.strokeStyle = "#8fd8b4"; g.lineWidth = Math.max(.8, r * .1); g.stroke();
+    g.fillStyle = "#1f4a42"; g.beginPath(); g.ellipse(x, y + r * .22, r * .52, r * .4, 0, 0, 7); g.fill(); g.fillStyle = "#3f8f78"; g.beginPath(); g.ellipse(x, y, r * .52, r * .36, 0, 0, 7); g.fill(); g.fillStyle = col; g.beginPath(); g.arc(x, y - r * .05, r * .2, 0, 7); g.fill();
+    for (const u of [-1, 1]) for (const v of [-1, 1]) { const X1 = x + u * r, Y1 = y + v * r * q * .7 - r * .16; if (f.fly) { g.fillStyle = "rgba(205,255,225,.3)"; g.beginPath(); g.ellipse(X1, Y1, r * .56, r * .56 * q, 0, 0, 7); g.fill(); } const t = f.rot + u + v * 2, p = Math.cos(t) * r * .54, d = Math.sin(t) * r * .54 * q; g.strokeStyle = "#d6ffe6"; g.lineWidth = Math.max(.7, r * .08); g.beginPath(); g.moveTo(X1 - p, Y1 - d); g.lineTo(X1 + p, Y1 + d); g.stroke(); }
+    if (f.on || f.red > 0) { glow(a, b, c, .06, col, .6); if (f.on) { cone(a, b, c - .01, .07, col, .1); glow(a, b, 0, .09, col, .2, true); } } else if (f.fly) glow(a, b, c, .05, col, .45);
+  }
+  function drawCat(c) { // a small ginger cat; it only walks when another machine has become the busiest
+    const U = Math.max(zc, kx * .55) * (P.narrow ? .0125 : .0098), x = X(c.a, c.b), y = Y(c.a, c.b, 0); c.sx = x; c.sy = y - 2 * U; if (x < -30 || x > W + 30 || y < -30 || y > H + 30) { c.sx = null; return; } see(x - 6 * U, y - 7 * U); see(x + 6 * U, y + 2 * U);
+    const fur = "#e39a52", dark = "#a8632c", edge = "#040a1a", dx = X(c.a + c.fa * .1, c.b + c.fb * .1) - x, m = dx < 0 ? -1 : 1, oval = (cx, cy, rx, ry, fill) => { g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 7); g.strokeStyle = edge; g.lineWidth = .6 * U; g.stroke(); g.fillStyle = fill; g.fill(); }, ears = (hx, hy) => { g.fillStyle = dark; for (const e of [-1, 1]) { g.beginPath(); g.moveTo(hx + e * .2 * U, hy - .9 * U); g.lineTo(hx + e * 1.25 * U, hy - 1.9 * U); g.lineTo(hx + e * 1.3 * U, hy - .3 * U); g.closePath(); g.fill(); } };
+    g.fillStyle = "rgba(0,3,12,.45)"; g.beginPath(); g.ellipse(x, y, 3.6 * U, 1.5 * U, 0, 0, 7); g.fill(); g.lineCap = "round"; const tail = (w, col) => { g.strokeStyle = col; g.lineWidth = w; g.stroke(); };
+    if (c.path) { const ph = c.walk * 60; for (const l of [-1.8, -1, 1.2, 2]) { const s = Math.sin(ph + l * 2) * .8 * U; g.beginPath(); g.moveTo(x + m * l * U, y - 2 * U); g.lineTo(x + m * l * U + s, y - .1 * U); tail(1.3 * U, edge); tail(.8 * U, dark); } g.beginPath(); g.moveTo(x - m * 2.6 * U, y - 2.8 * U); g.quadraticCurveTo(x - m * 4.6 * U, y - 3.4 * U, x - m * (4 + Math.sin(now * 5) * .4) * U, y - 6 * U); tail(1.4 * U, edge); tail(.85 * U, fur); oval(x, y - 2.6 * U, 2.9 * U, 1.35 * U, fur); ears(x + m * 3.2 * U, y - 4.1 * U); oval(x + m * 3.2 * U, y - 4 * U, 1.45 * U, 1.3 * U, fur); g.fillStyle = "#10180f"; g.fillRect(x + m * 3.7 * U, y - 4.3 * U, .4 * U, .5 * U); }
+    else { const br = 1 + (calm ? 0 : Math.sin(now * 1.5) * .04); oval(x, y - 1.3 * U, 3.1 * U, 1.75 * U * br, fur); g.strokeStyle = dark; g.lineWidth = .5 * U; g.beginPath(); for (const k of [-.9, .1, 1.1]) { g.moveTo(x + k * U, y - 2.8 * U * br); g.lineTo(x + (k + .2) * U, y - 1.9 * U); } g.stroke(); g.beginPath(); g.moveTo(x - m * 2.6 * U, y - .9 * U); g.quadraticCurveTo(x - m * .5 * U, y + .9 * U, x + m * 2 * U, y - .1 * U); tail(1.3 * U, edge); tail(.8 * U, dark); const hx = x + m * 2.1 * U, hy = y - 1.5 * U; ears(hx, hy); oval(hx, hy, 1.4 * U, 1.2 * U, fur); g.strokeStyle = "#10180f"; g.lineWidth = .28 * U; g.beginPath(); g.moveTo(hx - .7 * U, hy); g.lineTo(hx - .2 * U, hy + .12 * U); g.moveTo(hx + .25 * U, hy + .12 * U); g.lineTo(hx + .75 * U, hy); g.stroke(); if (!calm) { const z = now * .3 % 1; g.fillStyle = ink("#ffd9b0", Math.sin(z * 3.14) * .7); g.font = font((1.8 + z * 1.2) * U); g.textAlign = "center"; g.fillText("z", x + (2.6 + z * 1.4) * U, y - (3.4 + z * 3) * U); } }
+    g.lineCap = "butt";
   }
 
-  // ---------- tap: a worker, else a station
-  const doing = (s, w) => (w.away ? "out on a task" : w.job ? w.job.text + (w.job.n > 1 ? ` and ${w.job.n - 1} more` : "") : w.r === "core" && M.think != null ? "keeping the engine going" : w.pose === "sleep" ? "asleep, no work" : w.path ? "walking back" : "resting");
-  function cardOf(s, role, h, text) { const l = s.log[role] || { n: 0, rows: [] }; return { h, m: `${text} · ${l.n} job${l.n === 1 ? "" : "s"} this session`, rows: l.rows }; }
-  function pick(x, y) {
-    const s = M.ext.factory; if (!s?.men) return null; let best = null, bd = P.narrow ? 24 : 20;
-    for (const w of s.men) { if (w.away || w.sx == null) continue; const d = Math.hypot(x - w.sx, y - w.sy); if (d < bd) { bd = d; best = w; } }
-    if (best) { const w = best; return { card: () => (w.agent ? { h: `helper · ${w.agent.kind}`, m: `${doing(s, w)} · ${w.agent.n} tool calls`, rows: w.agent.rows } : cardOf(s, w.r, w.name, doing(s, w) + (w.q.length ? `, ${w.q.length} waiting` : ""))) }; }
-    let at = null; bd = Math.max(34, px(.17)); for (const [id, st] of Object.entries(ST)) { const [a, b, c] = st.at, [p, q] = pt(a, b, c / 2), d = Math.hypot(x - p, y - q); if (d < bd) { bd = d; at = id; } }
-    if (!at) return null; const st = ST[at];
-    return { card: () => {
-      if (at === "tank") return { h: st.h, m: `${Math.round(M.ctx / windowOf() * 100)}% full · ${toks(M.ctx)} of ${toks(windowOf())} tokens`, rows: s.log.core?.rows || [] };
-      if (at === "core") return { h: st.h, m: `${M.think != null ? "running: Claude is thinking" : "at rest"} · ${M.model || "model unknown"}`, rows: s.log.core?.rows || [] };
-      const c = cardOf(s, st.role, st.h, s.fail[at] ? "broken down, repair is on its way" : (s.on[at] || 0) > .4 ? `working${s.lab[at] ? ": " + s.lab[at] : ""}` : "quiet"); if (at === "plan" && s.agents.size) c.m = `${s.agents.size} out: ${[...s.agents.values()].slice(-4).map((a) => oneLine(a.kind, 18)).join(", ")} · ` + c.m; return c;
-    } };
+  // ---------- one frame of the inside. The painted hall lies underneath; everything that moves is drawn over it in order of depth, and whatever stands
+  // in front of something that moved is put back over it, inside that thing's box only. While the camera moves the hall is painted straight to the page
+  const hall = document.createElement("canvas"); let hallKey = "", view = 0; const seen = Array(12).fill(0), acts = []; let nActs = 0;
+  const act = (d, f, o) => { const x = acts[nActs] || (acts[nActs] = {}); nActs++; x.d = d; x.f = f; x.o = o; };
+  const away = (a, b) => a * (P.c + P.s) + b * (P.c - P.s); // larger is nearer
+  const zone = (a, b) => (a * P.fu > .95 || b * P.fv > .95 ? 100 : -a * P.fu > .95 || -b * P.fv > .95 ? -100 : 0); // outside the near walls, behind the far ones, or inside
+  function paintHall(s, wall) { // everything that stands still, and the box each piece takes on the screen
+    floor(); for (const it of still) it.d = it.wall ? (it.wall[1] === (it.wall[0] ? P.fv : P.fu) ? 50 : -50) : away(it.a, it.b) + (it.zone ? zone(it.a, it.b) : 0); still.sort((x, y) => x.d - y.d);
+    const r = px(.45); for (const it of still) { it.x0 = 1; it.x1 = 0; if (!it.wall) { const x = X(it.a, it.b), y = Y(it.a, it.b, 0); if (x < -r || x > W + r || y < -r || y > H + r) continue; } fresh(); it.draw(s, s.on[it.id] || 0, wall); it.x0 = bx0 - 2; it.y0 = by0 - 2; it.x1 = bx1 + 2; it.y1 = by1 + 2; }
   }
-  MODS.push({ id: "factory", state, event, interior, pick, ground: (dt, wall) => { if (inside <= 0) step(dt, wall); } });
+  const dirty = new Float32Array(4 * 200); let nDirty = 0;
+  const soil = (x0, y0, x1, y1) => { if (nDirty >= 200 || x1 <= 0 || y1 <= 0 || x0 >= W || y0 >= H) return; const k = nDirty++ * 4; dirty[k] = Math.floor(x0 * DPR) / DPR; dirty[k + 1] = Math.floor(y0 * DPR) / DPR; dirty[k + 2] = Math.ceil(x1 * DPR) / DPR; dirty[k + 3] = Math.ceil(y1 * DPR) / DPR; };
+  function putBack(it, s, wall) {
+    if (it.x1 <= it.x0) return; let n = 0, x0 = 1e6, y0 = 1e6, x1 = -1e6, y1 = -1e6;
+    for (let k = 0; k < nDirty * 4; k += 4) { if (dirty[k] >= it.x1 || dirty[k + 2] <= it.x0 || dirty[k + 1] >= it.y1 || dirty[k + 3] <= it.y0) continue; n++; x0 = Math.min(x0, Math.max(dirty[k], Math.floor(it.x0))); y0 = Math.min(y0, Math.max(dirty[k + 1], Math.floor(it.y0))); x1 = Math.max(x1, Math.min(dirty[k + 2], Math.ceil(it.x1))); y1 = Math.max(y1, Math.min(dirty[k + 3], Math.ceil(it.y1))); }
+    if (!n) return; g.save(); g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0); g.clip(); it.draw(s, s.on[it.id] || 0, wall); g.restore(); if (n > 1) soil(x0, y0, x1, y1);
+  }
+  const crateAt = (a, b, c, r, hex, edge) => bx(a, b, r, r, c, r * 1.7, hex, edge, .9);
+  const drawCrate = (c) => crateAt(c.a, 0, .042, .026, "#5a9bff", "#cfe3ff");
+  function drawParcel(c) { // past the end of the belt it lifts off, over the track, and is gone
+    const up = Math.max(0, c.b - 1.02), z = .042 + Math.min(.2, up * 1.4), f = clamp((1.42 - c.b) / .3, 0, 1); g.globalAlpha = f; if (c.k === "page") { bx(0, c.b, .032, .004, z, .085, "#fff4fa", COL.reply, .9); g.globalAlpha = 1; glow(0, c.b, z + .04, .15, COL.reply, .7 * f); } else { crateAt(0, c.b, z, .022, COL.reply, "#ffe0ee"); fq(-.005, c.b - .022, .005, c.b + .022, z + .038, "#fff0f7"); } g.globalAlpha = 1;
+  }
+  const drawGlint = (o, s) => { const t = s.glint.get(o.key), lit = t != null && now >= t ? Math.max(0, 1 - (now - t) / 5) : 0; if (lit < .05) return; const y = ROWS[o.row][0] + .034 * P.fv, col = o.col; folder(o.a, y, o.lev, lit > .5 ? "#e6fdff" : col, 1); glow(o.a, y, .042 + o.lev * .08, .06 + lit * .03, col, lit); };
+  function interior(k, dt, wall) {
+    const s = step(dt, wall); if (!s) return; axes(); if (!s.sig) census(s, wall);
+    const far = [P.fu > 0 ? 1 : 0, P.fu > 0 ? 0 : 1, P.fv > 0 ? 1 : 0, P.fv > 0 ? 0 : 1]; for (let i = 0; i < 4; i++) { wh[i] += (far[i] - wh[i]) * Math.min(1, dt * 7); if (Math.abs(far[i] - wh[i]) < .01) wh[i] = far[i]; }
+    const at = [cam.yaw, cam.tilt, cam.zoom, cam.px, cam.py, W, H, wh[0], wh[1], wh[2], wh[3], P.bx]; let moved = false; for (let i = 0; i < 12; i++) if (Math.abs(at[i] - seen[i]) > 1e-5) { seen[i] = at[i]; moved = true; } if (moved) view++;
+    const open = k < 1; opened = open ? ease(clamp(k * 1.3 - .2, 0, 1)) : 1; resting = !open && !moved; 
+    if (hall.width !== cv.width || hall.height !== cv.height) { hall.width = cv.width; hall.height = cv.height; hallKey = ""; }
+    const hc = hall.getContext("2d"); hc.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (open) { hallKey = ""; g = hc; g.clearRect(0, 0, W, H); paintHall(s, wall); } // while it opens, the whole hall is one picture that fades in
+    else if (moved) { g = ctx; g.fillStyle = "#01040b"; g.fillRect(0, 0, W, H); paintHall(s, wall); }
+    else { const key = view + s.sig; if (key !== hallKey) { hallKey = key; g = hc; g.fillStyle = "#01040b"; g.fillRect(0, 0, W, H); paintHall(s, wall); } g = ctx; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "copy"; g.drawImage(hall, 0, 0); g.restore(); }
+    // what moves
+    nActs = nDirty = 0; act(-49, signs, null);
+    for (const p of move) act(away(p.a, p.b) + (p.zone ? zone(p.a, p.b) : 0) + .001, p.draw, p);
+    for (const w of s.men) act(away(w.a, w.b) + .004 + (Math.abs(w.b) > .95 ? zone(w.a, w.b) : 0), person, w);
+    for (const c of s.belt) act(away(c.a, 0) + (c.a > .95 ? zone(c.a, 0) : 0), drawCrate, c); for (const c of s.out) act(away(0, c.b) + (c.b > .95 ? zone(0, c.b) : 0), drawParcel, c);
+    for (const key of s.glint.keys()) { const b = M.blocks.get(key), q = slotOf(key); act(away(-.8 + Math.floor((q.a + .85) / .1) * .1, ROWS[q.row][0]) + .002, drawGlint, { ...q, key, col: b ? restCol(b) : COL.read }); }
+    for (const f of s.fleet.values()) act(f.z > .37 ? 40 : away(f.x, f.y) + .03, drawDrone, f); if (s.cat) act(away(s.cat.a, s.cat.b), drawCat, s.cat);
+    for (const f of s.fans) { const [a, b] = fanAt(f.i); if (!hides(a, b)) act(away(a, b) + zone(a, b), drawFan, f); }
+    const back = zone(.965, .965) < 0; act(back ? -49 : 100 + away(.965, .965), pennants, null); act(200, arm, null);
+    for (const o of cars) { const p = rail((o.i < 0 ? HALT : carOf(o.i)) + s.train.trav); o.a = p[0]; o.b = p[1]; o.da = p[2]; o.db = p[3]; if (!hides(o.a, o.b)) act(away(o.a, o.b) + zone(o.a, o.b), drawCar, o); }
+    for (let i = 1; i < nActs; i++) { const x = acts[i]; let j = i - 1; while (j >= 0 && acts[j].d > x.d) { acts[j + 1] = acts[j]; j--; } acts[j + 1] = x; }
+    for (let i = 0, j = 0; i < nActs || (j < still.length && nDirty);) {
+      if (j >= still.length || (i < nActs && acts[i].d < still[j].d)) { const x = acts[i++], o = x.o; fresh(); if (x.f === signs) signs(s, wall); else if (o && o.draw === x.f) x.f(s, s.on[o.id] || 0, wall); else x.f(o || s, s); if (bx1 > bx0) soil(bx0 - 1, by0 - 1, bx1 + 1, by1 + 1); } else putBack(still[j++], s, wall);
+    }
+    if (s.night > .01) { g.fillStyle = `rgba(2,5,18,${(s.night * .52).toFixed(2)})`; g.fillRect(0, 0, W, H); }
+    if (s.alarm > .02) { const [a, b] = [-P.fu * .9, -P.fv * .9], t = calm ? .5 : .5 + .5 * Math.sin(now * 5); glow(a, b, .42, .3, COL.fail, s.alarm * (.5 + t * .5)); dot(X(a, b), Y(a, b, .42), thin(.022, 2.5), "#ffd2cb"); for (const [u, v] of [[a * .55, b], [a, b * .55], [a * .4, b * .4]]) glow(u, v, 0, .75, COL.fail, s.alarm * (.1 + t * .16), true); }
+    shine();
+    g.globalCompositeOperation = "lighter"; for (const p of s.bits) { const f = 1 - p.t / p.dur, big = p.size > 2; g.fillStyle = ink(p.col, big ? f * .16 : f); g.beginPath(); g.arc(X(p.a, p.b), Y(p.a, p.b, p.c), Math.max(.7, px(.0035) * p.size * (big ? 1.6 - f * .6 : f + .3)), 0, 7); g.fill(); } g.globalCompositeOperation = "source-over";
+    labels(s); if (open) { ctx.globalAlpha = ease(k); ctx.drawImage(hall, 0, 0, W, H); ctx.globalAlpha = 1; }
+  }
+  // station names: dim, brighter with the tool or file at hand; one that would sit on another is left out. A name is a small picture while the camera rests
+  const names = new Map();
+  function labels(s) {
+    const f = Math.round(clamp(px(.031), P.narrow ? 7.5 : 9, 15) * 2) / 2, used = [];
+    const put = (x, y, text, col, al) => {
+      const w = text.length * f * .31 + 3; if (x > -w && x < P.aw + w) x = clamp(x, w + 3, P.aw - w - 3); else return; if (y < TOP || y > H) return; for (const u of used) if (Math.abs(u[0] - x) < u[2] + w && Math.abs(u[1] - y) < f * 1.15) return; used.push([x, y, w]);
+      const key = f + col + text; let im = names.get(key); if (!im) { if (names.size > 160) names.clear(); im = document.createElement("canvas"); im.width = Math.ceil((w * 2 + 8) * DPR); im.height = Math.ceil(f * 2 * DPR); const c = im.getContext("2d"); c.setTransform(DPR, 0, 0, DPR, 0, 0); c.font = font(f); c.textAlign = "center"; c.lineJoin = "round"; c.strokeStyle = "rgba(2,7,20,.85)"; c.lineWidth = 3; c.strokeText(text, w + 4, f * 1.35); c.fillStyle = col; c.fillText(text, w + 4, f * 1.35); names.set(key, im); }
+      g.globalAlpha = al; g.drawImage(im, Math.round((x - w - 4) * DPR) / DPR, Math.round((y - f * 1.35) * DPR) / DPR, im.width / DPR, im.height / DPR); g.globalAlpha = 1;
+    };
+    const at = (st, text, col, al) => put(X(st.at[0], st.at[1]), Y(...st.at), text, col, al), n = P.narrow ? 14 : 22, ids = Object.keys(ST);
+    if (s.wait?.length) at(ST.bell, `WAITING FOR YOU · ${oneLine(s.wait[0].label, n)}`, WAIT, 1); if (s.alarm > .3) put(X(0, 0), Y(0, 0, .47), `${ofLife().fails} FAILURES IN A ROW`, COL.fail, s.alarm);
+    for (let pass = 0; pass < 3; pass++) for (const id of ids) { // failed first, then at work, then the rest
+      const st = ST[id], on = s.on[id] || 0; if (!st.lab || (s.fail[id] ? 0 : on > .5 ? 1 : 2) !== pass) continue; let extra = s.fail[id] ? "failed" : on > .5 && !["in", "out", "ship", "lab"].includes(id) ? s.lab[id] : "";
+      if (id === "lab" && s.test) extra = s.test.fail ? `✗ ${s.test.fail} of ${s.test.pass + s.test.fail}` : `✓ ${s.test.pass}`; if (id === "ship") { const k = s.cargo.filter((x) => !x.c.pushed).length; extra = s.train?.go ? "pushed" : k ? `${k} not pushed` : ""; } if (id === "shred" && on < .05 && !s.shred.n) continue; if (id === "out" && s.test && P.narrow) extra = "";
+      at(st, st.lab + (extra ? " · " + oneLine(extra, n) : ""), s.fail[id] || (id === "lab" && s.test?.fail) ? COL.fail : st.col, .62 + on * .38);
+    }
+    if (s.fans.length && zone(1.01, .4) > 0) { const f = s.fans[s.fans.length - 1]; put(X(1.24, .38), Y(1.24, .38, 0), `BACKGROUND · ${s.fans.length > 1 ? s.fans.length : oneLine(f.x.name, n)}`, COL.shell, .9); }
+    if (cam.zoom > 13) { for (const w of s.men) if (!w.away && w.sx != null) put(X(w.a, w.b), Y(w.a, w.b, 0) + f * 1.3, oneLine(w.name, 20), w.col, .6); for (const f of s.fleet.values()) if (f.sx != null && f.fly) put(f.sx, f.sy - px(.05), oneLine(f.a.kind, 16), COL.agent, .8); const n = ofLife().edited?.size; if (n) at(ST.pile, `${plural(n, "edited file")}, not committed`, COL.write, .7); }
+  }
+
+  // ---------- tap: a worker, a drone, the cat, else a station
+  const doing = (s, w) => (w.away ? "out on a task" : w.job ? w.job.text + (w.job.n > 1 ? ` and ${w.job.n - 1} more` : "") : w.r === "core" && M.think != null ? "keeping the engine going" : w.pose === "sleep" ? "asleep, no work" : w.path ? "walking back" : "resting");
+  function cardOf(s, role, h, text) { const l = s.log[role] || { n: 0, rows: [] }; return { h, m: `${text} · ${plural(l.n, "job")} this session`, rows: l.rows }; }
+  const stones = (list) => list.slice().sort((a, b) => a.ts - b.ts).slice(-5).map((o) => [o.ts, `${o.label}: ${o.look?.[3] || o.st}`]);
+  function stationCard(s, at) {
+    const st = ST[at], y = ofYou();
+    if (at === "tank") return { h: st.h, m: `${Math.round(M.ctx / windowOf() * 100)}% full · ${toks(M.ctx)} of ${toks(windowOf())} tokens`, rows: s.log.core?.rows || [] };
+    if (at === "core") return { h: st.h, m: `${M.think != null ? "running: Claude is thinking" : "at rest"} · ${M.model || "model unknown"}`, rows: s.log.core?.rows || [] };
+    if (at === "bell") { const n = waiting().length; return { h: st.h, m: n ? `${n} waiting for you` : "quiet: nothing is waiting for you", rows: stones([...(y.perm || []), ...(y.ask || [])]) }; }
+    if (at === "prs") return { h: st.h, m: (y.pr || []).length ? "pennants: green open, purple merged, red closed" : "none this session", rows: stones(y.pr || []) };
+    if (at === "bg") { const n = ofLife().bg?.size || 0; return { h: st.h, m: n ? `${n} running` : "none running", rows: s.log.bg?.rows || [] }; }
+    if (at === "pile") { const L = [...(ofLife().edited || [])]; return { h: st.h, m: `${plural(L.length, "file")}, a crate each`, rows: L.slice(-5).map((k) => [M.blocks.get(k)?.last || M.lastTs, rel(M.root, k.slice(2))]) }; }
+    if (at === "ship") { const n = s.cargo.filter((x) => !x.c.pushed).length; return cardOf(s, "ship", st.h, s.train?.go ? "the train is out with a push" : n ? `${plural(n, "commit")} on board, not pushed` : "no commit is waiting"); }
+    if (at === "lab") { const t = s.test, n = t ? t.pass + t.fail : 0; return cardOf(s, "test", st.h, t ? `${t.pass} passed, ${t.fail} failed${n > t.ok.length ? ` (${t.ok.length} lamps for ${n} tests)` : ""}${t.bad.length ? " · failed: " + t.bad.join(", ") : ""}` : "no test run yet"); }
+    const c = cardOf(s, st.role, st.h, s.fail[at] ? "broken down, repair is on its way" : (s.on[at] || 0) > .4 ? `working${s.lab[at] ? ": " + s.lab[at] : ""}` : "quiet"); if (at === "plan" && s.agents.size) c.m = `${s.agents.size} out: ${[...s.agents.values()].slice(-4).map((a) => oneLine(a.kind, 18)).join(", ")} · ` + c.m; return c;
+  }
+  function pick(x, y) {
+    const s = M.ext.factory; if (!s?.men) return null; axes(); let best = null, bd = P.narrow ? 24 : 20; const near = (o, fn) => { if (o.sx == null) return; const d = Math.hypot(x - o.sx, y - o.sy); if (d < bd) { bd = d; best = fn; } };
+    for (const w of s.men) if (!w.away) near(w, () => (w.agent ? { h: `helper · ${w.agent.kind}`, m: `${doing(s, w)} · ${plural(w.agent.n, "tool call")}`, rows: w.agent.rows } : cardOf(s, w.r, w.name, doing(s, w) + (w.q.length ? `, ${w.q.length} waiting` : ""))));
+    for (const f of s.fleet.values()) near(f, () => ({ h: `courier · ${f.a.kind}`, m: `${f.on ? "at the " + ST[f.at.at].h : f.fly ? "on the way" : "resting"} · ${plural(f.a.n, "tool call")}`, rows: f.a.rows }));
+    if (s.cat) near(s.cat, () => ({ h: "the cat", m: s.cat.path ? "moving house" : s.cat.at ? `asleep by the busiest place: the ${ST[s.cat.at].h}, ${plural(s.log[s.cat.at]?.n || 0, "job")}` : "asleep, no machine is busy yet", rows: [] }));
+    if (best) return { card: best };
+    let at = null; bd = Math.max(34, px(.17)); for (const id in ST) { const [a, b, c] = ST[id].at, d = Math.hypot(x - X(a, b), y - Y(a, b, c / 2)); if (d < bd) { bd = d; at = id; } }
+    return at ? { card: () => stationCard(s, at) } : null;
+  }
+
+  // ---------- the crew panel: the shift report, then every worker with what they do and a button to follow them
+  const shiftRows = (t, wall) => !t ? [] : [["time", ago(Math.max(0, (t.to || wall) - t.from)) + (t.to ? "" : " so far")], ["files read", t.read], ["edits", t.edits + (t.add + t.del ? ` (+${t.add} −${t.del})` : "")], ["commands", t.cmds], ["tests", t.runs ? `${t.pass} ✓${t.fail ? ` ${t.fail} ✗` : ""}` : "–"], ["failures", t.fails], ["commits", t.commits]];
+  const crewRows = (s, wall) => CREW.map(([r, name, col], i) => { const L = (s.men || []).filter((w) => w.r === r), w = L.find((w) => w.job) || L[0], n = s.log[r]?.n || 0; return { r, name, col, n, two: L.length > 1, rank: STRIPES.filter((x) => n >= x).length, busy: !!w?.job, text: w ? oneLine(doing(s, w), 70) : "not at work yet" }; });
+  let who = null, box = null; // whom the camera follows, and the panel's own elements
+  function followOne(r) {
+    const s = M.ext.factory, w = s?.men && (s.men.filter((w) => w.r === r).sort((x, y) => !!y.job - !!x.job)[0]); if (!w || who === r) { who = null; track = null; return; }
+    goInside(true); aim.zoom = P.narrow ? 13 : 16; who = r; track = () => { if (M.ext.factory !== s || !s.men.includes(w) || aim.zoom <= OPEN) { who = null; return null; } return [w.a * F, w.b * F, .06 * F]; };
+  }
+  function render(el, wall) { // the elements are made once and then only filled, so a press never lands on something just replaced
+    const s = M.ext.factory; if (!s) return; if (!track) who = null;
+    if (!box || box.el !== el || !el.querySelector(".fcrew")) {
+      el.innerHTML = `<style>.fcrew{padding:8px 10px 20px;font-size:11px}.fcrew h4{margin:10px 0 4px;color:var(--dim);font-size:11px;font-weight:normal;letter-spacing:.08em}.fcrew table{width:100%;border-collapse:collapse}.fcrew td,.fcrew th{padding:1px 4px 1px 0;text-align:left;font-weight:normal}.fcrew th{color:var(--dim)}.fcrew .w{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--line)}.fcrew .d{flex:1;min-width:0}.fcrew .d div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fcrew .q{color:var(--dim);font-size:10px}.fcrew .b{height:3px;background:#0b1836;margin-top:3px}.fcrew .b i{display:block;height:3px}.fcrew .c{width:16px;height:9px;border-radius:8px 8px 1px 1px;flex:none}.fcrew button{min-width:58px;min-height:38px}.fcrew .r{color:var(--amber)}</style><div class="fcrew"><button data-s="1"></button><h4>SHIFT REPORT · helpers included</h4><table></table><h4>CREW · ${"stripes at " + STRIPES.join(", ") + " jobs"}</h4>${CREW.map(([r, name, col]) => `<div class="w"><span class="c" style="background:${col}"></span><div class="d"><div><span>${esc(name)}</span> <span class="r"></span></div><div class="q"></div><div class="b"><i style="background:${col}"></i></div></div><button data-w="${r}">follow</button></div>`).join("")}</div>`;
+      box = { el, table: el.querySelector("table"), snd: el.querySelector("[data-s]"), rows: [...el.querySelectorAll(".w")].map((d) => ({ n: d.querySelector(".r"), q: d.querySelector(".q"), i: d.querySelector("i"), b: d.querySelector("button") })), was: "" };
+      if (!el.fcrew) { el.fcrew = true; el.addEventListener("click", (ev) => { const b = ev.target.closest?.("button"); if (!b || !el.contains(b)) return; if (b.dataset.s) sound(!SND.on); else if (b.dataset.w) followOne(b.dataset.w); else return; render(el, clock()); }); }
+    }
+    const set = (e, text) => { if (e && e.textContent !== text) e.textContent = text; }; set(box.snd, SND.on ? "sound: on" : "sound: off"); box.snd?.classList.toggle("on", SND.on);
+    const a = shiftRows(s.turnNow, wall), b = shiftRows(s.turnWas, wall), html = a.length ? `<tr><th></th><th>${s.turnNow.to ? "last turn" : "this turn"}</th>${b.length ? "<th>the one before</th>" : ""}</tr>` + a.map(([k, v], i) => `<tr><th>${k}</th><td>${esc(v)}</td>${b.length ? `<td>${esc(b[i][1])}</td>` : ""}</tr>`).join("") : "<tr><th>no turn yet</th></tr>"; if (html !== box.was) box.table.innerHTML = box.was = html;
+    const rows = crewRows(s, wall), max = Math.max(1, ...rows.map((r) => r.n)); rows.forEach((r, i) => { const o = box.rows[i]; if (!o) return; set(o.n, `${plural(r.n, "job")} ${"❙".repeat(r.rank)}`); set(o.q, r.text); o.i.style.width = (r.n / max * 100).toFixed(0) + "%"; set(o.b, who === r.r ? "following" : "follow"); o.b.classList.toggle("on", who === r.r); });
+  }
+  // for other small rooms: KIT.on(ctx, u, v, size) points the pen at a room of that size round (u, v) on the board; after it a, b run from -1 to 1 and c is the
+  // height in that room. Boxes, panels, cylinders, dots and lines draw at once; glow() and cone() wait for shine(). man() makes a worker for draw1()
+  var KIT = { on: (c, u, v, size, z) => { g = c; axes(u, v, size, z); }, X, Y, px, thin, ink, mix, tone, font, bx, block, vq, fq, cyl, dot, seg, line, folder, crateAt, glow, cone, shine, man, draw1, item, drawDrone, drawCat };
+  MODS.push({ id: "factory", state, event, interior, pick, ground: (dt, wall) => { if (inside <= 0) step(dt, wall); }, panel: { id: "crew", title: "crew", render }, _: { ST, CREW, SOLID, CATS, POSTS: [PAD], NEARCORE, atSlot, way, rail, LAP, crewRows, shiftRows, perch, stationCard, LAMPS, F } });
 }
 
 // ---------- slot: agents
@@ -2637,7 +2998,207 @@ MODS.push({
 // ---------- end of slot: agents
 
 // ---------- slot: compare
-{ /* two sessions side by side */ }
+// Two sessions side by side: a panel, and a full view over the board. The session on the board is counted as its events arrive (this module's
+// event hook, after the core has counted them); any other one is read on demand through the same core() and life into a model that is never drawn,
+// a few milliseconds at a time, kept, and then followed. So both sides, and the page's other panels, count with the same code.
+{
+  const LIFE = MODS.find((m) => m.id === "life"), SLICE = 6, KEPT = 4, OLD = 7 * 86400;   // ms of reading per step; sessions kept read; the relay's retention
+  const KINDS = [["read", "file reads"], ["write", "file edits"], ["shell", "shell"], ["search", "search"], ["web", "web"], ["mcp", "connectors"], ["skill", "skills"], ["agent", "subagents started"], ["you", "todos and questions"], ["other", "other tools"]];
+  const SHELL = /^(Bash|BashOutput|KillShell|KillBash|TaskOutput|TaskStop|Monitor)$/;
+  const kindOf = (tool, t) => (t?.d === "files" ? t.op : SHELL.test(tool) ? "shell" : tool === "Task" || tool === "Agent" ? "agent" : YOU_TOOLS.has(tool) ? "you" : t && t.d !== "shell" ? t.d : "other");
+
+  // ----- counting: `a` is one session's tally, m its model after the core took the same event
+  const tally = () => ({ first: null, last: 0, begun: null, n: 0, steps: 0, tok: 0, input: 0, output: 0, cacheWrite: 0, cacheRead: 0, turn: null, turns: 0, worked: 0, ended: null, calls: 0, failures: 0, kinds: {}, open: new Map(), slow: [],
+    tests: null, runs: 0, read: new Set(), changed: new Set(), add: 0, del: 0, sized: 0, unsized: 0, commits: 0, subs: new Set(), waits: [], nwaits: 0, waited: 0, waitFrom: null });
+  // an unfinished turn or wait counts until now, but not for long once the session has gone quiet (it may have been killed): 5 minutes, an hour during a call, half a day while it waits on you
+  const until = (a, t) => Math.max(a.last, Math.min(t, a.last + (a.waits.length ? 43200 : a.open.size ? 3600 : IDLE_AFTER)));
+  const waitOn = (a, w, ts) => { if (!a.waits.length) a.waitFrom = ts; a.waits.push(w); a.nwaits++; };
+  const waitOff = (a, ts, which) => { if (!a.waits.length) return; a.waits = a.waits.filter((w) => !which(w)); if (!a.waits.length) { a.waited += Math.max(0, ts - a.waitFrom); a.waitFrom = null; } };   // waits at the same time count once
+  const closeTurn = (a, ts) => { if (a.turn != null) a.worked += Math.max(0, ts - a.turn); a.turn = null; };
+  function slowest(a, c) { a.slow.push(c); a.slow.sort((x, y) => y.secs - x.secs); if (a.slow.length > 5) a.slow.pop(); }
+  function count(a, m, e, ts, cx) {
+    const k = e.hook_event_name, ag = cx.ag, main = !cx.sub, tool = String(e.tool_name || cx.call?.name || ""), id = e.tool_use_id;
+    a.n++;
+    if (a.first == null) a.first = ts; a.first = Math.min(a.first, ts);
+    if (a.begun == null && /^(SessionStart|UserPromptSubmit|(Pre|Post)ToolUse|PostToolUseFailure|Stop|Subagent|Typed|SessionEnd|Interrupt|Permission|PreCompact)/.test(k)) a.begun = k === "SessionStart" ? !/^(resume|compact)$/.test(e.source || "") : k === "UserPromptSubmit"; // does the record open where a session can open?
+    if (!main) a.subs.add(ag);
+    if (k === "Usage") { // the core has already dropped repeats: what it counted shows in the model's total
+      if (m.tokens !== a.tok) { a.tok = m.tokens; a.steps++; a.input += e.input || 0; a.output += e.output || 0; a.cacheWrite += (e.cache_write_5m || 0) + (e.cache_write_1h || 0); a.cacheRead += e.cache_read || 0; }
+    } else if (k === "UserPromptSubmit" && main) {
+      const at = until(a, ts); waitOff(a, at, (w) => w.ag === "main"); closeTurn(a, at); a.open.clear(); a.turn = ts; a.turns++; a.ended = null;
+    } else if (k === "PreToolUse") {
+      const t = targets(e, m.root)[0], kind = kindOf(tool, t); a.calls++; a.kinds[kind] = (a.kinds[kind] || 0) + 1; a.ended = null;
+      if (main && a.turn == null) { a.turn = ts; a.turns++; } // at work without a prompt: its record starts inside a turn, or a background task woke it
+      waitOff(a, ts, (w) => !w.ask && w.ag === ag && ts - w.at > 5); // a later step of the same agent: it was answered, without an event. Calls of one step come together
+      if (id) { a.open.set(id, { tool, ag, ts, text: kind === "agent" ? "subagent · " + String(e.tool_input?.subagent_type || "agent") : t?.text || tool }); if (a.open.size > 400) a.open.delete(a.open.keys().next().value); }
+      if (tool === "AskUserQuestion") waitOn(a, { ask: true, id, ag, tool, at: ts }, ts);
+    } else if (k === "PostToolUse" || k === "PostToolUseFailure") {
+      const c = a.open.get(id), ok = k === "PostToolUse"; a.open.delete(id);
+      if (!ok && e.is_interrupt !== true) a.failures++;
+      waitOff(a, ts, (w) => w.ag === ag && (w.id && id ? w.id === id : w.tool === tool));
+      if (c && !c.ask && tool !== "AskUserQuestion" && e.is_interrupt !== true) slowest(a, { text: c.text, secs: Math.max(0, ts - c.ts), waited: !!c.waited, failed: !ok });
+      if (cx.tests) { a.tests = { pass: cx.tests.pass, fail: cx.tests.fail }; a.runs++; }
+      if (cx.commits) a.commits += /\s--amend\b/.test(String((e.tool_input || cx.call?.input)?.command || "")) && a.commits ? cx.commits.length - 1 : cx.commits.length; // an amended commit is still one
+      if (!ok) return;
+      const input = e.tool_input || cx.call?.input || {}; let hidden = false;
+      for (const t of cx.call?.targets || targets({ tool_name: tool, tool_input: input }, m.root)) if (t.d === "files") { (t.op === "write" ? a.changed : a.read).add(t.key); if (t.op === "write" && !FILE_TOOLS[tool]) hidden = true; }
+      if (FILE_TOOLS[tool] === "write") { const r = e.tool_response, z = cx.size || LIFE._.editSize(tool, input, r); if (z.add + z.del || Array.isArray(r?.structuredPatch)) { a.add += z.add; a.del += z.del; a.sized++; } else hidden = true; }
+      if (hidden) a.unsized++; // changed by a command, or overwritten without a patch: how many lines isn't known
+    } else if (k === "PermissionRequest" || (k === "Notification" && !a.waits.length && (e.notification_type ? /^(permission_prompt|elicitation_dialog)$/.test(e.notification_type) : /permission/i.test(e.message || "")))) {
+      if (tool === "AskUserQuestion") return; // counted when it was asked
+      const mine = [...a.open].filter(([, c]) => c.ag === ag && (!tool || c.tool === tool)), sig = JSON.stringify(e.tool_input), hit = mine.find(([u]) => u === id) || mine.find(([u]) => JSON.stringify(m.byUse.get(u)?.input) === sig) || mine[mine.length - 1];
+      if (hit) hit[1].waited = true; if (hit && a.waits.some((w) => w.id === hit[0])) return; waitOn(a, { id: hit?.[0] || id, ag, tool, at: ts }, ts);
+    } else if (k === "PermissionDenied") waitOff(a, ts, (w) => !w.ask && w.ag === ag && (w.id && id ? w.id === id : !tool || w.tool === tool));
+    else if (k === "SubagentStop") { waitOff(a, ts, (w) => w.ag === ag); for (const [u, c] of a.open) if (c.ag === ag) a.open.delete(u); }
+    else if (k === "SessionEnd" || (main && /^(Stop|StopFailure|Interrupt)$/.test(k))) {
+      const all = k === "SessionEnd"; waitOff(a, ts, (w) => all || w.ag === "main"); closeTurn(a, all ? until(a, ts) : ts); for (const [u, c] of a.open) if (all || c.ag === "main") a.open.delete(u); if (all) a.ended = ts;
+    }
+  }
+  const take = (a, m, e, ts, cx) => { try { count(a, m, e, ts, cx); } finally { a.last = Math.max(a.last, ts); } };
+
+  // ----- the numbers of one session from its tally and model; null = not known. total: how many events the session has had
+  function statsOf(a, m, wall, total = a.n) {
+    const end = until(a, wall), quiet = wall > end, inTok = a.input + a.cacheWrite + a.cacheRead, has = a.first != null, use = a.steps > 0;
+    return {
+      start: a.first, last: has ? a.last : null, model: m.model || "", state: !has ? "empty" : a.ended != null ? "ended" : a.waits.length && !quiet ? "waiting" : a.turn != null && !quiet ? "running" : a.turn != null ? "quiet" : a.turns ? "between" : "idle",
+      worked: a.turns ? a.worked + (a.turn != null ? Math.max(0, end - a.turn) : 0) : null, turns: has ? a.turns : null, prompts: has ? m.prompts : null,
+      cost: use ? m.cost : null, perPrompt: use && m.prompts ? m.cost / m.prompts : null, tokens: use ? m.tokens : null, input: use ? a.input : null, cacheWrite: use ? a.cacheWrite : null, cacheRead: use ? a.cacheRead : null, output: use ? a.output : null, cacheShare: inTok > 0 ? a.cacheRead / inTok : null,
+      calls: has ? a.calls : null, kinds: Object.fromEntries(KINDS.map(([k]) => [k, has ? a.kinds[k] || 0 : null])), failures: has ? a.failures : null, failRate: a.calls ? a.failures / a.calls : null, slow: a.slow.map((c) => ({ ...c })),
+      testsPass: a.tests ? a.tests.pass : null, testsFail: a.tests ? a.tests.fail : null, testRuns: has ? a.runs : null,
+      filesRead: has ? a.read.size : null, filesChanged: has ? a.changed.size : null, added: !has || (a.unsized && !a.sized) ? null : a.add, removed: !has || (a.unsized && !a.sized) ? null : a.del, unsized: a.unsized,
+      commits: has ? a.commits : null, subagents: has ? a.subs.size : null, waits: has ? a.nwaits : null, waited: has ? a.waited + (a.waits.length ? Math.max(0, end - a.waitFrom) : 0) : null,
+      part: a.n < total ? "cap" : a.begun === false ? "start" : has && a.first < wall - OLD + 3600 ? "old" : "",
+    };
+  }
+
+  // ----- reading a session that isn't on the board
+  const reader = (ses) => ({ ses, m: newModel(null), i: ses.off, done: false }); // i: the running number of its next event
+  function readSome(r, ms) { // true when it has caught up; ms: how long it may take (Infinity: all of it)
+    const s = r.ses, old = M, log = logDirty, turned = actTurned, end = () => s.off + s.events.length, t0 = performance.now(); let n = 0;
+    if (r.i < s.off) Object.assign(r, reader(s)); // events it had not read yet were dropped: from the start of what is left
+    M = r.m; actTurned = new Set(); // the board's own lists stay as they are
+    try {
+      while (r.i < end()) {
+        const row = s.events[r.i++ - s.off], e = row.event || {}, ts = row.ts || clock();
+        try { const cx = { ag: e.agent_id || "main", sub: !!e.agent_id && e.agent_id !== "main", ...(core(row, false) || {}) }; LIFE.event(e, ts, false, cx); take(M.ext.compare, M, e, ts, cx); } catch (err) { if (!modErr.has("compare.read")) { modErr.add("compare.read"); console.error("module compare: an event could not be read", err); } }
+        M.log.length = 0; if (++n % 8 === 0 && performance.now() - t0 > ms) break; // no words are kept here
+      }
+    } finally { M = old; logDirty = log; actTurned = turned; }
+    if (r.i >= end()) r.done = true; return r.i >= end();
+  }
+  const statsBy = (r, wall) => statsOf(r.m.ext.compare, r.m, wall, r.i);
+  function sessionStats(rows, wall = Date.now() / 1000, off = 0) { const r = reader({ events: rows, off }); readSome(r, Infinity); return statsBy(r, wall); }
+  const readers = new Map(); let pumping = false;
+  const pump = () => { pumping = false; for (const id of [side(0), side(1)]) { const r = readers.get(id); if (r && id !== cur && !readSome(r, SLICE)) { pumping = true; setTimeout(pump, 0); return; } } };
+  function statsFor(id) { // {s} the numbers, or {at} how far the reading is
+    const ses = sessions.get(id); if (!ses) return {}; const from = (i) => ({ at: (i - ses.off) / Math.max(1, ses.events.length) });
+    if (id === cur) return job && !RP && !job.on ? from(job.i) : { s: statsOf(M.ext.compare, M, clock(), RP ? RP.i : done) }; // in a replay: as it was then
+    let r = readers.get(id); if (!r || r.ses !== ses) r = reader(ses); readers.delete(id); readers.set(id, r); if (readers.size > KEPT) readers.delete(readers.keys().next().value);
+    if (!pumping && !readSome(r, SLICE)) { pumping = true; setTimeout(pump, 0); }
+    return r.done ? { s: statsBy(r, Date.now() / 1000) } : from(r.i);
+  }
+
+  // ----- which two: the one on the board and the most recent other one, until you pick
+  const pick = [null, null]; let other = null;
+  function side(i) {
+    const a = sessions.has(pick[0]) ? pick[0] : cur; if (!i) return a; if (sessions.has(pick[1])) return pick[1];
+    if (!other || other === a || !sessions.has(other)) other = [...sessions.values()].filter((s) => s.id !== a).sort((x, y) => y.last - x.last)[0]?.id ?? null; // stays the same while others come and go
+    return other;
+  }
+  const nameOf = (s) => [...($("sess").options || [])].find((o) => o.value === s.id)?.textContent || `${base(s.root) || "session"} · ${s.id.slice(0, 6)}`; // as the page's own picker has it
+
+  // ----- the rows: what is shown for each number, and the difference in words (B compared with A)
+  const span = (s) => { s = Math.round(s); return s < 60 ? s + "s" : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m`; };
+  const num = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ","), pct = (x) => (x > 0 && x < .01 ? "<1%" : Math.round(x * 100) + "%"), cents = (x) => (x >= 100 ? Math.round(x) : Math.round(x * 100) / 100);
+  const when = (t) => { const d = new Date(t * 1000), day = d.toDateString() === new Date().toDateString() ? "" : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " "; return day + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); };
+  const usd = (x) => (x > 0 && x < .005 ? "<$0.01" : money(x));
+  const F = { // [as text, the difference d = b - a in words]
+    usd: [usd, (a, b) => { const d = cents(b) - cents(a); return Math.abs(d) < .005 ? (a === b ? "the same" : "about the same") : money(Math.abs(d)) + (d > 0 ? " more" : " less"); }],
+    tok: [toks, (a, b) => (a === b ? "the same" : `${toks(Math.abs(b - a))} ${b > a ? "more" : "fewer"}`)],
+    n: [num, (a, b, u) => (a === b ? "the same" : `${num(Math.abs(b - a))} ${b > a ? "more" : "fewer"}${u ? " " + (Math.abs(b - a) === 1 ? u[0] : u[1]) : ""}`)],
+    secs: [span, (a, b) => { const d = Math.round(b) - Math.round(a); return d ? `${span(Math.abs(d))} ${d > 0 ? "longer" : "shorter"}` : "the same"; }],
+    share: [pct, (a, b) => { const d = Math.round(b * 100) - Math.round(a * 100); return d ? `${Math.abs(d)} point${Math.abs(d) > 1 ? "s" : ""} ${d > 0 ? "higher" : "lower"}` : a === b ? "the same" : "about the same"; }],
+    time: [when, (a, b) => (Math.abs(b - a) < 60 ? "at the same time" : `${ago(Math.abs(b - a))} ${b > a ? "later" : "earlier"}`)],
+  };
+  const f = (s) => [s, s + "s"];
+  const ROWS = [ // [key, label, format, get, bar: null | "own" (its two bars against each other) | a shared scale | 1 (against 100%), unit, a note under the label]
+    ["TIME"], ["start", "first event", "time", (s) => s.start], ["last", "last event", "time", (s) => s.last], ["worked", "working time", "secs", (s) => s.worked, "own", null, "inside turns, with your waits"], ["turns", "turns", "n", (s) => s.turns, null, f("turn")], ["prompts", "prompts", "n", (s) => s.prompts, null, f("prompt")],
+    ["COST AND TOKENS"], ["cost", "cost", "usd", (s) => s.cost, "own"], ["perPrompt", "cost per prompt", "usd", (s) => s.perPrompt, "own"], ["cacheShare", "input read from cache", "share", (s) => s.cacheShare, 1, null, "bar: out of 100%"], ["tokens", "tokens", "tok", (s) => s.tokens, "tok"], ["input", "· new input", "tok", (s) => s.input, "tok"], ["cacheWrite", "· written to cache", "tok", (s) => s.cacheWrite, "tok"], ["cacheRead", "· read from cache", "tok", (s) => s.cacheRead, "tok"], ["output", "· output", "tok", (s) => s.output, "tok"],
+    ["TOOL CALLS"], ["calls", "calls", "n", (s) => s.calls, "call", f("call")], ...KINDS.map(([k, l]) => ["k:" + k, "· " + l, "n", (s) => s.kinds[k], "call"]), ["failures", "failures", "n", (s) => s.failures, "own", f("failure")], ["failRate", "failure rate", "share", (s) => s.failRate, null, null, "of all calls"],
+    ["RESULTS"], ["testsPass", "tests passed", "n", (s) => s.testsPass, null, null, "last run"], ["testsFail", "tests failed", "n", (s) => s.testsFail, null, null, "last run"], ["filesRead", "files read", "n", (s) => s.filesRead, "file", f("file")], ["filesChanged", "files changed", "n", (s) => s.filesChanged, "file", f("file")], ["added", "lines added", "n", (s) => s.added, "line", f("line")], ["removed", "lines removed", "n", (s) => s.removed, "line", f("line")], ["commits", "commits", "n", (s) => s.commits, null, f("commit")],
+    ["SUBAGENTS AND YOU"], ["subagents", "subagents", "n", (s) => s.subagents, null, f("subagent")], ["waits", "waits on you", "n", (s) => s.waits, null, f("wait"), "permissions and questions"], ["waited", "waiting time (est.)", "secs", (s) => s.waited, "own", null, "until the call returned"],
+  ].map(([key, label, fmt, get, bar = null, unit, note = ""]) => ({ key, label, fmt, get, bar, unit, note }));
+  function rowsOf(A, B) { // A, B: numbers or null -> per row {key, a, b, diff, wa, wb: bar widths 0..1 or null, hide}
+    const get = (r, s) => { const x = s ? r.get(s) : null; return x == null || !isFinite(x) ? null : x; }, top = {};
+    for (const r of ROWS) if (typeof r.bar === "string" && r.bar !== "own") top[r.bar] = Math.max(top[r.bar] || 0, get(r, A) || 0, get(r, B) || 0);
+    return ROWS.filter((r) => r.fmt).map((r) => {
+      const a = get(r, A), b = get(r, B), [text, say] = F[r.fmt], max = r.bar === 1 ? 1 : r.bar === "own" ? Math.max(a || 0, b || 0) : top[r.bar], w = (x) => (r.bar && x != null ? (max ? x / max : 0) : null), least = (s) => (/^(added|removed)$/.test(r.key) && s?.unsized ? "≥ " : "");
+      return { key: r.key, a: a == null ? "—" : least(A) + text(a), b: b == null ? "—" : least(B) + text(b), diff: a == null || b == null ? "—" : least(A) || least(B) ? "not fully known" : say(a, b, r.unit), wa: w(a), wb: w(b), hide: /^k:/.test(r.key) && !a && !b };
+    });
+  }
+  const STATE = { empty: "nothing recorded yet", running: "running", waiting: "waiting for you", ended: "ended", between: "turn finished", idle: "no turn yet", quiet: "went quiet in a turn" };
+  const PART = { cap: `Only its latest ${num(EV_CAP)} events are kept, so its totals are too low.`, start: "Its start isn't in the record, so its totals may be too low.", old: "It is nearly 7 days old or more. The relay removes older events, so its totals may be too low." };
+  const partText = (s) => (s && s.part ? PART[s.part] : "") + (s && s.unsized ? `${s.part ? " " : ""}${s.unsized} change${s.unsized > 1 ? "s" : ""} didn't say how many lines.` : "");
+
+  // ----- the view: built once, then only what changed is written, so nothing flickers and an open picker stays open
+  const put = (el, text) => { if (el && el.textContent !== text) el.textContent = text; }, mk = (tag, cls, ...kids) => { const el = document.createElement(tag); if (cls) el.className = cls; el.append(...kids); return el; };
+  let ui = null, full = null, back = null, timer = 0;
+  function build() {
+    const u = { root: mk("div", "cmp"), sel: [], sub: [], part: [], rows: new Map(), slow: [] }, cell = (cls, role = "cell") => { const c = mk("div", cls); c.setAttribute("role", role); return c; };
+    const picks = mk("div", "cmp-picks"); for (const i of [0, 1]) { const s = mk("select"), nm = "AB"[i]; s.setAttribute("aria-label", "session " + nm); s.onchange = () => { pick[i] = s.value; tick(); }; u.sel.push(s); const sub = mk("div", "cmp-sub"), part = mk("div", "cmp-part"); u.sub.push(sub); u.part.push(part); picks.append(mk("div", "cmp-pick", mk("i", "cmp-key k" + nm, nm), s, sub, part)); }
+    const swap = mk("button", "", "⇄ swap"), big = mk("button", "", "full view"); swap.onclick = () => { const a = side(0), b = side(1); if (b) { pick[0] = b; pick[1] = a; tick(); } }; big.onclick = () => (full ? closeFull() : openFull()); u.big = big; u.swap = swap;
+    u.note = mk("div", "cmp-note"); u.note.setAttribute("role", "status"); const table = mk("div", "cmp-table"); table.setAttribute("role", "table"); table.setAttribute("aria-label", "two sessions compared"); u.table = table;
+    const head = cell("cmp-row cmp-head", "row"), names = ["", "A", "B", "B compared with A", ""].map((t, i) => { const c = cell(["cl", "ca", "cb", "cd", "cw"][i], "columnheader"); c.textContent = t; return c; }); head.append(...names); table.append(head);
+    for (const r of ROWS) {
+      if (!r.fmt) { const h = cell("cmp-sec", "row"), c = cell("", "cell"); c.textContent = r.key; h.append(c); table.append(h); continue; }
+      const row = cell("cmp-row", "row"), l = cell("cl", "rowheader"), a = cell("ca"), b = cell("cb"), d = cell("cd"), w = mk("div", "cw"); l.append(r.label); if (r.note) l.append(mk("small", "", r.note)); w.setAttribute("aria-hidden", "true");
+      const o = { row, a, b, d, bars: [] }; if (r.bar) for (const n of "AB") { const f = mk("i", "k" + n); w.append(mk("span", "cmp-bar", mk("em", "", n), mk("b", "", f))); o.bars.push(f); } if (r.fmt === "time") row.classList.add("two");
+      row.append(l, a, b, d, w); table.append(row); u.rows.set(r.key, o);
+    }
+    const slow = mk("div", "cmp-slow"); for (const n of "AB") { const ol = mk("ol"); u.slow.push(ol); slow.append(mk("div", "", mk("h4", "", mk("i", "cmp-key k" + n, n), " slowest calls"), ol)); }
+    u.root.append(mk("div", "cmp-tools", swap, big), picks, mk("div", "cmp-fair", "Different tasks can't be ranked by these numbers. They only show what each session did."), u.note, table, slow); u.slowBox = slow; return u;
+  }
+  function options(sel, id, none) { // rewritten only when it would read differently, and never while it is open
+    const list = [...sessions.values()].sort((a, b) => b.last - a.last).map((s) => [s.id, nameOf(s)]); if (!id) list.unshift(["", none]);
+    const sig = JSON.stringify([list, id]); if (sel.sig === sig || (document.activeElement === sel && sel.want === id && sel.n === list.length)) return;
+    sel.sig = sig; sel.want = id; sel.n = list.length; sel.replaceChildren(...list.map(([v, t]) => { const o = mk("option", "", t); o.value = v; return o; })); sel.value = id || ""; sel.disabled = list.length < 2;
+  }
+  function tick() {
+    if (!ui) return; const ids = [side(0), side(1)], got = ids.map((id) => (id == null ? {} : statsFor(id))), S = got.map((g) => g.s || null), wall = Date.now() / 1000;
+    ids.forEach((id, i) => {
+      options(ui.sel[i], id, sessions.size ? "no other session yet" : "no session yet"); const s = S[i], at = got[i].at;
+      put(ui.sub[i], (id ? id.slice(0, 6) + " · " : "") + (s ? STATE[s.state] + (/^(quiet|between|idle|ended)$/.test(s.state) ? ` · last event ${ago(Math.max(0, wall - s.last))} ago` : "") + (s.model ? " · " + s.model.replace(/^claude-/, "").replace(/-\d{8}$/, "") : "") : at != null ? `reading its events, ${Math.round(at * 100)}%` : "")); put(ui.part[i], partText(s));
+    });
+    put(ui.note, key && !live ? "Still loading events from the relay." : !ids[0] ? "No session has sent events yet." : !ids[1] ? "This page knows only one session. A second one shows up here once it has sent events." : ids[0] === ids[1] ? "The same session is chosen twice, so there is nothing to compare." : RP && ids.includes(cur) ? `Replay: ${"AB"[ids.indexOf(cur)]} is shown as it was at ${hhmm(clock())}.` : "");
+    ui.note.hidden = !ui.note.textContent; ui.swap.disabled = !ids[1] || ids[0] === ids[1];
+    for (const r of rowsOf(...S)) { const o = ui.rows.get(r.key); put(o.a, r.a); put(o.b, r.b); put(o.d, r.diff); o.d.classList.toggle("same", /^(—|the same|not )/.test(r.diff)); if (o.row.hidden !== r.hide) o.row.hidden = r.hide; o.row.classList.toggle("nobar", !r.wa && !r.wb); o.bars.forEach((f, i) => { const w = i ? r.wb : r.wa, t = w == null ? "0" : w > 0 ? `max(2px, ${(w * 100).toFixed(1)}%)` : "0"; if (f.w !== t) f.style.width = f.w = t; }); }
+    S.forEach((s, i) => { const lines = s ? s.slow.map((c) => `${span(c.secs)}  ${oneLine(c.text, 90)}${c.failed ? " · failed" : ""}${c.waited ? " · with your wait" : ""}`) : [], sig = JSON.stringify([!!s, lines]), ol = ui.slow[i]; if (ol.sig === sig) return; ol.sig = sig; ol.replaceChildren(...(lines.length ? lines : [s ? "no finished calls" : "—"]).map((t) => { const [d, ...x] = t.split("  "); return x.length ? mk("li", "", mk("b", "", d), " " + x.join("  ")) : mk("li", "none", t); })); });
+  }
+  // the full view lies over the board; the panel then only says so
+  function openFull() {
+    if (full) return; ui = ui || build(); back = document.activeElement; full = mk("div", "cmp-full"); full.setAttribute("role", "dialog"); full.setAttribute("aria-label", "compare two sessions"); full.append(mk("div", "cmp-page", mk("h2", "", "Compare two sessions"), ui.root));
+    document.body.append(full); put(ui.big, "close"); tick(); ui.big.focus?.(); clearInterval(timer); timer = setInterval(tick, 500);
+  }
+  function closeFull() { if (!full) return; clearInterval(timer); full.remove(); full = null; put(ui.big, "full view"); ui.root.remove(); back?.focus?.(); }
+  addEventListener("keydown", (ev) => { if (!full) return; ev.stopImmediatePropagation(); if (ev.key === "Escape") { ev.preventDefault(); closeFull(); } }, true); // the board's keys rest while it is covered
+  function earlier() { // the built-in demo has one session: an earlier, finished one to compare it with
+    const sid = "b7d2e1-earlier-demo", root = "/home/you/claude-brain", t0 = Date.now() / 1000 - 7600; let t = t0, n = 0; const add = (dt, e) => addRow({ seq: 0, ts: (t += dt), event: { session_id: sid, cwd: root, ...e } }, false);
+    const use = () => add(1, { hook_event_name: "Usage", message_id: "e" + n++, model: "claude-opus-5-5", input: 300, output: 900, cache_read: 30000 + n * 2500, cache_write_5m: 2500 }), call = (tool_name, tool_input, secs, tool_response, error) => { const o = { tool_use_id: "eu" + n++, tool_name, tool_input }; add(2, { hook_event_name: "PreToolUse", ...o }); add(secs, { hook_event_name: error ? "PostToolUseFailure" : "PostToolUse", ...o, ...(error ? { error } : { tool_response }) }); use(); };
+    add(0, { hook_event_name: "SessionStart", source: "startup" });
+    for (const p of ["src/app.rs", "src/model.rs", "src/usage.rs"]) {
+      add(200, { hook_event_name: "UserPromptSubmit", prompt: "demo" }); use(); call("Grep", { pattern: "fn apply" }, 1, { filenames: [root + "/" + p] }); call("Read", { file_path: root + "/" + p }, 1, {});
+      call("Edit", { file_path: root + "/" + p }, 2, { structuredPatch: [{ lines: [...Array(24).fill("+x"), ...Array(9).fill("-x")] }] }); call("Bash", { command: "cargo build" }, 41, { stdout: "" }); if (p === "src/model.rs") call("Bash", { command: "cargo test" }, 33, null, "test result: FAILED. 40 passed; 2 failed; 0 ignored");
+      call("Bash", { command: "cargo test" }, 35, { stdout: "test result: ok. 42 passed; 0 failed; 0 ignored" }); add(3, { hook_event_name: "Stop" });
+    }
+    add(60, { hook_event_name: "SessionEnd" });
+  }
+  function render(el) {
+    if (!key && sessions.size === 1) earlier(); ui = ui || build();
+    if (full) { if (!el.querySelector(".cmp-away")) el.replaceChildren(mk("div", "cmp-away", "The comparison is open over the board.")); return; }
+    if (ui.root.parentNode !== el) el.replaceChildren(ui.root); tick();
+  }
+  MODS.push({ id: "compare", state: tally, event(e, ts, live, cx) { take(M.ext.compare, M, e, ts, cx); }, panel: { id: "compare", title: "compare", render }, _: { sessionStats, rowsOf, reader, readSome, statsBy, side, pick, statsFor, partText } });
+}
 // ---------- end of slot: compare
 
 // ---------- slot: alerts
