@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>claude-brain · chip</title><link rel="manifest" href="/chip.webmanifest"><link rel="apple-touch-icon" href="/chip-icon-180.png"><meta name="theme-color" content="#0b111b">
+<title>claude-brain · chip</title><link rel="manifest" href="/chip.webmanifest"><link rel="icon" href="/chip-icon-192.png"><link rel="apple-touch-icon" href="/chip-icon-180.png"><meta name="theme-color" content="#0b111b">
 <style>
   /* The chrome is monochrome, silkscreen white on dark solder mask: a colour anywhere on the page is data. Cut corners (.cut) follow the 45° of the traces. */
   :root { --mask:#070b12; --panel:#0b111b; --raise:#151e2b; --line:#2a3647; --silk:#eef2f6; --text:#c6d0db; --dim:#8f9dad; --amber:#ffb03a; --red:#ff6a5c; --wait:#ffd071; --green:#9effb0; --pink:#ff8cc6; --blue:#7db1ff; --side:340px; --sl:env(safe-area-inset-left); --sr:env(safe-area-inset-right); --sb:env(safe-area-inset-bottom); }
@@ -2343,8 +2343,7 @@ MODS.push({
   // what is true now: off, on, home (iPhone: install it first), nokey, badkey, blocked, lost (the relay dropped this device), none (not supported)
   async function look() {
     try {
-      if (!can()) { A.st = apple() && !app() ? "home" : "none"; return draw(); }
-      if (!key) { A.st = "nokey"; return draw(); }
+      A.st = !can() && apple() && !app() ? "home" : !key ? "nokey" : !can() ? "none" : "look"; if (A.st !== "look") return draw();
       const k = await call("key"); if (k.code === 401) { A.st = "badkey"; return draw(); } if (!k.key) throw 0;
       A.key = k.key; A.reg = await nav.serviceWorker.register("/chip-sw.js", { scope: "/chip" });
       A.sub = await A.reg.pushManager.getSubscription();
@@ -2374,6 +2373,7 @@ MODS.push({
   const run = async (fn) => { if (A.busy) return; A.busy = true; A.msg = ""; draw(); try { await fn(); } catch (err) { A.msg = err instanceof Error && err.name === "Error" ? err.message : "That did not work. " + (err?.name === "AbortError" ? "The browser's push service could not be reached." : "Try again."); } A.busy = false; draw(); };
   const keyRow = `<div class="row"><input type="password" aria-label="read key" placeholder="read key" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="go" data-do="key">save</button></div>`;
   const STEPS = `<ol><li>Tap Share in Safari.</li><li>Choose Add to Home Screen.</li><li>Open claude-brain from the Home Screen.</li><li>Enter the read key there once: the app doesn't share Safari's storage.</li><li>Open panels, then alerts, and turn them on.</li></ol>`;
+  const said = () => `<p role="status">${esc(A.busy ? "One moment…" : A.msg)}</p>`;
   const VIEW = {
     look: () => `<p>Checking…</p>`,
     home: () => `<h4>Add to Home Screen first</h4><p>An iPhone only allows alerts for an app on its Home Screen (iOS 16.4 or later).</p>${STEPS}`,
@@ -2384,9 +2384,9 @@ MODS.push({
     error: () => `<h4>No answer</h4><p>The relay could not be reached.</p><div class="row"><button data-do="look">try again</button></div>`,
     lost: () => `<h4>Off: turn on again</h4><p>The relay no longer has this device.</p><div class="row"><button class="go" data-do="on">turn on alerts</button></div>`,
     off: () => `<h4>Alerts are off</h4><p>The relay can notify this device when Claude needs you, also when this page is closed. An alert never holds your prompts, code or file names.</p><div class="row"><button class="go" data-do="on">turn on alerts</button></div>`,
-    on: () => `<h4>Alerts are on for this device</h4>${ROWS.map(([k, a, b]) => `<button class="sw" role="switch" aria-checked="${!!A.want[k]}" data-do="flip" data-k="${k}"><span>${a}${b ? `<br><span class="k">${b}</span>` : ""}</span><i></i></button>`).join("")}<div class="row"><button data-do="test">send a test</button><button data-do="off">turn off</button></div><p class="k">Nothing is sent when you answer within a few seconds, and at most 5 alerts per session in 10 minutes.</p>`,
+    on: () => `<h4>Alerts are on for this device</h4>${ROWS.map(([k, a, b]) => `<button class="sw" role="switch" aria-checked="${!!A.want[k]}" data-do="flip" data-k="${k}"><span>${a}${b ? `<br><span class="k">${b}</span>` : ""}</span><i></i></button>`).join("")}<div class="row"><button data-do="test">send a test</button><button data-do="off">turn off</button></div>${said()}<p class="k">Nothing is sent when you answer within a few seconds, and at most 5 alerts per session in 10 minutes.</p>`,
   };
-  const html = () => `<div class="al">${VIEW[A.st]()}<p role="status">${esc(A.busy ? "One moment…" : A.msg)}</p></div>`;
+  const html = () => `<div class="al">${VIEW[A.st]()}${A.st === "on" ? "" : said()}</div>`;
   const fill = (el, h) => { if (el.said === h) return; el.said = h; const old = el.querySelector("input"), v = old?.value, on = old && document.activeElement === old; el.innerHTML = h; const i = el.querySelector("input"); if (i && v) i.value = v; if (i && on) i.focus(); };
   function draw() { // only what changed: redrawing would take away a half typed key or the button under a finger
     if (box) fill(box, html()); if (keyBox) if (["look", "nokey"].includes(A.st)) fill(keyBox, html()); else { keyBox.remove(); keyBox = null; }

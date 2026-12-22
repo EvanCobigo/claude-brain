@@ -25,7 +25,7 @@ function page({ ua = "Mozilla Chrome", app = false, push = true, key = "k", perm
 
 test("the states in plain words: not supported, Home Screen first, no key, wrong key, blocked, off, unreachable", async () => {
   assert.match(await page({ push: false }).open(), /Not supported here/); const home = await page({ push: false, ua: "iPhone" }).open(); assert.match(home, /Add to Home Screen first[\s\S]*Tap Share[\s\S]*read key there once/); assert.match(await page({ push: false, ua: "iPhone", app: true }).open(), /Not supported here/);
-  assert.match(await page({ key: "" }).open(), /Read key needed[\s\S]*type="password"/); assert.match(await page({ key: "", app: true }).open(), /own storage/); assert.match(await page({ key: "bad" }).open(), /Wrong read key/); assert.match(await page({ perm: "denied" }).open(), /Blocked/);
+  assert.match(await page({ key: "" }).open(), /Read key needed[\s\S]*type="password"/); assert.match(await page({ key: "", app: true }).open(), /own storage/); assert.match(await page({ key: "", app: true, push: false }).open(), /own storage/, "an app that can't have alerts still needs its key"); assert.match(await page({ key: "bad" }).open(), /Wrong read key/); assert.match(await page({ perm: "denied" }).open(), /Blocked/);
   const p = page(); assert.match(await p.open(), /Alerts are off/); assert.deepEqual(p.log, ["register /chip-sw.js /chip"], "opening the panel asks for nothing"); assert.match(await page({ relay: { key: [500, {}] } }).open(), /could not be reached/);
 });
 test("a tap turns them on: permission first, then the subscription; switches, a test, and off", async () => {
