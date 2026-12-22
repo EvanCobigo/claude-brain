@@ -325,3 +325,14 @@ test("the chip page runs under the relay's hash-based CSP: one inline script, no
   assert.ok(!/\son[a-z]+=["']/i.test(inlineScripts(html)[0].match(/`[^`]*`/g)?.join("") || ""), "no handlers in generated HTML");
   assert.match(await cspFor(html), /script-src 'sha256-[A-Za-z0-9+/=]+'/);
 });
+test("life leaves what it read from a result on the shared context for the modules after it", () => {
+  C.M = C.newModel("s"); const seen = [], spy = { id: "spy", event: (e, ts, live, cx) => seen.push({ k: e.hook_event_name, ...cx }) }; C.MODS.push(spy);
+  const run = (id, command, stdout) => { C.apply(pre("Bash", { command }, { tool_use_id: id }), false); C.apply(post("Bash", { command }, { stdout }, { tool_use_id: id }), false); return seen.at(-1); };
+  try {
+    assert.deepEqual(plain([run("a", "cargo test", "test x ... ok\ntest y ... FAILED\ntest result: FAILED. 1 passed; 1 failed;").tests].map((t) => [t.pass, t.fail])), [[1, 1]]);
+    C.apply(pre("Edit", { file_path: "/r/a.rs", old_string: "a", new_string: "b\nc" }, { tool_use_id: "e" }), false); C.apply(post("Edit", { file_path: "/r/a.rs", old_string: "a", new_string: "b\nc" }, {}, { tool_use_id: "e" }), false); assert.deepEqual(plain(seen.at(-1).size), { add: 2, del: 1 });
+    assert.deepEqual(plain(run("b", "git commit -am x", "[main 1111111] x").commits), [{ hash: "1111111", branch: "main", files: 1 }]);
+    assert.equal(run("c", "git push", "abc1234..1111111  main -> main").pushed, 1); assert.equal(run("d", "git push", "Everything up-to-date").pushed, 0);
+    assert.equal(run("f", "rm a.rs", "").gone, 1); assert.equal(seen.at(-1).bg, 0);
+  } finally { C.MODS.splice(C.MODS.indexOf(spy), 1); }
+});

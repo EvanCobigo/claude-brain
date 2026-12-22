@@ -487,6 +487,7 @@ function build(sess) {
     return S.clusters.length - 1;
   };
   const fireCluster = (ag, amount, ts) => { const c = S.clusters[cluster(ag)]; c.level = Math.min(1, act(c, ts) + amount); c.lt = ts; return S.clusters.indexOf(c); };
+  const pairs = [], pairsOf = (i) => pairs[i] || (pairs[i] = []);   // each file's own pairs of S.syn, in the order they were made, so a touch looks at its pairs and not at every pair there is
   const spike = (path, edit, ag, ts) => {
     const i = neuron(path), n = S.neurons[i], amount = edit ? 1 : .4, color = S.agents.get(ag)?.color ?? 0;
     let clash = null;
@@ -496,11 +497,10 @@ function build(sess) {
     if (edit) { n.edited = true; n.edits++; } else n.reads++;
     n.touches.push({ ts, agent: ag, edit }); if (n.touches.length > 50) n.touches.shift();
     S.recent = S.recent.filter((r) => ts - r[0] <= 4);
-    for (const [, j] of S.recent) if (j !== i) { const k = Math.min(i, j) + ":" + Math.max(i, j), s = S.syn.get(k) || { w: 0, t: ts }; S.syn.set(k, { w: Math.min(1, synW(s, ts) + .18), t: ts }); }
+    for (const [, j] of S.recent) if (j !== i) { const k = Math.min(i, j) + ":" + Math.max(i, j); let s = S.syn.get(k); if (!s) { s = { w: 0, t: ts }; S.syn.set(k, s); pairsOf(i).push([j, s]); pairsOf(j).push([i, s]); } s.w = Math.min(1, synW(s, ts) + .18); s.t = ts; }
     S.recent.push([ts, i]); if (S.recent.length > 4) S.recent.shift();
-    for (const [k, s] of S.syn) {
+    for (const [j, s] of pairsOf(i)) {
       const w = synW(s, ts); if (w < .15) continue;
-      const [a, b] = k.split(":").map(Number), j = a === i ? b : b === i ? a : -1; if (j < 0) continue;
       const m = S.neurons[j]; m.level = Math.min(1, act(m, ts) + amount * w * .35); m.lt = ts;
       S.pulses.push({ from: ["n", i], to: ["n", j], start: ts, color });
     }
@@ -514,7 +514,7 @@ function build(sess) {
   const think = (ag, ts) => {
     S.thinkN++;
     const ci = fireCluster(ag, .35, ts);
-    const touched = S.neurons.map((n, i) => i).filter((i) => S.neurons[i].reads + S.neurons[i].edits > 0);
+    const touched = []; for (let i = 0; i < S.neurons.length; i++) if (S.neurons[i].reads + S.neurons[i].edits > 0) touched.push(i);
     const seed = fnv(ag + S.thinkN), focus = S.lastBy.get(ag);
     const cnt = 3 + Number(seed % 4n);
     for (let k = 0; k < cnt; k++) {
