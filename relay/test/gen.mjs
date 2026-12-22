@@ -20,7 +20,7 @@ export function genSession(seed, n, { sid = "s1", t0 = 1.7e9, late = 0, files = 
     MultiEdit: () => ({ file_path: file(), edits: [{ old_string: code(), new_string: code() }, { old_string: "a", new_string: "b\nc" }] }), NotebookEdit: () => ({ notebook_path: "/r/n.ipynb", new_source: code() }), Bash: bash, Grep: () => ({ pattern: pick(["alpha", "fn \\w+", "TODO", "check"]) }), Glob: () => ({ pattern: "**/*." + pick(exts) }),
     WebFetch: () => ({ url: `https://site${int(9)}.dev/p/${int(9)}` }), WebSearch: () => ({ query: "how to " + int(20) }), Skill: () => ({ skill: "skill" + int(4) }), Agent: () => ({ description: "look at " + int(9), subagent_type: pick(["Explore", "Plan"]) }), Task: () => ({ description: "do " + int(9) }),
     TodoWrite: () => ({ todos: Array.from({ length: 1 + int(5) }, (_, i) => ({ content: "item " + i, activeForm: "doing " + i, status: pick(["pending", "in_progress", "completed"]) })) }), TaskCreate: () => ({ subject: "task " + id, activeForm: "tasking" }), TaskUpdate: () => ({ taskId: String(1 + int(5)), status: pick(["in_progress", "completed", "deleted"]) }),
-    ExitPlanMode: () => ({}), AskUserQuestion: () => ({ questions: [] }), SendUserFile: () => ({ files: ["/r/out.png"] }), PushNotification: () => ({ message: "x" }), Artifact: () => ({ title: "page" }), KillShell: () => ({ shell_id: "b" + int(3) }),
+    ExitPlanMode: () => ({}), AskUserQuestion: () => ({ questions: [] }), SendUserFile: () => ({ files: ["/r/out.png"] }), PushNotification: () => ({ message: "x" }), Artifact: () => ({ title: "page" }), KillShell: () => ({ shell_id: chance(.3) && subs.length ? pick(subs) : "b" + int(3) }), TaskStop: () => ({ task_id: subs.length ? pick(subs) : "b1" }),
     mcp__github__create_pull_request: () => ({ owner: "o", repo: "r", title: "New " + id }), mcp__github__merge_pull_request: () => ({ owner: "o", repo: "r", pullNumber: pr }), mcp__browser__navigate: () => ({ url: "https://app.dev/" + int(5) }), mcp__browser__screenshot: () => ({}), "mcp__claude-artifacts__publish_version": () => ({ title: "Art" + int(3) }) })[t]();
   const answer = (t, i) => { const c = String(i.command || "");
     if (t === "Read") return chance(.5) ? { file: { content: code() + "\nuse serde::Serialize;" } } : code();
@@ -31,11 +31,12 @@ export function genSession(seed, n, { sid = "s1", t0 = 1.7e9, late = 0, files = 
     if (/pr create/.test(c)) return { stdout: `https://github.com/o/r/pull/${++pr}` };
     if (/build/.test(c)) return { stdout: "wrote dist/app.js 12kB\nwrote dist/app.css" };
     if (i.run_in_background) return { backgroundTaskId: "b" + bg % 3 };
+    if (t === "Agent" || t === "Task") return pick([{ agentId: subs.length && chance(.7) ? pick(subs) : "a" + int(9) }, { isAsync: true, agentId: subs.length ? pick(subs) : "a0" }, { status: "async_launched" }, "done"]);
     if (t === "WebSearch") return { results: [{ url: `https://site${int(9)}.dev/p/${int(9)}` }, "see https://x.org/a." ] };
     if (t === "WebFetch") return "links: https://other.dev/z and https://site1.dev/p/1";
     if (/create_pull/.test(t)) return { number: ++pr, html_url: `https://github.com/o/r/pull/${pr}` };
     return pick([{ stdout: "x".repeat(int(9000)) }, "ok", {}, null, { content: [{ type: "text", text: "done" }] }]); };
-  const tools = ["Read", "Read", "Read", "Edit", "Edit", "Write", "MultiEdit", "NotebookRead", "NotebookEdit", "Bash", "Bash", "Bash", "Bash", "Bash", "Grep", "Glob", "WebFetch", "WebSearch", "Skill", "Agent", "Task", "TodoWrite", "TaskCreate", "TaskUpdate", "ExitPlanMode", "AskUserQuestion", "SendUserFile", "PushNotification", "Artifact", "KillShell", "mcp__github__create_pull_request", "mcp__github__merge_pull_request", "mcp__browser__navigate", "mcp__browser__screenshot", "mcp__claude-artifacts__publish_version"];
+  const tools = ["Read", "Read", "Read", "Edit", "Edit", "Write", "MultiEdit", "NotebookRead", "NotebookEdit", "Bash", "Bash", "Bash", "Bash", "Bash", "Grep", "Glob", "WebFetch", "WebSearch", "Skill", "Agent", "Task", "TodoWrite", "TaskCreate", "TaskUpdate", "ExitPlanMode", "AskUserQuestion", "SendUserFile", "PushNotification", "Artifact", "KillShell", "TaskStop", "mcp__github__create_pull_request", "mcp__github__merge_pull_request", "mcp__browser__navigate", "mcp__browser__screenshot", "mcp__claude-artifacts__publish_version"];
   const again = [];   // calls made before, made again now and then (loops, re-runs, re-reads)
   push("SessionStart");
   while (out.length < n) {
@@ -50,9 +51,9 @@ export function genSession(seed, n, { sid = "s1", t0 = 1.7e9, late = 0, files = 
     else if (x < .7) push("Typed", { words: int(80), text: chance(.8) ? "Reply number " + out.length : "", preview: "" });
     else if (x < .74) push("UserPromptSubmit", { prompt: pick(["please fix the bug in the parser now", "go", "", "ultracode: check everything in the codebase", "  two  words "]) + (chance(.5) ? " " + out.length : "") });
     else if (x < .77) push("Stop", {}, chance(.2) ? ag : undefined);
-    else if (x < .8) { const a = "a" + (subs.length + int(3)); if (chance(.7)) { if (subs.length < 30) subs.push(a); push("SubagentStart", { agent_type: pick(["Explore", "Plan", undefined]) }, a); } else if (subs.length) push("SubagentStop", { last_assistant_message: chance(.2) ? "reached max turns" : "done" }, pick(subs)); }
+    else if (x < .8) { const a = "a" + (subs.length + int(3)); if (chance(.7)) { if (subs.length < 30) subs.push(a); push("SubagentStart", { agent_type: pick(["Explore", "Plan", undefined]), ...(chance(.3) && open.length ? { parent_tool_use_id: pick(open).id } : {}) }, a); } else if (subs.length) push("SubagentStop", { last_assistant_message: chance(.2) ? "reached max turns" : "done" }, pick(subs)); }
     else if (x < .84) push("PermissionRequest", { tool_name: open.length ? open[open.length - 1].t : "Bash", tool_use_id: chance(.7) && open.length ? open[open.length - 1].id : undefined }, ag);
-    else if (x < .85) push("PermissionDenied", { tool_name: "Bash" });
+    else if (x < .85) push("PermissionDenied", { tool_name: "Bash", tool_use_id: chance(.6) && open.length ? pick(open).id : undefined }, ag);
     else if (x < .88) push("Notification", pick([{ notification_type: "permission_prompt" }, { notification_type: "idle_prompt" }, { message: "Claude needs your permission" }, { notification_type: "elicitation_dialog" }, {}]));
     else if (x < .9) push("Git", { branch: "main", dirty: int(5), pr: chance(.3) ? pr : undefined });
     else if (x < .91) push("Effort", { effort: pick(["high", "low", "ultracode", null]) });

@@ -1,0 +1,87 @@
+// The relay's storage, apart from Cloudflare so it can be tested with node:sqlite: every function takes `sql`, an object
+// with exec(query, ...bindings) that returns a cursor (iterable, with toArray()), as a Durable Object's storage.sql has.
+// Used by the worker; the dev relay shares rowsFrom() and page().
+
+export const RETENTION_SECONDS = 7 * 24 * 3600;
+export const MAX_EVENT_CHARS = 64_000;     // one event's JSON; larger ones are skipped
+export const MAX_ITEMS = 5_000;            // events in one POST: a hook's first look at a long transcript sends thousands at once
+export const MAX_PAGE_CHARS = 8_000_000;   // one GET /events: a Durable Object can't return more than 32 MiB, and strings may take 2 bytes a character
+export const SWEEP_ROWS = 1_000;           // expired rows removed per append, beyond as many as it added
+
+export function init(sql) {
+  sql.exec(`CREATE TABLE IF NOT EXISTS events (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      ts REAL NOT NULL,
+      session TEXT NOT NULL,
+      body TEXT NOT NULL
+    )`);
+  sql.exec("CREATE INDEX IF NOT EXISTS events_session ON events(session, seq)");
+}
+
+// The rows of one POST: one hook event, one {ts, event}, or an array of either. What can't be stored is skipped, so one
+// bad item never loses the others. A ts outside the retention time (or over 5 minutes ahead) becomes now.
+export function rowsFrom(data, now = Date.now() / 1000, retention = RETENTION_SECONDS) {
+  const rows = [];
+  for (const it of (Array.isArray(data) ? data : [data]).slice(0, MAX_ITEMS)) {
+    if (!it || typeof it !== "object") continue;
+    const event = it.event && typeof it.event === "object" ? it.event : it;
+    let ts = typeof it.ts === "number" && it.event ? it.ts : now;
+    if (!(ts > now - retention && ts < now + 300)) ts = now;
+    try {
+      const body = JSON.stringify({ ts, event });   // throws on absurdly deep nesting, and String() on an object with a broken toString
+      if (body.length <= MAX_EVENT_CHARS) rows.push({ ts, session: String(event.session_id || "default").slice(0, 100), body });
+    } catch { /* skip this one */ }
+  }
+  return rows;
+}
+
+export function append(sql, rows, now = Date.now() / 1000) {
+  for (const r of rows) sql.exec("INSERT INTO events (ts, session, body) VALUES (?, ?, ?)", r.ts, r.session, r.body);
+  sweep(sql, now - RETENTION_SECONDS, rows.length + SWEEP_ROWS);
+  return rows.length;
+}
+
+// Deletes the expired rows at the front of the table, at most `max` of them, without scanning the rest: it goes up from the
+// oldest row and stops at the first one that has not expired, so with nothing to delete it reads two rows. Rows are in order
+// of arrival, which is nearly, not exactly, the order of ts: a row is removed once it and every row stored before it have
+// expired. So none goes before its 7 days, and since ts is at most 5 minutes ahead of the arrival, none stays longer than
+// 7 days and 5 minutes after it arrived (given appends to run this; one that arrived with an old ts stays that long too).
+export function sweep(sql, cutoff, max = SWEEP_ROWS) {
+  const first = sql.exec("SELECT seq FROM events ORDER BY seq LIMIT 1").toArray()[0]?.seq;
+  if (first === undefined) return;
+  const keep = sql.exec("SELECT seq FROM events WHERE seq < ? AND ts >= ? ORDER BY seq LIMIT 1", first + max, cutoff).toArray()[0]?.seq ?? first + max;
+  if (keep > first) sql.exec("DELETE FROM events WHERE seq < ?", keep);
+}
+
+// The JSON text of one GET /events answer, {events: [{seq, ts, event}], next, more}, from rows of {seq, body} in seq order.
+// A body is the JSON.stringify of {ts, event}, so "seq" is put in after its brace and nothing is parsed. A page also ends,
+// with more: true, once it holds MAX_PAGE_CHARS, so a page of very large events still gets through.
+export function page(rows, since, limit) {
+  let out = "", n = 0, next = since, full = false;
+  for (const r of rows) {
+    out += (n ? ',{"seq":' : '{"seq":') + r.seq + "," + r.body.slice(1);
+    next = r.seq; n++;
+    if (n >= limit || out.length >= MAX_PAGE_CHARS) { full = true; break; }
+  }
+  return `{"events":[${out}],"next":${next},"more":${full}}`;
+}
+
+export function read(sql, since, limit, session) {
+  return page(session
+    ? sql.exec("SELECT seq, body FROM events WHERE seq > ? AND session = ? ORDER BY seq LIMIT ?", since, session, limit)
+    : sql.exec("SELECT seq, body FROM events WHERE seq > ? ORDER BY seq LIMIT ?", since, limit), since, limit);
+}
+
+export function sessions(sql) {
+  return sql
+    .exec("SELECT session, MIN(ts) AS first, MAX(ts) AS last, COUNT(*) AS events FROM events GROUP BY session ORDER BY last DESC LIMIT 100")
+    .toArray();
+}
+
+// since and limit of a GET /events, made safe
+export function pageArgs(params) {
+  return {
+    since: Math.max(0, parseInt(params.get("since") || "0", 10) || 0),
+    limit: Math.min(2000, Math.max(1, parseInt(params.get("limit") || "1000", 10) || 1000)),
+  };
+}
