@@ -2,7 +2,17 @@
 
 **The web viewer is the only view going forward.** `relay/src/viewer.html`, fed through the relay, works in a desktop browser and on an iPhone. The PC terminal view and `claude-brain.exe` are frozen: not changed or rebuilt, and the sections below that describe them are the old design. The Rust code is changed only where it collects data for the web viewer (hooks, transcript reading, relay, the demo).
 
-**PR #9's look is the baseline** (same size, panel widths, fonts, node positions, shapes and movement; nodes always visible; the ring of user nodes around `you` as it was; tap a node for its last five actions, no hover). The features below were added on top of it.
+**Two looks.** The viewer opens in the zoned look described next. The **Classic** button brings PR #9's look back (its placement, colours, movement and paths) and is remembered per browser; the sections "Added on top of PR #9", "Spires, …" and "More nodes on the files plane" below describe that look.
+
+![The zoned prism, the chip view and PR #9, desktop and iPhone](screenshots/overhaul-desktop.png)
+
+### The zoned look
+
+- **Zones.** Every tool and file sits in the zone of the work it is used for: Explore, Edit, Test, Build & run, Git, Connect, Web. A zone is a slice through both the tools and the files plane, so a task's tools hang above its files. Empty zones take no room. A node changes zone only when another zone's share is clearly ahead, and at most every 12 s. Tap a zone's name (or keys `1` to `7`) for what runs there now and its last five actions.
+- **One colour per layer** (Claude and its subagents, tools, files, you), whatever the state; only brightness changes. State is told by marks and words: a ring for a folder, an underline for an edited file, a ring closing in for a read and running out for a write, `✕` for a failure. Resting lines are at the edge of visible.
+- **Subagents act directly**: their light goes from their own node to the tool or file and back. Claude is only touched when it hands over the task and when the answer returns. Each running subagent has a tag with its number, task and current action (number and action only with more than 6 agents, or on a phone).
+- **Zoom**: wheel, pinch, `+` `-` `0`, or the buttons; shift-drag or two fingers move the view; double-tap zooms.
+- **The Claude scene.** Press Claude, a subagent, or a row in Processes: a full-screen page with what Claude does now, its last steps, goal, plan and context, and one lane per agent with its task, current action, a time bar of its calls, files, failures and cost. What the events don't say shows as "unknown". After you approve a permission, the agent reads "waiting for you" until that call ends, because no event marks the approval.
 
 Try it without Claude or Cloudflare:
 
@@ -16,7 +26,16 @@ cd relay && npm test                                      # tests of the viewer'
 
 ## The chip view (`/chip`, experimental)
 
-`relay/src/chip.html` grows factory sketch **E · chip** into a live view: an isometric circuit board in deep blue with Claude as the raised glowing chip in the middle. Districts around it (files, shell, search, web, connectors, skills, you) hold one block per file or tool name, each joined to the chip by its own right-angled trace. Every action is a streak of light out along the trace and back, and a command on a file goes chip → command → file and back. Subagents get their own small chips. Prompts stream in from you in blue and reply packets go out to you in pink. Tap any block for its last five actions. The top bar has the per-session tokens, dollars, context bar and cache meter, and the transcript panel is the only place message text is shown. Drag to turn the board, pinch or scroll to zoom. A search sends a light to each file it matched and leaves a faint link. Artifacts are assembled above the chip and fly to a gallery beside you. Commits, test results, todos, permissions, questions and PRs get their own small nodes. Zoom into the chip (or press **factory ▸**) and its lid lifts off a factory of little workers, each doing a job that a real event started. It is served at `/chip` by the dev relay and the worker (`/chip#key=…` or the key you already gave the prism view for live events, or no key for a demo). The **chip view ▸** link in the prism view's header and **◂ prism** in the chip's top bar switch between the two sections. Design, code map and next steps: [docs/chip-handoff.md](docs/chip-handoff.md).
+`relay/src/chip.html` shows the same session as an isometric circuit board: Claude is the raised chip in the middle, districts around it hold one block per file or tool, and every action is a streak of light along a trace. The page around it is monochrome, so colour always means data. Code map and decisions: [docs/chip-handoff.md](docs/chip-handoff.md).
+
+- **Subagents.** Each has a numbered chip with a sign: kind, task and what it does now. Its signals go straight from its chip to the block it uses. The **agents** tab lists them all, nested under whoever started them.
+- **"Looks stuck" is a guess**: the same call with the same outcome 4 times in 15 minutes with nothing changed in between, 5 minutes of silence in the middle of a task (15 while a call runs, never while it waits for you), or two agents editing one file within 90 s.
+- **Rooms.** Zoom into a chip or a district, or tap it and choose *go inside*. Claude's chip holds the factory; every district has a room of its own (shell, search, web, connectors, skills, files, you), and every subagent's chip a small workshop with its task and last steps on the wall. Every job a worker does comes from a real event; prompt and reply words never appear there.
+- **The factory**: commits wait on a freight train until you push, tests light a rack of lamps, a drone flies for each subagent, a bell rings while Claude waits for you, and the **crew** tab shows each worker and a shift report. Sound is off by default.
+- **Replay**: the timeline at the bottom; drag it or press play. Pauses are shortened to 2 minutes.
+- **Compare**: two sessions side by side, counted by the same code as the board. The difference is B compared with A; neither is called better, since different tasks can't be ranked this way. Unknown values are "—". Working time is the time inside turns; waiting time is an estimate, because a wait only ends when the allowed call returns.
+- **5-hour gauge and limit warning**: estimates, by the same method as the prism, sharing its learned limit.
+- **Alerts**: push notifications on an iPhone or a desktop, sent by the relay even when no page is open, when Claude waits for you, three tool calls fail in a row, a usage limit is hit or, if you turn it on, a turn ends. A push holds only a fixed sentence and the session id. On an iPhone (iOS 16.4 or later): open `/chip` in Safari, Share, *Add to Home Screen*, open it from there, enter the read key once, then *panels*, *alerts*, *turn on alerts*. Permission alerts need the `Notification`, `PermissionRequest` and `PermissionDenied` hooks: run `claude-brain install-cloud` again in repos set up before. The optional worker variable `PUSH_SUBJECT` sets the contact address that push services see (by default a neutral one).
 
 ## Factory prototypes (experimental, `relay/src/factory/`)
 
@@ -70,7 +89,7 @@ Hooks don't say which tool a dollar went to, so claude-brain attributes it. Each
 
 ### Security
 
-The relay serves the viewer with a hash-based Content-Security-Policy: `script-src` lists only the SHA-256 of the viewer's own inline script (worked out from the served page when the worker starts, so it always matches the deployed viewer), with no `'unsafe-inline'` for scripts, `connect-src 'self'`, `frame-ancestors 'none'`, `base-uri 'none'` and `object-src 'none'`. The viewer has no inline event handlers, and everything from a session is escaped before it is shown. `relay/src/csp.mjs` builds the header for both the worker and the dev relay, and `npm test` checks it.
+The relay serves the viewer with a hash-based Content-Security-Policy: `script-src` lists only the SHA-256 of the viewer's own inline script (worked out from the served page when the worker starts, so it always matches the deployed viewer), with no `'unsafe-inline'` for scripts, `connect-src 'self'`, `frame-ancestors 'none'`, `base-uri 'none'` and `object-src 'none'`. The chip view also allows its own service worker (`worker-src 'self'`). The viewer has no inline event handlers, and everything from a session is escaped before it is shown. `relay/src/csp.mjs` builds the header for both the worker and the dev relay, and `npm test` checks it.
 
 Not included (they would not fit PR #9's look, or were not asked for this time): packages and local servers as tool nodes, compaction and model-switch markers around the Claude node, nodes hidden until used, fixed seeded positions and vertical-only gravity, and the hover tooltip.
 
@@ -240,7 +259,9 @@ Setup (these steps need your accounts, so they're yours to do):
    - iPhone: open `https://claude-brain-relay.<you>.workers.dev/#key=<READ_KEY>` in Safari, then Share → Add to Home Screen. The key is saved on the phone and removed from the address bar. The page has the same three-layer prism and subagent hexagon in a quieter style. **Fleet** shows every running session (tap a card to open it); in active mode tap the prism, or the button, to go back. The session list picks a session by hand; if the picked one stops running the page moves to the newest running one.
    - Terminal: `claude-brain watch https://claude-brain-relay.<you>.workers.dev --key <READ_KEY>` (or set `CLAUDE_BRAIN_READ_KEY`).
 
-The relay keeps events for 7 days. Prompts, file paths and edit snippets go to it (long strings cut to 2000 characters), so keep the read key private. Cloudflare's free plan covers this easily: each hook call is one request.
+The relay keeps events for 7 days after they arrive. Pages carry an ETag, so a repeat visit downloads nothing unless the page changed. Prompts, file paths and edit snippets go to it (long strings cut to 2000 characters), so keep the read key private. Cloudflare's free plan covers this easily: usually one request per hook call or fewer; a long first transcript takes several.
+
+If the relay can't be reached, events wait in a private folder in the temp directory (at most 8 MB and 3 days per session) and go first at the next hook, with their original times; what is left after a session's last hook is not sent. After updating claude-brain, copy `cloud/claude_brain_relay.py` over `.claude/hooks/claude_brain_relay.py` in each repo and push. Its tests: `python3 cloud/test_relay_hook.py` (about a minute).
 
 To try the relay without an account: `cd relay`, put `POST_KEY=a` and `READ_KEY=b` in `.dev.vars`, run `npx wrangler dev`, then `claude-brain watch http://localhost:8787 --key b` and open `http://localhost:8787/#key=b`.
 
@@ -303,10 +324,16 @@ src/
   app.rs         event store, playback clock, keys, per-session counters, the replay of the day
   ui.rs          ratatui rendering, three-layer prism, fleet view, conversation panel, usage and git panes
 cloud/
-  claude_brain_relay.py   hook script for cloud sessions
+  claude_brain_relay.py   hook script for cloud sessions: spools events, then sends them
+  test_relay_hook.py      its tests
 relay/
-  src/worker.js  Cloudflare Worker + Durable Object storing events
-  src/viewer.html  the phone viewer
+  src/worker.js    Cloudflare Worker + Durable Object
+  src/store.mjs    storage, paging and retention (tested with node:sqlite)
+  src/page.mjs     page headers, ETag and 304; src/csp.mjs the content security policy
+  src/alerts.mjs   when to send a push, and to whom; src/webpush.mjs encryption and sending; src/sw.mjs manifest and service worker
+  src/viewer.html  the prism
+  src/chip.html    the chip view
+  dev-relay.mjs    the same relay locally, in memory
 ```
 
 ## Not done yet
