@@ -708,7 +708,8 @@ function buildTabs() {
   tabs.push({ id: "legend", title: "legend", draw() {} });
   $("tabs").innerHTML = tabs.map((t) => `<button role="tab" data-tab="${t.id}" aria-controls="p-${t.id}">${esc(t.title)}</button>`).join(""); openTab(tab);
 }
-function openTab(id) { tab = id; for (const t of tabs) $("p-" + t.id).hidden = t.id !== id; for (const b of $("tabs").children || []) { b.classList.toggle("on", b.dataset.tab === id); b.setAttribute("aria-selected", b.dataset.tab === id); } for (const b of $("tabs").querySelectorAll?.(".on") || []) b.scrollIntoView?.({ block: "nearest", inline: "center" }); const st = id === "log" ? logSt : id === "act" ? actSt : null; if (st) { $(id).scrollTop = $(id).scrollHeight; } paneT = -9; logDirty = true; }
+function tabInView() { for (const b of $("tabs").querySelectorAll?.(".on") || []) b.scrollIntoView?.({ block: "nearest", inline: "center" }); }
+function openTab(id) { tab = id; for (const t of tabs) $("p-" + t.id).hidden = t.id !== id; for (const b of $("tabs").children || []) { b.classList.toggle("on", b.dataset.tab === id); b.setAttribute("aria-selected", b.dataset.tab === id); } tabInView(); const st = id === "log" ? logSt : id === "act" ? actSt : null; if (st) { $(id).scrollTop = $(id).scrollHeight; } paneT = -9; logDirty = true; }
 $("tabs").onclick = (ev) => { const b = ev.target.closest?.("button"); if (b) openTab(b.dataset.tab); };
 function panels() { // called every frame: the open tab is brought up to date a few times a second at most
   if (!sideOpen || now - paneT < (tab === "log" ? .1 : tab === "act" ? .25 : .5) || (tab === "log" && !logDirty && logSt.src === M)) return; paneT = now; const t = tabs.find((t) => t.id === tab); if (t) t.draw();
@@ -725,7 +726,7 @@ function hud() {
   put("win", hit ? "limit hit" + (hit.reset ? ` · until ${hhmm(hit.reset, true)}` : "") : top ? `${Math.round(used / top * 100)}%${W < 700 ? "" : " " + toks(used)}` : toks(used));
 }
 function gain(cost) { const g = $("gain"); g.textContent = "+" + money(cost); g.classList.remove("go"); void g.offsetWidth; g.classList.add("go"); }
-$("logbtn").onclick = () => { sideOpen = !sideOpen; layout(); logDirty = true; paneT = -9; if (picked) card(null); };
+$("logbtn").onclick = () => { sideOpen = !sideOpen; layout(); tabInView(); logDirty = true; paneT = -9; if (picked) card(null); };
 $("legend").innerHTML = [
   ["blocks: one per file or name, taller with use", ["", COL.read, "file, mostly read"], ["", COL.write, "file, mostly written"], ["", COL.shell, "shell command"], ["", COL.search, "search"], ["", COL.web, "web"], ["", COL.mcp, "connector"], ["", COL.skill, "skill"], ["", COL.agent, "subagent"], ["", COL.fail, "just failed"]],
   ["streaks: something happens now", ["w", COL.prompt, "your prompt, in phrases of 2 to 5 words"], ["w", COL.reply, "Claude's reply, the same way"], ["w", COL.read, "read, or found by a search"], ["w", COL.write, "written"], ["w", COL.fail, "failed"]],
@@ -916,7 +917,7 @@ const timeAt = (s, w) => { const n = after(s.sq, w); return n ? (n < s.at.length
 const ends = (s) => [s.sq[0] || 0, s.sq[s.sq.length - 1] || 0];
 function replayTo(w) { // the board as it was at this place: forward from here event by event, backward from the nearest saved model
   const s = sessions.get(cur); if (!s || s.events.length < 2 || (job && !RP)) return; const [w0, w1] = ends(s); w = clamp(w, w0, w1);
-  if (!RP) { RP = { w, i: done, speed: 1, play: false, m: M, clean: false }; clock = () => (RP ? timeAt(sessions.get(cur), RP.w) : realClock()); status("replay"); warnUntil = 0; tools(); }
+  if (!RP) { RP = { w, i: done, speed: 1, play: false, m: M, clean: false }; clock = () => (RP ? timeAt(sessions.get(cur), RP.w) : realClock()); status("replay"); warnUntil = -1; show1("warn", false); tools(); }
   RP.w = w; const to = s.off + after(s.sq, w);
   if (job && job.i <= to) { job.to = to; return; } if (!job && RP.clean && to >= RP.i && to - RP.i < 60) { while (RP.i < to) feed(s, RP.i++, false); hud(); return; }
   build(s, to, (m, i) => { if (!RP) return; RP.i = i; RP.clean = true; swap(m); }, 6);

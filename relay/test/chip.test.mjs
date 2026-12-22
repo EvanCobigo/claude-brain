@@ -128,6 +128,64 @@ test("a module that throws never stops the event stream", () => {
   C.M = C.newModel("s"); C.apply(pre("Read", { file_path: "/r/a.rs" }), false); console.error = err; C.MODS.splice(C.MODS.indexOf(bad), 1);
   assert.equal(C.M.blocks.size, 1);
 });
+// ---- the page: sessions, replay, the 5-hour estimate, what waits, names
+function page(store = {}) { // the whole script again, with a storage and a clock of its own
+  const src = fs.readFileSync(new URL("../src/chip.html", import.meta.url), "utf8").match(/<script>([\s\S]*)<\/script>/)[1];
+  const stub = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === "offsetHeight" ? 40 : stub()), apply: () => stub(), set: () => true });
+  const ctx = vm.createContext({ document: { getElementById: stub, createElement: stub, body: stub(), documentElement: stub(), activeElement: null, title: "" }, location: { hash: "", search: "", pathname: "/chip" }, localStorage: { getItem: (k) => (k === "cbKey" ? "x" : store[k] ?? null), setItem: (k, v) => { store[k] = v; } }, history: { replaceState() {} },
+    innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1, addEventListener() {}, setTimeout() {}, setInterval() {}, requestAnimationFrame() {}, performance: { now: () => 0 }, URLSearchParams, URL, Date, Math, console, fetch: () => new Promise(() => {}) });
+  return vm.runInContext(src.replace('const ctx = cv.getContext', 'let ctx = cv.getContext') + `\n;({ addRow, show, sessions, newModel, apply, fork, replayTo, replayStep, goLive, play, speed, after, windowAt, ceiling, learnCeiling, waiting, tag, drawTags, record: () => { const out = []; let box; ctx = { fillRect: (x, y, w, h) => (box = { x, y, w, h }), fillText: (text) => out.push({ ...box, text }) }; return out; }, clock: () => clock(), get RP() { return RP; }, get job() { return job; }, get said() { return said; }, set live(x) { live = x; }, get M() { return M; }, set M(m) { M = m; }, EV_CAP, EV_SPARE, CKPT, })`, ctx);
+}
+const T0 = 1e6, work = (n, sid = "s") => { const out = []; for (let i = 0; i < n; i++) { const ts = T0 + i * 2 + (i > n / 2 ? 5000 : 0), id = "t" + i, e = (o, d = 0) => out.push({ ts: ts + d, event: { session_id: sid, cwd: "/r", ...o } }), tool = i % 3 ? ["Edit", { file_path: `/r/src/f${i % 80}.rs`, old_string: "a", new_string: `fn g${i % 5}() {}` }] : ["Bash", { command: i % 30 ? "cargo test --quiet" : "git add . && git commit -m x" }];
+  if (i % 25 === 0) e({ hook_event_name: "UserPromptSubmit", prompt: "a secret wish " + i }); if (i % 40 === 0) e({ hook_event_name: "SubagentStart", agent_id: "a" + i, agent_type: "Explore" });
+  e({ hook_event_name: "PreToolUse", tool_name: tool[0], tool_input: tool[1], tool_use_id: id }); e({ hook_event_name: i % 17 === 4 ? "PostToolUseFailure" : "PostToolUse", tool_name: tool[0], tool_input: tool[1], tool_use_id: id, error: "x", tool_response: tool[0] === "Bash" ? { stdout: i % 30 ? "test a ... ok" : `[main ${(0x1000000 + i).toString(16)}] c${i}` } : {} }, .5);
+  e({ hook_event_name: "Usage", message_id: "m" + i, model: "claude-opus-5-5", input: 10, output: 100, cache_read: i % 50 * 3000 }, .6); } return out; };
+const sum = (M) => plain({ tokens: M.tokens, cost: +M.cost.toFixed(9), ctx: M.ctx, prompts: M.prompts, log: M.log.length, acts: M.acts.map((a) => [a.n, a.tool, a.text, a.st, a.ts, a.end]), cells: M.cells, last: M.lastTs, think: M.think,
+  blocks: [...M.blocks.values()].map((b) => [b.key, b.uses, b.reads, b.writes, b.hits, b.last, b.burn, b.hist, [...b.pads.keys()], [...b.flags]]), subs: [...M.subs.values()].map((s) => [s.id, s.done, s.hist]), links: [...M.links.keys()],
+  life: [M.ext.life.fails, M.ext.life.compacts, [...M.ext.life.branches.values()].map((b) => [b.name, b.total, b.commits.map((c) => [c.hash, c.nfiles])])] });
+test("replay: the board at a time equals a model built from the events up to that time, backward, forward, from a saved model and while playing", () => {
+  const V = page(), rows = work(1500); for (const r of rows) V.addRow(r, false); V.show("s"); const s = V.sessions.get("s"), full = sum(V.M); assert.ok(s.ck.length >= 1, "models were saved on the way");
+  const at = (w) => { const n = V.after(s.sq, w), X = page(); X.M = X.newModel("s"); for (const r of rows.slice(0, n)) X.apply(r, false); return sum(X.M); };
+  for (const w of [2900, 700.3, 720, 2000, 10]) { V.replayTo(w); assert.equal(V.job, null); assert.deepEqual(sum(V.M), at(w)); }
+  V.addRow({ ts: T0 + 1e4, event: { session_id: "s", hook_event_name: "Usage", message_id: "new", model: "claude-opus-5-5", input: 5, output: 5 } }, true); assert.deepEqual(sum(V.M), at(10), "new events are kept, not applied");
+  V.replayTo(100); V.play(true); V.speed(16); for (let i = 0; i < 40; i++) V.replayStep(.1); assert.ok(Math.abs(V.RP.w - 164) < 1e-6); assert.deepEqual(sum(V.M), at(V.RP.w));
+  V.goLive(); assert.equal(V.RP, null); assert.equal(V.M.tokens, full.tokens + 10); assert.ok(Math.abs(V.clock() - Date.now() / 1000) < 5, "the real clock is back");
+});
+test("replay: long pauses are shortened, the clock jumps over them", () => {
+  const V = page(); for (const ts of [1000, 1010, 9000, 9010]) V.addRow({ ts, event: { session_id: "s", hook_event_name: "Notification" } }, false); V.show("s");
+  assert.deepEqual(plain(V.sessions.get("s").sq), [0, 10, 130, 140]); V.replayTo(12); assert.equal(V.clock(), 1012); V.replayTo(131); assert.equal(V.clock(), 9001);
+});
+test("a copied model shares nothing that changes, and what pointed to the same thing still does", () => {
+  const V = page(); V.M = V.newModel("s"); for (const r of work(40)) V.apply(r, false); const before = sum(V.M), copy = V.fork(V.M); assert.deepEqual(sum(copy), before);
+  for (const c of copy.byUse.values()) if (c.act && copy.acts.some((a) => a.n === c.act.n)) assert.ok(copy.acts.includes(c.act)); for (const r of work(60).slice(120)) V.apply(r, false); assert.deepEqual(sum(copy), before);
+});
+test("old events are dropped in batches and the numbers of the rest stay true", () => {
+  const V = page(); for (let i = 0; i < V.EV_CAP + V.EV_SPARE + 10; i++) V.addRow({ ts: 1000 + i, event: { session_id: "s", hook_event_name: "Notification", n: i } }, false);
+  const s = V.sessions.get("s"); assert.equal(s.events.length, V.EV_CAP + 10); assert.equal(s.off, V.EV_SPARE); assert.equal(s.events[0].event.n, s.off); assert.equal(s.at.length, s.events.length); assert.equal(s.sq.length, s.events.length);
+});
+test("the 5-hour limit is learned across sessions, once per hit, in the viewer's storage; a big ask only warns", () => {
+  const store = {}, V = page(store), now = Date.now() / 1000, use = (sid, id, n, ts) => ({ ts, event: { session_id: sid, hook_event_name: "Usage", message_id: id, model: "claude-opus-5-5", input: n } });
+  V.addRow(use("a", "1", 600, now - 900), false); V.addRow(use("b", "2", 400, now - 800), false); V.addRow(use("b", "2", 400, now - 799), false); V.addRow(use("a", "old", 5000, now - 19000), false); V.addRow({ ts: now - 700, event: { session_id: "a", hook_event_name: "Limit" } }, false);
+  V.learnCeiling(); V.learnCeiling(); assert.deepEqual(JSON.parse(store.cbCeil).map((h) => h[1]), [1000]); assert.equal(V.ceiling(), 1000); assert.equal(V.windowAt(now), 1000);
+  V.live = true; V.addRow({ ts: now - 60, event: { session_id: "a", hook_event_name: "UserPromptSubmit", prompt: "x" } }, false); V.addRow(use("a", "3", 200, now - 50), false); assert.equal(V.said.warn, undefined);
+  V.addRow({ ts: now, event: { session_id: "a", hook_event_name: "UserPromptSubmit", prompt: "fix everything" } }, true); assert.match(V.said.warn, /may hit the 5-hour limit \(est\. 120% → 150%\)/);
+});
+test("a session waits for you from the permission request or the question until the answer, whichever session is viewed", () => {
+  const V = page(), now = Date.now() / 1000, ev = (sid, k, o = {}) => V.addRow({ ts: now, event: { session_id: sid, hook_event_name: k, ...o } }, false), who = () => plain(V.waiting().map((s) => s.id));
+  ev("a", "PreToolUse", { tool_name: "Bash", tool_use_id: "1", tool_input: {} }); ev("a", "PermissionRequest", { tool_name: "Bash", tool_input: {} }); ev("b", "PreToolUse", { tool_name: "AskUserQuestion", tool_use_id: "2", tool_input: {} }); assert.deepEqual(who(), ["a", "b"]);
+  ev("a", "PostToolUse", { tool_name: "Read", tool_use_id: "9" }); assert.deepEqual(who(), ["a", "b"], "another tool's result is no answer"); ev("a", "PostToolUse", { tool_name: "Bash", tool_use_id: "1" }); assert.deepEqual(who(), ["b"]); ev("b", "Stop"); assert.deepEqual(who(), []);
+  ev("a", "PermissionRequest", { tool_name: "Bash" }); ev("a", "SessionEnd"); assert.deepEqual(who(), []);
+});
+test("no name on the board covers another; the important one comes first", () => {
+  const V = page(), put = V.record(); for (let i = 0; i < 40; i++) V.tag(.1 + (i % 7) * .02, .4 + (i % 5) * .02, 0, "file" + i + ".rs", "#4fe3ff", 1, i, -8); V.drawTags();
+  assert.equal(put[0].text, "file39.rs"); assert.ok(put.length > 3 && put.length < 40);
+  put.forEach((a, i) => put.slice(i + 1).forEach((b) => assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${a.text} over ${b.text}`)));
+});
+test("the activity list says what happened, never the words of a prompt or a reply", () => {
+  const V = page(); V.M = V.newModel("s"); for (const r of work(30)) V.apply(r, false); V.apply({ ts: T0, event: { hook_event_name: "Typed", text: "another secret" } }, false);
+  assert.ok(!JSON.stringify(V.M.acts).includes("secret")); assert.ok(!JSON.stringify(V.M.youHist).includes("secret")); assert.deepEqual(plain(V.M.acts.slice(-1).map((a) => [a.tool, a.text])), [["reply", "2 words"]]); assert.equal(V.M.acts.find((a) => a.tool === "Edit" && a.st === "fail").text, "src/f4.rs");
+});
+
 // ---- module: life
 // ---------- life module: tests, git, deletions, background commands, machines, weather
 {
