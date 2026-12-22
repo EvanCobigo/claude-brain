@@ -2958,7 +2958,7 @@ let cardAt = -9;
 function keepCard(wall) { // an open card's numbers go on; and the way into the agent's own room, once there is one
   if (!picked || !picked.sub) return; const el = $("card"), a = M.ext.agents.list.get(picked.id); if (!a) return;
   if (now - cardAt > .5) { cardAt = now; const m = el.querySelector(".m"), t = facts(M.ext.agents, a, wall); if (m && m.textContent !== t) m.textContent = t; }
-  if (typeof openAgentRoom === "function" && !el.querySelector(".goin")) { const b = document.createElement("button"), id = a.id; b.className = "goin"; b.textContent = "go inside ▸"; b.onclick = () => openAgentRoom(id); el.append(b); if (pin) pin.h = el.offsetHeight; }
+  if (typeof openAgentRoom === "function" && !el.querySelector(".goin, #enter")) { const b = document.createElement("button"), id = a.id; b.className = "goin"; b.textContent = "go inside ▸"; b.onclick = () => openAgentRoom(id); el.append(b); if (pin) pin.h = el.offsetHeight; }
 }
 
 // ---------- the panel: a row per agent, under the one that started it. Rows stay, only what changed is written
@@ -3531,15 +3531,6 @@ const makeRoom = (() => {
 
 // ---------- slot: agent rooms
 let openAgentRoom = () => false; // (agent id) -> true when its room opened; the subagent cards call this
-// stand-in until the rooms slot is merged: delete this one block then (it does nothing once ROOMS exists)
-if (typeof ROOMS === "undefined") {
-  let at = null, last = null, k = 0; const g = globalThis; g.ROOMS = new Map();
-  g.roomOpen = () => at; g.closeRoom = () => { at = null; $("cam").style.display = ""; card(null); }; g.openRoom = (id) => { if (!g.ROOMS.has(id)) return false; card(null); $("cam").style.display = "none"; at = last = id; return true; };
-  MODS.push({ id: "rooms-stand-in", over: (dt, wall) => { k = clamp(k + (at ? dt : -dt) * (calm ? 99 : 2.5), 0, 1); const r = g.ROOMS.get(last); if (!r || k <= 0) return; r.step(dt, wall); r.draw(k, dt, wall); tags = []; } });
-  cv.addEventListener("pointerup", (ev) => { if (!at || moved) return; ev.stopImmediatePropagation(); letGo(ev); card(g.ROOMS.get(at)?.pick(ev.clientX, ev.clientY), ev.clientX, ev.clientY); }, true);
-  addEventListener("keydown", (ev) => { if (at && ev.key === "Escape") { ev.stopImmediatePropagation(); picked ? card(null) : g.closeRoom(); } }, true);
-}
-// end of the stand-in
 { // A small workshop inside every subagent's chip, drawn from what that agent's own events say and nothing else. The bookkeeping (event) runs for
   // every agent and is a few counters; the worker, the machines and the wall only exist for the one room that is open (vu).
   // Room coordinates: a from -1 (left) to 1, b from -D (the wall with the writing) to D (the open front), c the height.
@@ -3676,7 +3667,7 @@ if (typeof ROOMS === "undefined") {
     if (rows >= 1) { r(sx, sy, sw, lh * (rows + 1.45), "rgba(4,12,30,.75)", "rgba(110,150,220,.35)"); t(sx + F * .5, sy + lh * .15, "LAST STEPS", faint, Math.max(9, F * .8)); sy += lh * 1.15;
       if (!list.length) t(sx + F * .5, sy, "none yet", faint);
       list.slice(0, rows).forEach((c, i) => { const run = c.end == null, mark = run ? "›" : c.ok === false ? "✗" : c.ok ? "✓" : "·", d = clip(dur((c.end ?? wall) - c.ts).split(" ")[0], 5), room = cols(sw - F) - 8, note = c.note ? (c.ok === false ? ": " : " · ") + c.note : "", col = c.ok === false ? COL.fail : run ? hot : "#b9cff2", yy = sy + i * lh;
-        t(sx + F * .5, yy, mark, c.ok === false ? COL.fail : run ? now1.col : PASS); let s = `${c.did} `; const spare = room - len(s), whatN = note && spare > 16 ? Math.max(8, spare - Math.min(len(note), Math.floor(spare * (c.ok === false ? .62 : .5)))) : spare; s += clip(c.what, whatN, c.path); if (note) s = clip(s + note, room); t(sx + F * .5 + (7 - len(d)) * F * cw, yy, d, faint); t(sx + F * .5 + 8 * F * cw, yy, s, col); }); }
+        t(sx + F * .5, yy, mark, c.ok === false ? COL.fail : run ? now1.col : PASS); let s = `${c.did} `; const spare = room - len(s), whatN = note && spare > 16 ? Math.max(8, spare - Math.min(len(note), Math.floor(spare * (c.ok === false ? .62 : .5)))) : spare; s += clip(c.what, whatN, c.path); s = clip(s + note, room); t(sx + F * .5 + (7 - len(d)) * F * cw, yy, d, faint); t(sx + F * .5 + 8 * F * cw, yy, s, col); }); }
     return out;
   }
 
@@ -3691,7 +3682,7 @@ if (typeof ROOMS === "undefined") {
     const top = TOP + (P.narrow ? 40 : 44), ah = (P.ah || H - TOP) - (top - TOP) - (P.narrow ? 4 : 50), f = fit(Math.round(P.aw || W), Math.round(Math.max(120, ah))); if (k < 1 || !vu || vu.yaw == null) { if (vu) { vu.yaw = cam.yaw; vu.tilt = cam.tilt; } }
     const th = .19 + (vu ? .13 * Math.sin(cam.yaw - vu.yaw) : 0), ct = Math.cos(th), st = Math.sin(th), tall = S1(f, ct, st) + f.H * f.z * f.S;
     V = { ...f, ct, st, ox: (P.aw || W) / 2, oy: top + Math.max(0, (ah - tall) / 2) + f.H * f.z * f.S + (st + D * ct) * f.ty * f.S, k };
-    if (k < 1) { const e = ease(k), [x, y] = proj(room.u, room.v, .03), s = Math.max(.02, e); V.zoom = [s, lerp(x, V.ox, e) - V.ox * s, lerp(y, V.oy, e) - V.oy * s]; }
+    if (k < 1) { const e = ease(k), [x, y] = proj(...room, .03), s = Math.max(.02, e); V.zoom = [s, lerp(x, V.ox, e) - V.ox * s, lerp(y, V.oy, e) - V.oy * s]; }
   }
   const S1 = (f, ct, st) => 2 * (st + D * ct) * f.ty * f.S;
   const pt = (a, b, c = 0) => [V.ox + (a * V.ct - b * V.st) * V.S, V.oy + (a * V.st + b * V.ct) * V.S * V.ty - c * V.S * V.z], px = (x) => x * V.S, near = (a, b) => a * V.st + b * V.ct;
@@ -3800,7 +3791,7 @@ if (typeof ROOMS === "undefined") {
   // ---------- one frame of the open room
   let cwNow = 0;
   function draw(id, k, dt, wall) {
-    const S = M.ext.agentrooms, a = S?.ag.get(id); if (!a || k <= 0) return; if (!vu || vu.S !== S || vu.id !== id) step(id, 0, wall); const v = vu; if (!v) return; v.seen = now; look(k, ROOMS.get("agent:" + id) || { u: 0, v: 0 });
+    const S = M.ext.agentrooms, a = S?.ag.get(id); if (!a || k <= 0) return; if (!vu || vu.S !== S || vu.id !== id) step(id, 0, wall); const v = vu; if (!v) return; v.seen = now; look(k, ROOMS.get("agent:" + id)?.u() || [0, 0]);
     if (!cwNow) { ctx.save(); ctx.font = `100px ${MONO}`; const w = +ctx.measureText("0").width / 100; ctx.restore(); cwNow = w > .3 && w < 1 ? w : .602; } // the real width of this device's letters
     const n = nowOf(S, a, wall), items = plan(S, a, 2 * V.S, V.TH, wall, cwNow), key = [W, H, DPR, V.S, V.TH, V.ox, V.oy, V.st].join("|"), words = items.map((i) => i.s ? i.s + i.col : i.edge + i.y + "," + i.h).join("|");
     if (hall.width !== cv.width || hall.height !== cv.height) { hall.width = cv.width; hall.height = cv.height; hallKey = ""; }
@@ -3830,14 +3821,18 @@ if (typeof ROOMS === "undefined") {
   const has = (S, a) => M.subs.has(a.id) || !a.end;
   function sync() {
     const S = M.ext.agentrooms; if (!S || (S === synced && S.ver === sVer && M.subs.size === sSubs && now - sAt < 1)) return; synced = S; sVer = S.ver; sSubs = M.subs.size; sAt = now;
-    for (const [k, r] of ROOMS) if (r.agent && (r.S !== S || !S.ag.has(r.agent) || !has(S, S.ag.get(r.agent)))) { const open = roomOpen() === k, back = S.ag.get(r.agent); if (open && back && has(S, back)) { ROOMS.set(k, roomFor(S, back)); continue; } if (open && r.sid === M.sid && job) { sAt = -9; continue; } if (open) closeRoom(); ROOMS.delete(k); } // while a replay reads the session again its agents are missing for a moment: the open room waits
+    for (const [k, r] of ROOMS) if (r.agent && (r.S !== S || !S.ag.has(r.agent) || !has(S, S.ag.get(r.agent)))) {
+      const back = S.ag.get(r.agent); if (back && has(S, back) && r.sid === M.sid) { r.S = S; r.a = back; continue; } if (roomOpen() === k && r.sid === M.sid && job) { sAt = -9; continue; } ROOMS.delete(k); // the page closes an open room that is gone. While a replay reads the session again its agents are missing for a moment: the open room waits
+    }
     for (const a of S.ag.values()) if (!ROOMS.has("agent:" + a.id) && has(S, a)) ROOMS.set("agent:" + a.id, roomFor(S, a)); if (vu && vu.S !== S) vu = null;
   }
-  function roomFor(S, a) {
-    const id = a.id, spot = { u: Math.cos(a.no) * .29, v: Math.sin(a.no) * .29 }, at = () => { const s = M.subs.get(id); if (s) { spot.u = s.u; spot.v = s.v; } return spot; };
-    return { agent: id, S, sid: M.sid, get title() { return `#${a.no} ${oneLine(a.kind, 40)}`; }, get u() { return at().u; }, get v() { return at().v; }, // where its chip is now
-      step(dt, wall) { if (roomOpen() === "agent:" + id || (vu?.id === id && now - (vu.seen || 0) < .5)) step(id, dt, wall); }, draw(k, dt, wall) { draw(id, k, dt, wall); }, pick(x, y) { return pick(id, x, y); } };
+  function roomFor(S, a) { // not made with makeRoom: this one stands still, so that its wall can be read
+    const id = a.id, spot = [Math.cos(a.no) * .29, Math.sin(a.no) * .29];
+    const r = { id: "agent:" + id, agent: id, S, a, sid: M.sid, col: COL.agent, r: .045, get title() { return `#${r.a.no} ${oneLine(r.a.kind, 40)}`; }, u() { const s = M.subs.get(id); if (s) { spot[0] = s.u; spot[1] = s.v; } return spot; }, // where its chip is now
+      step(dt, wall) { step(id, dt, wall); }, draw(k, dt, wall) { sync(); corner(); draw(id, k, dt, wall); }, pick(x, y) { return pick(id, x, y); } };
+    return r;
   }
+  let bare = false; const corner = () => { const b = !!roomOpen()?.startsWith("agent:"); if (b !== bare) { bare = b; $("cam").style.visibility = b ? "hidden" : ""; } }; // the buttons that turn the board would cover a corner of a room that stands still
   openAgentRoom = (id) => { sync(); return ROOMS.has("agent:" + id) ? openRoom("agent:" + id) !== false : false; };
 
   // ---------- demo: an agent with a task that sends out two of its own, waits for your OK, and one that fails
@@ -3854,7 +3849,7 @@ if (typeof ROOMS === "undefined") {
     d = call(a, A, "Edit", { file_path: root + "/src/model.rs", old_string: "a", new_string: "b" }); yield 1.6; d({}); use("a"); yield .8; d = call(a, A, "Bash", { command: "git push origin splitter" }); yield .3; send({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "git push origin splitter" }, tool_use_id: id("c" + (c)), agent_id: a, agent_type: A }); yield 3; d({ stdout: "" }); yield 1;
     d = call(a, A, "Bash", { command: "cargo test --quiet" }); yield 1.8; d({ stdout: "test result: ok. 14 passed; 0 failed" }); use("a"); yield 1.2; back(); yield 2;
   }
-  MODS.push({ id: "agentrooms", state, event, demo, ground: () => { sync(); }, plan, nowOf, tell, wrap, clip, fit, view: () => vu }); // the last ones are for the tests
+  MODS.push({ id: "agentrooms", state, event, demo, ground() { sync(); corner(); }, plan, nowOf, tell, wrap, clip, fit, view: () => vu }); // the last ones are for the tests
 }
 // ---------- end of slot: agent rooms
 

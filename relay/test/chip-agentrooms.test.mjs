@@ -53,7 +53,7 @@ test("parallel agents of one kind: the result settles whose task was whose", () 
 test("the writing never overlaps and stays on the wall, at any size and with long names", () => {
   fresh(); const long = "an-extremely-long-name-".repeat(9); spawn(null, "a", long, "日本語のとても長い説明文 " + "word ".repeat(60)); for (let i = 0; i < 9; i++) post("a", pre("a", ["Read", "mcp__" + long + "__" + long, "Bash"][i % 3], { file_path: "/r/" + "deep/".repeat(40) + long, command: "x".repeat(300) }), "Bash", i % 2 ? { error: "e".repeat(200) } : {}); pre("a", "WebSearch", { query: "q".repeat(400) }); pre("a", "Read", { file_path: "/r/" + long + "/x.rs" }); ev("Usage", { agent_id: "a", message_id: "z", model: "claude-opus-5-5", input: 9e8, output: 9e7 });
   spawn(null, "b", "x", ""); spawn("b", "c", "y", "part"); const L = (s) => [...s].reduce((q, c) => q + (c.codePointAt(0) > 0x2e7f ? 2 : 1), 0);
-  for (const id of ["a", "b", "c"]) for (const cw of [.55, .602, .62]) for (let W = 190; W <= 900; W += 71) for (let H = Math.ceil(Math.max(10.5, Math.min(16, W / (W >= 560 ? 54 : 29))) * 6.63); H <= 420; H += 23) {
+  for (const id of ["a", "b", "c"]) for (const cw of [.55, .602, .62]) for (let W = 160; W <= 900; W += 71) for (let H = Math.ceil(Math.max(10.5, Math.min(16, W / (W >= 560 ? 54 : 29))) * 6.63); H <= 420; H += 23) {
     const T = R.plan(S(), A(id), W, H, t + 5000, cw).filter((x) => x.k === "t"); assert.ok(T.some((x) => x.s.startsWith("#")) && T.length > 2);
     for (const x of T) { assert.ok(Math.abs(x.w - L(x.s) * x.f * cw) < 1e-6 && x.f >= 9); assert.ok(x.x >= 0 && x.x + x.w <= W + .5 && x.y >= 0 && x.y + x.h <= H + 1, `${id} ${W}x${H} outside: ${x.s} ${x.x + x.w} ${x.y + x.h}`); }
     for (let i = 0; i < T.length; i++) for (let j = 0; j < i; j++) { const p = T[i], q = T[j]; assert.ok(!(p.x < q.x + q.w - .5 && q.x < p.x + p.w - .5 && p.y < q.y + q.h - 1 && q.y < p.y + p.h - 1), `${id} ${W}x${H}: "${p.s}" on "${q.s}"`); }
@@ -61,8 +61,9 @@ test("the writing never overlaps and stays on the wall, at any size and with lon
 });
 test("eighteen rooms at once, opened by agent id; they go with the session", () => {
   fresh(); for (let i = 0; i < 18; i++) { spawn(null, "g" + i, "Explore", "job " + i); for (let k = 0; k < 30; k++) post("g" + i, pre("g" + i, "Read", { file_path: "/r/f" + k }), "Read"); }
-  for (let i = 0; i < 18; i++) { assert.equal(C.openAgentRoom("g" + i), true); assert.equal(C.roomOpen(), "agent:g" + i); const r = C.ROOMS.get("agent:g" + i); assert.equal(r.title, `#${i + 1} Explore`); assert.ok(Number.isFinite(r.u) && Number.isFinite(r.v)); r.step(.016, t); r.draw(1, .016, t); r.draw(.4, .016, t); }
+  for (let i = 0; i < 18; i++) { assert.equal(C.openAgentRoom("g" + i), true); assert.equal(C.roomOpen(), "agent:g" + i); const r = C.ROOMS.get("agent:g" + i); assert.equal(r.title, `#${i + 1} Explore`); assert.ok(r.u().every(Number.isFinite)); r.step(.016, t); r.draw(1, .016, t); r.draw(.4, .016, t); }
   assert.ok(A("g0").steps.length <= 8 && A("g0").at.read.rows.length <= 5 && A("g0").open.size === 0); assert.equal(C.openAgentRoom("nobody"), false);
+  const r = C.ROOMS.get("agent:g3"); fresh(); spawn(null, "g3", "Explore", "again"); C.openAgentRoom("g3"); assert.equal(C.ROOMS.get("agent:g3"), r, "the same room when the session is read again"); assert.equal(r.title, "#1 Explore");
   C.closeRoom(); fresh(); C.openAgentRoom("x"); assert.equal([...C.ROOMS.keys()].filter((k) => k.startsWith("agent:")).length, 0);
 });
 test("the worker walks to the call, brings the answer to the tube, and rests with the lights down", () => {
