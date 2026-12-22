@@ -31,7 +31,7 @@
   .k { color:var(--dim); font-size:11px; }
   #ctx, #winb { position:relative; width:76px; height:9px; background:#1d2838; overflow:hidden; } #ctx i, #winb i { display:block; height:100%; width:0; background:var(--silk); transition:width .4s; }
   #ctx::after, #winb::after { content:""; position:absolute; inset:0; background:repeating-linear-gradient(90deg, transparent 0 4px, var(--panel) 4px 5px); } /* an LED bar */
-  #usdc { position:relative; min-width:72px; box-sizing:border-box; } #gain { position:absolute; right:8px; top:7px; color:var(--green); font-size:11px; opacity:0; pointer-events:none; } #gain.go { animation:gain 1.6s ease-out; }
+  #usdc { position:relative; min-width:88px; box-sizing:border-box; } #gain { position:absolute; right:8px; top:7px; color:var(--green); font-size:11px; opacity:0; pointer-events:none; } #gain.go { animation:gain 1.6s ease-out; }
   @keyframes gain { 0% { opacity:1; transform:translateY(0); } 100% { opacity:0; transform:translateY(-10px); } }
   #cache.drop { color:var(--red); }
   #logbtn { flex:none; height:28px; padding:0 11px; }
@@ -585,7 +585,7 @@ function frame(tms) {
   const real = Math.max(0, tms / 1000 - now), dt = Math.min(.05, real || .016); now = tms / 1000;
   if (job) work(12); if (RP) replayStep(Math.min(.25, real));
   chipHit = Math.max(0, chipHit - dt * 2); youHit = Math.max(0, youHit - dt * 2);
-  const wall = clock(), idle = live && !RP && M.lastTs && wall - M.lastTs > IDLE_AFTER, tk = thinking ? clamp((wall - M.think) / 20, .3, 1) : 0;
+  const wall = clock(), idle = live && !RP && M.lastTs && wall - M.lastTs > IDLE_AFTER, tk = thinking && !idle ? clamp((wall - M.think) / 20, .3, 1) : 0;
   moveCam(dt); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; const shut = inside >= 1; if (shut !== frame.shut) { frame.shut = shut; bg.style.visibility = shut ? "hidden" : ""; }
   if (!shut) { ctx.clearRect(0, 0, W, H); drawBoard(dt, wall, tk, idle); }
   else { ctx.fillStyle = "#01040b"; ctx.fillRect(0, 0, W, H); for (let i = waves.length - 1; i >= 0; i--) if (now - waves[i].t0 >= waves[i].dur) { const w = waves.splice(i, 1)[0]; w.done && w.done(); } }
@@ -664,7 +664,7 @@ function drawChip(tk, wall) {
   box(0, 0, .085, .095, tint("#a9ceff", .42 + g * .58), [shade("#7fb0ff", .34 + g * .2), shade("#7fb0ff", .46 + g * .2)], "#ffffff", .55 + g * .45);
   ctx.globalAlpha = Math.max(0, 1 - inside * 3); if (ctx.globalAlpha > 0) { ctx.save(); plane(ctx, .0955); ctx.rotate(printTurn()); ctx.scale(.0019, .0019); ctx.font = "bold 22px ui-monospace,monospace"; ctx.textAlign = "center"; ctx.fillStyle = "#061226"; ctx.fillText("CLAUDE", 0, 7.5); ctx.restore(); }
   ctx.globalAlpha = 1;
-  if (M.think != null && !inside) { const s = Math.max(0, Math.floor(wall - M.think)); tag(0, 0, .2, `${VERBS[Math.floor(wall / 4) % VERBS.length]}… ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`, GLOW, 1, 20, 0); }
+  if (tk && !inside) { const s = Math.max(0, Math.floor(wall - M.think)); tag(0, 0, .2, `${VERBS[Math.floor(wall / 4) % VERBS.length]}… ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`, GLOW, 1, 20, 0); }
 }
 
 // ---------- panels
@@ -832,7 +832,7 @@ function card(o, x, y) {
   else if (o.card) { const c = o.card(); h = `<h4>${esc(c.h)}</h4><div class="m">${esc(c.m || "")}</div>`; rows = c.rows || []; } // a module's thing: plain text, escaped here
   else if (o.you) { h = `<h4>you</h4><div class="m">${M.prompts} prompts this session</div>`; rows = M.youHist; }
   else if (o.sub) { h = `<h4>subagent · ${esc(o.kind)}</h4><div class="m">${o.done ? "done" : "running"} · started ${hhmm(o.started)}</div>`; rows = o.hist; }
-  else { const f = o.d.id === "files"; h = `<h4>${esc(f ? rel(M.root, o.key.slice(2)) : o.label)}</h4><div class="m">${o.d.label.toLowerCase()} · ${o.uses} uses${f ? ` · ${o.reads} read · ${o.writes} written${o.hits ? ` · ${o.hits} search hit${o.hits > 1 ? "s" : ""}` : ""}` : ""}${o.flags.size ? " · flags " + esc([...o.flags].slice(0, 12).join(" ")) : ""}${o.pads.size && !o.flags.size ? " · " + esc([...o.pads.values()].slice(-6).map((p) => oneLine(p.name, 24) + (p.n ? ` (${p.n})` : "")).join(", ")) : ""}</div>`; rows = o.hist; }
+  else { const f = o.d.id === "files"; h = `<h4>${esc(f ? rel(M.root, o.key.slice(2)) : o.label)}</h4><div class="m">${o.d.label.toLowerCase()} · ${o.uses} use${o.uses === 1 ? "" : "s"}${f ? ` · ${o.reads} read · ${o.writes} written${o.hits ? ` · ${o.hits} search hit${o.hits > 1 ? "s" : ""}` : ""}` : ""}${o.flags.size ? " · flags " + esc([...o.flags].slice(0, 12).join(" ")) : ""}${o.pads.size && !o.flags.size ? " · " + esc([...o.pads.values()].slice(-6).map((p) => oneLine(p.name, 24) + (p.n ? ` (${p.n})` : "")).join(", ")) : ""}</div>`; rows = o.hist; }
   el.innerHTML = h + (rows.length ? `<ol>${[...rows].reverse().map(([t, s]) => `<li><span>${hhmm(t)}</span> ${esc(s)}</li>`).join("")}</ol>` : `<div class="m">nothing yet</div>`) + (o === CHIP ? `<button id="enter">look inside ▸</button>` : "");
   if (o === CHIP) $("enter").onclick = () => goInside(true);
   el.style.display = "block"; const r = el.getBoundingClientRect(), flat = o.u != null && inside < .5, [px, py] = flat ? proj(o.u, o.v) : [0, 0]; if (x === undefined) { x = px + 8; y = py; }
@@ -895,7 +895,7 @@ function swap(m) { // another model on the board; an open card stays with its th
 }
 function show(sid) { // the session on the board: at once if it is short, else while you watch the percentage
   if (RP) leaveReplay(); job = null; cur = sid; const s = sessions.get(sid) || newSes(sid); for (const x of sessions.values()) if (x !== s) x.ck = [];
-  M = newModel(sid); waves.length = 0; card(null); track = null; done = s.off; tline.dirty = true; build(s, Infinity, (m, i) => { M = m; done = i; hud(); logDirty = true; tline.dirty = true; }, 120); hud(); logDirty = true; sessionList();
+  M = newModel(sid); waves.length = 0; card(null); track = null; done = s.off; tline.dirty = true; build(s, Infinity, (m, i) => { M = m; done = i; hud(); logDirty = true; tline.dirty = true; }, 50); hud(); logDirty = true; sessionList();
 }
 function sessionList() {
   const t = Date.now() / 1000, html = [...sessions.values()].sort((a, b) => b.last - a.last).map((s) => `<option value="${esc(s.id)}"${s.id === cur ? " selected" : ""}>${s.waits.size && !s.ended ? "! " : ""}${esc(base(s.root) || "session")} · ${esc(s.id.slice(0, 6))} · ${ago(Math.max(0, t - s.last))} ago</option>`).join("");
@@ -910,7 +910,7 @@ setInterval(() => { if (document.hidden) return flags(); if (selDirty && documen
 setInterval(() => { if (!document.hidden && document.activeElement !== $("sess")) sessionList(); }, 30000);
 
 // ---------- replay: the session as it was. A virtual clock runs over its events; what arrives meanwhile is kept and applied on the way back to live
-const realClock = clock; let RP = null; // {w: place on the squeezed time line, i: next event, speed, play, m: the live model}
+const realClock = clock; let holding = false, RP = null; // {w: place on the squeezed time line, i: next event, speed, play, m: the live model}
 const after = (a, x) => { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] <= x) lo = m + 1; else hi = m; } return lo; }; // how many are at or before x
 const timeAt = (s, w) => { const n = after(s.sq, w); return n ? (n < s.at.length ? Math.min(s.at[n], s.at[n - 1] + w - s.sq[n - 1]) : s.at[n - 1]) : s.at[0] || 0; };
 const ends = (s) => [s.sq[0] || 0, s.sq[s.sq.length - 1] || 0];
@@ -922,7 +922,7 @@ function replayTo(w) { // the board as it was at this place: forward from here e
   build(s, to, (m, i) => { if (!RP) return; RP.i = i; RP.clean = true; swap(m); }, 6);
 }
 function replayStep(dt) {
-  const s = sessions.get(cur); if (RP.want != null) { const w = RP.want; RP.want = null; replayTo(w); } if (!RP.play || job || RP.drag) return;
+  const s = sessions.get(cur); if (RP.want != null) { const w = RP.want; RP.want = null; replayTo(w); } if (!RP.play || job || holding) return;
   RP.w += dt * RP.speed; const to = s.off + after(s.sq, RP.w), t0 = performance.now(); let n = 0;
   while (RP.i < to) { feed(s, RP.i++, to - RP.i < 12); if (!(++n & 15) && performance.now() - t0 > 8) { RP.w = Math.min(RP.w, s.sq[RP.i - s.off] ?? RP.w); break; } } // too many at once: the clock waits for the board
   if (n) { hud(); lastLive = now; } if (RP.w >= ends(s)[1]) goLive();
@@ -934,17 +934,17 @@ function goLive() { // back to the model that was put aside, brought up to date
 function play(on) { if (!RP) { const s = sessions.get(cur); if (!s || job) return; const p = s.marks.findLast((m) => m.m === "p"); replayTo(p ? s.sq[p.i - s.off] - .5 : ends(s)[0]); if (!RP) return; on = true; } RP.play = on; tools(); }
 function speed(x) { if (RP) { RP.speed = x; tools(); } }
 function stepBy(n) { const s = sessions.get(cur); if (!s || !s.sq.length || (job && !RP)) return; if (RP) RP.play = false; const i = clamp((RP ? s.off + after(s.sq, RP.w) : done) - s.off - 1 + n, 0, s.sq.length - 1); if (RP && n > 0 && i === s.sq.length - 1) { goLive(); return; } replayTo(s.sq[i]); tools(); }
-function tools() { put("tplay", RP && RP.play ? "❚❚" : "▶"); show1("tspeed", !!RP); show1("tlive", !!RP); show1("replay", !!RP); for (const b of $("tspeed").children || []) b.classList.toggle("on", RP ? +b.dataset.x === RP.speed : b.dataset.x === "1"); tline.dirty = true; }
+function tools() { put("tplay", RP && RP.play ? "❚❚" : "▶"); if (!holding) { show1("tspeed", !!RP); show1("tlive", !!RP); } show1("replay", !!RP); /* the strip keeps its width while a finger is on it */ for (const b of $("tspeed").children || []) b.classList.toggle("on", RP ? +b.dataset.x === RP.speed : b.dataset.x === "1"); tline.dirty = true; }
 $("tplay").onclick = () => play(!(RP && RP.play)); $("tlive").onclick = goLive;
 $("tspeed").onclick = (ev) => { const b = ev.target.closest?.("button"); if (b && RP) speed(+b.dataset.x !== RP.speed || W >= 700 ? +b.dataset.x : { 1: 4, 4: 16, 16: 1 }[RP.speed]); };
 { const el = $("ttrack"), to = (ev) => { const s = sessions.get(cur), r = el.getBoundingClientRect(); if (!s) return; const [w0, w1] = ends(s), k = clamp((ev.clientX - r.left - 5) / Math.max(1, r.width - 10), 0, 1); if (!RP) replayTo(w0 + k * (w1 - w0)); else RP.want = w0 + k * (w1 - w0); if (RP) RP.end = k >= .995; };
-  let on = false; el.onpointerdown = (ev) => { on = true; el.setPointerCapture?.(ev.pointerId); to(ev); if (RP) RP.drag = true; };
-  el.onpointermove = (ev) => { if (on) to(ev); };
-  el.onpointerup = el.onpointercancel = () => { on = false; if (!RP) return; RP.drag = false; if (RP.end) goLive(); };
+  el.onpointerdown = (ev) => { holding = true; el.setPointerCapture?.(ev.pointerId); to(ev); };
+  el.onpointermove = (ev) => { if (holding) to(ev); };
+  el.onpointerup = el.onpointercancel = () => { if (!holding) return; holding = false; if (RP && RP.end) goLive(); else tools(); };
   el.onkeydown = (ev) => { const n = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageUp: 50, PageDown: -50 }[ev.key]; if (n) stepBy(n); else if (ev.key === "Home") { const s = sessions.get(cur); if (s) replayTo(ends(s)[0]); } else if (ev.key === "End") goLive(); else if (ev.key === " " || ev.key === "Enter") play(!(RP && RP.play)); else return; ev.preventDefault(); ev.stopPropagation(); }; }
 const tline = { dirty: true, t: -9 };
 function timeline() { // the strip is painted when something was added, the marker moves by itself
-  const s = sessions.get(cur), el = $("ttrack"); if (tline.dirty && now - tline.t > (RP && RP.drag ? .5 : 1) || tline.w !== W) { tline.dirty = false; tline.t = now; tline.w = W; tline.px = el.clientWidth || 0; if (s) paintLine(s, $("tcv"), tline.px, el.clientHeight || 40); }
+  const s = sessions.get(cur), el = $("ttrack"); if (tline.dirty && now - tline.t > (holding ? .5 : 1) || tline.w !== W) { tline.dirty = false; tline.t = now; tline.w = W; tline.px = el.clientWidth || 0; if (s) paintLine(s, $("tcv"), tline.px, el.clientHeight || 40); }
   if (!s || !s.sq.length) return; const [w0, w1] = ends(s), x = 5 + (tline.px - 10) * (RP && w1 > w0 ? (RP.w - w0) / (w1 - w0) : 1), q = Math.round(x * 2) / 2;
   if (q !== tline.x) { tline.x = q; $("tcur").style.transform = `translateX(${q}px)`; }
   if (RP) { const t = hhmm(clock()); put("replay", `REPLAY ${t}${RP.play ? "" : " · paused"}`); } if (tline.say !== Math.floor(now) && document.activeElement === el) { tline.say = Math.floor(now); el.setAttribute("aria-valuetext", RP ? "replay " + hhmm(clock()) : "live"); }
@@ -956,7 +956,8 @@ function paintLine(s, c, w, h) {
   const y0 = h - 11, tall = h - 20; x.fillStyle = "#5f7186"; bins.forEach((v, i) => { if (v) { const q = Math.max(1.5, Math.sqrt(v / top) * tall); x.fillRect(5 + i * step, y0 - q, step - 1, q); } });
   x.strokeStyle = "#0b111b"; x.lineWidth = 2; x.beginPath(); for (let i = 1; i < n; i++) if (s.at[i] - s.at[i - 1] > PAUSE) { const q = at((s.sq[i] + s.sq[i - 1]) / 2); x.fillStyle = "#8f9dad"; x.fillRect(q - 3, y0 - 1, 2, 2); x.fillRect(q, y0 - 1, 2, 2); x.fillRect(q + 3, y0 - 1, 2, 2); } // a long pause
   x.fillStyle = "#2a3647"; x.fillRect(5, y0, W1, 1);
-  const look = { p: [COL.prompt, 2, 3, y0 - 3], f: [COL.fail, 2, y0 - 9, 9], c: ["#d6e8ff", 2, 3, 7], x: [INK, 5, 1, 2] }; for (const m of "xcpf") { const [col, ww, y, hh] = look[m]; x.fillStyle = col; for (const o of s.marks) if (o.m === m && o.i >= s.off) x.fillRect(Math.round(at(s.sq[o.i - s.off])) - ww / 2, y, ww, hh); }
+  const look = { p: [COL.prompt, 2, 3, y0 - 3], f: [COL.fail, 2, y0 - 9, 9], c: ["#d6e8ff", 2, 3, 7], x: [INK, 5, 1, 2] }; // a crowded kind is drawn shorter and at most every 4 pixels, so that the bars stay readable
+  for (const m of "xcpf") { const all = s.marks.filter((o) => o.m === m && o.i >= s.off), many = all.length > W1 / 16; let [col, ww, y, hh] = look[m], was = -9; if (many) { ww = Math.min(ww, 1); if (m === "p") hh = 7; else if (m === "f") { y += 5; hh = 4; } else if (m === "c") { y = 11; hh = 3; } } x.fillStyle = col; for (const o of all) { const q = Math.round(at(s.sq[o.i - s.off])); if (many && q - was < 4) continue; was = q; x.fillRect(q - ww / 2, y, ww, hh); } }
   x.fillStyle = "#8f9dad"; x.font = "9px ui-monospace,monospace"; x.textAlign = "left"; x.fillText(hhmm(s.at[0], true), 5, h - 1); x.textAlign = "right"; x.fillText(hhmm(s.at[n - 1], true), w - 5, h - 1);
 }
 
