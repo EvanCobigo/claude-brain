@@ -39,6 +39,18 @@
   #cam button.on { background:var(--blue); }
   #card button { margin-top:6px; }
   #idle { position:fixed; left:50%; top:calc(var(--top,40px) + 10px); transform:translateX(-50%); z-index:3; color:var(--dim); font-size:11px; display:none; }
+  /* css: agents */
+  /* end css: agents */
+
+  /* css: compare */
+  /* end css: compare */
+
+  /* css: alerts */
+  /* end css: alerts */
+
+  /* css: rooms */
+  /* end css: rooms */
+
   @media (max-width:700px) {
     #side { left:0; width:auto; top:auto; height:46vh; border-left:0; border-top:1px solid var(--line); }
     select { max-width:42vw; } #top { gap:4px 9px; padding:6px 8px; font-size:11px; } #top b { display:none; } .opt { display:none; } #ctx { width:40px; }
@@ -1986,6 +1998,26 @@ MODS.push({
   }
   MODS.push({ id: "factory", state, event, interior, pick, ground: (dt, wall) => { if (inside <= 0) step(dt, wall); } });
 }
+
+// ---------- slot: agents
+{ /* subagents on the board, their panel, stuck-agent warnings */ }
+// ---------- end of slot: agents
+
+// ---------- slot: compare
+{ /* two sessions side by side */ }
+// ---------- end of slot: compare
+
+// ---------- slot: alerts
+{ /* push notifications and the read key */ }
+// ---------- end of slot: alerts
+
+// ---------- slot: rooms
+{ /* the rooms in the districts */ }
+// ---------- end of slot: rooms
+
+// ---------- slot: agent rooms
+{ /* a small room in every subagent's chip */ }
+// ---------- end of slot: agent rooms
 
 // ---------- start
 M = newModel(null); layout(); hud();
