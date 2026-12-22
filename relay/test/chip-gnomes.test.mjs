@@ -10,7 +10,7 @@ function load(calm = false) {
   const con = { ...console, error: (...a) => errors.push(a.map((x) => x?.stack || String(x)).join(" ")) }, D = class extends Date { static now() { return clock.t * 1000; } };
   const ctx = vm.createContext({ document: { getElementById: stub, createElement: stub, body: stub(), documentElement: stub(), activeElement: null }, location: { hash: "", search: "", pathname: "/chip" }, localStorage: { getItem: () => null, setItem() {} }, history: { replaceState() {} }, matchMedia: () => ({ matches: calm, addEventListener() {} }),
     innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1, addEventListener() {}, setTimeout() {}, setInterval() {}, requestAnimationFrame() {}, performance: { now: () => 0 }, URLSearchParams, URL, Date: D, Math, console: con, fetch: async () => ({}) });
-  const C = vm.runInContext(src + "\n;({ REC, ROOMS, KIT, openRoom, addRow, show, frame, goInside, setDetail, openAgentRoom, truck, trucks, convoy, view: () => MODS.find((m) => m.id === 'agentrooms').view(), man: (id) => MODS.find((m) => m.id === 'agentrooms').view()?.m, get calm() { return calm; }, get M() { return M; } })", ctx); let ms = 0, n = 0;
+  const C = vm.runInContext(src + "\n;({ REC, ROOMS, KIT, openRoom, addRow, show, frame, goInside, setDetail, openAgentRoom, poke, under, now: () => now, card, picked: () => picked, CROWN, SOCKET, truck, trucks, convoy, view: () => MODS.find((m) => m.id === 'agentrooms').view(), man: (id) => MODS.find((m) => m.id === 'agentrooms').view()?.m, get calm() { return calm; }, get M() { return M; } })", ctx); let ms = 0, n = 0;
   for (const k of ["egg", "snake", "ball", "box"]) C.REC[k] = () => {}; // only how they move is tested here; chip-rooms.test.mjs draws them
   const ev = (o) => C.addRow({ seq: ++n, ts: clock.t, event: { session_id: "s", cwd: "/r", ...o } }, true);
   const call = (tool_name, tool_input, x = {}) => { const tool_use_id = "u" + ++n; ev({ hook_event_name: "PreToolUse", tool_name, tool_input, tool_use_id, ...x }); return (bad) => ev(bad ? { hook_event_name: "PostToolUseFailure", tool_name, tool_input, tool_use_id, error: "exit 1", ...x } : { hook_event_name: "PostToolUse", tool_name, tool_input, tool_use_id, tool_response: { filenames: ["/r/a.rs", "/r/d/b.rs"] }, ...x }); };
@@ -20,7 +20,7 @@ const WORK = [["Bash", { command: "cargo test" }], ["Grep", { pattern: "x" }], [
 const HANDS = [["lx", "ly", "lz"], ["rx", "ry", "rz"], ["ax", "az"], ["bx", "bz"]], TRUNK = ["lean", "twist", "sway", "dip", "seat"];
 function smooth(q, o, what, gone = 0) { // from one frame to the next; returns how far hands and feet went. A planted foot goes back as fast as the body goes on
   let sum = 0; for (const k of HANDS) { const d = Math.hypot(...k.map((x) => o[x] - q[x])); sum += d; assert.ok(d < (k.length < 3 ? 1.1 + 1.3 * gone : 1.35), `${what}: ${k[0]} moved ${d.toFixed(2)} in one frame`); }
-  for (const k of TRUNK) assert.ok(Math.abs(o[k] - q[k]) < .22, `${what}: ${k} jumped`); for (const k in o) assert.ok(Number.isFinite(o[k]), `${what}: ${k}`); return sum;
+  for (const k of TRUNK) assert.ok(Math.abs(o[k] - q[k]) < .22, `${what}: ${k} jumped ${(o[k] - q[k]).toFixed(2)}`); for (const k in o) assert.ok(Number.isFinite(o[k]), `${what}: ${k}`); return sum;
 }
 
 for (const id of ["hall", "shell", "search", "web", "mcp", "skill", "files", "you", "coins"]) test(`nobody jumps: ${id}`, () => {
@@ -74,3 +74,23 @@ test("an agent in a hurry still strikes before it leaves the bench", () => {
   const { C, ev, call, step } = load(); C.setDetail("high"); C.show("s"); ev({ hook_event_name: "SubagentStart", agent_id: "z1", agent_type: "Explore" }); C.openAgentRoom("z1"); for (let i = 0; i < 60; i++) step(); const x = { agent_id: "z1" };
   call("Edit", { file_path: "/r/a.rs", old_string: "a", new_string: "b" }, x)(); call("Read", { file_path: "/r/a.rs" }, x)(); call("Bash", { command: "ls" }, x)(); let sparks = 0, at = ""; for (let i = 0; i < 600; i++) { step(); sparks = Math.max(sparks, C.view().bits.length); at += C.man("z1").pose[0]; } assert.match(at, /h/); assert.ok(sparks > 0);
 });
+
+// ----- the whip
+const seen1 = (C, id) => (id === "hall" ? C.M.ext.factory : C.ROOMS.get(id).get()).men.filter((w) => w.sx != null);
+for (const id of ["hall", "shell", "agent"]) test(`the whip: a rope that holds together, and a worker who hurries without a jump: ${id}`, () => {
+  const { C, errors, ev, call, step } = load(); C.setDetail("high"); C.show("s"); if (id === "agent") { ev({ hook_event_name: "SubagentStart", agent_id: "z1", agent_type: "Explore" }); C.openAgentRoom("z1"); } else id === "hall" ? C.goInside(true) : C.openRoom(id); for (let i = 0; i < 90; i++) step();
+  const w = id === "agent" ? C.view().m : seen1(C, id).find((x) => x.r === "shell") || seen1(C, id)[0], o = C.under(w.sx, w.sy); assert.ok(o.who, "a worker is found"); C.poke(o, w.sx, w.sy); assert.equal(C.picked(), o, "the card with the last actions still opens"); assert.ok(o.card().h);
+  const man = o.who, H = C.KIT.hurry; assert.equal(H(man), 1.5); let last = null, hit = 0, longest = 0, seen = new Set();
+  for (let i = 0; i < 60 * 9; i++) { if (i === 12 || i === 80) C.poke(o, w.sx, w.sy); if (i === 120) call("Bash", { command: "cargo test" }, id === "agent" ? { agent_id: "z1" } : {}); step(); seen.add(man.path ? "walk" : man.pose); assert.ok(H(man) <= 2);
+    if (man.lash?.p) { const L = man.lash.p; for (let k = 1; k < L.length; k++) { const d = Math.hypot(...L[k].map((x, j) => x - L[k - 1][j])); assert.ok(Number.isFinite(d)); longest = Math.max(longest, d); } for (const q of L) assert.ok(q[2] > .1, "above the floor"); if (man.lash.hit && !hit) { hit = 1; const T = L[L.length - 1], U = .0125 * man.sc; assert.ok(Math.hypot(T[0] - man.a / U, T[1] - man.b / U) < 5 && T[2] < 10, "the tip is at the worker: " + T.map((x) => x.toFixed(1))); } }
+    const q = { a: man.a, b: man.b, o: { ...man.fig.out } }; if (last) smooth(last.o, q.o, `${id}, frame ${i}, ${man.pose}`, Math.hypot(q.a - last.a, q.b - last.b) / (.0125 * man.sc)); last = q; }
+  assert.ok(hit, "it struck"); assert.ok(longest < 1.6, "no link stretches: " + longest); assert.equal(man.lash, null, "and it is gone again"); assert.equal(H(man), 1, "the hurry wears off"); assert.deepEqual(errors, []);
+});
+test("whoever is whipped with nothing to do stands to attention: no job is made up", () => {
+  const { C, step } = load(); C.setDetail("high"); C.show("s"); C.openRoom("web"); for (let i = 0; i < 90; i++) step(); const w = seen1(C, "web")[0]; w.pose = "sleep"; w.rest = 30; C.KIT.whip(w); const poses = new Set(); for (let i = 0; i < 300; i++) { step(); poses.add(w.pose); assert.equal(w.job, null); assert.equal(w.q.length, 0); assert.notEqual(w.pose, "sleep"); } assert.ok(poses.has("attend"), [...poses].join());
+});
+test("a hurried worker gets the same work done sooner", () => {
+  const time = (lashes) => { const { C, call, step } = load(); C.setDetail("high"); C.show("s"); C.goInside(true); for (let i = 0; i < 90; i++) step(); for (const x of ["a", "b"]) call("Edit", { file_path: `/r/${x}.rs`, old_string: "a", new_string: "b" })(); const L = C.M.ext.factory.men.filter((w) => w.r === "write"), jobs = () => L.some((w) => w.job || w.q.length); for (let i = 0; i < 240 && !jobs(); i++) step(); assert.ok(jobs(), "there is work"); for (const w of L) for (let i = 0; i < lashes; i++) C.KIT.whip(w); let n = 0; while (jobs() && n < 1500) { step(); n++; } return n; };
+  const slow = time(0), fast = time(3); assert.ok(fast < slow * .75, `${slow} frames, whipped ${fast}`);
+});
+test("with reduced motion there is no rope, but they hurry all the same", () => { const { C, step } = load(true); C.show("s"); C.openRoom("web"); for (let i = 0; i < 60; i++) step(); const w = seen1(C, "web")[0]; C.KIT.whip(w); step(); assert.ok(!w.lash); assert.equal(C.KIT.hurry(w), 1.5); });
