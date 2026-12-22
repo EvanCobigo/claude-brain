@@ -267,6 +267,7 @@ function targets(e, root) {
 
 // the files a search matched: Grep/Glob list them in `filenames`, but Grep's content and count modes (and grep/rg in Bash) only have them in the text
 const GREP_CMD = /(?:^|&&|\|\||;)\s*(?:sudo\s+)?(?:rg|grep|ag|git\s+grep)\b/;
+const saysHits = (resp) => typeof resp === "string" || Array.isArray(resp) || Array.isArray(resp?.filenames) || typeof resp?.content === "string" || typeof resp?.stdout === "string"; // does the answer tell what matched? Without it "0 files" would be made up
 function hitFiles(tool, input, resp, root) {
   if (!(tool === "Grep" || tool === "Glob" || (tool === "Bash" && GREP_CMD.test(String(input?.command || ""))))) return [];
   const out = new Map(), abs = (p) => { p = p.replace(/^\.\//, ""); return p.startsWith("/") || /^[A-Za-z]:/.test(p) || !root ? p : root + "/" + p; }, add = (p) => { p = abs(p); out.set(p, (out.get(p) || 0) + 1); };
@@ -2046,7 +2047,7 @@ MODS.push({
       const o = s.open.get(e.tool_use_id); s.open.delete(e.tool_use_id); if (o) { o.done = ts; if (cx?.size) o.size = cx.size; }
       if (cx?.hits?.length || o?.at === "search") {
         const hits = cx?.hits || [], n = hits[0]?.pad?.n ?? hits.length; if (o) o.n = n; if (o?.at !== "search") { note(s, "search", ts, `followed ${n} match${n === 1 ? "" : "es"}`); if (liveNow) give(s, "search", workJob(s, { at: "search", ts, done: ts, n, lab: o?.lab || "matches", text: `following ${n} matches` })); }
-        else note(s, "search", ts, `${n} file${n === 1 ? "" : "s"} matched`, true);
+        else note(s, "search", ts, n || saysHits(e.tool_response) ? `${n} file${n === 1 ? "" : "s"} matched` : "search done", true);
         if (liveNow) hits.slice(0, 40).forEach((l, i) => s.glint.set(l.b.key, now + i * .06));
       }
       if (k === "PostToolUseFailure" && e.is_interrupt !== true) {
@@ -3478,7 +3479,7 @@ const makeRoom = (() => {
       if (id && made.length) { all.open.set(id, made); if (all.open.size > 80) all.open.delete(all.open.keys().next().value); } for (const c of made) tell(c, "start");
     } else if (k === "PostToolUse" || k === "PostToolUseFailure") {
       const list = all.open.get(e.tool_use_id); all.open.delete(e.tool_use_id);
-      for (const c of list || []) { c.done = ts; c.bad = k === "PostToolUseFailure" && e.is_interrupt !== true && c.op !== "read"; S(c.at).last = ts; if (c.bad) S(c.at).bad++; if (c.at === "search" && !c.bad) { c.keys = (cx.hits || []).slice(0, 24).map((h) => h.b.key); c.n = cx.hits?.[0]?.pad?.n ?? c.keys.length; } if (cx.gone && c.op === "write" && /^(rm|unlink|git)\b/.test(c.text)) c.gone = true; tell(c, "end"); }
+      for (const c of list || []) { c.done = ts; c.bad = k === "PostToolUseFailure" && e.is_interrupt !== true && c.op !== "read"; S(c.at).last = ts; if (c.bad) S(c.at).bad++; if (c.at === "search" && !c.bad) { c.keys = (cx.hits || []).slice(0, 24).map((h) => h.b.key); c.n = cx.hits?.[0]?.pad?.n ?? (c.keys.length || (saysHits(e.tool_response) ? 0 : null)); } if (cx.gone && c.op === "write" && /^(rm|unlink|git)\b/.test(c.text)) c.gone = true; tell(c, "end"); }
     } else if (["Stop", "StopFailure", "Interrupt", "SessionEnd", "SubagentStop"].includes(k)) {
       for (const [id, list] of [...all.open]) if (k === "SessionEnd" || list[0].ag === cx.ag) { for (const c of list) { c.done = ts; c.cut = true; } all.open.delete(id); }
     }
@@ -3569,7 +3570,7 @@ const makeRoom = (() => {
       },
       rows: (s) => s.calls.slice(-5).map((c) => { const q = rowOf(c); return c.n != null ? [q[0], `${q[1]} · ${plenty(c.n, "file")}`] : q; }),
       spots(s) {
-        const c = s.cur, out = [{ a: MOUNT[0], b: MOUNT[1], c: .33, r: .14, pr: 5, al: aimS.on > .3 ? 1 : .6, text: c ? `${c.lab}${c.q ? " “" + c.q + "”" : ""}` : "", card: () => ({ h: "searchlight", m: c ? (runs(c) ? "looking now" : c.bad ? "the last search failed" : `the last search matched ${plenty(c.n ?? 0, "file")}`) : "no search yet", rows: r.rows(s) }) }];
+        const c = s.cur, out = [{ a: MOUNT[0], b: MOUNT[1], c: .33, r: .14, pr: 5, al: aimS.on > .3 ? 1 : .6, text: c ? `${c.lab}${c.q ? " “" + c.q + "”" : ""}` : "", card: () => ({ h: "searchlight", m: c ? (runs(c) ? "looking now" : c.bad ? "the last search failed" : c.n == null ? "the last search is done" : `the last search matched ${plenty(c.n, "file")}`) : "no search yet", rows: r.rows(s) }) }];
         for (const d of s.dr) if (d.k > .5) { const [a, b] = spotOf(d.q), here = M.blocks.get(d.key); out.push({ a: d.q.w ? a : a + .09, b: d.q.w ? b + .09 : b, c: d.q.c + .05, r: .06, pr: 2 + (d.c === c ? 1 : 0), col: d.col, al: .9, text: oneLine(d.lab, 14), card: () => ({ h: d.lab, m: `matched by ${d.c.lab}${d.c.q ? " “" + d.c.q + "”" : ""}`, rows: here ? here.hist : [] }) }); } return out;
       } });
   }
@@ -4103,7 +4104,7 @@ let openAgentRoom = () => false; // (agent id) -> true when its room opened; the
     const use = (x, input) => send({ hook_event_name: "Usage", message_id: id("m" + ++c), agent_id: id(x), model: "claude-opus-5-5", input: 300, output: 700, cache_read: 24000, cache_write_5m: 1800 });
     const A = "general-purpose", a = id("a"), back = spawn(null, "", A, "Check the packet splitter and its tests", "a"); yield 1.6; let d = call(a, A, "Read", { file_path: root + "/src/model.rs" }); yield 1.4; d({}); use("a"); yield 1.4;
     d = call(a, A, "Grep", { pattern: "packets" }); yield 1.2; d({ mode: "files_with_matches", filenames: [root + "/src/model.rs", root + "/relay/src/chip.html"] }); use("a"); yield 1;
-    const b1 = spawn(a, A, "Explore", "Find every caller of packets()", "b"), b2 = spawn(a, A, "code-reviewer", "Review the splitter's edge cases", "e"); yield 1; const e1 = call(id("b"), "Explore", "Grep", { pattern: "packets(" }), e2 = call(id("e"), "code-reviewer", "Read", { file_path: root + "/relay/src/chip.html" }); yield 1.5; e1({}); e2({}); use("b"); use("e"); yield .8;
+    const b1 = spawn(a, A, "Explore", "Find every caller of packets()", "b"), b2 = spawn(a, A, "code-reviewer", "Review the splitter's edge cases", "e"); yield 1; const e1 = call(id("b"), "Explore", "Grep", { pattern: "packets(" }), e2 = call(id("e"), "code-reviewer", "Read", { file_path: root + "/relay/src/chip.html" }); yield 1.5; e1({ mode: "files_with_matches", filenames: [root + "/src/model.rs", root + "/relay/src/chip.html"] }); e2({}); use("b"); use("e"); yield .8;
     b1(); const e3 = call(id("e"), "code-reviewer", "WebFetch", { url: "https://docs.rs/split" }); yield 1.4; e3(null, "timed out after 30 s"); yield 1; b2("Could not finish: the page timed out"); yield 1.2;
     d = call(a, A, "Edit", { file_path: root + "/src/model.rs", old_string: "a", new_string: "b" }); yield 1.6; d({}); use("a"); yield .8; d = call(a, A, "Bash", { command: "git push origin splitter" }); yield .3; send({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "git push origin splitter" }, tool_use_id: id("c" + (c)), agent_id: a, agent_type: A }); yield 3; d({ stdout: "" }); yield 1;
     d = call(a, A, "Bash", { command: "cargo test --quiet" }); yield 1.8; d({ stdout: "test result: ok. 14 passed; 0 failed" }); use("a"); yield 1.2; back(); yield 2;

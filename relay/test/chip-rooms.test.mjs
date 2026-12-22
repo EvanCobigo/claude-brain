@@ -70,6 +70,11 @@ test("a room of another module: it can move, and when it is gone the board comes
   assert.equal(C.roomIdOf({ sub: true, id: "x" }), "agent:x"); C.openRoom("agent:x"); run(60); u = .5; run(5); assert.ok(Math.abs(C.proj(.5, .1)[0] - C.P.bx) < 2, "the camera goes along");
   C.giveJob(state, "a", C.jobOf("t", [{ to: [.3, .3] }, { act: "type", t: .2 }])); run(100); assert.equal(jobs(state), 0); C.ROOMS.delete("agent:x"); run(150); assert.equal(C.roomOpen(), null); assert.equal(C.inside, 0); assert.deepEqual(errors, []);
 });
+test("search: a result that doesn't say what matched is never counted as 0 files", { skip: !C.ROOMS.has("search") }, () => {
+  show("unsaid"); C.openRoom("search"); const s = C.M.ext.rooms.search, last = () => s.calls[s.calls.length - 1].n;
+  call("Grep", { pattern: "a" })({}); assert.equal(last(), null); call("Grep", { pattern: "b" })({ filenames: [] }); assert.equal(last(), 0); call("Grep", { pattern: "c" })({ filenames: ["/r/x.rs"] }); assert.equal(last(), 1);
+});
+
 test("search: matched files come out as drawers, their number stays bounded, a search without hits pulls none", { skip: !C.ROOMS.has("search") }, () => {
   show("find"); C.openRoom("search"); run(20); const s = C.M.ext.rooms.search, names = (i, k) => Array.from({ length: k }, (_, j) => `/r/a${i}/f${j}.rs`); call("Grep", { pattern: "none" })({ numFiles: 0, filenames: [] }); run(20); assert.equal(s.dr.length, 0);
   call("Grep", { pattern: "x" })({ numFiles: 3, filenames: names(0, 3) }); run(60); assert.equal(s.dr.filter((d) => d.on).length, 3); for (let i = 1; i < 12; i++) call("Glob", { pattern: "q" + i })({ numFiles: 9, filenames: names(i, 9) }); run(60); assert.ok(s.dr.filter((d) => d.on).length <= 22); assert.deepEqual(errors, []);
