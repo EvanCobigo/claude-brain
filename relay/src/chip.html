@@ -438,30 +438,39 @@ const depth = (o) => o.u * (P.c + P.s) + o.v * (P.c - P.s); // larger is nearer
 // the camera: `aim` is where the hands put it, `cam` follows smoothly. Zooming in on the chip opens it (inside 0..1).
 const cam = { yaw: 0, tilt: 0, zoom: 1, px: 0, py: 0 }, aim = { ...cam }, FAR = .6, OPEN = 4, IN = 9, NEAR = 26;
 let inside = 0, spin = false, bgKey = "";
+let room = null; // the entry of ROOMS the camera is at, else null: then it is Claude's hall that opens. Pans are measured from the room, so turning and zooming keep it in the middle
+const roomUV = (r) => (typeof r.u === "function" ? r.u() : [r.u, r.v]);
+const roomOff = (r, c) => { const [u, v] = roomUV(r), k = Math.cos(c.yaw), s = Math.sin(c.yaw), a = u * k - v * s, b = u * s + v * k, x = P.base * c.zoom; return [(a - b) * x, (a + b) * x * clamp(P.tilt0 + c.tilt, .16, .99) - x * .019]; }; // from the board's centre, in pixels; a little above the floor, since the far walls stand up
+function setRoom(r) { if (r === room) return; for (const c of [cam, aim]) for (const [x, d] of [[room, -1], [r, 1]]) if (x) { const o = roomOff(x, c); c.px += o[0] * d; c.py += o[1] * d; } room = r; } // nothing moves on screen
+function enter(r, zoom) { track = null; if (r !== room) { setRoom(r); if (inside > 0) { cam.zoom = OPEN * 1.12; cam.px = cam.py = 0; } } aim.zoom = zoom; aim.px = aim.py = 0; card(null); } // from one interior to another: a cut, then its lid lifts
+function roomAt(x, y, wide = 1.2) { let best = null, bd = 1e9; for (const r of ROOMS.values()) { const [px, py] = proj(...roomUV(r)), d = Math.hypot(x - px, y - py); if (d < Math.max(34, (r.r || .11) * P.sx * wide) && d < bd) { bd = d; best = r; } } return best; }
 const calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-function zoomAt(f, x = P.bx, y = P.by) { // keeps the point under the fingers in place; towards the chip it glides to the middle, elsewhere it stops at OPEN
-  const z0 = aim.zoom, atChip = Math.hypot(aim.px, aim.py) < P.base * z0 * .3 + 40 || z0 > OPEN;
+function zoomAt(f, x = P.bx, y = P.by) { // keeps the point under the fingers in place; towards the chip or a room it glides to the middle, elsewhere it stops at OPEN
+  const z0 = aim.zoom, near = Math.hypot(aim.px, aim.py) < P.base * z0 * .3 + 40; let atChip = near || z0 > OPEN;
+  if (z0 <= OPEN && z0 * f > OPEN && !room) { const r = roomAt(x, y) || (!near && roomAt(P.bx, P.by, 1.6)); if (r) { track = null; setRoom(r); atChip = true; } }
   const z = clamp(z0 * f, FAR, atChip ? NEAR : OPEN), k = z / z0, dx = x - P.bx, dy = y - P.by;
   aim.zoom = z; aim.px = dx - (dx - aim.px) * k; aim.py = dy - (dy - aim.py) * k;
   if (z < IN && (z > OPEN || (f < 1 && z < 1.6))) { const pull = z > OPEN ? .75 : .8; aim.px *= pull; aim.py *= pull; }
   clampPan();
 }
 function clampPan() { const m = P.base * aim.zoom * (aim.zoom > OPEN ? .14 : 1); aim.px = clamp(aim.px, -m, m); aim.py = clamp(aim.py, -m, m); }
-function goInside(on) { aim.zoom = on ? (P.narrow ? 7.6 : 8) : 1; aim.px = aim.py = 0; card(null); }
+function goInside(on) { if (on) return enter(null, P.narrow ? 7.6 : 8); aim.zoom = 1; [aim.px, aim.py] = room ? roomOff(room, aim) : [0, 0]; card(null); }
 function setP() { // the numbers proj() uses, from the camera
   const t = clamp(P.tilt0 + cam.tilt, .16, .99); P.sx = P.base * cam.zoom; P.sy = P.sx * t; P.sz = P.sx * Math.sqrt(1 - t * t) / Math.sqrt(1 - P.tilt0 ** 2);
-  P.c = Math.cos(cam.yaw); P.s = Math.sin(cam.yaw); P.cx = P.bx + cam.px; P.cy = P.by + cam.py; P.fu = P.c + P.s >= 0 ? 1 : -1; P.fv = P.c - P.s >= 0 ? 1 : -1; // which side faces show
+  P.c = Math.cos(cam.yaw); P.s = Math.sin(cam.yaw); P.cx = P.bx + cam.px; P.cy = P.by + cam.py; if (room) { const o = roomOff(room, cam); P.cx -= o[0]; P.cy -= o[1]; } P.fu = P.c + P.s >= 0 ? 1 : -1; P.fv = P.c - P.s >= 0 ? 1 : -1; // which side faces show
   P.m = [(P.c - P.s) * P.sx, (P.c + P.s) * P.sy, -(P.s + P.c) * P.sx, (P.c - P.s) * P.sy]; // the same as a transform, for what lies flat on the board
   inside = clamp((cam.zoom - OPEN) / (IN - 1.5 - OPEN), 0, 1);
 }
 let track = null; // () => [u, v, z] on the board, or null when it is gone: the camera keeps that point in the middle until the hands move it
 function moveCam(dt) {
+  if (room && ROOMS.get(room.id) !== room && aim.zoom > OPEN) goInside(false); // its agent or district is gone
+  if (room && ((aim.zoom <= OPEN && inside <= 0) || track)) { setRoom(null); if (aim.zoom < 1.6 && !track) aim.px = aim.py = 0; }
   if (track) { const t = track(); if (t && !hands.size) { const [x, y] = proj(...t), k = aim.zoom / cam.zoom; aim.px = -(x - P.cx) * k; aim.py = -(y - P.cy) * k; clampPan(); } else track = null; }
   if (spin && !hands.size) aim.yaw += dt * .12;
   const k = calm ? 1 : 1 - Math.exp(-dt * 9); for (const f in cam) { cam[f] += (aim[f] - cam[f]) * k; if (Math.abs(aim[f] - cam[f]) < 1e-4) cam[f] = aim[f]; }
   setP(); const still = !spin && !hands.size && cam.yaw === aim.yaw && cam.zoom === aim.zoom && cam.tilt === aim.tilt && cam.px === aim.px && cam.py === aim.py, res = still ? DPR : Math.max(1, DPR * .65), key = `${cam.yaw},${cam.tilt},${cam.zoom},${cam.px},${cam.py},${res}`;
   if (key !== bgKey && inside < 1) { bgKey = key; paintBg(res); }
-  const fac = aim.zoom > OPEN * 1.3; if (fac !== moveCam.fac) { moveCam.fac = fac; $("cfac").classList.toggle("on", fac); $("cboard").classList.toggle("on", !fac); }
+  const fac = aim.zoom <= OPEN * 1.3 ? 0 : room ? 2 : 1; if (fac !== moveCam.fac) { moveCam.fac = fac; $("cfac").classList.toggle("on", fac === 1); $("cboard").classList.toggle("on", !fac); }
 }
 // from a subagent to its work: right-angled as every trace, but never across Claude's chip, because Claude has no part in it
 const APART = .19;
@@ -646,7 +655,7 @@ function frame(tms) {
   moveCam(dt); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; const shut = inside >= 1; if (shut !== frame.shut) { frame.shut = shut; bg.style.visibility = shut ? "hidden" : ""; }
   if (!shut) { ctx.clearRect(0, 0, W, H); drawBoard(dt, wall, tk, idle); }
   else { ctx.fillStyle = "#01040b"; ctx.fillRect(0, 0, W, H); for (let i = waves.length - 1; i >= 0; i--) if (now - waves[i].t0 >= waves[i].dur) { const w = waves.splice(i, 1)[0]; w.done && w.done(); } }
-  if (inside > 0) { if (inside < 1) { ctx.fillStyle = `rgba(1,4,11,${inside * .92})`; ctx.fillRect(0, 0, W, H); } ctx.save(); mods("interior", inside, dt, wall); ctx.restore(); }
+  if (inside > 0) { if (inside < 1) { ctx.fillStyle = `rgba(1,4,11,${inside * .92})`; ctx.fillRect(0, 0, W, H); } ctx.save(); room ? drawRoom(inside, dt, wall) : mods("interior", inside, dt, wall); ctx.restore(); }
   if (idle) { ctx.fillStyle = "rgba(5,8,14,.35)"; ctx.fillRect(0, 0, W, H); }
   const say = job ? `reading the session · ${Math.round(100 * (job.i - job.s.off) / Math.max(1, Math.min(job.to, job.s.off + job.s.events.length) - job.s.off))}%` : idle ? `idle · last activity ${ago(wall - M.lastTs)} ago` : ""; put("idle", say); show1("idle", !!say && !(RP && job));
   pinCard(); panels(); timeline();
@@ -717,9 +726,9 @@ function drawChip(tk, wall) {
   ctx.stroke(); ctx.lineWidth = 1;
   box(0, 0, .15, .02, "#0f2440", ["#0a1728", "#0d1e35"], GLOW, .3 + g * .5);
   box(0, 0, .11, .07, tint("#5b8fe0", .4 + g * .35), [shade("#5b8fe0", .22), shade("#5b8fe0", .32)], GLOW, .5 + g * .4);
-  ctx.globalAlpha = 1 - inside; // the lid lifts away as you zoom in
+  const lift = room ? 0 : inside; ctx.globalAlpha = 1 - lift; // the lid lifts away as you zoom in
   box(0, 0, .085, .095, tint("#a9ceff", .42 + g * .58), [shade("#7fb0ff", .34 + g * .2), shade("#7fb0ff", .46 + g * .2)], "#ffffff", .55 + g * .45);
-  ctx.globalAlpha = Math.max(0, 1 - inside * 3); if (ctx.globalAlpha > 0) { ctx.save(); plane(ctx, .0955); ctx.rotate(printTurn()); ctx.scale(.0019, .0019); ctx.font = "bold 22px ui-monospace,monospace"; ctx.textAlign = "center"; ctx.fillStyle = "#061226"; ctx.fillText("CLAUDE", 0, 7.5); ctx.restore(); }
+  ctx.globalAlpha = Math.max(0, 1 - lift * 3); if (ctx.globalAlpha > 0) { ctx.save(); plane(ctx, .0955); ctx.rotate(printTurn()); ctx.scale(.0019, .0019); ctx.font = "bold 22px ui-monospace,monospace"; ctx.textAlign = "center"; ctx.fillStyle = "#061226"; ctx.fillText("CLAUDE", 0, 7.5); ctx.restore(); }
   ctx.globalAlpha = 1;
   if (tk && !inside) { const s = Math.max(0, Math.floor(wall - M.think)); tag(0, 0, .2, `${VERBS[Math.floor(wall / 4) % VERBS.length]}… ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`, GLOW, 1, 20, 0); }
 }
@@ -861,7 +870,7 @@ cv.addEventListener("pointercancel", letGo);
 cv.addEventListener("pointerup", (ev) => {
   const was = hands.has(ev.pointerId); letGo(ev); if (!was || moved || hands.size) return;
   const x = ev.clientX, y = ev.clientY, twice = now - tapT < .35; tapT = now;
-  if (inside > .5) { card(mods("pick", x, y)[0] || null, x, y); return; }
+  if (inside > .5) { card((room ? pickRoom(x, y) : mods("pick", x, y)[0]) || null, x, y); return; }
   const sign = mods("tap", x, y)[0]; if (sign) { card(sign, x, y); return; }
   let best = null, bd = 24;
   const consider = (o, z, r = 24) => { const [px, py] = proj(o.u, o.v, z); const d = Math.hypot(x - px, y - py); if (d < Math.max(r, bd) && (!best || d < bd)) { best = o; bd = d; } };
@@ -870,6 +879,7 @@ cv.addEventListener("pointerup", (ev) => {
   for (const m of modItems) if (m.card) consider(m, m.z || .02, m.r || 24);
   consider(YOU, .02, 30); consider(CHIP, .06, P.sx * .16);
   if (twice && best === CHIP) { goInside(true); return; }
+  if (twice && best && openRoom(roomIdOf(best))) return;
   card(best, x, y);
 });
 cv.addEventListener("contextmenu", (ev) => ev.preventDefault());
@@ -877,7 +887,7 @@ cv.addEventListener("wheel", (ev) => { ev.preventDefault(); zoomAt(Math.exp(-cla
 $("cin").onclick = () => zoomAt(1.5); $("cout").onclick = () => zoomAt(1 / 1.5);
 $("chome").onclick = () => { const full = Math.round(cam.yaw / (2 * Math.PI)) * 2 * Math.PI; Object.assign(aim, { yaw: full, tilt: 0, zoom: 1, px: 0, py: 0 }); spin = false; track = null; $("cspin").classList.toggle("on", spin); card(null); };
 $("cspin").onclick = () => { spin = !spin; $("cspin").classList.toggle("on", spin); };
-$("cfac").onclick = () => goInside(aim.zoom <= OPEN * 1.3); $("cboard").onclick = () => goInside(false);
+$("cfac").onclick = () => goInside(!!room || aim.zoom <= OPEN * 1.3); $("cboard").onclick = () => goInside(false);
 addEventListener("keydown", (ev) => {
   if (ev.metaKey || ev.ctrlKey || ev.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(ev.target?.tagName || "")) return;
   const k = ev.key, act = { ArrowLeft: () => (aim.yaw -= .2), ArrowRight: () => (aim.yaw += .2), ArrowUp: () => (aim.tilt = clamp(aim.tilt - .08, .16 - P.tilt0, .99 - P.tilt0)), ArrowDown: () => (aim.tilt = clamp(aim.tilt + .08, .16 - P.tilt0, .99 - P.tilt0)), "+": () => zoomAt(1.25), "=": () => zoomAt(1.25), "-": () => zoomAt(.8), 0: () => $("chome").onclick(), f: () => $("cfac").onclick(), p: () => play(!(RP && RP.play)), ",": () => stepBy(-1), ".": () => stepBy(1), Escape: () => (picked ? card(null) : RP ? goLive() : goInside(false)) }[k];
@@ -892,8 +902,8 @@ function card(o, x, y) {
   else if (o.you) { h = `<h4>you</h4><div class="m">${M.prompts} prompts this session</div>`; rows = M.youHist; }
   else if (o.sub) { h = `<h4>subagent · ${esc(o.kind)}</h4><div class="m">${o.done ? "done" : "running"} · started ${hhmm(o.started)}</div>`; rows = o.hist; }
   else { const f = o.d.id === "files"; h = `<h4>${esc(f ? rel(M.root, o.key.slice(2)) : o.label)}</h4><div class="m">${o.d.label.toLowerCase()} · ${o.uses} use${o.uses === 1 ? "" : "s"}${f ? ` · ${o.reads} read · ${o.writes} written${o.hits ? ` · ${o.hits} search hit${o.hits > 1 ? "s" : ""}` : ""}` : ""}${o.flags.size ? " · flags " + esc([...o.flags].slice(0, 12).join(" ")) : ""}${o.pads.size && !o.flags.size ? " · " + esc([...o.pads.values()].slice(-6).map((p) => oneLine(p.name, 24) + (p.n ? ` (${p.n})` : "")).join(", ")) : ""}</div>`; rows = o.hist; }
-  el.innerHTML = h + (rows.length ? `<ol>${[...rows].reverse().map(([t, s]) => `<li><span>${hhmm(t)}</span> ${esc(s)}</li>`).join("")}</ol>` : `<div class="m">nothing yet</div>`) + (o === CHIP ? `<button id="enter">look inside ▸</button>` : "");
-  if (o === CHIP) $("enter").onclick = () => goInside(true);
+  el.innerHTML = h + (rows.length ? `<ol>${[...rows].reverse().map(([t, s]) => `<li><span>${hhmm(t)}</span> ${esc(s)}</li>`).join("")}</ol>` : `<div class="m">nothing yet</div>`) + (o === CHIP ? `<button id="enter">look inside ▸</button>` : inside < .5 && ROOMS.has(roomIdOf(o)) ? `<button id="enter">go inside · ${esc(ROOMS.get(roomIdOf(o)).title)} ▸</button>` : "");
+  if ($("enter")) $("enter").onclick = () => (o === CHIP ? goInside(true) : openRoom(roomIdOf(o)));
   el.style.display = "block"; const r = el.getBoundingClientRect(), flat = o.u != null && inside < .5, [px, py] = flat ? proj(o.u, o.v) : [0, 0]; if (x === undefined) { x = px + 8; y = py; }
   pin = { off: [x + 12 - px, y + 12 - py], o: flat ? o : null, w: r.width, h: r.height, x: NaN, y: NaN }; pinCard();
 }
@@ -3286,7 +3296,237 @@ MODS.push({
 // ---------- end of slot: alerts
 
 // ---------- slot: rooms
-{ /* the rooms in the districts */ }
+// The rooms: every district of the board has a small one, and any module may add its own (a subagent's chip, say).
+//   ROOMS: id -> {id, title, u, v, r, step(dt, wall), draw(k, dt, wall), pick(x, y)}. u may be a function returning [u, v] for a room that moves; r is half its width on the board
+//   (default .11; a smaller one grows to that while it opens). openRoom(id), closeRoom(), roomOpen() -> the id or null. A thing on the board offers "go inside" when
+//   roomIdOf(it) names a room: its `room`, a block's district, "you", or "agent:" + a subagent's id. Only the open room is stepped and drawn.
+// makeRoom(def) builds one from parts and puts it in ROOMS (delete it from ROOMS when its place is gone). All a, b, c are room units: walls at a = ±A, b = ±B, the floor at c = 0. def:
+//   id, title, col, u, v, r, A, B, door: [ax, side] the wall towards Claude (ax 1: b = side*B, ax 0: a = side*A; left out: worked out from u, v)
+//   get() -> the room's state s for the session shown (default M.ext.rooms[id]). makeRoom adds s.men (the crew), s.lit, s.lane, s.bits; def fills the rest
+//   crew: [[role, name, helmet colour, [a, b, facing a, facing b], ...one per worker]], solid: [[a, b, half a, half b]] what workers walk round
+//   still: [{a, b, wall: [ax, side], draw(s, wall)}] things that stand still at a wall: painted once with the floor while that wall is a far one
+//   move: [{a, b, draw(s, wall)}] and things(s) -> more of them: drawn every frame, sorted in with the workers
+//   floor(s) more on the floor; sign(s, wall) -> [title, big text, colour, bar 0..1]; tick(s, dt, wall) each frame; wake(s, wall) on opening, to go on with what is going on
+//   busy(s, wall) -> true while something is under way: else the light goes down and everyone rests
+//   spots(s, wall) -> [{a, b, c, r, text, col, al, pr, card() -> {h, m, rows}}] names and what a tap finds; rows(s, role) -> a worker's last real actions
+// Give work with giveJob(s, role, jobOf(text, steps)). Steps: {to: [a, b] or w => [a, b], fast}, {act: pose, t, look: [a, b], until() keeps on, on(w), each(w, dt), end(w)}, {run(w)}.
+// RK holds the drawing: pen helpers from the factory's KIT plus lamp, desk, crates, wheel, dial, screen, board (a sign on a wall), plank, plant, steam, pulse. G is the canvas being drawn on.
+const ROOMS = new Map(), ROOM = .11;
+const roomIdOf = (o) => (!o || o.chip ? "" : o.room || (o.you ? "you" : o.sub ? "agent:" + o.id : o.d?.id) || "");
+const roomOpen = () => (room && aim.zoom > OPEN ? room.id : null);
+const closeRoom = () => { if (room) goInside(false); };
+function openRoom(id) { const r = ROOMS.get(id); if (!r) return false; const w = 2 * ((r.A || .66) + (r.B || .66)) * ROOM * P.base; enter(r, clamp(Math.min(P.aw * (P.narrow ? 1.12 : .94) / w, P.ah * .94 / (w * P.tilt0 + .46 * ROOM * P.base)), 7.6, 20)); return true; }
+const inRoom = (r, fn, ...a) => { try { return r[fn](...a); } catch (err) { const k = r.id + fn; if (!modErr.has(k)) { modErr.add(k); console.error("room " + k, err); } } };
+function drawRoom(k, dt, wall) { if (live) inRoom(room, "step", dt, wall); inRoom(room, "draw", k, dt, wall); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; }
+const pickRoom = (x, y) => inRoom(room, "pick", x, y);
+
+let G = null; // the canvas a room is being drawn on
+const RK = (() => {
+  const K = KIT, { X, Y, px, thin, ink, bx, vq, fq, cyl, dot, seg, line, glow } = K, STEEL = "#27437f", BODY = "#1c3468", DARK = "#101f45", pt = (a, b, c = 0) => [X(a, b), Y(a, b, c)];
+  const shows = (ax, side) => side === (ax ? P.fv : P.fu); // does a face that looks that way look at the viewer
+  function onPlane(ax, fix, m, c, fn) { // draw(ctx) in room units, x to the right and y down, painted on an upright plane and never mirrored
+    const p = pt(ax ? m : fix, ax ? fix : m, c), q = pt(ax ? m + .1 : fix, ax ? fix : m + .1, c), s = q[0] >= p[0] ? 1 : -1; if (Math.abs(q[0] - p[0]) < px(.015)) return;
+    G.save(); G.transform((q[0] - p[0]) * 10 * s, (q[1] - p[1]) * 10 * s, 0, Y(0, 0, 0) - Y(0, 0, 1), p[0], p[1]); fn(G); G.restore();
+  }
+  const words = (text, x, y, size, col, align = "center", max = 9) => { G.save(); G.translate(x, y); const w = text.length * size * .6, s = Math.min(1, max / w) * size / 20; G.scale(s, s); G.font = font(20); G.textAlign = align; G.fillStyle = col; G.fillText(text, 0, 0); G.restore(); }; // small units: written big, then scaled
+  const board = (ax, fix, m, c, w, h, col, fn) => onPlane(ax, fix, m, c, () => { G.fillStyle = "#030a1c"; G.fillRect(-w / 2, -h / 2, w, h); G.strokeStyle = ink(col, .7); G.lineWidth = .005; G.strokeRect(-w / 2, -h / 2, w, h); fn(w, h); }); // a sign on a wall
+  const lamp = (a, b, c, col, on, post = true) => { if (post) seg(a, b, 0, a, b, c, "#3a5690", thin(.009)); const x = X(a, b), y = Y(a, b, c); dot(x, y, thin(.014, 1.6), on ? ink(col, .5 + on * .5) : "#1b2747"); if (on) { glow(a, b, c, .1, col, on * .8); } };
+  const desk = (a, b, sa, sb, col, h = .07) => { bx(a, b, sa * .9, sb * .8, 0, h - .012, DARK); bx(a, b, sa, sb, h - .012, .014, STEEL, col, .6); };
+  const crate = (a, b, c, r, hex, edge) => { bx(a, b, r, r, c, r * 1.6, hex, edge || "#ffffff", .5); };
+  function wheel(ax, fix, m, c, r, turn, col, al = 1, n = 5, fill = "#0a1430") { onPlane(ax, fix, m, c, () => { G.fillStyle = fill; G.beginPath(); G.arc(0, 0, r, 0, 7); G.fill(); G.strokeStyle = ink(col, al); G.lineWidth = r * .16; G.stroke(); G.lineWidth = r * .13; G.beginPath(); for (let i = 0; i < n; i++) { const t = turn + i / n * 6.2832; G.moveTo(0, 0); G.lineTo(Math.cos(t) * r * .9, Math.sin(t) * r * .9); } G.stroke(); G.fillStyle = ink(col, al); G.beginPath(); G.arc(0, 0, r * .22, 0, 7); G.fill(); }); }
+  function dial(ax, fix, m, c, r, v, col) { onPlane(ax, fix, m, c, () => { G.fillStyle = "#e9f1ff"; G.beginPath(); G.arc(0, 0, r, 0, 7); G.fill(); G.lineWidth = r * .2; G.strokeStyle = "#0a1430"; G.stroke(); G.strokeStyle = COL.fail; G.lineWidth = r * .16; G.beginPath(); G.arc(0, 0, r * .72, .1, .78); G.stroke(); const t = 2.36 + 4.71 * clamp(v, 0, 1); G.strokeStyle = col; G.lineWidth = r * .18; G.beginPath(); G.moveTo(0, 0); G.lineTo(Math.cos(t) * r * .75, Math.sin(t) * r * .75); G.stroke(); }); }
+  const screen = (ax, fix, m, c, w, h, col, on, seed) => onPlane(ax, fix, m, c, () => { G.fillStyle = "#050f24"; G.fillRect(-w / 2, -h / 2, w, h); const n = on > .3 && !calm ? Math.floor(now * 5) : 0; G.fillStyle = ink(col, .25 + on * .6); for (let i = 0; i < 4; i++) G.fillRect(-w * .42, -h * .36 + i * h * .2, w * (.2 + hash(seed + (n + i)) * .62), h * .1); });
+  const plant = (a, b) => { cyl(a, b, .022, 0, .035, "#8a5a3c"); for (const [x, y, c] of [[0, 0, .085], [.02, .006, .065], [-.018, .01, .068]]) dot(X(a + x, b + y), Y(a + x, b + y, c), thin(.022, 2), "#3f9a68"); };
+  const plank = (a, b, sa, sb, c, h, hex, edge) => bx(a, b, sa, sb, c, h, hex, edge || GLOW, .3);
+  const steam = (s, a, b, c, col, n = 1, o = {}) => { for (let i = 0; i < n && s.bits.length < (P.narrow ? 40 : 90); i++) { const t = Math.random() * 7, v = Math.random() * (o.wide ?? .03); s.bits.push({ a, b, c, va: Math.cos(t) * v, vb: Math.sin(t) * v, vc: (o.up ?? .13) * (.6 + Math.random() * .7), t: 0, dur: (o.dur ?? 1.2) * (.6 + Math.random() * .6), col, size: o.size ?? 3, fall: o.fall || 0 }); } };
+  const pulse = (s, dir, col) => { s.lane.push({ t: 0, dir, col }); if (s.lane.length > 10) s.lane.shift(); }; // a light on the way between the room's door and Claude: 1 in, -1 out
+  return { ...K, pt, shows, onPlane, words, board, lamp, desk, crate, wheel, dial, screen, plant, plank, steam, pulse, STEEL, BODY, DARK };
+})();
+const plenty = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`, clockOf = (s) => (s < 60 ? Math.floor(s) + "s" : `${Math.floor(s / 60)}:${two(Math.floor(s % 60))}`);
+const jobOf = (text, steps) => ({ text, steps, n: 1 });
+function giveJob(s, role, j) { const w = s.men && s.men.filter((w) => w.r === role).sort((x, y) => x.q.length + !!x.job - y.q.length - !!y.job)[0]; if (!w) return null; if (w.q.length >= 3) { w.q[2] = j; j.n = 2; } else w.q.push(j); return w; } // at most three wait: a newer job takes the last place, so nobody falls behind the session
+
+const makeRoom = (() => {
+  const { X, Y, px, thin, ink, bx, vq, fq, line, seg, dot, cyl, glow, shine, man, draw1, pulse } = RK, HIGH = .42, LOW = .035, paint = document.createElement("canvas"); let paintKey = "";
+  function ways(A, B, solid) { // a coarse grid with the furniture cut out, then the corners pulled straight
+    const g = .045, nx = Math.round(2 * A / g), ny = Math.round(2 * B / g), bad = new Uint8Array(nx * ny), known = new Map(), at = (i) => [-A + (i % nx + .5) * 2 * A / nx, -B + (Math.floor(i / nx) + .5) * 2 * B / ny], cell = (a, b) => clamp(Math.floor((a + A) / 2 / A * nx), 0, nx - 1) + nx * clamp(Math.floor((b + B) / 2 / B * ny), 0, ny - 1);
+    for (let i = 0; i < nx * ny; i++) { const [a, b] = at(i); if (solid.some(([x, y, p, q]) => Math.abs(a - x) < p + .02 && Math.abs(b - y) < q + .02)) bad[i] = 1; }
+    const free = (i) => { if (!bad[i]) return i; const [a, b] = at(i); let m = i, d = 9; for (let j = 0; j < nx * ny; j++) if (!bad[j]) { const [x, y] = at(j), e = Math.hypot(x - a, y - b); if (e < d) { d = e; m = j; } } return m; };
+    const sees = (p, q) => { const n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / .02); for (let k = 0; k <= n; k++) if (bad[cell(lerp(p[0], q[0], k / n || 0), lerp(p[1], q[1], k / n || 0))]) return false; return true; };
+    return (a0, b0, a1, b1) => {
+      const s = free(cell(a0, b0)), e = free(cell(a1, b1)), key = s * 4096 + e; let mid = known.get(key);
+      if (!mid) {
+        const from = new Int16Array(nx * ny).fill(-1), q = [e]; from[e] = e;
+        for (let h = 0; h < q.length && from[s] < 0; h++) { const i = q[h], x = i % nx, y = Math.floor(i / nx); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const u = x + dx, v = y + dy, j = u + v * nx; if (u < 0 || v < 0 || u >= nx || v >= ny || bad[j] || from[j] >= 0 || (dx && dy && (bad[x + v * nx] || bad[u + y * nx]))) continue; from[j] = i; q.push(j); } }
+        const pts = []; for (let i = s, n = 0; n < 200 && from[i] >= 0; n++) { pts.push(at(i)); if (i === e) break; i = from[i]; }
+        mid = []; for (let k = 0; k < pts.length;) { mid.push(pts[k]); let f = pts.length - 1; while (f > k + 1 && !sees(pts[k], pts[f])) f--; k = Math.max(f, k + 1); }
+        if (known.size > 300) known.clear(); known.set(key, mid);
+      }
+      return [...mid.slice(1, -1), [a1, b1]];
+    };
+  }
+  const turnTo = (w, a, b, dt) => { const d = Math.hypot(a, b) || 1, k = 1 - Math.exp(-dt * 10); w.fa = lerp(w.fa, a / d, k); w.fb = lerp(w.fb, b / d, k); };
+  function walk(w, dt, v) { let left = v * dt; w.pose = "walk"; while (w.path && w.path.length && left > 0) { const [x, y] = w.path[0], d = Math.hypot(x - w.a, y - w.b); if (d > 1e-4) { const k = 1 - Math.exp(-dt * 14); w.fa = lerp(w.fa, (x - w.a) / d, k); w.fb = lerp(w.fb, (y - w.b) / d, k); } if (d <= left) { w.a = x; w.b = y; left -= d; w.path.shift(); } else { w.a += (x - w.a) / d * left; w.b += (y - w.b) / d * left; left = 0; } } w.walk += v * dt; if (w.path && w.path.length) return false; w.path = null; return true; }
+  function live1(r, w, dt, lit) {
+    if (!w.job && w.q.length) { w.job = w.q.shift(); w.si = 0; w.t = 0; w.path = null; w.begun = false; w.rest = 0; } const rate = 1 + w.q.length * .6;
+    for (let n = 0; w.job && n < 12; n++) {
+      const st = w.job.steps[w.si]; if (!st) { w.job = w.carry = w.path = null; break; }
+      if (st.run) { w.si++; st.run(w); w.begun = false; continue; }
+      if (st.to) { if (!w.begun) { const to = typeof st.to === "function" ? st.to(w) : st.to; w.path = r.way(w.a, w.b, to[0], to[1]); w.begun = true; } if (!walk(w, dt, .34 * (st.fast || 1) * rate)) return; w.si++; w.begun = false; w.t = 0; continue; }
+      if (!w.begun) { w.begun = true; w.t = 0; st.on?.(w); } w.t += dt * rate; w.pose = st.act; st.each?.(w, dt); st.look && turnTo(w, st.look[0], st.look[1], dt);
+      if (w.t < (st.t || 0) || (st.until && st.until(w))) return; w.begun = false; w.t = 0; w.si++; st.end?.(w); return;
+    }
+    if (Math.hypot(w.a - w.home[0], w.b - w.home[1]) > 1e-3) { if (!w.path) w.path = r.way(w.a, w.b, w.home[0], w.home[1]); w.rest = 0; walk(w, dt, .26); return; }
+    w.path = null; w.rest += dt * (lit > .5 ? 1 : 2.5); turnTo(w, w.home[2], w.home[3], dt); w.pose = w.rest > 24 ? "sleep" : w.rest > 1.5 ? "sit" : "idle";
+  }
+  return function makeRoom(def) {
+    const A = def.A || .66, B = def.B || A, col = def.col, [cu, cv0] = typeof def.u === "function" ? def.u() : [def.u, def.v], door = def.door || (Math.abs(cu) > Math.abs(cv0) ? [0, -Math.sign(cu)] : [1, -Math.sign(cv0)]), [dx, ds] = door, L = dx ? B : A, gate = dx ? [0, ds * (B - .06)] : [ds * (A - .06), 0], wh = [0, 0, 0, 0], SIDES = [[0, -1], [0, 1], [1, -1], [1, 1]];
+    const r = { ...def, A, B, door, hatch: gate, way: ways(A, B, def.solid || []) }, get = def.get || (() => M.ext.rooms?.[def.id]);
+    const homes = def.crew.flatMap(([, , , ...h]) => h);
+    r.wake = (s, wall) => { s.men = def.crew.flatMap(([role, name, c, ...h]) => h.map((p, i) => man(role, name, c, i, p))); s.lane = []; s.bits = []; s.lit = def.busy(s, wall) ? 1 : 0; s.seen = now; if (!s.lit) for (const w of s.men) w.rest = 12; def.wake?.(s, wall); };
+    r.step = (dt, wall) => {
+      const s = get(); if (!s) return; if (!s.men || now - s.seen > 1.5) r.wake(s, wall); s.seen = now; // looked at again after a while: everyone starts from what is true now
+      s.lit += ((def.busy(s, wall) ? 1 : 0) - s.lit) * Math.min(1, dt * 1.6); def.tick?.(s, dt, wall); for (const w of s.men) live1(r, w, dt, s.lit);
+      for (const p of s.lane) p.t += dt / .8; s.lane = s.lane.filter((p) => p.t < 1); for (const p of s.bits) { p.t += dt; p.a += p.va * dt; p.b += p.vb * dt; p.c = Math.max(.004, p.c + p.vc * dt); p.vc -= p.fall * dt; } s.bits = s.bits.filter((p) => p.t < p.dur);
+    };
+    function wallRun(ax, side, h) {
+      const f = side * ((ax ? B : A) + .015), len = (ax ? A : B) + .03, far = h > LOW + .01, hex = far ? "#152a5c" : "#1d376f", gap = ax === dx && side === ds ? .1 : 0, i = side * ((ax ? B : A) - .001);
+      const part = (m, l, c, t) => (ax ? bx(m, f, l, .015, c, t, hex, GLOW, far ? .55 : .4) : bx(f, m, .015, l, c, t, hex, GLOW, far ? .55 : .4));
+      if (gap) { for (const z of [-1, 1]) part(z * (gap + len) / 2, (len - gap) / 2, 0, h); if (h > .25) part(0, gap, .24, h - .24); } else part(0, len, 0, h);
+      if (gap && h > .2) line(ax ? [[-gap, i, 0], [-gap, i, Math.min(h, .24)], [gap, i, Math.min(h, .24)], [gap, i, 0]] : [[i, -gap, 0], [i, -gap, Math.min(h, .24)], [i, gap, Math.min(h, .24)], [i, gap, 0]], ink(col, .9), thin(.01)); else if (gap) for (const z of [-gap - .015, gap + .015]) ax ? bx(z, f, .016, .02, 0, .08, hex, col, .9) : bx(f, z, .02, .016, 0, .08, hex, col, .9);
+      if (h > .3) { const at = (m, c) => (ax ? [m, i, c] : [i, m, c]); for (const [c, t] of [[h - .025, GOLD], [h - .04, BLUE]]) line([at(-len + .03, c), at(len - .03, c)], ink(t, .4), thin(.006)); for (const [p, q] of gap ? [[-len + .03, -gap - .01], [gap + .01, len - .03]] : [[-len + .03, len - .03]]) line([at(p, .02), at(q, .02)], ink(col, .4), thin(.01)); }
+    }
+    function floor(s) {
+      const o = .1, a = A + o, b = B + o; fq(-a, -b, a, b, 0, "#050e22"); G.strokeStyle = ink(col, .35); G.lineWidth = 1; G.stroke();
+      G.strokeStyle = ink(GOLD, .4); G.lineWidth = thin(.011); G.beginPath(); for (let k = -4; k <= 4; k++) for (const z of [-1, 1]) for (const [p, q] of [[[z * a, k * b * .21], [z * (a + .13), k * b * .21]], [[k * a * .21, z * b], [k * a * .21, z * (b + .13)]]]) { if (Math.abs(k) < 1) continue; G.moveTo(X(...p), Y(...p, 0)); G.lineTo(X(...q), Y(...q, 0)); } G.stroke();
+      for (let i = 0; i < 9; i++) for (const w of [-.06, 0, .06]) { const p = L + .1 + i * .3, q = p + .3, f = (1 - i / 9) ** 2; dx ? seg(w, ds * p, 0, w, ds * q, 0, ink(w ? BLUE : col, f * (w ? .3 : .6)), w ? 1 : thin(.012)) : seg(ds * p, w, 0, ds * q, w, 0, ink(w ? BLUE : col, f * (w ? .3 : .6)), w ? 1 : thin(.012)); } // the way to Claude
+      const cx = X(0, 0), cy = Y(0, 0, 0), g = G.createRadialGradient(cx, cy, 0, cx, cy, px((A + B) * .9)); g.addColorStop(0, "#1c3a78"); g.addColorStop(.5, "#122650"); g.addColorStop(1, "#0a1636"); fq(-A, -B, A, B, 0, g); G.fillStyle = ink(col, .05); G.fill();
+      const n = 6, m = 6; G.fillStyle = "rgba(120,170,255,.035)"; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) if ((i + j) % 2) fq(-A + i * 2 * A / n, -B + j * 2 * B / m, -A + (i + 1) * 2 * A / n, -B + (j + 1) * 2 * B / m, 0, "rgba(120,170,255,.035)");
+      dx ? fq(-.1, ds * (B - .13), .1, ds * B, .001, ink(col, .16)) : fq(ds * (A - .13), -.1, ds * A, .1, .001, ink(col, .16)); // the mat at the door
+      def.floor?.(s); for (const [a, b] of homes) if (!def.noStools) cyl(a - .0005, b - .0005, .017, 0, .03, "#36549a", GLOW, .35);
+    }
+    const away = (o) => o.a * (P.c + P.s) + o.b * (P.c - P.s), isFar = (w) => !RK.shows(w[0], w[1]);
+    function sign(s, wall) { // on the far wall that has room for it: the state of the room in a few words
+      const t = def.sign(s, wall), ax = def.signOn ?? 1, side = -(ax ? P.fv : P.fu); if (wh[(ax ? 2 : 0) + (side > 0 ? 1 : 0)] < .97) return;
+      RK.board(ax, side * ((ax ? B : A) - .003), def.signAt || 0, .335, .5, .115, t[2] || col, (w) => { RK.words(t[0], 0, -.031, .021, ink(t[2] || col, .8), "center", .46); RK.words(t[1], 0, .026, .042, t[2] || col, "center", .46); if (t[3] != null) { G.fillStyle = ink(col, .25); G.fillRect(-.22, .04, .44, .009); G.fillStyle = t[2] || col; G.fillRect(-.22, .04, .44 * clamp(t[3], 0, 1), .009); } });
+    }
+    r.draw = (k, dt, wall) => {
+      const s = get(); if (!s || !s.men) return; const [u, v] = roomUV(r), size = lerp(def.r || ROOM, ROOM, ease(k)), pen = (c) => { G = c; KIT.on(c, u, v, size); }, open = k < 1, rise = open ? ease(clamp(k * 1.3 - .2, 0, 1)) : 1;
+      SIDES.forEach(([ax, side], i) => { const t = isFar([ax, side]) ? 1 : 0; wh[i] = r.was !== s ? t : wh[i] + (t - wh[i]) * Math.min(1, dt * 7); if (Math.abs(t - wh[i]) < .01) wh[i] = t; }); r.was = s;
+      const back = (c, clear) => { pen(c); if (clear) c.clearRect(0, 0, W, H); else { c.fillStyle = "#01040b"; c.fillRect(0, 0, W, H); } floor(s); SIDES.forEach(([ax, side], i) => { if (isFar([ax, side])) wallRun(ax, side, lerp(LOW, HIGH, wh[i]) * rise + .001); }); for (const p of def.still || []) if (isFar(p.wall)) p.draw(s, wall, rise); }, key = [def.id, cam.yaw, cam.tilt, cam.zoom, cam.px, cam.py, W, H, DPR, TOP, P.bx, ...wh, def.paint?.(s) || 0].join();
+      const moving = key !== r.key; r.key = key; if (paint.width !== cv.width || paint.height !== cv.height) { paint.width = cv.width; paint.height = cv.height; paintKey = ""; } const pc = paint.getContext("2d"); pc.setTransform(DPR, 0, 0, DPR, 0, 0);
+      if (open) { paintKey = ""; back(pc, true); } else if (moving) back(ctx); else { if (paintKey !== key) { paintKey = key; back(pc); } ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = "copy"; ctx.drawImage(paint, 0, 0); ctx.restore(); pen(ctx); } // painted once while the camera rests, straight to the page while it moves
+      sign(s, wall); def.under?.(s, wall);
+      const list = []; for (const p of def.move || []) list.push([away(p), p]); for (const p of def.still || []) if (!isFar(p.wall)) list.push([away(p), p]); for (const p of def.things?.(s, wall) || []) list.push([away(p), p]); for (const w of s.men) list.push([away(w) + .004, w]);
+      list.sort((x, y) => x[0] - y[0]); for (const [, o] of list) o.draw ? o.draw(s, wall) : draw1(o);
+      if (s.lit < .98) { G.fillStyle = `rgba(2,5,18,${((1 - s.lit) * .38).toFixed(2)})`; if (open) G.globalCompositeOperation = "source-atop"; G.fillRect(0, 0, W, H); G.globalCompositeOperation = "source-over"; } // nobody at work: the light goes down
+      for (const p of s.lane) { const d = L + .02 + (p.dir > 0 ? 1 - p.t : p.t) * 1.3, a = dx ? 0 : ds * d, b = dx ? ds * d : 0, f = Math.sin(p.t * 3.14); glow(a, b, .01, .13, p.col, f, true); glow(a, b, .02, .045, "#ffffff", f); }
+      glow(gate[0], gate[1], 0, .2, col, .12 + s.lit * .2, true); shine();
+      G.globalCompositeOperation = "lighter"; for (const p of s.bits) { const f = 1 - p.t / p.dur, big = p.size > 2; G.fillStyle = ink(p.col, big ? f * .16 : f); G.beginPath(); G.arc(X(p.a, p.b), Y(p.a, p.b, p.c), Math.max(.7, px(.0045) * p.size * (big ? 1.6 - f * .6 : f + .3)), 0, 7); G.fill(); } G.globalCompositeOperation = "source-over";
+      SIDES.forEach(([ax, side], i) => { if (!isFar([ax, side])) wallRun(ax, side, lerp(LOW, HIGH, wh[i]) * rise + .001); }); labels(s, wall);
+      if (open) { ctx.globalAlpha = ease(clamp(k * 1.6, 0, 1)); ctx.drawImage(paint, 0, 0, W, H); lid(k, pen); }
+    };
+    function lid(k, pen) { // a roof with the room's name lies on it at first, then lifts off
+      const al = clamp(k * 12, 0, 1) * clamp(1.25 - k * 1.7, 0, 1); if (al <= 0) return; pen(ctx); ctx.globalAlpha = al; const c = .02 + ease(k) * .75, e = .05; bx(0, 0, A + e, B + e, c, .05, "#17306a", col, .9); bx(0, 0, A - .06, B - .06, c + .05, .03, "#1f4488", col, .6); ctx.fillStyle = ink(lite(col), 1); ctx.font = font(clamp(px(.12), 9, 34)); ctx.textAlign = "center"; ctx.fillText(def.title.toUpperCase(), X(0, 0), Y(0, 0, c + .08) + 4); ctx.globalAlpha = 1;
+    }
+    function labels(s, wall) { // names: the important ones first; one that would sit on another is left out
+      const f = clamp(px(.036), P.narrow ? 8 : 9, 14), used = []; G.font = font(f); G.textAlign = "center"; G.lineJoin = "round";
+      const list = def.spots(s, wall).filter((p) => p.text).sort((x, y) => (y.pr || 0) - (x.pr || 0)); if (cam.zoom > 17) for (const w of s.men) list.push({ x: X(w.a, w.b), y: Y(w.a, w.b, 0) + f * 1.3, text: w.name, col: w.col, al: .6 });
+      for (const p of list) { const w = p.text.length * f * .31 + 3; let x = p.x ?? X(p.a, p.b); const y = p.y ?? Y(p.a, p.b, p.c); if (x < -w || x > P.aw + w || y < TOP || y > H) continue; x = clamp(x, w + 2, P.aw - w - 2); if (used.some((u) => Math.abs(u[0] - x) < u[2] + w && Math.abs(u[1] - y) < f * 1.2)) continue; used.push([x, y, w]); G.globalAlpha = p.al ?? .8; G.strokeStyle = "rgba(2,7,20,.85)"; G.lineWidth = 3; G.strokeText(p.text, x, y); G.fillStyle = p.col || col; G.fillText(p.text, x, y); G.globalAlpha = 1; }
+    }
+    r.pick = (x, y) => {
+      const s = get(); if (!s || !s.men) return null; const [u, v] = roomUV(r); G = ctx; KIT.on(ctx, u, v, ROOM); let best = null, bd = P.narrow ? 24 : 20;
+      for (const w of s.men) { if (w.sx == null) continue; const d = Math.hypot(x - w.sx, y - w.sy); if (d < bd) { bd = d; best = w; } }
+      if (best) return { card: () => ({ h: best.name, m: (best.job ? best.job.text + (best.job.n > 1 ? " and more" : "") : best.pose === "sleep" ? "asleep, no work" : best.path ? "walking back" : "resting") + (best.q.length ? ` · ${best.q.length} waiting` : ""), rows: (def.rows ? def.rows(s, best.r) : []).slice(-5) }) };
+      bd = 1; for (const p of def.spots(s, clock())) if (p.card) { const d = Math.hypot(x - X(p.a, p.b), y - Y(p.a, p.b, p.c / 2)) / Math.max(26, px(p.r || .13)); if (d < bd) { bd = d; best = p; } }
+      return best ? { card: () => { const c = best.card(); return { ...c, rows: (c.rows || []).slice(-5) }; } } : { card: () => ({ h: def.title, m: def.sign(s, clock())[1], rows: (def.rows ? def.rows(s) : []).slice(-5) }) };
+    };
+    ROOMS.set(def.id, r); return r;
+  };
+})();
+{ // ---------- the districts' rooms. A call is one tool call as its room sees it: {id, at: room, ts, done: 0 while it runs, bad, lab, text, who, key, op, n: matches, keys}
+  const { X, Y, px, thin, ink, bx, vq, fq, cyl, dot, seg, line, glow, folder, onPlane, words, board, lamp, desk, crate, wheel, dial, screen, plant, steam, pulse, STEEL, BODY, DARK, shows, KEEP = 40 } = RK, OLD = 1800;
+  const ids = ["shell", "search", "web", "mcp", "skill", "files", "you"], blank = () => ({ calls: [], n: 0, bad: 0, last: 0, men: null });
+  const runs = (c) => !c.done && clock() - c.ts < OLD, live0 = (s) => s.calls.filter(runs), rowOf = (c) => [c.ts, c.text + (c.who ? ` · ${c.who}` : "") + (c.done ? (c.bad ? " ✗" : ` ✓ ${clockOf(c.done - c.ts)}`) : " …")], rowsOf = (list) => list.slice(-5).map(rowOf);
+  const busy = (s, wall) => s.calls.some(runs) || wall - s.last < 10, S = (id) => M.ext.rooms[id];
+  const SUBS = /^(git|cargo|npm|pnpm|yarn|bun|go|docker|gh|npx|deno|uv|pip|kubectl|make|apt|brew)$/;
+  const shellName = (t) => { const w = String(t.text).split(/\s+/), i = w.findIndex((x) => base(x) === t.label), sub = SUBS.test(t.label) ? w.slice(i + 1).find((x) => /^[a-z][\w:.-]*$/.test(x)) : ""; return oneLine(t.label + (sub ? " " + sub : ""), 16); };
+  function add(id, c) { const s = S(id); s.calls.push(c); s.n++; s.last = c.ts; if (s.calls.length > KEEP) { const i = s.calls.findIndex((x) => x.done); s.calls.splice(Math.max(0, i), 1); } return c; }
+  function event(e, ts, liveNow, cx) {
+    const all = M.ext.rooms, k = e.hook_event_name, inside1 = liveNow && room && !room.r ? room.id : "", tell = (c, what) => { const r = ROOMS.get(c.at) || {}, s = S(c.at); if (inside1 !== c.at || !s.men) return; pulse(s, what === "start" ? 1 : -1, c.bad ? COL.fail : r.col); r[what]?.(s, c); };
+    if (k === "PreToolUse") {
+      const list = (M.byUse.get(e.tool_use_id)?.targets || targets(e, M.root)), tool = String(e.tool_name || ""), id = e.tool_use_id || "", o = { id, ts, done: id ? 0 : ts, bad: false, who: cx.sub ? oneLine(M.subs.get(cx.ag)?.kind || "subagent", 16) : "", ag: cx.ag, n: null, keys: [], op: "" }, seen = new Set(), made = [];
+      for (const t of list) { if (t.d === "you" || !S(t.d)) continue; const key = t.d === "files" ? t.key : t.d; if (seen.has(key)) continue; seen.add(key); made.push(add(t.d, { ...o, keys: [], at: t.d, key: t.key, op: t.op, lab: t.d === "shell" ? shellName(t) : oneLine(t.label, 18), text: t.text, srv: t.d === "mcp" ? tool.split("__")[1] || "" : "", bg: e.tool_input?.run_in_background === true })); }
+      if (tool === "Bash" && GREP_CMD.test(String(e.tool_input?.command || ""))) made.push(add("search", { ...o, at: "search", key: list[0]?.key, lab: list[0]?.label || "grep", text: list[0]?.text || "grep" }));
+      const g = made.find((c) => c.at === "search"); if (g) g.q = oneLine(e.tool_input?.pattern || (String(e.tool_input?.command || "").match(/["']([^"']+)["']/) || [])[1] || "", 18);
+      if (id && made.length) { all.open.set(id, made); if (all.open.size > 80) all.open.delete(all.open.keys().next().value); } for (const c of made) tell(c, "start");
+    } else if (k === "PostToolUse" || k === "PostToolUseFailure") {
+      const list = all.open.get(e.tool_use_id); all.open.delete(e.tool_use_id);
+      for (const c of list || []) { c.done = ts; c.bad = k === "PostToolUseFailure" && e.is_interrupt !== true && c.op !== "read"; S(c.at).last = ts; if (c.bad) S(c.at).bad++; if (c.at === "search" && !c.bad) { c.keys = (cx.hits || []).slice(0, 24).map((h) => h.b.key); c.n = cx.hits?.[0]?.pad?.n ?? c.keys.length; } if (cx.gone && c.op === "write" && /^(rm|unlink|git)\b/.test(c.text)) c.gone = true; tell(c, "end"); }
+    } else if (["Stop", "StopFailure", "Interrupt", "SessionEnd", "SubagentStop"].includes(k)) {
+      for (const [id, list] of [...all.open]) if (k === "SessionEnd" || list[0].ag === cx.ag) { for (const c of list) { c.done = ts; c.cut = true; } all.open.delete(id); }
+    }
+    ROOMS.get("files")?.note?.(e, ts, liveNow, cx, inside1); ROOMS.get("you")?.note?.(e, ts, liveNow, cx, inside1);
+  }
+  // places for calls (machines, berths, sockets): a new call takes a free one, else the one that ended longest ago; while all of them run it waits
+  function seat(s, n) { const at = s.seats || (s.seats = Array(n).fill(null)); for (const c of s.calls) { if (c.seat) continue; let i = at.indexOf(null); if (i < 0) at.forEach((x, j) => { if (!runs(x) && (i < 0 || x.done < at[i].done)) i = j; }); if (i < 0) break; at[i] = c; c.seat = i + 1; } return at; }
+  const waitingFor = (s) => s.calls.filter((c) => runs(c) && !c.seat).length, D = (id) => ({ id, col: DIST[id].col, u: DIST[id].u, v: DIST[id].v, busy });
+  const carryOut = (r, s, k, n) => [{ run: (w) => (w.carry = { k, n: n || 1 }) }, { to: () => [r.hatch[0] + (Math.random() - .5) * .04, r.hatch[1] + (Math.random() - .5) * .04] }, { act: "reach", t: .35, look: r.door[0] ? [0, r.door[1]] : [r.door[1], 0], end: (w) => { w.carry = null; pulse(s, -1, r.col); } }];
+
+  // ----- shell: an engine room. One machine per command; its dial shows how long it has been running, on a scale that slows down (1 s, 10 s, 1 min, 10 min)
+  {
+    const BAY = [[-.3, -.36], [.02, -.36], [.34, -.36], [-.3, .04], [.02, .04], [.34, .04]], BG = [[-.44, .42], [-.27, .42], [-.1, .42]], TURN = [0, 0, 0, 0, 0, 0], hot = (t) => Math.log10(1 + Math.max(0, t)) / 2.8;
+    const bgs = () => [...(M.ext.life?.bg?.values() || [])].slice(-BG.length), front = (i) => [BAY[i][0] - .02, BAY[i][1] + .14], stateOf = (c, wall) => (!c ? "" : runs(c) ? "run" : c.bad ? "bad" : wall - c.done < 40 ? "ok" : "old");
+    const engine = (i) => ({ a: BAY[i][0], b: BAY[i][1], draw(s, wall) {
+      const [a, b] = BAY[i], c = s.seats?.[i], st = stateOf(c, wall), run = st === "run", bad = st === "bad", t = TURN[i], col = bad ? COL.fail : COL.shell, z = s.spin?.[i] || 0;
+      bx(a, b, .125, .085, 0, .022, "#13265a", col, run ? .8 : .35); if (run || z > .1) glow(a, b + .06, .01, .22, COL.shell, z * .4, true);
+      const pump = () => { bx(a + .06, b - .01, .05, .055, .022, .075, bad ? "#4a2a45" : STEEL, col, .55); const u = .5 + .5 * Math.sin(t * 1.4); for (const [d, q] of [[-.022, u], [.022, 1 - u]]) { cyl(a + .06 + d, b - .012, .009, .097, .016 + q * .035, "#b9cdf2"); cyl(a + .06 + d, b - .012, .016, .113 + q * .035, .014, "#5b86d4", GLOW, .7); } if (shows(1, 1)) { wheel(1, b + .048, a + .06, .058, .042, t, col, .5 + z * .5); } };
+      const boiler = () => { cyl(a - .05, b - .01, .048, .022, .125, bad ? "#53304a" : "#31508f", col, .6); for (const h of [.05, .115]) cyl(a - .05, b - .01, .051, h, .008, "#c79a45"); cyl(a - .05, b - .01, .03, .147, .02, STEEL, col, .5); cyl(a - .07, b - .03, .013, .15, .075, "#2a4180", GLOW, .4); };
+      if (P.fu > 0) { boiler(); pump(); } else { pump(); boiler(); }
+      if (c) { const [x, y] = [X(a - .05, b - .01), Y(a - .05, b - .01, .083)], r = thin(.027, 3), q = clamp(P.sy / P.sx, .6, 1), v = 2.36 + 4.71 * clamp(hot((c.done || wall) - c.ts), 0, 1), dy = px(.048) * 1.414 * P.sy / P.sx * .9, rr = r * q; G.fillStyle = "#0a1430"; G.beginPath(); G.arc(x, y + dy, r * 1.2, 0, 7); G.fill(); G.fillStyle = run ? "#fff6df" : "#9fb0d0"; G.beginPath(); G.arc(x, y + dy, r, 0, 7); G.fill(); G.strokeStyle = COL.fail; G.lineWidth = r * .2; G.beginPath(); G.arc(x, y + dy, r * .78, .1, .78); G.stroke(); G.strokeStyle = "#0a1430"; G.lineWidth = Math.max(1, r * .2); G.beginPath(); G.moveTo(x, y + dy); G.lineTo(x + Math.cos(v) * r * .8, y + dy + Math.sin(v) * r * .8); G.stroke(); }
+      const on = run ? 1 : bad ? (calm || Math.sin(now * 8) > -.3 ? 1 : .2) : st === "ok" ? .8 : 0; lamp(a + .115, b + .065, .125, bad ? COL.fail : st === "ok" ? "#7dff9a" : COL.shell, on); if (bad) { glow(a, b, .02, .3, COL.fail, .3 * on, true); if (s.men?.some((w) => w.r === "fix" && w.fixing === c)) glow(a, b, .1, .1, "#ffd0a0", .5); }
+    } });
+    const fan = (i) => ({ a: BG[i][0], b: BG[i][1], draw(s) { const [a, b] = BG[i], x = bgs()[i], on = !!x, r = .05; cyl(a, b, r, 0, .05, on ? "#4a4a6a" : "#22305a", COL.shell, on ? .9 : .3); const cx = X(a, b), cy = Y(a, b, .05), R = px(r) * 1.414 * .84, q = P.sy / P.sx; G.fillStyle = "#0a1022"; G.beginPath(); G.ellipse(cx, cy, R, R * q, 0, 0, 7); G.fill(); G.save(); G.translate(cx, cy); G.scale(1, q); G.rotate(calm || !on ? .4 : now * 2.4); G.fillStyle = on ? "#ffd98a" : "#3a4a78"; G.beginPath(); for (let k = 0; k < 4; k++) { const t = k * 1.5708; G.moveTo(0, 0); G.arc(0, 0, R * .92, t, t + .8); G.closePath(); } G.fill(); G.restore(); if (on) glow(a, b, .06, .11, COL.shell, .5); } });
+    const r = makeRoom({ ...D("shell"), title: "Engine room", A: .66, B: .58,
+      crew: [["stoke", "machine operator", COL.shell, [.14, -.14, 0, 1], [-.14, -.14, 0, 1]], ["fix", "repair worker", COL.fail, [.4, .4, -.4, -1]]],
+      solid: [...BAY.map(([a, b]) => [a, b, .125, .085]), [-.27, .42, .23, .05], [.555, .44, .05, .06], [.6, -.52, .03, .03]],
+      floor() {
+        for (const b of [-.36, .04]) { fq(-.45, b - .11, .49, b + .11, .001, ink(COL.shell, .06)); G.strokeStyle = ink(COL.shell, .3); G.lineWidth = thin(.006); G.stroke(); } fq(-.52, .34, -.02, .5, .001, "rgba(4,9,26,.75)"); G.strokeStyle = ink(COL.shell, .35); G.stroke(); // the grating of the background machines
+        for (let k = 1; k < 10; k++) seg(-.52 + k * .05, .34, .002, -.52 + k * .05, .5, .002, "rgba(120,150,220,.16)"); for (let k = 0; k < 24; k++) if (k % 2) seg(-.45 + k * .039, -.16, .002, -.45 + (k + 1) * .039, -.16, .002, ink(GOLD, .5), thin(.01, 1.3)); // the walkway
+        for (const [a, b] of BAY) line([[a - .07, b - .03, .003], [a - .07, b - .1, .003], [a - .15, b - .1, .003], [a - .15, -.57, .003]], ink("#7f9fd6", .35), thin(.016, 1.5));
+      },
+      still: [
+        { a: 0, b: -.57, wall: [1, -1], draw() { for (const [c, h] of [[.2, "#6b7fae"], [.225, "#c79a45"]]) line([[-.62, -.565, c], [.62, -.565, c]], h, thin(.014, 1.5)); for (const [a] of BAY.slice(0, 3)) { seg(a - .15, -.565, 0, a - .15, -.565, .2, "#6b7fae", thin(.014, 1.5)); RK.wheel(1, -.56, a - .15, .11, .022, .5, COL.fail, .8, 3, "#1a2448"); } for (const a of [-.5, .5]) { vq(1, -.578, a - .055, a + .055, .06, .17, "#0a1738"); G.strokeStyle = ink(COL.shell, .3); G.lineWidth = 1; G.stroke(); for (let k = 0; k < 4; k++) vq(1, -.576, a - .045, a + .045, .07 + k * .025, .08 + k * .025, "#1b3266"); } } },
+        { a: -.65, b: .3, wall: [0, -1], draw() { for (const b of [.24, .36]) { bx(-.635, b, .02, .05, 0, .22, BODY, COL.shell, .4); for (let k = 0; k < 6; k++) vq(0, -.614, b - .035, b + .035, .03 + k * .03, .045 + k * .03, k % 3 ? "#0c1a3c" : ink(COL.shell, .4)); } vq(0, -.655, -.44, -.2, .06, .2, "#081331"); G.strokeStyle = ink(GLOW, .3); G.lineWidth = 1; G.stroke(); for (let k = 0; k < 5; k++) seg(-.65, -.41 + k * .045, .18, -.65, -.41 + k * .045, .1 + (k % 2) * .02, "#9fb0d0", thin(.012, 1.3)); } }, // breakers, and tools on their board
+      ],
+      move: [...BAY.map((_, i) => engine(i)), ...BG.map((_, i) => fan(i)),
+        { a: .555, b: .44, draw() { bx(.555, .44, .045, .055, 0, .15, "#4a2036", COL.fail, .55); if (shows(0, 1)) vq(0, .601, .4, .48, .09, .125, ink(COL.fail, .4)); if (shows(1, 1)) vq(1, .496, .52, .59, .09, .1, ink(COL.fail, .5)); } }, { a: .6, b: -.52, draw() { cyl(.6, -.52, .03, 0, .07, "#8a5a2c", GOLD, .4); cyl(.57, -.46, .022, 0, .05, "#2f6a50", COL.agent, .4); } }],
+      sign(s, wall) { const L = live0(s), bg = bgs().length, more = waitingFor(s); return ["COMMANDS", L.length ? `${L.length} running · ${clockOf(wall - L[0].ts)}${more ? ` · ${more} wait` : ""}` : bg ? `${bg} in the background` : s.n ? `${s.n} run${s.bad ? ` · ${s.bad} failed` : ""}` : "no command yet"]; },
+      busy: (s, wall) => busy(s, wall) || bgs().length > 0,
+      wake(s, wall) { s.spin = [0, 0, 0, 0, 0, 0]; for (const c of s.calls.slice(0, Math.max(0, s.calls.length - 6))) if (!runs(c)) c.seat = c.seat || 99; seat(s, 6); s.seats.forEach((c, i) => { if (c && runs(c)) { s.spin[i] = 1; const w = giveJob(s, "stoke", tend(s, c, i)); if (w && !w.set) { w.set = true; [w.a, w.b] = front(i); } } }); },
+      tick(s, dt, wall) {
+        seat(s, 6); s.seats.forEach((c, i) => { const run = c && runs(c) && c.seat; s.spin[i] += ((run ? 1 : 0) - s.spin[i]) * Math.min(1, dt * (run ? 2 : 1)); if (!calm) TURN[i] += dt * s.spin[i] * 7; if (s.spin[i] > .4 && Math.random() < dt * 5) steam(s, BAY[i][0] - .07, BAY[i][1] - .03, .23, "#a9bfe8"); if (c?.bad && wall - c.done < 25 && Math.random() < dt * 4) steam(s, BAY[i][0] + .05, BAY[i][1], .12, "#4a4a5c", 1, { size: 4 }); if (c && c.seat && !c.told) { c.told = true; if (runs(c)) giveJob(s, "stoke", tend(s, c, i)); } if (c?.bad && !c.fixed && wall - c.done < 60) { c.fixed = true; giveJob(s, "fix", mend(s, c, i)); } });
+        for (const w of s.men) if (w.pose === "wrench" && Math.random() < dt * 10) steam(s, w.a, w.b - .07, .09, "#ffd0a0", 2, { size: 1, up: .3, wide: .25, dur: .4, fall: 1.5 });
+      },
+      rows: (s, role) => rowsOf(role === "fix" ? s.calls.filter((c) => c.bad) : s.calls),
+      spots(s, wall) {
+        const out = BAY.map(([a, b], i) => { const c = s.seats?.[i], st = stateOf(c, wall); return { a, b, c: .25, r: .15, pr: st === "bad" ? 6 : st === "run" ? 5 : st === "ok" ? 3 : 1, al: st === "old" ? .4 : 1, col: st === "bad" ? COL.fail : COL.shell, text: c ? (st === "run" ? `${c.lab} ${clockOf(wall - c.ts)}` : st === "bad" ? `✗ ${c.lab}` : st === "ok" ? `✓ ${c.lab}` : c.lab) : "", card: () => (c ? { h: c.lab, m: `${st === "run" ? "running for " + clockOf(clock() - c.ts) : c.bad ? "failed after " + clockOf(c.done - c.ts) : c.cut ? "stopped" : "done in " + clockOf(c.done - c.ts)}${c.who ? " · by " + c.who : ""}`, rows: rowsOf(s.calls.filter((x) => x.lab === c.lab)) } : { h: "engine " + (i + 1), m: "no command here yet", rows: [] }) }; });
+        const L = bgs(); BG.forEach(([a, b], i) => { const x = L[i]; out.push({ a, b, c: .12, r: .08, pr: 4, text: x ? oneLine(x.name, P.narrow ? 12 : 16) : "", card: () => (x ? { h: oneLine(x.name, 60), m: `running in the background for ${clockOf(clock() - x.ts)}`, rows: [[x.ts, "started"]] } : { h: "background machine", m: "off: no background command", rows: [] }) }); }); if (!L.length) out.push({ a: -.27, b: .5, c: 0, text: "BACKGROUND", al: .45 }); return out;
+      } });
+    const tend = (s, c, i) => jobOf(`starting ${c.lab}`, [{ to: front(i), fast: 1.6 }, { act: "lever", t: .9, look: [0, -1], on: (w) => (w.job.text = `starting ${c.lab}`) }, { act: "look", t: .4, look: [0, -1], on: (w) => (w.job.text = `watching ${c.lab}`), until: (w) => runs(c) && !w.q.length }, { run: (w) => { if (runs(c)) w.si = 99; else w.job.text = `reporting ${c.lab}`; } }, ...carryOut(r, s, "slip")]);
+    const mend = (s, c, i) => jobOf(`repairing ${c.lab}`, [{ run: (w) => (w.carry = { k: "tool" }) }, { to: [BAY[i][0] + .07, BAY[i][1] + .13], fast: 1.7 }, { act: "wrench", t: 2.2, look: [0, -1], on: (w) => (w.fixing = c), end: (w) => (w.carry = w.fixing = null) }]);
+  }
+
+
+  const doors = ids.filter((id) => ROOMS.has(id)).map((id) => ({ room: id, u: DIST[id].u, v: DIST[id].v, z: .01, r: id === "you" ? 32 : 20, draw() {}, card() { const s = S(id), r = ROOMS.get(id); return { h: r.title, m: r.sign(s, clock())[1], rows: (r.rows ? r.rows(s) : []).slice(-5) }; } }));
+  MODS.push({
+    id: "rooms", state: () => ({ open: new Map(), ...Object.fromEntries(ids.map((id) => [id, blank()])) }), event, items() { for (const o of doors) if (o.room !== "you") [o.u, o.v] = nameSpot(DIST[o.room]); return doors; }, // a tap on a district's name
+    over() { // close to a district: the corners of its room, so you see that you can go in
+      if (inside > 0 || cam.zoom < 2.2) return; const r = roomAt(P.bx, P.by, 1.6); if (!r || r.r) return; const [u, v] = roomUV(r), q = ROOM * .72, al = clamp((cam.zoom - 2.2) / 1.2, 0, 1); ctx.strokeStyle = rgba(r.col, al * .8); ctx.lineWidth = 1.5; ctx.beginPath();
+      for (const a of [-1, 1]) for (const b of [-1, 1]) { ctx.moveTo(...proj(u + a * q, v + b * q * .7)); ctx.lineTo(...proj(u + a * q, v + b * q)); ctx.lineTo(...proj(u + a * q * .7, v + b * q)); } ctx.stroke(); tag(u, v + q, 0, `${r.title.toLowerCase()} · zoom in`, r.col, al, 6, 14);
+    }, _: { event, seat, makeRoom, giveJob, jobOf },
+  });
+}
 // ---------- end of slot: rooms
 
 // ---------- slot: agent rooms
