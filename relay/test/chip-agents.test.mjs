@@ -16,7 +16,7 @@ function load() {
   const doc = { getElementById: stub, createElement: stub, body: stub(), documentElement: stub(), activeElement: null };
   const ctx = vm.createContext({ document: doc, location: { hash: "", search: "", pathname: "/chip" }, localStorage: { getItem: () => null, setItem() {} }, history: { replaceState() {} }, Path2D: stub(),
     innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1, addEventListener() {}, setTimeout() {}, setInterval() {}, requestAnimationFrame() {}, performance: { now: () => 0 }, URLSearchParams, URL, Date, Math, console, fetch: async () => ({}) });
-  const api = vm.runInContext(src + "\n;({ stuck, STUCK, apply, newModel, fork, flight, subSpot, SUB_MAX, MODS, CHIP, DIST, waves, get M() { return M; }, set M(m) { M = m; } })", ctx); api.doc = doc; return api;
+  const api = vm.runInContext(src + "\n;({ stuck, STUCK, apply, newModel, fork, tubeWay, subSpot, SUB_MAX, MODS, CHIP, DIST, waves, get M() { return M; }, set M(m) { M = m; } })", ctx); api.doc = doc; return api;
 }
 const C = load(), A = C.MODS.find((m) => m.id === "agents"), plain = (x) => JSON.parse(JSON.stringify(x));
 let t = 0, n = 0;
@@ -76,10 +76,9 @@ test("two agents editing one file at the same time; not one after the other", ()
   fresh(); prompt(); spawn(null, "a", "Explore", "x"); call("a", "Edit", E("/r/m.rs")); ev("SubagentStop", "a"); call(null, "Edit", E("/r/m.rs")); assert.deepEqual(bad(), []);
 });
 
-test("an agent's lines go from its chip to the work, right-angled, and never across Claude's chip", () => {
-  const dists = Object.values(C.DIST).flatMap((d) => [d, ...(d.cells || []).map(([u, v]) => ({ u, v }))]);
-  for (let i = 0; i < C.SUB_MAX; i++) { const [u, v] = C.subSpot(i); for (const d of dists) { const p = plain(C.flight({ u, v }, d)); assert.deepEqual(p[0], [u, v]); assert.deepEqual(p.at(-1), [d.u, d.v]);
-    for (let k = 1; k < p.length; k++) { const [a, b] = [p[k - 1], p[k]], x = Math.abs(a[0] - b[0]), y = Math.abs(a[1] - b[1]); assert.ok(x < 1e-9 || y < 1e-9 || Math.abs(x - y) < 1e-9); for (let q = 0; q <= 20; q++) assert.ok(Math.max(Math.abs(a[0] + (b[0] - a[0]) * q / 20), Math.abs(a[1] + (b[1] - a[1]) * q / 20)) > .176, "clear of the chip"); } } }
+test("an agent's tubes go from its chip to the work and never across Claude's chip", () => {
+  for (let i = 0; i < C.SUB_MAX; i++) { const [u, v] = C.subSpot(i); for (const id of Object.keys(C.DIST)) { const p = plain(C.tubeWay({ u, v }, id)); assert.ok(Math.hypot(p[0][0] - u, p[0][1] - v) < .01);
+    for (let k = 1; k < p.length; k++) for (let q = 0; q <= 20; q++) assert.ok(Math.max(Math.abs(p[k - 1][0] + (p[k][0] - p[k - 1][0]) * q / 20), Math.abs(p[k - 1][1] + (p[k][1] - p[k - 1][1]) * q / 20)) > .15, "clear of the chip"); } }
   for (let i = 0; i < C.SUB_MAX; i++) for (let j = 0; j < i; j++) { const [a, b] = [C.subSpot(i), C.subSpot(j)]; assert.ok(Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])) > .092, `chips ${i} and ${j} stand apart`); }
 });
 test("signs never cover one another or Claude, up to 18, and stay where they are", () => {

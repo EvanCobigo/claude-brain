@@ -1,8 +1,8 @@
 # Handoff: the chip view (`relay/src/chip.html`)
 
-**Status:** third version: new page and board design, replay, subagent signs and panel, rooms in every district and subagent chip, a larger factory, compare, and push alerts. Tested with the demo, `claude-brain demo-feed`, hand-made events and replayed real transcripts, in Chromium at desktop size and with iPhone 13 emulation. Not yet on a real iPhone, in Safari, or on a live hooked session.
+**Status:** fourth version: rooms as models on the board, glass tubes and trucks, wave machines, gnome workers, coin room, walk mode, detail levels, GitHub links. Tested with the demo, `claude-brain demo-feed`, hand-made events and replayed real transcripts, in Chromium at desktop size and with iPhone 13 emulation. Not yet on a real iPhone, in Safari, or on a live hooked session.
 
-![board and factory, desktop and iPhone](../screenshots/chip-factory-side-by-side.png)
+![board and factory, desktop and iPhone](../screenshots/chip-rooms-desktop.png)
 
 ## What it is
 
@@ -11,6 +11,7 @@ The user picked sketch **E · chip** from the five factory prototypes in `relay/
 - **Board:** an isometric circuit board in deep blue, with faint gold and blue decorative traces, pads and a grid. All of this is painted on its own canvas, repainted only when the camera or layout changes.
 - **Claude:** the raised, glowing chip in the middle, with four "bus lanes" running to the board's edges. The glow deepens while Claude is thinking. While thinking, a label above the chip shows a rotating -ing verb (every 4 s) and a timer.
 - **Districts:** areas around the chip, placed by angle in board space: **files**, **shell**, **search**, **web**, **connectors** (MCP), **skills**, and **you** at the front. Each file or tool name is one small block in its district, filled from the centre outwards. Blocks grow taller with use (log scale). Files rest cyan (read) or amber (written), whichever they get more. A block that hasn't been used for a while keeps at least half its brightness.
+- **Tubes, road and ring:** `DEPOT` places each room's door and tube, `tubeWay(a, b)` gives the way between two ends (rooms, "claude" or a subagent's chip) along the ring at `LOOP`. `ball()` sends a ball, `sendOff()` first makes it from a wave at `MILL`, `gotBall()` turns it back into one. Trucks run on the road between you and Claude only.
 - **Traces:** every block has its own right-angled trace to the chip, with 45° chamfered corners. It leaves from the chip's edge with a small per-name lane offset.
 - **Streaks:** every action is a streak of light (a comet with a tail, drawn additively) running out along the trace, and a fainter one coming back.
   - A command that names a file goes chip → command → file and back, waiting `HOP_DELAY` (0.1 s) at each node.
@@ -19,7 +20,7 @@ The user picked sketch **E · chip** from the five factory prototypes in `relay/
   - TodoWrite, AskUserQuestion and plan mode: a green streak to you.
   - Failures: a red streak back from the block, which burns red and fades over 10 s.
   - Ambient: faint gold and blue streaks wander the decorative traces, more often while Claude is busy.
-- **Subagents:** each one gets a numbered green chip around Claude (18 places) with a sign saying what it does now. Its signals go from its chip to the block and back (`flight()` keeps them off Claude's chip); only the task and the answer travel between it and whoever started it. `stuck(S, now)` flags the ones that look stuck.
+- **Subagents:** each one gets a numbered green chip around Claude (18 places) with a sign saying what it does now. Its signals go from its chip to the block and back (`tubeWay()` keeps them off Claude's chip); only the task and the answer travel between it and whoever started it. `stuck(S, now)` flags the ones that look stuck.
 - **Panels:**
   - Top bar:
     - session picker (follows the newest active session until you pick one)
@@ -31,11 +32,15 @@ The user picked sketch **E · chip** from the five factory prototypes in `relay/
 - **Tap anything:** tap a block, subagent chip, Claude's chip or you to see its last five actions. There is no hover handler.
 - **Turning and zooming:** drag to turn and tilt; wheel, pinch or +/− to zoom (up to 26×); twist with two fingers; shift-drag or two fingers to move; ⟳ turns the board by itself; ⌂ resets. Keys: arrows, `+` `-` `0`, `f` for the factory, Escape to leave.
 - **Search hits:** when a Grep, Glob or `grep`/`rg` command returns, streaks run from its pattern's dot to every file it matched (up to 14 lit, 60 linked), and a faint link stays; tapping the search or the file lights it. A matched file without a block gets one only while the files district has room (at most 8 new per search), so hits never push out a file in use. Hits are counted apart from uses.
-- **Inside Claude (the factory):** zoom into the chip past 4× (or double-tap it, or "factory ▸") and the lid lifts off a workshop of workers with adult proportions, in a vest and hard hat of their role's colour (faces, seams and belt tools appear as you zoom in). Each job is a real event: prompt crates on the inbound belt, the engine running while Claude thinks, folders fetched from the archive on Read, edits hammered in the workshop, levers for the shell, a dish, a switchboard and a book stand, helpers leaving by the gate for each subagent, pink parcels for replies, a red lamp and a repair worker on failures, and a tank for the context. With no work they rest. Tap a worker or station for its last five jobs.
+- **Inside Claude (the factory):** zoom into the chip past 4× (or double-tap it, or "factory ▸") and the lid lifts off a workshop of small gnomes in the hat and vest of their role's colour. Each job is a real event: prompt crates on the inbound belt, the engine running while Claude thinks, folders fetched from the archive on Read, edits hammered in the workshop, levers for the shell, a dish, a switchboard and a book stand, helpers leaving by the gate for each subagent, pink parcels for replies, a red lamp and a repair worker on failures, and a tank for the context. With no work they rest. Tap a worker or station for its last five jobs.
 - **Artifacts:** a page is assembled above the chip while the tool runs, then flies to a gallery by "you". Publishing it again re-scans it as v2, v3; a failure cracks it.
 - **Around "you":** todos, permissions, questions (header only) and PRs.
 - **Board life:** changed functions and test cases as dots by their file, commits on a branch line (a push sends them off), cracking deleted files, a ring round background commands, a small machine per district that moves only when it acts, +/− bars for larger edits, a scan line on compaction, a ripple on Stop, a red rim after three failures in a row.
 - **Rooms:** `ROOMS` maps an id to a room; `openRoom(id)`, `closeRoom()`, `roomOpen()`. District rooms are made with `makeRoom(def)` and drawn with `RK`; subagent rooms (`agent:<id>`) stand still. The API is documented at the top of slot `rooms`.
+- **Coin room** (`coins`): `M.ext.coins` counts tokens by minute and by room; `chart()`, `saysSpike()` and `worth()` are exported for the tests.
+- **Walk mode** (`walk`): `GUEST` is the visitor and where they are (the board, a room, or "ride"); `free(a, b)` is the collision test.
+- **Detail:** `lvl`, `QUAL`, `tune()` (auto: down at once when frames come slowly, up only after ten good verdicts).
+- **GitHub links** (`github`): learns the repository from git's output; `ghLink(path)` returns a link or the reason there is none.
 - **Panel tabs:** a module's `panel: {id, title, render}` adds one: crew, agents, compare, alerts.
 - **Replay:** `clock()` gives the time shown, models are copied with `fork()`, pauses are cut to 2 minutes.
 - **Idle:** with no events for 5 minutes, the board dims and shows "idle · last activity 12m ago".
@@ -77,7 +82,7 @@ The relay serves it with a hash-based CSP (`relay/src/csp.mjs`): only the page's
 
 ## Not done yet (suggested order)
 
-1. **Try it on a live hooked session and a real iPhone:** frame rate in the factory and rooms, and the push alerts from start to finish.
+1. **Try it on a live hooked session and a real iPhone:** frame rate and heat in the rooms and walk mode, the walk stick, GitHub links opening from Safari, and the push alerts from start to finish.
 2. **Ambient replay** of the day when no session is running (it only dims now).
 3. **Folder grouping** inside the files district, if real sessions show it's needed.
 4. **Swipe to close** the phone sheets.
