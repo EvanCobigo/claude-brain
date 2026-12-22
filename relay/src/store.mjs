@@ -16,7 +16,20 @@ export function init(sql) {
       body TEXT NOT NULL
     )`);
   sql.exec("CREATE INDEX IF NOT EXISTS events_session ON events(session, seq)");
+  sql.exec("CREATE TABLE IF NOT EXISTS push (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID");   // what alerts.mjs keeps, the private push key too: nothing that answers a request reads this table
 }
+
+// named JSON values in the push table; memoryKv() is the same without a database, for the dev relay
+export const sqlKv = (sql) => ({
+  get(k) { const r = sql.exec("SELECT v FROM push WHERE k = ?", k).toArray()[0]; return r ? JSON.parse(r.v) : null; },
+  put(k, v) { sql.exec("INSERT INTO push (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", k, JSON.stringify(v)); },
+  del(k) { sql.exec("DELETE FROM push WHERE k = ?", k); },
+  list(prefix) { return sql.exec("SELECT k, v FROM push WHERE k >= ? AND k < ?", prefix, prefix + "\uffff").toArray().map((r) => [r.k, JSON.parse(r.v)]); },
+});
+export const memoryKv = (m = new Map()) => ({
+  get: (k) => (m.has(k) ? JSON.parse(m.get(k)) : null), put: (k, v) => void m.set(k, JSON.stringify(v)), del: (k) => void m.delete(k),
+  list: (prefix) => [...m].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k, JSON.parse(v)]),
+});
 
 // The rows of one POST: one hook event, one {ts, event}, or an array of either. What can't be stored is skipped, so one
 // bad item never loses the others. A ts outside the retention time (or over 5 minutes ahead) becomes now.

@@ -2,14 +2,20 @@
 // It serves the viewer at /, the chip view at /chip, the factory sketches at /factory/, and stores events in memory, taking any key. Extra args name=path serve another viewer file at /name
 // (to compare versions side by side on the same events). Feed it with:
 //   claude-brain demo-feed http://127.0.0.1:8787 --key x --speed 4
+// Alerts work as on the worker, but are kept in memory. With PUSH_SINK=http://127.0.0.1:PORT every push goes there instead of to the browser's push service.
 import http from "node:http";
 import fs from "node:fs";
 import { cspFor } from "./src/csp.mjs";
 import { answer, pageOf } from "./src/page.mjs";
-import { page, pageArgs, rowsFrom } from "./src/store.mjs";
+import { memoryKv, page, pageArgs, rowsFrom } from "./src/store.mjs";
+import { ACTIONS, Alerts, MAX_BODY } from "./src/alerts.mjs";
+import { appFile } from "./src/sw.mjs";
 
 const port = +(process.argv[2] || 8787), rows = [];   // rows[i] has seq i + 1
 const VIEWS = { "/": "viewer.html", "/index.html": "viewer.html", "/chip": "chip.html" }, extra = Object.fromEntries(process.argv.slice(3).map((a) => a.split("=")));
+const sink = process.env.PUSH_SINK; let timer = null;
+const alerts = new Alerts({ kv: memoryKv(), setAlarm: (ms) => { clearTimeout(timer); timer = setTimeout(() => alerts.run().catch((err) => console.error("alarm:", err.name)), ms - Date.now()); },
+  ...(sink ? { fetcher: (url, o) => fetch(sink, { ...o, headers: { ...o.headers, "X-Endpoint": url } }) } : {}) });
 http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
   const text = (body, status = 200) => { res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(body); };
@@ -30,6 +36,7 @@ http.createServer((req, res) => {
       let data; try { data = JSON.parse(Buffer.concat(chunks).toString()); } catch { return json({ error: "bad json" }, 400); }
       const add = rowsFrom(data, Date.now() / 1000, Infinity);   // any age is kept, so old captures can be played
       for (const r of add) rows.push({ seq: rows.length + 1, session: r.session, body: r.body });
+      alerts.append(add);
       json({ stored: add.length });
     }); return;
   }
@@ -38,5 +45,14 @@ http.createServer((req, res) => {
     const from = function* () { for (let i = since; i < rows.length; i++) if (!want || rows[i].session === want) yield rows[i]; };   // page() stops at the limit
     return text(page(from(), since, limit));
   }
+  if (url.pathname.startsWith("/push/")) {
+    const action = url.pathname.slice(6); if (!Object.hasOwn(ACTIONS, action) || req.method !== ACTIONS[action]) return json({ error: "not found" }, 404);
+    if (!/^Bearer \S/.test(req.headers.authorization || "")) return json({ error: "unauthorized" }, 401);   // any key, but one
+    const chunks = []; let n = 0; req.on("data", (c) => { if ((n += c.length) <= MAX_BODY) chunks.push(c); }); req.on("end", () => {
+      if (n > MAX_BODY) return json({ error: "too large" }, 413);
+      alerts.request(action, Buffer.concat(chunks).toString()).then((r) => json(r.data, r.status), () => json({ error: "failed" }, 500));
+    }); return;
+  }
+  const file = req.method === "GET" && appFile(url.pathname); if (file) { res.writeHead(200, file.headers); return res.end(file.body); }
   json({ error: "not found" }, 404);
 }).listen(port, "127.0.0.1", () => console.log(`dev relay on http://127.0.0.1:${port}  (open it with #key=x)`));
