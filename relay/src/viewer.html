@@ -185,6 +185,23 @@
     #v2tabs { grid-area:tabs; border:0; border-top:1px solid var(--line); margin:0; padding:0 6px env(safe-area-inset-bottom); } #v2tabs button { min-height:48px; padding:0; border-bottom:0; border-top:2px solid transparent; } #v2tabs button.on { border-top-color:var(--text); } #v2tabs [data-go="web"] { display:block; } body.v2 #chatlist { max-height:52vh; }
     body.v2 #search { font-size:16px; }
   }
+  /* the quiet layer: commands without boxes, readable notices, nothing under 11px */
+  body.v2 ::selection { background:var(--text); color:#060907; } body.v2 #v2rail, body.v2 #chatlist, body.v2 #drawlist { scrollbar-width:thin; scrollbar-color:var(--faint) transparent; } body.v2 ::placeholder { color:var(--dim); opacity:1; }
+  body.v2 :is(.tag, .est, #limitTag, #tag, #workn, #tlcap, #chatlist .h, #nodecard button) { font-size:11px; }
+  body.v2 #compactTag { top:auto; bottom:16px; padding:3px 9px; font-size:11px; letter-spacing:.04em; background:#060907; color:var(--hot); border:1px solid var(--dim); opacity:1; animation:noticeout 4s linear forwards; } @keyframes noticeout { 0%, 85% { opacity:1; } 100% { opacity:0; } }
+  body.v2 #gain, body.v2 #cgain { bottom:-.6em; line-height:1; }
+  body.v2 #rp:not(.back) #rpl { visibility:hidden; } body.v2 #rp #rpt { order:1; min-width:88px; }
+  #v2ctl { gap:2px; } #v2ctl button { border-color:transparent; } #v2ctl #bloom { margin-left:14px; } #v2ctl #chiplink { margin-right:8px; } #v2ctl > :first-child:not(.on) { margin-left:-10px; }
+  @media (hover: hover) { body.v2 button:not(.on):hover { background:var(--line); } #v2ctl #chiplink:hover { border-bottom-color:var(--text); } }
+  body.v2 #agents .sc-more { padding-left:0; } html:has(body.v2) { background:#060907; }
+  @media (max-width: 360px) { body.v2 #v2top { row-gap:7px; } }
+  body.v2 .gate.card { width:min(420px, calc(100% - 32px)); margin:18vh auto; } body.v2 .gate input { min-height:44px; font-size:16px; } body.v2 #go { min-height:44px; padding:0 18px; background:var(--text); color:#060907; border-color:var(--text); }
+  @media (max-width: 899px) {
+    body.v2 #compactTag { left:14px; bottom:14px; transform:none; } body.v2 #rp #rpt { min-width:70px; }
+    #v2ctl #bloom { margin-left:0; } #v2ctl > :first-child:not(.on) { margin-left:0; } #v2ctl #chiplink { display:flex; align-items:center; min-height:38px; margin:0; border:0; }
+    /* while replaying, Live stands where "doing now" was: the slider keeps its width under the thumb */
+    #v2foot { position:relative; } body.v2 #rp { position:static; min-width:0; } body.v2 #thought { flex:0 0 30%; } #v2foot:has(.back) #thought { visibility:hidden !important; } body.v2 #rp #rpl { position:absolute; left:14px; top:4px; padding:4px 14px; }
+  }
   @media (prefers-reduced-motion: reduce) { body.v2 * { animation:none !important; transition:none !important; } }
   /* ==== CLAUDE SCENE ==== the page behind Claude and the Processes rows (.sc-*). Four layer colours, set from LAYER_COL as --l-*; states are words and marks, never a hue. */
   .sc-on, .sc-on body { overflow:hidden; }
@@ -280,19 +297,19 @@
 <body>
 <div id="gate" class="gate card" hidden>
   <h2>claude-brain</h2>
-  <p class="muted">Paste the relay's read key. It stays on this device.</p>
-  <input id="key" type="password" autocomplete="off" placeholder="read key">
+  <p class="muted" id="gateNote">Paste the relay's read key. It stays on this device.</p>
+  <input id="key" aria-label="read key" aria-describedby="gateNote gateErr" type="password" autocomplete="off" placeholder="read key">
   <button id="go">Watch</button>
-  <p id="gateErr" style="color:var(--red)"></p>
+  <p id="gateErr" role="alert" style="color:var(--red)"></p>
 </div>
 <div id="drawer" hidden><div class="dh"><b class="grow" id="drawtitle"></b><span id="drawcount"></span><button id="drawclose" type="button" aria-label="close">✕</button></div><div id="drawlist"></div></div>
 <div id="scene" role="dialog" aria-modal="true" aria-label="inside Claude" hidden></div>
 <div id="app" hidden>
   <header>
     <div class="row">
-      <select id="session" class="grow"></select>
-      <button id="fleet" title="Every running session, or the one you picked">Fleet</button>
-      <button id="diff" title="Show only what changed">Diff</button>
+      <select id="session" class="grow" aria-label="session"></select>
+      <button id="fleet" aria-pressed="false" title="Every running session, or the one you picked">Fleet</button>
+      <button id="diff" aria-pressed="false" title="Show only what changed">Diff</button>
       <button id="bloom" title="Faint bloom over nodes and Claude; stronger the harder the task (estimate)">Bloom</button>
       <button id="resetview" title="Reset the diagram rotation">Reset view</button>
     </div>
@@ -310,10 +327,10 @@
       <table id="tokens"></table>
       <div class="win"><div>seen by claude-brain, 5h</div><div class="winrow"><span id="wintok">0 tok</span><span id="winbar"></span></div><div id="winlimit" style="color:var(--text)"></div></div>
       <div class="prompts" id="prompts"></div>
-      <div class="row" style="margin-top:8px"><span class="muted">5h budget $</span><input id="budget" type="number" min="0" step="1" style="width:80px"></div>
+      <div class="row" style="margin-top:8px"><span class="muted">5h budget $</span><input id="budget" aria-label="5-hour budget in dollars" type="number" min="0" step="1" style="width:80px"></div>
     </section>
     <section class="card" id="splitsec"><h2>Cost by tool · agent <span class="est">(estimate)</span></h2><div id="costsplit" class="muted">No model calls yet.</div></section>
-    <section class="card wide" id="chatsec"><div id="chathead"><h2 class="grow" style="margin:0">Conversation <span class="muted" id="chatname"></span></h2><button id="chatmin" title="Minimize or expand">–</button><button id="chatmax" title="Maximize or restore">▢</button></div><div id="chatlist"></div></section>
+    <section class="card wide" id="chatsec"><div id="chathead"><h2 class="grow" style="margin:0">Conversation <span class="muted" id="chatname"></span></h2><button id="chatmin" title="Minimize or expand" aria-label="minimize or expand the conversation">–</button><button id="chatmax" title="Maximize or restore" aria-label="maximize or restore the conversation">▢</button></div><div id="chatlist"></div></section>
     <section class="card" id="heatsec"><h2>Hot files · tests</h2><div id="heat" class="heat"></div><div id="tests" class="tests"></div></section>
     <section class="card" id="agentsec"><h2>Processes</h2><div id="agents"></div></section>
     <section class="card" id="alertsec"><h2>Alerts</h2><div id="attn"></div><div id="alerts" class="muted">No loops or conflicts.</div><div class="btns"><button id="notify" type="button">Notify me: off</button><span class="muted" id="notifyNote"></span></div></section>
@@ -340,7 +357,7 @@
     <nav id="v2tabs" aria-label="panels"><button type="button" data-go="web">Web</button><button type="button" data-go="work">Work<b id="workn" hidden></b></button><button type="button" data-go="cost">Cost</button><button type="button" data-go="talk">Talk</button><button type="button" data-go="report">Report</button></nav>
   </div>
 </div>
-<button id="classic" type="button" title="The look and placement before the zones" hidden>Classic</button><button id="keybtn" type="button" title="What the colours and marks mean" hidden>Key</button>
+<button id="classic" type="button" title="The look and placement before the zones" hidden>Classic</button><button id="keybtn" aria-pressed="false" type="button" title="What the colours and marks mean" hidden>Key</button>
 <script>
 "use strict";
 // ---------- settings ----------
@@ -1688,7 +1705,8 @@ function stateOf(s) {
   return s.state;
 }
 function pick(id, fromUser) { current = id; const s = sessions.get(id); pickLive = !!s && isLive(s); if (s) s.dirty = true; if (fromUser) setFleet(false); money_.prevTok = null; money_.prevCost = null; setDiff(false); refreshSessions(); }
-function setFleet(on) { fleetOn = on; $("v2").classList.toggle("fleeton", on); $("fleet").classList.toggle("on", on); $("fleet").textContent = on ? "Active" : "Fleet"; }
+const press = (id, on) => { const b = $(id); b.classList.toggle("on", on); b.setAttribute?.("aria-pressed", String(on)); };   // a button that stays on: seen and read aloud
+function setFleet(on) { fleetOn = on; $("v2").classList.toggle("fleeton", on); press("fleet", on); $("fleet").textContent = on && !webOn ? "Active" : "Fleet"; }
 function refreshSessions() {
   const list = [...sessions.values()].sort((a, b) => (b.last || 0) - (a.last || 0));
   if (!current && list.length) { current = list[0].id; pickLive = isLive(list[0]); }
@@ -1749,7 +1767,7 @@ function renderChat(S, now) {
 let chatShown = null;
 
 // ---------- panels ----------
-function setDiff(on) { diffOn = on; $("v2").classList.toggle("diffon", on); diffSince = performance.now(); $("diff").classList.toggle("on", on); }
+function setDiff(on) { diffOn = on; $("v2").classList.toggle("diffon", on); diffSince = performance.now(); press("diff", on); }
 
 const setHtml = (id, html) => { const el = $(id); if (el.cbHtml !== html) { el.innerHTML = html; el.cbHtml = html; } };   // the same again would still make the browser lay the page out
 // agents have a colour of their own only in the classic look; in the zoned one the number they carry in the graph tells them apart
@@ -1921,7 +1939,7 @@ function renderAttention(S) {
   else for (const [s, a] of all) notified.add(s.id + "|" + a.key);   // turning notifications on later does not replay old reasons
 }
 function setNotify(on) {
-  notifyOn = on; localStorage.setItem("cbNotify", on ? "1" : "0"); const b = $("notify"); b.classList.toggle("on", on); b.textContent = "Notify me: " + (on ? "on" : "off");
+  notifyOn = on; localStorage.setItem("cbNotify", on ? "1" : "0"); const b = $("notify"); press("notify", on); b.textContent = "Notify me: " + (on ? "on" : "off");
   $("notifyNote").textContent = !canNotify() ? "this browser has no notifications (on iPhone: add to Home Screen)" : on && Notification.permission === "denied" ? "blocked in browser settings" : "";
 }
 // a file node's history drawer: its last FILE_LOG_MAX actions, newest first
@@ -2889,7 +2907,7 @@ function drawDiff(S, t, angle, aspect, W, H) {
     if (age >= 0 && age < 1) { const w = (1 - age) * (Math.floor(performance.now() / 70) % 2 ? .35 : .8); fr += (255 - fr) * w; fg += (85 - fg) * w; fb += (70 - fb) * w; }
     signalDOM(g, t); }
   ctx.save(); ctx.shadowColor = `rgb(${fr|0},${fg|0},${fb|0})`; ctx.shadowBlur = webOn ? 0 : 8; ctx.lineWidth = 1.1;
-  for (const [a, b] of HEX) { const p = P(a), q = P(b), d = (p[2] + q[2]) / 2; ctx.strokeStyle = `rgba(${fr|0},${fg|0},${fb|0},${(.3 + .55 * d) * dim})`; line(p, q); }
+  if (!webOn) for (const [a, b] of HEX) { const p = P(a), q = P(b), d = (p[2] + q[2]) / 2; ctx.strokeStyle = `rgba(${fr|0},${fg|0},${fb|0},${(.3 + .55 * d) * dim})`; line(p, q); }   // the network look is flat: no box
   ctx.restore();
   const diffAge = (performance.now() - diffSince) / 1000, touched = (n) => n.reads + n.edits > 0;
   const vis = S.neurons.map((n, i) => i).filter((i) => diffAge > 2.5 ? S.neurons[i].edited : touched(S.neurons[i]));
@@ -2919,7 +2937,7 @@ const zoomBy = (k) => { const v = viewTo || view, B = webBox; zoomTo({ z: v.z * 
 const zoomed = () => Math.abs(view.z - 1) > .02 || Math.hypot(view.x, view.y) > 2;
 // The zoned look has its own page. Its parts are the classic page's own elements, moved into the places in #v2; a marker is left where each
 // one was, so the classic page can be put back exactly as it was.
-const V2_PLACES = [["v2top", "session", "metarow", "totrow", "ctxrow"], ["v2lead", "goal", "nowrow", "tline", "tlcap"], ["v2foot", "thought", "rp"], ["v2ctl", "fleet", "diff", "bloom", "resetview", "keybtn", "classic", "chiplink"],
+const V2_PLACES = [["v2top", "session", "metarow", "totrow", "ctxrow"], ["v2lead", "goal", "nowrow", "tline", "tlcap"], ["v2foot", "thought", "rp"], ["v2ctl", "fleet", "diff", "bloom", "keybtn", "resetview", "chiplink", "classic"],
   ["pane:work", "alertsec", "agentsec", "filesec", "heatsec"], ["pane:cost", "costsec", "splitsec", "latsec"], ["pane:talk", "chatsec", "actsec"], ["pane:report", "reportsec"]];
 let v2Moved = [];
 function setLook(on, first) {
@@ -3306,9 +3324,9 @@ function start() {
   $("copymd").onclick = copySummary; $("savepng").onclick = savePng;
   setNotify(notifyOn && canNotify());
   $("notify").onclick = async () => { if (!canNotify()) return setNotify(false); if (!notifyOn && Notification.permission === "default") { try { await Notification.requestPermission(); } catch (e) {} } setNotify(!notifyOn && Notification.permission === "granted"); if (!notifyOn && Notification.permission === "denied") $("notifyNote").textContent = "blocked in browser settings"; };
-  const bb = $("bloom"); bb.classList.toggle("on", bloomOn); bb.onclick = () => { bloomOn = !bloomOn; localStorage.setItem("cbBloom", bloomOn ? "1" : "0"); bb.classList.toggle("on", bloomOn); };
+  const bb = $("bloom"); press("bloom", bloomOn); bb.onclick = () => { bloomOn = !bloomOn; localStorage.setItem("cbBloom", bloomOn ? "1" : "0"); press("bloom", bloomOn); };
   $("resetview").onclick = () => { dragA = 0; dragT = 0; zoomTo({ z: 1, x: 0, y: 0 }); };
-  $("classic").onclick = () => setLook(false); $("newlook").onclick = () => setLook(true); $("keybtn").onclick = () => $("v2").classList.toggle("key");
+  $("classic").onclick = () => setLook(false); $("newlook").onclick = () => setLook(true); $("keybtn").onclick = () => press("keybtn", $("v2").classList.toggle("key"));
   $("v2tabs").addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button"); if (b) goTab(b.dataset.go); });
   setLook(webOn, true);
   $("chatmin").onclick = () => { const c = $("chatsec").classList; c.remove("max"); c.toggle("min"); $("chatlist").dataset.html = ""; if (state) renderChat(state, Date.now() / 1000 - LAG); };
@@ -3327,12 +3345,15 @@ function start() {
   if (m) { localStorage.setItem("cbKey", decodeURIComponent(m[1])); history.replaceState(null, "", location.pathname); }
   key = localStorage.getItem("cbKey") || "";
   if (key) return start();
-  $("gate").hidden = false;
+  $("gate").hidden = false; document.body.classList.toggle("v2", webOn);
   $("go").onclick = async () => {
     key = $("key").value.trim();
-    const r = await fetch("/events?since=0&limit=1", { headers: { Authorization: "Bearer " + key } });
-    if (r.ok) { localStorage.setItem("cbKey", key); start(); } else $("gateErr").textContent = "That key didn't work.";
+    $("gateErr").textContent = ""; $("go").disabled = true;
+    const r = await fetch("/events?since=0&limit=1", { headers: { Authorization: "Bearer " + key } }).catch(() => null);
+    $("go").disabled = false;
+    if (r && r.ok) { localStorage.setItem("cbKey", key); start(); } else $("gateErr").textContent = !r ? "Can't reach the relay. Check your connection and try again." : r.status === 401 || r.status === 403 ? "That key didn't work. Check it and paste it again." : `The relay answered with error ${r.status}. Try again in a moment.`;
   };
+  $("key").onkeydown = (e) => { if (e.key === "Enter" && !$("go").disabled) $("go").onclick(); };
 })();
 </script>
 </body>
