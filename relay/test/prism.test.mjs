@@ -9,6 +9,8 @@ const post = (ts, tool, input, id, resp = {}) => [ts, { hook_event_name: "PostTo
 const fail = (ts, tool, input, id, error) => [ts, { hook_event_name: "PostToolUseFailure", tool_name: tool, tool_input: input, tool_use_id: id, error }];
 const ev = (ts, kind, extra = {}) => [ts, { hook_event_name: kind, ...extra }];
 const run = (pairs) => api.build(session(pairs));
+// PR #9's own places and paths, which the "classic" switch keeps: such a test runs with the zoned look off
+const classic = (title, fn) => test(title + " (classic look)", () => { D.get("webOn = false"); try { fn(); } finally { D.get("webOn = true"); } });
 const same = (a, b) => assert.equal(JSON.stringify(a), JSON.stringify(b));   // values from the viewer's vm have other prototypes
 // a pulse as the nodes it passes through: C = Claude, S:id = a subagent, key = a node, sat:key = a satellite
 const name = (S, r) => r[0] === "c" ? "C" : r[0] === "o" ? "O" : r[0] === "s" ? "S:" + r[1] : r[0] === "t" ? "sat:" + r[1] : r[0] === "y" ? "Y" : r[0] === "m" ? "+" + r[1] : S.layers.sets[r[1]].nodes[r[2]]?.key;
@@ -45,7 +47,7 @@ test("path: a direct Read, Edit or Write goes straight from Claude to the file",
   //   // as in PR #9 a read flows from the file to Claude; an edit goes from Claude to the file
   same(routes(S)[1], ["C", "d:src", "f:src/a.rs"]);
 });
-test("path: a subagent's command goes Claude -> hexagon -> command -> flag -> file", () => {
+classic("path: a subagent's command goes Claude -> hexagon -> command -> flag -> file", () => {
   const S = run([[100, { hook_event_name: "PreToolUse", agent_id: "ag1", agent_type: "Plan", tool_name: "Bash", tool_input: { command: "cat -n a.rs" }, tool_use_id: "q" }]]);
   same(routes(S)[0], ["C", "S:ag1", "sh:cat", "sat:sh:cat|-n", "f:a.rs"]);
 });
@@ -86,7 +88,7 @@ test("smaller file circles: a third smaller than before, still bigger than a too
   assert.ok(Math.abs(api.FILE_CORE - 2.6 * 2 / 3) < .05, "core " + api.FILE_CORE);
   assert.ok(api.FILE_CORE * 1.9 > 2, "with its soft halo (1.9x) a file is still larger than a tool diamond (core 2)");
 });
-test("files: each folder has its own area of the layer, spread all around, scattered (not a grid) inside it", () => {
+classic("files: each folder has its own area of the layer, spread all around, scattered (not a grid) inside it", () => {
   const dirs = ["src", "docs", "test", "cloud", "relay/src", "relay/test", "a/b", "c/d", "e/f", "g/h"];
   const S = run(Array.from({ length: 80 }, (_, i) => pre(100 + i, "Read", { file_path: `/r/${dirs[i % 10]}/f${i}.rs` }, "r" + i))), files = S.layers.sets[1].nodes;
   const octant = new Set(files.map((n) => Math.floor(((Math.atan2(n.pos.z, n.pos.x) + Math.PI) / (2 * Math.PI)) * 8) % 8));
@@ -98,7 +100,7 @@ test("files: each folder has its own area of the layer, spread all around, scatt
   assert.ok(diff(mean(own), mean(other)) > .5, "another folder has another area");
   const r = files.map((n) => Math.hypot(n.pos.x, n.pos.z)); assert.ok(Math.max(...r) - Math.min(...r) > .25, "radii vary");
 });
-test("tools: each type (shell, search, web, MCP, skills, git) has its own area of the tools plane", () => {
+classic("tools: each type (shell, search, web, MCP, skills, git) has its own area of the tools plane", () => {
   const S = run([pre(100, "Bash", { command: "ls" }, "a"), pre(101, "Bash", { command: "cat x.txt" }, "b"), pre(102, "Grep", { pattern: "foo" }, "c"), pre(103, "WebFetch", { url: "https://example.com/x" }, "d")]);
   const t = S.layers.sets[1].nodes.filter((n) => !n.key.startsWith("f:")), at = (pre) => t.find((n) => n.key.startsWith(pre));
   const sh = at("sh:"), find = at("find:"), web = at("web:");
@@ -129,7 +131,7 @@ test("Claude's replies go to you as phrase packets, like your prompts the other 
   assert.ok(to.every((w) => w.rgb === api.REPLY_RGB) && from.length >= 2 && from.every((w) => w.rgb === api.USER), "replies and prompts have different colours");
   assert.notEqual(JSON.stringify(api.REPLY_RGB), JSON.stringify(api.USER)); assert.equal(S.talk.lasers.length, 0, "no laser for replies any more");
 });
-test("tools and files are separate layers: tools clump by type near the centre, files spread wide", () => {
+classic("tools and files are separate layers: tools clump by type near the centre, files spread wide", () => {
   const kinds = ["sh", "find", "web", "mcp"], pairs = [];
   for (let i = 0; i < 30; i++) for (const k of kinds) { const key = k === "sh" ? `sh:t${i}` : k === "find" ? `find:t${i}` : k === "web" ? `web:t${i}.com` : `mcp:s:t${i}`; const tool = k === "sh" ? ["Bash", { command: `t${i}` }] : k === "web" ? ["WebFetch", { url: `https://t${i}.com` }] : k === "mcp" ? ["mcp__s__t" + i, {}] : ["Grep", { pattern: "p" + i }]; pairs.push(pre(100 + pairs.length, tool[0], tool[1], "x" + pairs.length)); }
   for (let i = 0; i < 100; i++) pairs.push(pre(500 + i, "Read", { file_path: `/r/src/d${i % 9}/f${i}.rs` }, "r" + i));
@@ -246,7 +248,7 @@ test("file layer: functions from an edit's old_string, a read's line range and a
   assert.ok(bar && bar.kind === "fn" && bar.mode === "r", "read range");
   assert.ok(baz && baz.kind === "fn" && baz.mode === "r", "grep hit");
 });
-test("file layer: web pages sit on the outer edge, grouped by domain, with a real path back to Claude", () => {
+classic("file layer: web pages sit on the outer edge, grouped by domain, with a real path back to Claude", () => {
   const S = run([pre(100, "WebFetch", { url: "https://docs.rs/serde/latest/serde/" }, "a"), pre(110, "Bash", { command: "curl -s https://docs.rs/tokio" }, "b"), pre(120, "Bash", { command: "curl https://example.com/x?y=1" }, "c")]);
   const a = node(S, "u:docs.rs/serde/latest/serde"), b = node(S, "u:docs.rs/tokio"), c = node(S, "u:example.com/x");
   assert.ok(a && b && c); assert.equal(a.mode, "r");
@@ -255,7 +257,7 @@ test("file layer: web pages sit on the outer edge, grouped by domain, with a rea
   assert.ok(routes(S).some((r) => r.join() === "u:docs.rs/serde/latest/serde,web:docs.rs,C"), "page -> fetch tool -> Claude");
   assert.ok(routes(S).some((r) => r.join() === "u:docs.rs/tokio,sh:curl,C"));
 });
-test("file layer: a build's output files hang on its command and fade", () => {
+classic("file layer: a build's output files hang on its command and fade", () => {
   assert.ok(api.isBuildCmd(api.parseSeg("npm run build")) && api.isBuildCmd(api.parseSeg("cargo build --release")) && !api.isBuildCmd(api.parseSeg("cargo test")) && !api.isBuildCmd(api.parseSeg("ls dist")));
   same(api.buildOutputs("vite build", "dist/index.html  0.4 kB\ndist/assets/app-1a2b.js  12 kB"), ["dist/index.html", "dist/assets/app-1a2b.js"]);
   same(api.buildOutputs("cargo build --release", "   Finished `release` profile in 3s"), ["target/release"]);
@@ -266,7 +268,7 @@ test("file layer: a build's output files hang on its command and fade", () => {
   assert.ok(routes(S).some((r) => r.join() === "C,sh:npm,bo:dist/index.html"));
   assert.ok(!node(S, "bo:dist/index.html") || !node(S, "f:dist/index.html"), "not a file node");
 });
-test("folder hubs are parents: their files surround them and sit slightly below", () => {
+classic("folder hubs are parents: their files surround them and sit slightly below", () => {
   const S = run([pre(100, "Read", { file_path: "/r/src/a.rs" }, "a"), pre(101, "Read", { file_path: "/r/src/b.rs" }, "b")]);
   const hub = node(S, "d:src"), f = node(S, "f:src/a.rs"); assert.ok(hub && f.hubNode === hub && node(S, "f:src/b.rs").hubNode === hub);
   for (let i = 0; i < 80; i++) api.stepNodes(S, 100 + i);
@@ -485,4 +487,83 @@ test("ultracode: sixteen subagents at once each get their own place on the hexag
 test("ultracode: a subagent's tool call stamps when it last acted (the swarm lights by it)", () => {
   const S = run([...swarm(2, "ultracode go"), [110, { hook_event_name: "PreToolUse", agent_id: "w1", agent_type: "general-purpose", tool_name: "Read", tool_input: { file_path: "/r/a.rs" }, tool_use_id: "r1" }]]);
   assert.equal(S.agents.get("w1").lastAt, 110); assert.equal(S.agents.get("w0").lastAt, undefined);
+});
+
+// ---------- the zoned look: zones, places, subagents' own paths, zoom, layer colours ----------
+const G = Object.fromEntries(["ZONES", "ZONE_IX", "ZONE_DWELL", "ZONE_MIN", "zoneOfCmd", "zoneOfCall", "zoneOfUse", "zoneUse", "hubZone", "agentState", "agentNo", "delegation", "zoomPt", "zoomAt", "zoomClamp", "hitAt", "LAYER_COL", "layerColOf", "refCol", "webIndex", "stepAny", "isFileNode", "netId", "netState", "webRoute", "dirKeyOf"].map((k) => [k, D.get(k)]));
+const TAU = 2 * Math.PI, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), sub = (id, p) => [p[0], { ...p[1], agent_id: id, agent_type: "Explore" }];
+const place = (S, t = 200) => { for (let i = 0; i < 3; i++) G.stepAny(S, t + i); return S; };
+test("zones: each kind of command and call has one zone", () => {
+  for (const [cmd, z] of [["cargo test --release", "test"], ["npm test", "test"], ["node --test test/a.test.mjs", "test"], ["pytest -q", "test"], ["cargo build", "run"], ["npm run build", "run"], ["node server.js", "run"], ["git status -s", "git"], ["gh pr create", "git"],
+    ["curl https://x.io/a", "web"], ["cat src/a.rs", "explore"], ["rg -n foo src", "explore"], ["ls 2>&1", "explore"], ["ls 2>/dev/null", "explore"], ["sed -i s/a/b/ x.rs", "edit"], ["sed -n 1,5p x.rs", "explore"], ["echo hi > a.txt", "edit"], ["rm old.rs", "edit"], ["cd /r && cargo build && ls", "run"], ["cd /r", "explore"], ["", "explore"]]) assert.equal(G.zoneOfCmd(cmd), z, cmd);
+  for (const [tool, input, z] of [["Read", { file_path: "/r/a.rs" }, "explore"], ["Edit", { file_path: "/r/a.rs" }, "edit"], ["Edit", { file_path: "/r/tests/a.rs" }, "test"], ["Grep", { pattern: "x" }, "explore"], ["WebSearch", { query: "x" }, "web"], ["Skill", { skill: "x" }, "connect"], ["mcp__linear__list_issues", {}, "connect"], ["mcp__github__get_pr", {}, "git"], ["mcp__playwright__click", {}, "web"], ["TodoWrite", {}, null], ["Agent", {}, null], ["Bash", {}, "explore"]]) assert.equal(G.zoneOfCall(tool, input), z, tool);
+  assert.doesNotThrow(() => { G.zoneOfCall(undefined, null); G.zoneOfCmd(null); G.zoneOfUse("", undefined); });
+});
+test("zones: a file read and edited in turn does not flip, and never moves twice within the dwell", () => {
+  const n = {}; let moves = 0, was = null; for (let i = 0; i < 60; i++) { G.zoneUse(n, i % 2 ? ["edit", 3] : ["explore", 1], 100 + i); if (was && n.zone !== was) moves++; was = n.zone; }
+  assert.equal(n.zone, "edit"); assert.equal(moves, 1);
+  const m = {}; const at = []; for (let i = 0; i < 200; i++) { const b = m.zone; G.zoneUse(m, [Math.floor(i / 5) % 2 ? "run" : "explore", 1], 100 + i); if (b && b !== m.zone) at.push(100 + i); } for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] >= G.ZONE_DWELL);
+  assert.equal(G.hubZone({ explore: 3, edit: 4 }, "explore"), "explore"); assert.equal(G.hubZone({ explore: 3, edit: 5 }, "explore"), "edit"); assert.equal(G.hubZone({}, null), null);
+});
+test("commands: loops, brackets and shell words are not commands; what they run is", () => {
+  const progs = (c) => api.shSplit(c).map((x) => api.parseSeg(x)?.prog).filter(Boolean);
+  same(progs("for f in a b; do cat $f; done"), ["cat"]); same(progs("(cd /x && npm test)"), ["cd", "npm"]); same(progs("if [ -f a ]; then rm a; fi"), ["rm"]); same(progs("{ ls; }"), ["ls"]); same(progs("while true; do sleep 1; done"), ["sleep"]); same(progs("A=1 ./run.sh"), ["run.sh"]);
+});
+const busyDay = (n = 40) => { const e = []; for (let i = 0; i < n; i++) { const t = 100 + i * .5; e.push(pre(t, "Read", { file_path: `/r/src/m${i % 4}/f${i}.rs` }), pre(t + .1, "Bash", { command: ["cargo build", "git log", "rg foo", "cargo test"][i % 4] }, "b" + i), pre(t + .2, "Edit", { file_path: `/r/lib/g${i % 9}.rs`, old_string: "a", new_string: "b" }, "e" + i)); } return e; };
+// ---------- the network ----------
+const netDraw = (S, t, o = {}, W = 1000, H = 700) => { D.ctx.__S = S; D.get(`drawAny(__S, { x: 0, y: 0, w: ${W}, h: ${H} }, { compact: ${!!o.compact}, lit: 1, t: ${t} })`); return S.phys[o.compact ? "mini" : "net"]; };
+test("network: a layer shows only what fits, in columns and in the view, with nothing on top of anything else", () => {
+  const S = place(run(busyDay(400)), 310); for (const [W, H] of [[1000, 700], [390, 420]]) { S.phys = {}; place(S, 310); const N = netDraw(S, 310, {}, W, H), rows = [...N.at].filter(([, q]) => q.ta).map(([k, q]) => [k, q.tx, q.ty]);
+    const files = rows.filter(([k]) => k.startsWith("f:")); assert.ok(files.length >= 5 && files.length <= 26, files.length + " files"); assert.equal(files.length + N.hidF, S.layers.sets[1].nodes.filter((n) => G.isFileNode(n.key) && n.kind !== "d").length, "the rest is counted");
+    assert.equal(new Set(files.map((q) => q[1])).size, 1); for (const [k, x, y] of rows) assert.ok(x > 0 && x < 1 && y > 0 && y < 1, k);
+    for (let i = 0; i < rows.length; i++) for (let j = 0; j < i; j++) assert.ok(Math.abs(rows[i][1] - rows[j][1]) > .01 || Math.abs(rows[i][2] - rows[j][2]) * H > 8, rows[i][0] + " on " + rows[j][0]); }
+});
+test("network: what was just used always has its place, however little it was used before", () => {
+  const e = busyDay(400); for (let i = 0; i < 300; i++) e.push(pre(300 + i * .1, "Bash", { command: "cat /r/src/m0/f0.rs" }, "c" + i)); e.push(pre(332, "Bash", { command: "rarely --once" }, "z1"), pre(332.5, "Read", { file_path: "/r/new/place/only.rs" }, "z2"));
+  const S = place(run(e), 333), N = netDraw(S, 333); assert.ok(N.on.has("sh:rarely")); assert.ok([...N.on].some((k) => /only\.rs$/.test(k)));
+  const shown = [...N.on].find((k) => /only\.rs$/.test(k)); assert.ok(N.syn.some((q) => q.b === shown), "tied to its folder"); assert.ok(N.syn.some((q) => q.a === "@c" && q.b === "sh:rarely"));
+});
+test("network: a new file does not shuffle those already there, and picking a folder brings out its files", () => {
+  const e = busyDay(), sess = session(e, "stay"), S = place(api.build(sess)), N = netDraw(S, 125), order = (N) => [...N.at].filter(([k, q]) => q.ta && k.startsWith("f:")).sort((a, b) => a[1].ty - b[1].ty).map((q) => q[0]), a = order(N);
+  sess.events.push(...session([pre(130, "Read", { file_path: "/r/src/m1/new.rs" }, "z")], "tmp").events); const b = order(netDraw(place(api.build(sess), 131), 131)), left = b.filter((k) => a.includes(k)); same(left, a.filter((k) => b.includes(k))); assert.ok(b.some((k) => k.endsWith("new.rs")));
+  const S3 = place(run(busyDay(400)), 310), d = S3.layers.sets[1].nodes.find((n) => n.kind === "d"); D.get(`selNode = { l: 1, key: ${JSON.stringify(d.key)} }`); try { const M = netDraw(S3, 310), own = S3.layers.sets[1].nodes.filter((n) => G.isFileNode(n.key) && n.kind !== "d" && G.dirKeyOf(n) === d.key); assert.ok(own.filter((n) => M.on.has(n.key)).length >= Math.min(own.length, 8)); } finally { D.get("selNode = null"); }
+});
+test("network: every resting synapse is something that happened, and ends at neurons that are drawn", () => {
+  const S = place(run(busyDay(60))), N = netDraw(S, 200), X = G.webIndex(S); assert.ok(N.syn.length > 10);
+  for (const q of N.syn) { assert.ok(N.at.has(q.a) || q.a.startsWith("@s:"), q.a); assert.ok(N.at.has(q.b), q.b); assert.ok(q.n > 0); const tool = (k) => X.by.has(k) && !G.isFileNode(k); if (q.a === "@c" && tool(q.b)) assert.ok(S.calls.some((c) => c.ag === "main" && c.keys.some((k) => k[1] === q.b)), q.b); }
+  // zooming in makes room for more
+  const S4 = place(run(busyDay(400)), 310), few = netDraw(S4, 310).on.size; D.get("view = { z: 4, x: 0, y: 0 }"); try { assert.ok(netDraw(S4, 310).on.size > few * 1.5); } finally { D.get("view = { z: 1, x: 0, y: 0 }"); }
+  assert.ok(netDraw(S4, 310, { compact: true }, 200, 120).on.size > 5);
+});
+test("subagents act directly: Claude only starts one and gets its answer; its calls never pass Claude, a spire or the coordinator", () => {
+  const A = "a1", evs = (ultra) => [ev(90, "UserPromptSubmit", { prompt: (ultra ? "ultracode: " : "") + "go" }), pre(99, "Agent", { subagent_type: "Explore", description: "Look" }, "s"), ev(100, "SubagentStart", { agent_id: A, agent_type: "Explore" }), sub(A, pre(101, "Read", { file_path: "/r/src/a.rs" }, "r")), sub(A, pre(103, "Bash", { command: "rg -n foo src/a.rs" }, "c")), sub(A, post(104, "Bash", { command: "rg -n foo src/a.rs" }, "c", { stdout: "src/a.rs:1:foo" })), sub(A, pre(105, "Edit", { file_path: "/r/src/a.rs", old_string: "a", new_string: "b" }, "e")), ev(110, "SubagentStop", { agent_id: A, agent_type: "Explore", last_assistant_message: "Done" })];
+  for (const ultra of [false, true]) {
+    const S = run(evs(ultra)), mine = S.layers.pulses.filter((p) => [p.from, ...p.via, p.to].some((r) => r[0] === "s")), names = mine.map((p) => [p.from, ...p.via, p.to].map((r) => name(S, r)));
+    const work = names.filter((r) => r.some((k) => /^(sh|f|find|sat)/.test(k))); assert.ok(work.length >= 4); for (const r of work) assert.ok(!r.includes("C") && !r.includes("O") && [r[0], r[r.length - 1]].includes("S:" + A), r.join());
+    const talk = names.filter((r) => r.includes("C")); same(talk.map((r) => r.join(">")), [ultra ? "C>O>S:a1" : "C>S:a1", "S:a1>C"]);
+    for (const p of mine) if (![p.from, p.to].some((r) => r[0] === "c")) assert.ok(!D.get("routeOf")(p).some((r) => r[0] === "p" || r[0] === "c"), "no spire is added");
+  }
+});
+test("subagents: a tag says what each is doing, for how long, and carries the number the Claude scene uses", () => {
+  const e = [ev(90, "UserPromptSubmit", { prompt: "go" }), pre(98, "Agent", { subagent_type: "Explore", description: "Look around" }, "s1"), ev(99, "SubagentStart", { agent_id: "a1", agent_type: "Explore" }), pre(100, "Agent", { subagent_type: "Plan", description: "Plan it" }, "s2"), ev(101, "SubagentStart", { agent_id: "a2", agent_type: "Plan" }), sub("a1", pre(102, "Read", { file_path: "/r/src/model.rs" }, "r")), sub("a2", pre(103, "Bash", { command: "cd /r && cargo test" }, "t"))];
+  let S = run(e), q = G.agentState(S, "a1", 106); assert.equal(q.state, "working"); assert.equal(q.text, "reading model.rs"); assert.equal(q.secs, 4); same(q.call.keys.map((k) => k[1]), ["f:src/model.rs"]); assert.equal(G.agentState(S, "a2", 110).text, "cargo test"); assert.equal(G.agentState(S, "main", 110).text, "waiting for 2 subagents");
+  const d = G.delegation(S, 110); for (const id of ["a1", "a2"]) { assert.equal(G.agentNo(S, id), d.at.get(id).no); assert.equal(G.agentState(S, id, 110).n, d.at.get(id).no); }
+  e.push(sub("a1", post(107, "Read", { file_path: "/r/src/model.rs" }, "r"))); S = run(e); assert.equal(G.agentState(S, "a1", 120).state, "thinking"); assert.equal(G.agentState(S, "a1", 120).secs, 13);
+  e.push(ev(121, "SubagentStop", { agent_id: "a1", last_assistant_message: "ok" })); S = run(e); q = G.agentState(S, "a1", 125); assert.equal(q.state, "done"); assert.equal(q.text, "done · 1 call"); assert.equal(q.ago, 4);
+});
+test("zoom: the point under the fingers stays, the graph cannot be lost, and a tap finds the node drawn there at every zoom", () => {
+  const C = [500, 350], H = [260, 312]; let v = { z: 1, x: 0, y: 0 }; const w = G.zoomAt(v, ...C, 560, 300, 2, ...H), q = [C[0] + (560 - C[0]), C[1] + (300 - C[1])]; same(G.zoomPt(w, ...C, ...q).map(Math.round), [560, 300]);
+  for (const z of [.01, 1, 50]) { const c = G.zoomClamp({ z, x: 1e6, y: -1e6 }, ...H); assert.ok(c.z >= .7 && c.z <= 9 && Math.abs(c.x) <= H[0] * c.z && Math.abs(c.y) <= H[1] * c.z); }
+  const S = place(run(busyDay(20))), t = 200; D.ctx.__S = S; let tried = 0;
+  for (const z of [.7, 1, 2.5, 6]) { D.get(`(view = { z: ${z}, x: 30, y: -20 }, drawAny(__S, { x: 0, y: 0, w: 1000, h: 700 }, { compact: false, lit: 1, t: ${t} }))`); const hits = D.get("nodeHits"); assert.ok(hits.length > 0, z + " " + hits.length);
+    for (const h of hits) { if (!h[3] || h[0] < 0 || h[0] > 1000 || h[1] < 0 || h[1] > 700) continue; const g = G.hitAt(hits, h[0], h[1], 16); assert.ok(Math.hypot(g[0] - h[0], g[1] - h[1]) < 1e-6); tried++; } } D.get("view = { z: 1, x: 0, y: 0 }"); assert.ok(tried > 40, tried);
+});
+test("colours: one per layer, for every node in every state, and signals wear the colour of the layer they leave", () => {
+  const e = [...busyDay(12), ...[["TodoWrite", { todos: [{ content: "a", status: "in_progress" }] }], ["WebFetch", { url: "https://x.io/a" }], ["Skill", { skill: "x" }], ["mcp__linear__list", {}]].map(([t, i], k) => pre(130 + k, t, i)), fail(140, "Bash", { command: "cargo test" }, "f1", "boom"), pre(141, "Bash", { command: "rm src/m0/f0.rs" }, "d"), post(142, "Bash", { command: "rm src/m0/f0.rs" }, "d"), ev(143, "PermissionRequest", { tool_name: "Bash" })];
+  const S = place(run(e)), L = G.LAYER_COL; same(Object.keys(L), ["claude", "tools", "files", "you"]); assert.equal(new Set(Object.values(L).map(String)).size, 4);
+  for (const l of [1, 2, 3]) for (const n of S.layers.sets[l].nodes) assert.equal(G.layerColOf(l, n.key), l > 1 ? L.you : G.isFileNode(n.key) ? L.files : L.tools, n.key);
+  for (const r of [["c"], ["o"], ["s", "a1"], ["p", 2]]) assert.equal(G.refCol(r, S), L.claude); for (const r of [["y"], ["u", 3]]) assert.equal(G.refCol(r, S), L.you);
+  // what is really painted: every sprite of a node is one of the four, whatever its state
+  D.ctx.__S = S; D.get("__seen = [], __wd = wsprite, wsprite = (k, col) => { __seen.push(col); return __wd(k, col); }"); try { for (const t of [131, 140.2, 141, 142.3, 143.5, 200, 900]) D.get(`drawAny(__S, { x: 0, y: 0, w: 1000, h: 700 }, { compact: false, lit: 1, t: ${t} })`); } finally { D.get("wsprite = __wd"); }
+  const seen = D.get("__seen"); assert.ok(seen.length > 100, seen.length); for (const c of seen) assert.ok(Object.values(L).includes(c), String(c));
 });

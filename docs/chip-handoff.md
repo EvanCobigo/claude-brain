@@ -1,6 +1,6 @@
 # Handoff: the chip view (`relay/src/chip.html`)
 
-**Status:** second version: the board turns and zooms, search hits link to their files, artifacts are built on screen, and there is a factory inside the chip. Tested with the built-in demo, `claude-brain demo-feed` and replayed real transcripts through the dev relay, in Chromium at desktop size and with iPhone 13 emulation. Not yet on a real iPhone, nor on a live hooked session. `viewer.html` is unchanged.
+**Status:** third version: new page and board design, replay, subagent signs and panel, rooms in every district and subagent chip, a larger factory, compare, and push alerts. Tested with the demo, `claude-brain demo-feed`, hand-made events and replayed real transcripts, in Chromium at desktop size and with iPhone 13 emulation. Not yet on a real iPhone, in Safari, or on a live hooked session.
 
 ![board and factory, desktop and iPhone](../screenshots/chip-factory-side-by-side.png)
 
@@ -8,7 +8,7 @@
 
 The user picked sketch **E · chip** from the five factory prototypes in `relay/src/factory/`. It was modelled on a reference picture of a glowing isometric CPU on a circuit board, with light running along the traces. This file grows that sketch into a live view:
 
-- **Board:** an isometric circuit board in deep blue, with faint gold and blue decorative traces, pads and a grid. All of this is pre-rendered once per resize into an offscreen canvas (`bg`).
+- **Board:** an isometric circuit board in deep blue, with faint gold and blue decorative traces, pads and a grid. All of this is painted on its own canvas, repainted only when the camera or layout changes.
 - **Claude:** the raised, glowing chip in the middle, with four "bus lanes" running to the board's edges. The glow deepens while Claude is thinking. While thinking, a label above the chip shows a rotating -ing verb (every 4 s) and a timer.
 - **Districts:** areas around the chip, placed by angle in board space: **files**, **shell**, **search**, **web**, **connectors** (MCP), **skills**, and **you** at the front. Each file or tool name is one small block in its district, filled from the centre outwards. Blocks grow taller with use (log scale). Files rest cyan (read) or amber (written), whichever they get more. A block that hasn't been used for a while keeps at least half its brightness.
 - **Traces:** every block has its own right-angled trace to the chip, with 45° chamfered corners. It leaves from the chip's edge with a small per-name lane offset.
@@ -19,7 +19,7 @@ The user picked sketch **E · chip** from the five factory prototypes in `relay/
   - TodoWrite, AskUserQuestion and plan mode: a green streak to you.
   - Failures: a red streak back from the block, which burns red and fades over 10 s.
   - Ambient: faint gold and blue streaks wander the decorative traces, more often while Claude is busy.
-- **Subagents:** each one gets a small green chip on a ring of 8 around Claude. Its tool calls start from its own chip. It pulses while running and dims when done.
+- **Subagents:** each one gets a numbered green chip around Claude (18 places) with a sign saying what it does now. Its signals go from its chip to the block and back (`flight()` keeps them off Claude's chip); only the task and the answer travel between it and whoever started it. `stuck(S, now)` flags the ones that look stuck.
 - **Panels:**
   - Top bar:
     - session picker (follows the newest active session until you pick one)
@@ -35,6 +35,9 @@ The user picked sketch **E · chip** from the five factory prototypes in `relay/
 - **Artifacts:** a page is assembled above the chip while the tool runs, then flies to a gallery by "you". Publishing it again re-scans it as v2, v3; a failure cracks it.
 - **Around "you":** todos, permissions, questions (header only) and PRs.
 - **Board life:** changed functions and test cases as dots by their file, commits on a branch line (a push sends them off), cracking deleted files, a ring round background commands, a small machine per district that moves only when it acts, +/− bars for larger edits, a scan line on compaction, a ripple on Stop, a red rim after three failures in a row.
+- **Rooms:** `ROOMS` maps an id to a room; `openRoom(id)`, `closeRoom()`, `roomOpen()`. District rooms are made with `makeRoom(def)` and drawn with `RK`; subagent rooms (`agent:<id>`) stand still. The API is documented at the top of slot `rooms`.
+- **Panel tabs:** a module's `panel: {id, title, render}` adds one: crew, agents, compare, alerts.
+- **Replay:** `clock()` gives the time shown, models are copied with `fork()`, pauses are cut to 2 minutes.
 - **Idle:** with no events for 5 minutes, the board dims and shows "idle · last activity 12m ago".
 
 ## How to run it
@@ -62,7 +65,7 @@ The relay serves it with a hash-based CSP (`relay/src/csp.mjs`): only the page's
 8. **panels**: `hud()`, `drawLog()`, legend, and the tap card (`card()`; hit-testing uses projected block tops).
 9. **sessions and feed**: `addRow()`, `show(sid)` (rebuilds the model from that session's history), `follow()`, `poll(key)` (pages `/events?since=` until done, then polls every second).
 10. **`demo()`**: a made-up session sent through `addRow()`, with Usage, subagents, failures, search results and replies, plus each module's own `demo()` scenes in turn.
-11. **modules** (between `// ---------- MODULES` and `// ---------- start`): `life`, `yours` and `factory`, each in its own block, pushed to `MODS`. The hooks (`state`, `event`, `ground`, `items`, `over`, `interior`, `pick`, `demo`) are described at `const MODS`. Session state lives in `M.ext[id]`; a module that throws is logged once and never stops the feed.
+11. **modules** (between `// ---------- MODULES` and `// ---------- start`): `life`, `yours`, `factory`, and the slots `agents`, `compare`, `alerts`, `rooms` and `agent rooms`, each in its own block, pushed to `MODS`. The hooks (`state`, `event`, `ground`, `items`, `over`, `interior`, `pick`, `demo`) are described at `const MODS`. Session state lives in `M.ext[id]`; a module that throws is logged once and never stops the feed.
 
 **Camera:** `aim` is where the hands put it, `cam` follows, `setP()` turns it into the numbers `proj()` uses, and `inside` (0 to 1) is how far the chip has opened. Draw only through `proj()`/`box()`, sort by `depth()`, and use `P.fu`/`P.fv` for which side faces show. The factory uses the chip's own floor (`proj(a*.11, b*.11, c*.11)`), so zooming in is seamless. `hitFiles()` reads a search's matches from `filenames` or, for Grep's content and count modes and shell searches, from the text.
 
@@ -74,18 +77,17 @@ The relay serves it with a hash-based CSP (`relay/src/csp.mjs`): only the page's
 
 ## Not done yet (suggested order)
 
-1. **Try it on a live hooked session and a real iPhone:** frame rate in the factory, overlapping labels in the files district, and whether the files cap (64 desktop / 42 iPhone) is enough for big repos.
-2. **5-hour gauge and limit warning** (both labelled estimates), using the same method as the README.
-3. **Ambient replay** of the day when no session is running (it only dims now), and a replay slider.
-4. **Folder grouping** inside the files district, if real sessions show it's needed.
+1. **Try it on a live hooked session and a real iPhone:** frame rate in the factory and rooms, and the push alerts from start to finish.
+2. **Ambient replay** of the day when no session is running (it only dims now).
+3. **Folder grouping** inside the files district, if real sessions show it's needed.
+4. **Swipe to close** the phone sheets.
 
 Known limits: a quiet commit (`git commit -q`) prints no hash, so it isn't drawn; `rm` with globs is ignored; a background command that ends silently keeps its ring until SessionEnd; a subagent's own tool calls blink on the foreman's board but aren't acted out in the factory.
 
-## Files touched on this branch
+## Files
 
-- `relay/src/chip.html` (new): the view.
-- `relay/test/chip.test.mjs` (new) and `relay/package.json` (`npm test` runs both test files).
-- `relay/src/worker.js`: the `/chip` route.
-- `relay/dev-relay.mjs`: the `/chip` and `/factory/` routes.
-- `relay/src/factory/*` (new): the five sketches.
+- `relay/src/chip.html`: the view; `relay/test/chip*.test.mjs`: its tests.
+- `relay/src/alerts.mjs`, `webpush.mjs`, `sw.mjs`, `icons.mjs`: push alerts and the Home Screen app.
+- `relay/src/worker.js`, `relay/dev-relay.mjs`: the routes.
+- `relay/src/factory/*`: the five sketches.
 - README.md, CLAUDE.md, this file, and `screenshots/chip-*.png` and `factory-*.png`.

@@ -5,52 +5,34 @@
 //   POST_KEY  sessions must send it as "Authorization: Bearer <POST_KEY>"
 //   READ_KEY  viewers must send it as "Authorization: Bearer <READ_KEY>"
 //
+// Optional variable: PUSH_SUBJECT, a contact (https: or mailto:) the push services see with every alert (see alerts.mjs).
+//
 // Events live in one SQLite-backed Durable Object and are kept for 7 days.
 
 import { DurableObject } from "cloudflare:workers";
 import viewer from "./viewer.html";
 import chip from "./chip.html";
 import { cspFor } from "./csp.mjs";
+import { answer, pageOf } from "./page.mjs";
+import * as db from "./store.mjs";
+import { ACTIONS, Alerts, MAX_BODY } from "./alerts.mjs";
+import { appFile } from "./sw.mjs";
 
-const RETENTION_SECONDS = 7 * 24 * 3600;
 const MAX_BODY_BYTES = 1_000_000;
-const MAX_EVENT_BYTES = 64_000;
 
 export class Store extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    this.sql.exec(`CREATE TABLE IF NOT EXISTS events (
-      seq INTEGER PRIMARY KEY AUTOINCREMENT,
-      ts REAL NOT NULL,
-      session TEXT NOT NULL,
-      body TEXT NOT NULL
-    )`);
-    this.sql.exec("CREATE INDEX IF NOT EXISTS events_session ON events(session, seq)");
+    db.init(this.sql);
+    this.alerts = new Alerts({ kv: db.sqlKv(this.sql), subject: env.PUSH_SUBJECT, setAlarm: (ms) => { Promise.resolve(ctx.storage.setAlarm(ms)).catch(() => {}); } });
   }
 
-  append(rows) {
-    for (const r of rows) {
-      this.sql.exec("INSERT INTO events (ts, session, body) VALUES (?, ?, ?)", r.ts, r.session, r.body);
-    }
-    if (Math.random() < 0.02) {
-      this.sql.exec("DELETE FROM events WHERE ts < ?", Date.now() / 1000 - RETENTION_SECONDS);
-    }
-    return rows.length;
-  }
-
-  read(since, limit, session) {
-    const rows = session
-      ? this.sql.exec("SELECT seq, body FROM events WHERE seq > ? AND session = ? ORDER BY seq LIMIT ?", since, session, limit).toArray()
-      : this.sql.exec("SELECT seq, body FROM events WHERE seq > ? ORDER BY seq LIMIT ?", since, limit).toArray();
-    return rows;
-  }
-
-  sessions() {
-    return this.sql
-      .exec("SELECT session, MIN(ts) AS first, MAX(ts) AS last, COUNT(*) AS events FROM events GROUP BY session ORDER BY last DESC LIMIT 100")
-      .toArray();
-  }
+  append(rows) { const n = db.append(this.sql, rows); this.alerts.append(rows); return n; }   // alerts never throw, and only the alarm sends
+  async alarm() { try { await this.alerts.run(); } catch (err) { console.error("alarm:", err?.name); } }
+  push(action, text) { return this.alerts.request(action, text); }
+  read(since, limit, session) { return db.read(this.sql, since, limit, session); }   // the answer's JSON text
+  sessions() { return db.sessions(this.sql); }
 }
 
 function bearer(request) {
@@ -66,14 +48,23 @@ function same(a, b) {
 }
 
 function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
+  return jsonText(JSON.stringify(data), status);
+}
+
+function jsonText(text, status = 200) {
+  return new Response(text, {
     status,
     headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 }
 
-let viewerCsp = null;   // computed once per isolate from the viewer's own script
-let chipCsp = null;     // the same for the chip view
+// each page with its headers, worked out once per isolate from the page's own script and text
+let viewerPage = null, chipPage = null;
+
+function serve(page, request) {
+  const { status, headers, body } = answer(page, request.headers.get("If-None-Match"));
+  return new Response(body, { status, headers });
+}
 
 export default {
   async fetch(request, env) {
@@ -81,54 +72,27 @@ export default {
     const store = env.STORE.get(env.STORE.idFromName("main"));
 
     if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
-      viewerCsp = viewerCsp || (await cspFor(viewer));
-      return new Response(viewer, {
-        headers: {
-          "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": "no-cache",
-          "Content-Security-Policy": viewerCsp,
-          "X-Content-Type-Options": "nosniff",
-          "Referrer-Policy": "no-referrer",
-        },
-      });
+      viewerPage = viewerPage || (await pageOf(viewer, await cspFor(viewer)));
+      return serve(viewerPage, request);
     }
 
     if (request.method === "GET" && url.pathname === "/chip") { // the isometric chip view (docs/chip-handoff.md)
-      chipCsp = chipCsp || (await cspFor(chip));   // the same hash-based CSP as the viewer
-      return new Response(chip, {
-        headers: {
-          "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": "no-cache",
-          "Content-Security-Policy": chipCsp,
-          "X-Content-Type-Options": "nosniff",
-          "Referrer-Policy": "no-referrer",
-        },
-      });
+      chipPage = chipPage || (await pageOf(chip, await cspFor(chip)));   // the same hash-based CSP as the viewer
+      return serve(chipPage, request);
     }
 
     if (url.pathname === "/event" && request.method === "POST") {
       if (!env.POST_KEY || !same(bearer(request), env.POST_KEY)) return json({ error: "unauthorized" }, 401);
-      const text = await request.text();
-      if (text.length > MAX_BODY_BYTES) return json({ error: "too large" }, 413);
+      if (+request.headers.get("Content-Length") > MAX_BODY_BYTES) return json({ error: "too large" }, 413);   // before reading it
+      const bytes = await request.arrayBuffer();
+      if (bytes.byteLength > MAX_BODY_BYTES) return json({ error: "too large" }, 413);
       let data;
       try {
-        data = JSON.parse(text);
+        data = JSON.parse(new TextDecoder().decode(bytes));
       } catch {
         return json({ error: "bad json" }, 400);
       }
-      // Accepts one hook event, one {ts, event}, or an array of either.
-      const items = Array.isArray(data) ? data : [data];
-      const now = Date.now() / 1000;
-      const rows = [];
-      for (const it of items.slice(0, 500)) {
-        if (!it || typeof it !== "object") continue;
-        const event = it.event && typeof it.event === "object" ? it.event : it;
-        let ts = typeof it.ts === "number" && it.event ? it.ts : now;
-        if (!(ts > now - RETENTION_SECONDS && ts < now + 300)) ts = now;
-        const body = JSON.stringify({ ts, event });
-        if (body.length > MAX_EVENT_BYTES) continue;
-        rows.push({ ts, session: String(event.session_id || "default").slice(0, 100), body });
-      }
+      const rows = db.rowsFrom(data);   // one hook event, one {ts, event}, or an array of either
       const n = await store.append(rows);
       return json({ stored: n });
     }
@@ -136,14 +100,21 @@ export default {
     if (request.method === "GET" && (url.pathname === "/events" || url.pathname === "/sessions")) {
       if (!env.READ_KEY || !same(bearer(request), env.READ_KEY)) return json({ error: "unauthorized" }, 401);
       if (url.pathname === "/sessions") return json({ sessions: await store.sessions() });
-      const since = Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0);
-      const limit = Math.min(2000, Math.max(1, parseInt(url.searchParams.get("limit") || "1000", 10) || 1000));
-      const session = url.searchParams.get("session") || "";
-      const rows = await store.read(since, limit, session);
-      const events = rows.map((r) => ({ seq: r.seq, ...JSON.parse(r.body) }));
-      const next = rows.length ? rows[rows.length - 1].seq : since;
-      return json({ events, next, more: rows.length === limit });
+      const { since, limit } = db.pageArgs(url.searchParams);
+      return jsonText(await store.read(since, limit, url.searchParams.get("session") || ""));
     }
+
+    if (url.pathname.startsWith("/push/")) { // alerts on a phone or a desktop, set up from the chip view
+      if (!env.READ_KEY || !same(bearer(request), env.READ_KEY)) return json({ error: "unauthorized" }, 401);
+      const action = url.pathname.slice(6); if (!Object.hasOwn(ACTIONS, action) || request.method !== ACTIONS[action]) return json({ error: "not found" }, 404);
+      if (+request.headers.get("Content-Length") > MAX_BODY) return json({ error: "too large" }, 413);
+      const bytes = request.method === "POST" ? await request.arrayBuffer() : new ArrayBuffer(0); if (bytes.byteLength > MAX_BODY) return json({ error: "too large" }, 413);
+      const { status, data } = await store.push(action, new TextDecoder().decode(bytes));
+      return json(data, status);
+    }
+
+    const file = request.method === "GET" && appFile(url.pathname);   // the chip view's manifest, service worker and icons
+    if (file) return new Response(file.body, { headers: file.headers });
 
     return json({ error: "not found" }, 404);
   },
