@@ -131,6 +131,61 @@
   #nodecard button { font-size:10.5px; padding:1px 6px; margin-top:4px; }
   .gate { max-width:420px; margin:18vh auto; padding:20px; }
   .gate input { width:100%; margin:10px 0; }
+  /* ---- the zoned look (body.v2). Everything above is the classic look and is left alone. ----
+     Neutral ink on near black; the only colours are the graph's four layers (Claude, tools, files, you) and red for a failure. */
+  #newlook { border:0; background:none; padding:0; font:inherit; color:var(--accent); flex:none; cursor:pointer; } #v2[hidden] { display:none; }
+  body.v2 { --bg:#060907; --card:transparent; --line:#1d2a21; --text:#cde4d4; --hot:#f0fbf3; --mid:#a9c9b3; --dim:#86a38f; --faint:#33463a; --amber:#f0fbf3; --red:#ff7a6b; --accent:#cde4d4;
+    --c:#33d6a6; --t:#eb9a35; --f:#cda4fb; --y:#4880f6; font-size:12.5px; line-height:1.5; padding:0; overscroll-behavior:none; }
+  body.v2 header, body.v2 main { display:none; }
+  body.v2 #app { height:100vh; height:100dvh; overflow:hidden; }
+  body.v2 #v2 { height:100%; display:grid; grid-template:auto minmax(0,1fr) / minmax(0,1fr) clamp(360px, 31vw, 480px); grid-template-areas:"top top" "left rail"; padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  body.v2 button, body.v2 select, body.v2 input { background:transparent; border:1px solid var(--faint); border-radius:0; color:var(--text); min-height:32px; padding:4px 10px; }
+  body.v2 select option { background:#0b110d; color:var(--text); }
+  body.v2 button { cursor:pointer; } body.v2 button:active { background:var(--faint); } body.v2 button.on { background:var(--text); color:#060907; border-color:var(--text); }
+  body.v2 :is(button, select, input, a):focus-visible { outline:2px solid var(--hot); outline-offset:1px; }
+  /* status line */
+  #v2top { grid-area:top; display:flex; align-items:center; gap:10px 22px; padding:8px 16px; border-bottom:1px solid var(--line); min-width:0; }
+  body.v2 #session { flex:1 1 200px; min-width:0; max-width:520px; border-color:transparent; padding-left:0; font-weight:600; text-overflow:ellipsis; }
+  body.v2 #metarow { margin:0; font-size:12px; flex:0 1 auto; min-width:0; } body.v2 #newlook { display:none; } body.v2 .meta b { color:var(--text); opacity:1; }
+  body.v2 #totrow { flex:none; gap:14px; align-items:baseline; } body.v2 .big { font-size:19px; text-shadow:none; } body.v2 #tokcount { color:var(--text); } body.v2 #cache { margin-left:10px; }
+  body.v2 #gain, body.v2 #cgain { top:auto; bottom:-1.15em; }
+  body.v2 #ctxrow { flex:0 1 300px; min-width:200px; margin:0; white-space:nowrap; } body.v2 #ctxbar { min-width:60px; } body.v2 #ctxtext { overflow:hidden; text-overflow:ellipsis; } body.v2 .bar { height:4px; border:0; background:var(--line); } body.v2 .bar > i { background:var(--text); } body.v2 .mark { height:8px; top:-2px; background:var(--dim); } body.v2 #ctxbar { overflow:visible; }
+  /* goal, what is going on, and the turn */
+  #v2left { grid-area:left; display:flex; flex-direction:column; min-width:0; min-height:0; }
+  #v2lead { padding:12px 16px 0; } body.v2 .goal { margin:0; font-size:16px; letter-spacing:-.01em; } body.v2 .goal::before { color:var(--dim); } body.v2 .now { font-size:12.5px; color:var(--text); } body.v2 #todos { font-size:12px; }
+  body.v2 #tline { height:14px; margin-top:8px; background:none; border:0; border-bottom:1px solid var(--faint); overflow:visible; } body.v2 #tline i { opacity:.9; } body.v2 #tline i.kread { top:50%; } body.v2 #tline i.kother { top:70%; } body.v2 #tline i.run { opacity:1; } body.v2 #tline u { top:8px; border-top-color:var(--y); }
+  body.v2 #tline::after { content:""; position:absolute; left:0; right:0; top:-10px; bottom:-10px; } body.v2 #tlcap { font-size:11px; margin-top:4px; }
+  /* the web */
+  #v2stage { position:relative; flex:1 1 auto; min-height:0; overflow:hidden; } body.v2 #stage { position:absolute; inset:0; overflow:auto; overscroll-behavior:none; } body.v2 #net { height:100%; cursor:grab; } body.v2 #net:active { cursor:grabbing; }
+  body.v2 #stage.wait::after { box-shadow:inset 0 0 0 1px var(--y); } body.v2 #waitTag { background:var(--y); color:#fff; } body.v2 #tag { left:16px; right:16px; } body.v2 #loopTag { background:#060907; border:1px solid var(--red); color:var(--red); } body.v2 #compactTag { background:var(--text); }
+  body.v2 .tag, body.v2 .tag.stuck, body.v2 .tag.conflict, body.v2 .tag.limit, body.v2 .tag.fails, body.v2 #limitTag { background:none; border:1px solid var(--red); color:var(--red); border-radius:0; } body.v2 .tag.stuck { border-color:var(--dim); color:var(--text); } body.v2 .tag.wait { background:var(--y); border-color:var(--y); color:#fff; } body.v2 #warnTag { background:#060907; border:1px solid var(--red); color:var(--hot); left:25%; right:25%; animation:none; }
+  #webkey { position:absolute; left:16px; bottom:8px; font-size:11px; line-height:1.6; color:var(--dim); pointer-events:none; max-width:62%; } #webkey i { display:inline-block; width:8px; height:8px; border-radius:50%; margin:0 5px 0 8px; } #webkey .k i:first-child { margin-left:0; } #webkey .c { background:var(--c); } #webkey .t { background:var(--t); } #webkey .f { background:var(--f); } #webkey .y { background:var(--y); } #webkey .m span { margin-right:14px; white-space:nowrap; display:inline-block; } #webkey .m { display:none; } #v2.key #webkey { background:rgba(6,9,7,.94); border:1px solid var(--faint); padding:8px 10px; color:var(--text); z-index:2; } #v2.key #webkey .m { display:block; }
+  #zoomctl { position:absolute; right:12px; bottom:10px; display:flex; } #zoomctl button { width:38px; height:38px; padding:0; margin-left:-1px; font-size:15px; background:#060907; } #zoomctl #zfit { font-size:11px; }
+  body.v2 #nodecard { top:10px; left:50%; right:auto; transform:translateX(-50%); width:min(400px, calc(100% - 24px)); background:rgba(9,14,11,.96); border:1px solid var(--dim); border-radius:0; padding:10px 12px; font-size:12px; } body.v2 #nodecard .h { color:var(--hot); font-size:13px; } body.v2 #nodecard .r { padding:1px 0; } body.v2 #nodecard .r span:first-child { flex:none; min-width:5.2em; } body.v2 #nodecard .r.on span { color:var(--hot); } #nodecard .s { color:var(--dim); margin-top:6px; } body.v2 #nodecard button { min-height:38px; font-size:12px; }
+  #v2foot { padding:4px 16px 0; display:flex; align-items:center; gap:18px; border-top:1px solid var(--line); min-height:40px; } body.v2 #thought { position:static; flex:0 1 46%; opacity:1; color:var(--text); font-size:12px; } body.v2 #thought::before { color:var(--dim); } body.v2 #rp { position:static; flex:1; font:inherit; font-size:11.5px; color:var(--dim); opacity:1; } body.v2 #rp[hidden] { visibility:hidden; } body.v2 #rp input { min-height:32px; border:0; padding:0; accent-color:#cde4d4; } body.v2 #rp button { background:none; border-color:var(--faint); border-radius:0; color:var(--text); min-height:28px; } body.v2 #rp #rpt { min-width:88px; } body.v2 #rp.back #rpt { color:var(--hot); }
+  #v2ctl { display:flex; align-items:center; gap:8px; padding:6px 16px 10px; } #v2ctl #chiplink { margin-left:auto; color:var(--text); font-size:12px; text-decoration:none; border-bottom:1px solid var(--faint); padding:6px 0; white-space:nowrap; }
+  /* panels: one column of plain sections, a tab per group */
+  #v2rail { grid-area:rail; border-left:1px solid var(--line); overflow-y:auto; overscroll-behavior:contain; padding:54px 18px 32px; min-width:0; -webkit-overflow-scrolling:touch; } .pane { display:none; } #v2[data-tab="work"] [data-pane="work"], #v2[data-tab="cost"] [data-pane="cost"], #v2[data-tab="talk"] [data-pane="talk"], #v2[data-tab="report"] [data-pane="report"] { display:block; }
+  #v2tabs { grid-area:rail; align-self:start; display:flex; z-index:4; background:var(--bg); border-left:1px solid var(--line); border-bottom:1px solid var(--line); padding:0 12px; margin-right:12px; } #v2tabs button { flex:1; border:0; min-height:42px; color:var(--dim); border-bottom:2px solid transparent; } #v2tabs button.on { background:none; color:var(--hot); font-weight:600; border-bottom-color:var(--text); } #v2tabs [data-go="web"] { display:none; } #workn { display:inline-block; margin-left:6px; padding:0 5px; background:var(--y); color:#fff; font-size:10.5px; } #workn[hidden] { display:none; }
+  body.v2 .card { border:0; border-radius:0; padding:0; margin:0 0 26px; } body.v2 .card h2 { display:flex; align-items:center; gap:10px; margin:0 0 8px; font-size:12px; letter-spacing:0; text-transform:none; color:var(--hot); } body.v2 .card h2::before { content:none; } body.v2 .card h2::after { content:""; flex:1; height:1px; background:var(--line); }
+  body.v2 th { font-size:11.5px; } body.v2 .prompts { font-size:12px; } body.v2 .heat, body.v2 .tests, body.v2 .tick, body.v2 .file, body.v2 .alert { font-size:12px; } body.v2 .tick { color:var(--text); padding:1px 0; } body.v2 .heat .file { color:var(--text) !important; } body.v2 .heat .file span:first-child, body.v2 .file > span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; } body.v2 .file { gap:12px; } body.v2 .heat .more, body.v2 .tests .hd { color:var(--dim); font-size:11.5px; } body.v2 .file span:last-child { flex:none; } body.v2 .tests .bad { color:var(--red); }
+  body.v2 #alerts, body.v2 #files { max-height:220px; overflow-y:auto; } body.v2 #files { color:var(--text); } body.v2 .alert, body.v2 .att { border-bottom:1px solid var(--line); padding:5px 0; }
+  body.v2 #winbar { color:var(--text); } body.v2 .prompts { border-top-color:var(--line); } body.v2 .btns button { min-height:38px; }
+  body.v2 #chathead { padding:0; border:0; } body.v2 #chathead h2 { flex:1; } body.v2 #chathead button { width:38px; min-height:34px; } body.v2 #chatlist { padding:4px 0; max-height:46vh; } body.v2 #chatlist .m.u .h, body.v2 #chatlist .m.u .b { opacity:1; } body.v2 #chatlist .m.u { border-left-color:var(--y); } body.v2 #chatlist .m.fresh { background:none; border-left-color:var(--c); } body.v2 #chatsec.max { background:var(--bg); padding:calc(10px + env(safe-area-inset-top)) 16px env(safe-area-inset-bottom); }
+  body.v2 #drawer { background:#090e0b; } body.v2 #drawer .dh b { color:var(--hot); } body.v2 #drawclose { min-width:38px; min-height:38px; } body.v2 .gate.card { padding:20px; border:1px solid var(--faint); }
+  @media (max-width: 1240px) and (min-width: 900px) { body.v2 #metarow { display:none; } }
+  /* phone and narrow windows: the web fills the screen, the panels are tabs, and everything to press is at the bottom */
+  @media (max-width: 899px) {
+    body.v2 #v2 { grid-template:auto minmax(0,1fr) auto / minmax(0,1fr); grid-template-areas:"top" "left" "tabs"; } #v2top { flex-wrap:wrap; gap:0 14px; padding:4px 14px 6px; } body.v2 #session { flex:1 1 40%; max-width:none; min-height:38px; } body.v2 #totrow { gap:10px; } body.v2 #totrow .big { font-size:17px; } body.v2 #cache { display:none; } body.v2 #metarow { display:none; } body.v2 #ctxrow { flex:1 1 100%; }
+    #v2lead { padding:6px 14px 0; } body.v2 .goal { font-size:14px; } body.v2 #tline { height:12px; margin-top:4px; } body.v2 #tlcap { margin-top:2px; font-size:10.5px; }
+    #v2left, #v2rail { grid-area:left; } #v2rail { display:none; border:0; padding:14px 14px 24px; } #v2:not([data-tab="web"]) #v2rail { display:block; } #v2:not([data-tab="web"]) #v2left { display:none; }
+    #webkey { display:none; left:8px; right:8px; bottom:8px; max-width:none; } #v2.key #webkey { display:block; } #zoomctl { right:8px; bottom:6px; } body.v2 #nodecard { top:auto; bottom:52px; }
+    #v2foot { padding:0 14px; gap:10px; min-height:38px; } body.v2 #thought { flex:0 1 38%; font-size:11px; } body.v2 #rp #rpt { min-width:0; } body.v2 #rp button { min-height:38px; }  #v2foot { min-height:46px !important; }
+    #v2ctl { padding:4px 14px 6px; gap:6px; } #v2ctl button { min-height:38px; padding:4px 0; flex:1 1 auto; font-size:12px; } #v2ctl #resetview { font-size:0; } #v2ctl #resetview::after { content:"Reset"; font-size:12px; } #v2ctl #chiplink { flex:none; font-size:0; border:1px solid var(--faint); padding:0 9px; line-height:36px; } #v2ctl #chiplink::after { content:"Chip"; font-size:12px; }
+    #v2tabs { grid-area:tabs; border:0; border-top:1px solid var(--line); margin:0; padding:0 6px env(safe-area-inset-bottom); } #v2tabs button { min-height:48px; padding:0; border-bottom:0; border-top:2px solid transparent; } #v2tabs button.on { border-top-color:var(--text); } #v2tabs [data-go="web"] { display:block; } body.v2 #chatlist { max-height:52vh; }
+    body.v2 #search { font-size:16px; }
+  }
+  @media (prefers-reduced-motion: reduce) { body.v2 * { animation:none !important; transition:none !important; } }
 </style>
 </head>
 <body>
@@ -153,34 +208,53 @@
     </div>
     <div class="goal" id="goal">Waiting for a session…</div>
     <div id="tline" hidden role="img" aria-label="turn timeline: one tick per tool call; tap one to replay that moment"></div><div id="tlcap"></div>
-    <div class="row"><div class="now grow" id="now"></div><span class="muted" id="todos"></span><span id="limitTag" hidden></span></div>
-    <div class="row meta"><span id="model"></span><span class="grow" id="git"></span><a id="chiplink" href="/chip">chip view ▸</a></div>
-    <div class="row ctx"><span>context</span><div class="bar" id="ctxbar"><i id="ctxfill" style="width:0"></i></div><span id="ctxtext"></span></div>
+    <div class="row" id="nowrow"><div class="now grow" id="now"></div><span class="muted" id="todos"></span><span id="limitTag" hidden></span></div>
+    <div class="row meta" id="metarow"><span id="model"></span><span class="grow" id="git"></span><button id="newlook" type="button">zoned view ▸</button><a id="chiplink" href="/chip">chip view ▸</a></div>
+    <div class="row ctx" id="ctxrow"><span>context</span><div class="bar" id="ctxbar"><i id="ctxfill" style="width:0"></i></div><span id="ctxtext"></span></div>
   </header>
   <div id="stage"><canvas id="net"></canvas><div id="tag"><span id="loopTag" hidden>LOOP?</span><span id="stallTag" hidden></span><span id="waitTag" hidden>AWAITING INPUT</span></div><span id="compactTag" hidden>CONTEXT COMPACTED</span><div id="warnTag" hidden></div><div id="nodecard" hidden></div><div id="thought"></div><div id="rp"><input id="rpr" type="range" min="0" max="1000" value="1000" aria-label="replay the last hour"><span id="rpt">live</span><button id="rpl" type="button">Live</button></div></div>
   <main>
-    <section class="card">
+    <section class="card" id="costsec">
       <h2>Tokens &amp; cost</h2>
-      <div class="row"><span class="grow tokwrap"><span id="cgain"></span><span class="big" id="total">$0.00</span><span class="muted" id="of"></span></span><span class="muted tokwrap"><span id="gain"></span><span id="tokcount"></span><span id="cache"></span></span></div>
+      <div class="row" id="totrow"><span class="grow tokwrap"><span id="cgain"></span><span class="big" id="total">$0.00</span><span class="muted" id="of"></span></span><span class="muted tokwrap"><span id="gain"></span><span id="tokcount"></span><span id="cache"></span></span></div>
       <table id="tokens"></table>
       <div class="win"><div>seen by claude-brain, 5h</div><div class="winrow"><span id="wintok">0 tok</span><span id="winbar"></span></div><div id="winlimit" style="color:var(--text)"></div></div>
       <div class="prompts" id="prompts"></div>
       <div class="row" style="margin-top:8px"><span class="muted">5h budget $</span><input id="budget" type="number" min="0" step="1" style="width:80px"></div>
     </section>
-    <section class="card"><h2>Cost by tool · agent <span class="est">(estimate)</span></h2><div id="costsplit" class="muted">No model calls yet.</div></section>
+    <section class="card" id="splitsec"><h2>Cost by tool · agent <span class="est">(estimate)</span></h2><div id="costsplit" class="muted">No model calls yet.</div></section>
     <section class="card wide" id="chatsec"><div id="chathead"><h2 class="grow" style="margin:0">Conversation <span class="muted" id="chatname"></span></h2><button id="chatmin" title="Minimize or expand">–</button><button id="chatmax" title="Maximize or restore">▢</button></div><div id="chatlist"></div></section>
-    <section class="card"><h2>Hot files · tests</h2><div id="heat" class="heat"></div><div id="tests" class="tests"></div></section>
-    <section class="card"><h2>Processes</h2><table class="proc" id="agents"></table></section>
-    <section class="card"><h2>Alerts</h2><div id="attn"></div><div id="alerts" class="muted">No loops or conflicts.</div><div class="btns"><button id="notify" type="button">Notify me: off</button><span class="muted" id="notifyNote"></span></div></section>
-    <section class="card"><h2>Files changed</h2><div id="files" class="muted">None yet.</div></section>
+    <section class="card" id="heatsec"><h2>Hot files · tests</h2><div id="heat" class="heat"></div><div id="tests" class="tests"></div></section>
+    <section class="card" id="agentsec"><h2>Processes</h2><table class="proc" id="agents"></table></section>
+    <section class="card" id="alertsec"><h2>Alerts</h2><div id="attn"></div><div id="alerts" class="muted">No loops or conflicts.</div><div class="btns"><button id="notify" type="button">Notify me: off</button><span class="muted" id="notifyNote"></span></div></section>
+    <section class="card" id="filesec"><h2>Files changed</h2><div id="files" class="muted">None yet.</div></section>
     <section class="card" id="reportsec"><h2>Report <span class="est" id="repstate"></span></h2><div id="report" class="muted">The report appears when a turn stops or the session ends.</div><div class="btns"><button id="copymd" type="button">Copy summary</button><button id="savepng" type="button">Save PNG</button><span class="muted" id="expnote"></span></div></section>
-    <section class="card"><h2>Tool latency</h2><div id="latency" class="lat muted">No finished tool calls yet.</div></section>
-    <section class="card wide"><h2>Activity</h2><input id="search" type="search" placeholder="search activity and conversation" autocomplete="off" spellcheck="false" aria-label="search activity and conversation"><div id="ticker"></div></section>
+    <section class="card" id="latsec"><h2>Tool latency</h2><div id="latency" class="lat muted">No finished tool calls yet.</div></section>
+    <section class="card wide" id="actsec"><h2>Activity</h2><input id="search" type="search" placeholder="search activity and conversation" autocomplete="off" spellcheck="false" aria-label="search activity and conversation"><div id="ticker"></div></section>
   </main>
+  <!-- the zoned look: empty places that setLook() moves the parts above into (and back out of, for the classic look) -->
+  <div id="v2" data-tab="web" hidden>
+    <div id="v2top"></div>
+    <div id="v2left">
+      <div id="v2lead"></div>
+      <div id="v2stage">
+        <div id="webkey" aria-label="key"><div class="k"><i class="c"></i>Claude and subagents <i class="t"></i>tools <i class="f"></i>files <i class="y"></i>you</div><div class="k m"><span>○ folder</span><span>● underlined: edited</span><span>ring in: read</span><span>ring out: written</span><span>✕ failed</span><span>ringed: waiting or open</span><span>dashed line: working on it now</span></div></div>
+        <div id="zoomctl"><button id="zin" type="button" aria-label="zoom in">+</button><button id="zout" type="button" aria-label="zoom out">−</button><button id="zfit" type="button" aria-label="reset the zoom">1:1</button></div>
+      </div>
+      <div id="v2foot"></div>
+      <div id="v2ctl"></div>
+    </div>
+    <div id="v2rail">
+      <div class="pane" data-pane="work"></div><div class="pane" data-pane="cost"></div><div class="pane" data-pane="talk"></div><div class="pane" data-pane="report"></div>
+    </div>
+    <nav id="v2tabs" aria-label="panels"><button type="button" data-go="web">Web</button><button type="button" data-go="work">Work<b id="workn" hidden></b></button><button type="button" data-go="cost">Cost</button><button type="button" data-go="talk">Talk</button><button type="button" data-go="report">Report</button></nav>
+  </div>
 </div>
+<button id="classic" type="button" title="The look and placement before the zones" hidden>Classic</button><button id="keybtn" type="button" title="What the colours and marks mean" hidden>Key</button>
 <script>
 "use strict";
 // ---------- settings ----------
+let webOn = localStorage.getItem("cbLook") !== "classic";   // the zoned web (default), or PR #9's look and placement ("classic")
 const COMPACT_AT = .95;  // roughly where Claude Code compacts, as a share of the window (an estimate)
 const LAG = 4;            // seconds behind live, so late events slot in
 const POLL_MS = 2000;
@@ -532,7 +606,7 @@ function build(sess) {
   // ---- the three layers: classified from hook data only (same rules as src/layers.rs).
   // 0 Claude (no nodes), 1 everything Claude uses, 2 the user: what is handed over. ----
   const newNode = (key, label, ts) => ({ key, label, count: 0, what: "", lastTs: ts, level: 0, lt: 0, color: 0, hist: [] });
-  const note = (n, ts, what) => { n.hist.push([ts, what]); if (n.hist.length > 5) n.hist.shift(); if (n.log) { n.log.push([ts, what, curAg]); if (n.log.length > FILE_LOG_MAX) n.log.splice(0, n.log.length - FILE_LOG_MAX); } };   // a file also keeps a longer history for its drawer
+  const note = (n, ts, what) => { if (webOn && n.kind) zoneTouch(n, what, ts); n.hist.push([ts, what]); if (n.hist.length > 5) n.hist.shift(); if (n.log) { n.log.push([ts, what, curAg]); if (n.log.length > FILE_LOG_MAX) n.log.splice(0, n.log.length - FILE_LOG_MAX); } };   // a file also keeps a longer history for its drawer
   const L = S.layers = newLayers(newNode);
   S.phys = sess.phys;
   const nAct = (n, t) => n.level * Math.pow(.5, Math.max(0, t - n.lt) / 3);
@@ -552,7 +626,7 @@ function build(sess) {
     const v = set.nodes.indexOf(victim), old = victim; set.nodes[v] = n; placeNew(set, l, n); 
     return v;
   };
-  const markRW = (n, m, ts) => { if (!n || !m) return; if (m === "r") n.rd = (n.rd || 0) + 1; else { n.wr = (n.wr || 0) + 1; n.deleted = null; } n.mode = m; n.modeT = ts + 2 * HOP; };
+  const markRW = (n, m, ts) => { if (webOn && n) zoneMark(n, m, ts); if (!n || !m) return; if (m === "r") n.rd = (n.rd || 0) + 1; else { n.wr = (n.wr || 0) + 1; n.deleted = null; } n.mode = m; n.modeT = ts + 2 * HOP; };
   const addPair = (a, b, ts) => { const k = a < b ? a + "\n" + b : b + "\n" + a; let q = L.pairs.get(k); if (!q) { q = { a, b, n: 0, last: ts }; L.pairs.set(k, q); if (L.pairs.size > 1500) L.pairs.delete(L.pairs.keys().next().value); } q.n++; q.last = ts; };
   const endBg = (ts, test) => { let hit = 0; for (const n of L.sets[1].nodes) if (n.bg && n.bg.end == null && test(n)) { n.bg.end = ts + 1; hit++; } return hit; };
   const finished = (id) => ["done", "failed"].includes(S.agents.get(id)?.status);
@@ -678,7 +752,7 @@ function build(sess) {
       if (carriers.has(i)) return;
       const mid = []; if (a.after != null) mid.push(["a", a.after]);
       if (a.key.startsWith("web:") && a.key !== "web:search") for (const k of lead) if (k !== a.key) mid.push(["k", k]);
-      const path = mid.length ? (sub ? [["c"], ["s", agent]] : [["c"]]) : [sub ? ["s", agent] : ["c"]], head = path.length;
+      const path = mid.length ? (sub ? (webOn ? [["s", agent]] : [["c"], ["s", agent]]) : [["c"]]) : [sub ? ["s", agent] : ["c"]], head = path.length;   // a subagent acts from its own node (the classic look still goes through Claude)
       path.push(...mid, ["a", i]);
       while (path.length > 4 && path.length > head + 1) path.splice(head, 1);
       out.push([i, path]);
@@ -816,6 +890,7 @@ function build(sess) {
     if (kind === "SubagentStart") {
       const i = subIndex(ag, e.agent_type, ts); if (e.agent_type) L.subs[i].kind = e.agent_type;
       lpush(mkPulse(S.ultra ? [["c"], ["o"], ["s", ag]] : [["c"], ["s", ag]], ts, oneLine(L.subs[i].kind, 12), color));   // ultracode: Claude -> coordinator -> subagent
+    } else if (kind === "SubagentStop" && webOn) { if (L.subs.some((s) => s.id === ag)) lpush(mkPulse([["s", ag], ["c"]], ts, "answer", color));   // its answer goes back to Claude
     } else if (kind === "PostToolUseFailure") {
       // a failed command or edit leaves a scar on its node (the command, not the files it named)
       if (e.is_interrupt === true) return;
@@ -838,6 +913,7 @@ function build(sess) {
         if (post) { const c = L.reruns.get(e.tool_use_id); if (c !== undefined) { L.reruns.delete(e.tool_use_id); for (const tr of L.traces) if (tr.kind === "fix" && tr.cmd === c && tr.resolved == null) tr.resolved = ts; } } // the re-run passed: green, then it fades
         else { const k = L.openFail.findIndex((f) => f[0] === sig); if (k >= 0) { L.openFail.splice(k, 1); L.reruns.set(e.tool_use_id, sig); } } }
       if (!acts.length) return;
+      if (!post) { const c = S.callIdx.get(e.tool_use_id); if (c) c.keys = acts.map((a) => [a.l, a.key]); }   // what this call works on: the graph keeps a line to it while it runs
       if (ag !== "main") subIndex(ag, e.agent_type, ts);
       const origin = ag === "main" ? ["c"] : ["s", ag], toks = Math.floor(respText(e.tool_response).length / 4), together = [], at = []; let testRun = false;
       const lead = leadFor(tool, e.tool_input || {});
@@ -878,7 +954,7 @@ function build(sess) {
         const sObj = L.sats.find((x) => x.key === sk); if (sObj) sObj.files = hit.map((h) => h[0]);
       });
       // flags: Claude -> command -> flag -> file (one light per flag), and the result returns the same way; functions and test cases hang on their file
-      const flagged = new Set(), head = ag === "main" ? [["c"]] : [["c"], ["s", ag]], tokTag = toks >= 1000 ? `~${(toks / 1000).toFixed(1)}k tok` : toks >= 25 ? `~${toks} tok` : "";
+      const flagged = new Set(), head = ag === "main" ? [["c"]] : webOn ? [["s", ag]] : [["c"], ["s", ag]], tokTag = toks >= 1000 ? `~${(toks / 1000).toFixed(1)}k tok` : toks >= 25 ? `~${toks} tok` : "";
       acts.forEach((a, i) => {
         if (!at[i] || at[i][0] !== "n" || a.l !== 1) return;
         if (a.flags && a.flags.length) {
@@ -1146,15 +1222,15 @@ const callWhat = (tool, input) => { const sm = summary(tool, input); return sm.s
 function trackCalls(S, kind, e, ag, ts) {
   const closeWaits = () => { for (const w of S.waits) if (w.end == null) w.end = ts; };
   if (kind === "PreToolUse") {
-    const c = { id: e.tool_use_id || "c" + S.calls.length + ":" + ts, tool: e.tool_name || "", ag, start: ts, end: null, fail: false, what: callWhat(e.tool_name || "", e.tool_input || {}) };
+    const c = { id: e.tool_use_id || "c" + S.calls.length + ":" + ts, tool: e.tool_name || "", ag, start: ts, end: null, fail: false, what: callWhat(e.tool_name || "", e.tool_input || {}), z: zoneOfCall(e.tool_name || "", e.tool_input || {}), say: callSay(e.tool_name || "", e.tool_input || {}) };
     S.calls.push(c); S.callIdx.set(c.id, c); if (S.calls.length > CALLS_MAX) S.callIdx.delete(S.calls.shift().id);
     const p = S.costPend.get(ag); if (p) p.tools.push(c.tool);
-    closeWaits(); if (c.tool === "AskUserQuestion") S.waits.push({ start: ts, end: null, kind: "ask" });
+    closeWaits(); if (c.tool === "AskUserQuestion") S.waits.push({ start: ts, end: null, kind: "ask", ag });
   } else if (kind === "PostToolUse" || kind === "PostToolUseFailure") {
     const c = S.callIdx.get(e.tool_use_id); if (c && c.end == null) { c.end = ts; c.fail = kind === "PostToolUseFailure" && e.is_interrupt !== true; c.intr = e.is_interrupt === true; }
     closeWaits();
   } else if (kind === "PermissionRequest" || (kind === "Notification" && /permission_prompt|elicitation_dialog/.test(e.notification_type || (/permission/i.test(e.message || "") ? "permission_prompt" : "")))) {
-    if (!S.waits.some((w) => w.end == null)) S.waits.push({ start: ts, end: null, kind: "perm" });
+    if (!S.waits.some((w) => w.end == null)) S.waits.push({ start: ts, end: null, kind: "perm", ag });
   } else if (kind === "UserPromptSubmit" && ag === "main") {
     closeWaits(); const last = S.turns[S.turns.length - 1]; if (last && last.end == null) last.end = ts; S.turns.push({ start: ts, end: null });
   } else if ((kind === "Stop" && ag === "main") || kind === "StopFailure" || kind === "Interrupt" || kind === "SessionEnd" || kind === "PermissionDenied") {
@@ -1256,6 +1332,125 @@ function summaryMd(S, id, now) {
 }
 // ==== END FEATURES ====
 
+// ==== ZONES: the kinds of work, each a slice of the prism (pure: tested by relay/test/prism.test.mjs, no DOM) ====
+// Every tool and file sits in the zone of the work it is used for, in this fixed order around the prism. A slice runs through both
+// middle planes, so the tools of a kind of work hang above the files it touches.
+const ZONES = [["explore", "Explore", "files read, searches"], ["edit", "Edit", "files written"], ["test", "Test", "test runs and test files"], ["run", "Build & run", "builds, scripts, servers"],
+  ["git", "Git", "commits, branches, repos"], ["connect", "Connect", "connectors and skills"], ["web", "Web", "searches and pages"]];
+const ZONE_IX = Object.fromEntries(ZONES.map((z, i) => [z[0], i]));
+const ZONE_DWELL = 12, ZONE_KEEP = .92, ZONE_MIN = .42;   // seconds a node stays put after a move; how much of its past use counts at each new use; the narrowest slice (radians)
+const Z_READ = new Set(["cat", "head", "tail", "less", "more", "bat", "grep", "egrep", "rg", "ag", "ack", "wc", "ls", "tree", "find", "fd", "stat", "file", "diff", "cmp", "du", "df", "nl", "sort", "uniq", "cut", "jq", "yq", "awk", "sed", "pwd", "which", "ps", "env", "readlink", "realpath", "md5sum", "sha256sum", "xxd", "strings"]);
+const Z_WRITE = new Set(["tee", "touch", "cp", "mv", "rm", "rmdir", "mkdir", "ln", "chmod", "chown", "patch", "unlink", "trash", "shred", "truncate"]);
+const Z_WEB = new Set(["curl", "wget", "http", "https", "xh", "lynx", "w3m", "aria2c"]), Z_GIT = new Set(["git", "gh", "glab", "hub"]);
+// one command of a shell line: test runs, git, web fetches, looking, changing files; anything else builds or runs something
+function zoneOfSeg(seg) {
+  const p = parseSeg(seg); if (!p) return null; const prog = p.prog, a = p.args;
+  if (["cd", "export", "set", "source", "true", "sleep", "wait", "pushd", "popd"].includes(prog)) return null;
+  if (isTestCmd(prog, a) || (!Z_READ.has(prog) && !Z_WRITE.has(prog) && !Z_GIT.has(prog) && TEST_CMD.test(seg)) || (["make", "just", "task"].includes(prog) && /^(test|check)/.test(p.sub)) || (prog === "node" && p.flags.includes("--test")) ||
+    (["node", "python", "python3", "bash", "sh", "deno", "bun"].includes(prog) && p.sub && isTestPath(p.sub))) return "test";
+  if (Z_GIT.has(prog)) return "git"; if (Z_WEB.has(prog)) return "web";
+  const into = /(^|[^0-9&>])>>?\s*(?!&|\/dev\/)["']?[\w./~$-]/.test(seg.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, "''"));
+  if (Z_WRITE.has(prog) || (prog === "sed" && p.flags.some((f) => /^-[a-zA-Z]*i/.test(f) || f.startsWith("--in-place")))) return "edit";
+  if (Z_READ.has(prog) || prog === "echo" || prog === "printf") return into ? "edit" : prog === "echo" || prog === "printf" ? null : "explore";
+  return "run";
+}
+// a whole shell line goes to its weightiest command (`cd x && cargo build && ls` is a build)
+const Z_RANK = { explore: 1, edit: 2, web: 3, git: 4, run: 5, test: 6 }, zCmdMemo = new Map();
+function zoneOfCmd(cmd) {
+  cmd = String(cmd || ""); let z = zCmdMemo.get(cmd); if (z !== undefined) return z; z = null;
+  for (const seg of shSplit(cmd).slice(0, 8)) { const q = zoneOfSeg(seg); if (q && (!z || Z_RANK[q] > Z_RANK[z])) z = q; }
+  if (zCmdMemo.size > 4000) zCmdMemo.clear(); zCmdMemo.set(cmd, z = z || "explore"); return z;
+}
+const zoneOfMcp = (server, name) => /git(hub|lab|ea)|bitbucket/i.test(server) ? "git" : /browser|playwright|puppeteer|chrome|web|fetch|search/i.test(server) ? "web" : "connect";
+// the zone of one tool call; null for what is no work on tools or files (starting an agent, todos, questions to you)
+function zoneOfCall(tool, input) {
+  tool = String(tool || ""); input = input || {}; const f = fileOf(tool, input);
+  if (f) return isTestPath(String(f).replace(/\\/g, "/")) ? "test" : /^(Read|NotebookRead)$/.test(tool) ? "explore" : "edit";
+  if (tool === "Bash") return zoneOfCmd(input.command); if (tool === "Grep" || tool === "Glob" || tool === "LS") return "explore";
+  if (/^Web/.test(tool)) return "web"; if (tool === "Skill" || tool === "ToolSearch") return "connect"; if (/^(KillShell|KillBash|BashOutput)$/.test(tool)) return "run";
+  if (tool.startsWith("mcp__")) { const q = tool.split("__"); return zoneOfMcp(q[1] || "", q[2] || ""); }
+  return null;
+}
+// the zone one use of a node speaks for, and how much it counts: writing a file says more than reading it, only naming it says little.
+// A file used by tests belongs to the tests whatever is done to it. Null: this use says nothing (a folder follows its files).
+function zoneOfUse(key, what, mode) {
+  key = String(key); const kd = key.split(":")[0], rest = key.slice(kd.length + 1);
+  if (kd === "f") return isTestPath(rest) ? ["test", 1] : mode === "r" ? ["explore", 1] : mode === "w" ? ["edit", 3] : [((z) => z === "git" ? "explore" : z)(zoneOfCmd(what)), .3];
+  if (kd === "u" || kd === "web") return ["web", 1]; if (kd === "bo") return ["run", 1]; if (kd === "gh" || kd === "br") return ["git", 1]; if (kd === "find") return ["explore", 1]; if (kd === "skill") return ["connect", 1];
+  if (kd === "mcp") return [zoneOfMcp(rest.split(":")[0], rest), 1]; if (kd === "bg") return [zoneOfCmd(rest), 1]; if (kd === "sh") return [rest === "git" ? "git" : zoneOfCmd(what), 1];
+  return null;
+}
+// Add one use to a node. It moves to another zone only when that zone's (fading) share is clearly ahead, and not again within ZONE_DWELL
+// seconds, so a file that is read and edited in turn settles in Edit and stays there.
+function zoneUse(n, use, ts) {
+  if (!use) return; const [z, w] = use, s = n.zs || (n.zs = {}); for (const k in s) s[k] *= ZONE_KEEP; s[z] = (s[z] || 0) + w;
+  if (!n.zone) { n.zone = z; n.zoneAt = -1e9; return; } if (z === n.zone) return;
+  const cur = s[n.zone] || 0; if (s[z] > cur + Math.min(1, cur) && ts - n.zoneAt >= ZONE_DWELL) { n.zone = z; n.zoneAt = ts; }
+}
+const zoneTouch = (n, what, ts) => { if (n.kind !== "f" && n.kind !== "d") zoneUse(n, zoneOfUse(n.key, what), ts); };   // tools, pages and build outputs: by what was run
+const zoneMark = (n, mode, ts) => { if (n.kind === "f") zoneUse(n, zoneOfUse(n.key, n.what, mode), ts); };               // files: by how they were used
+// A folder sits with most of its files (zones win over folders): its files in other zones keep to their own zone, on a thread to it.
+function hubZone(counts, now) { let best = now && counts[now] ? now : null; for (const [z] of ZONES) if (counts[z] && (!best || counts[z] > counts[best] + (best === now ? 1 : 0))) best = z; return best; }
+// How wide each slice is: nothing while its zone is empty, then in steps of how many nodes it holds (so one more node rarely moves
+// anything), and all of them together a full turn. The turn is chosen so that the slices already there move as little as possible.
+// counts: nodes per zone; prev: the layout before, or null. Returns [{ c, w }]: centre and width in radians, in ZONES order.
+const zoneStep = (n) => n > 0 ? 1 + .46 * Math.floor(Math.sqrt(n) * 1.2) : 0;
+function zoneLayout(counts, prev) {
+  const TAU = 2 * Math.PI, ws = counts.map(zoneStep), used = ws.filter((w) => w > 0).length, sum = ws.reduce((a, b) => a + b, 0); if (!used) return counts.map((_, i) => ({ c: TAU * i / counts.length, w: 0 }));
+  const free = TAU - used * ZONE_MIN, w = ws.map((x) => x > 0 ? ZONE_MIN + free * x / sum : 0), out = []; let at = 0; for (const x of w) { out.push({ c: at + x / 2, w: x }); at += x; }
+  let sx = 0, sy = 0; out.forEach((z, i) => { const p = prev && prev[i], k = p && p.w > .01 && z.w > 0 ? counts[i] : 0; if (k) { sx += k * Math.cos(p.c - z.c); sy += k * Math.sin(p.c - z.c); } });   // the mean turn that brings the slices back to where they were
+  const off = sx || sy ? Math.atan2(sy, sx) : prev ? 0 : -out[0].c - Math.PI / 2; for (const z of out) z.c += off; return out;
+}
+// angles as close as possible to the wanted ones, at least `gap` apart, in the same order round the circle (subagents above the zone they work in)
+function spreadAngles(want, gap) {
+  const TAU = 2 * Math.PI, n = want.length; if (n < 2) return want.slice(); gap = Math.min(gap, TAU / n * .98);
+  const norm = (a) => ((a % TAU) + TAU) % TAU, ord = want.map((a, i) => [norm(a), i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let cut = 0, big = -1; for (let k = 0; k < n; k++) { const g = norm(ord[(k + 1) % n][0] - ord[k][0]) || (k === n - 1 ? TAU : 0); if (g > big + 1e-9) { big = g; cut = (k + 1) % n; } }   // open the circle at its widest gap
+  const seq = ord.slice(cut).concat(ord.slice(0, cut)), a = []; seq.forEach(([x], k) => { a[k] = k ? a[k - 1] + norm(x - a[k - 1]) : x; });
+  const want2 = a.slice(), groups = []; for (let k = 0; k < n; k++) { let g = { from: k, n: 1, at: want2[k] }; while (groups.length) { const p = groups[groups.length - 1]; if (p.at + gap * p.n <= g.at) break; groups.pop(); const N = p.n + g.n; g = { from: p.from, n: N, at: (p.at * p.n + (g.at - gap * p.n) * g.n) / N }; } groups.push(g); }
+  const out = []; for (const g of groups) for (let k = 0; k < g.n; k++) out[seq[g.from + k][1]] = norm(g.at + gap * k); return out;
+}
+// what a tool call is doing, in words: "reading model.rs", "cargo test", "searching rotate"
+function callSay(t, input) {
+  input = input || {}; const f = fileOf(t, input), verb = { Read: "reading", NotebookRead: "reading", Edit: "editing", MultiEdit: "editing", NotebookEdit: "editing", Write: "writing" }[t]; if (verb) return oneLine(`${verb} ${f ? base(f) : "a file"}`, 60);
+  if (t === "Bash") { let best = "", rank = -1; for (const seg of shSplit(input.command).slice(0, 8)) { const q = zoneOfSeg(seg), k = q ? Z_RANK[q] : 0; if (k > rank) { rank = k; best = seg; } } return oneLine(best || "shell", 60); }   // of a long line, the command that says what it is for
+  if (t === "Grep" || t === "Glob") return oneLine(`searching ${input.pattern || ""}`, 60); if (t === "WebSearch") return oneLine(`searching web: ${input.query || ""}`, 60); if (t === "WebFetch") return oneLine(`fetching ${String(input.url || "").replace(/^[a-z]+:\/\//i, "").split(/[/?#]/)[0]}`, 60);
+  if (t === "Skill") return oneLine(`loading skill ${input.skill || input.name || ""}`, 60); if (t === "Agent" || t === "Task") return oneLine(`starting: ${input.description || input.subagent_type || "a subagent"}`, 60); if (t === "AskUserQuestion") return "asking you"; if (t === "TodoWrite" || t === "TaskCreate" || t === "TaskUpdate") return "updating todos";
+  if (t.startsWith("mcp__")) { const q = t.split("__"); return oneLine(`${q[1]}: ${q.slice(2).join(" ")}`.replace(/_/g, " "), 60); } return t || "a tool";
+}
+const callText = (c) => c.say || c.tool;
+// subagents are numbered in the order they started: the number on a node, in its tag and in the panels is the same one
+function agentNo(S, id) {
+  if (!S.agNos || S.agNos.n !== S.agents.size) { const m = S.agNos = new Map(); [...S.agents.values()].filter((a) => a.id !== "main" && !String(a.id).startsWith("q:")).sort((a, b) => a.started - b.started || a.color - b.color).forEach((a, i) => m.set(a.id, i + 1)); m.n = S.agents.size; }
+  return S.agNos.get(id) || 0;
+}
+// what one agent is doing at a moment: its state, the words for it, how long it has, and its number and calls so far
+const AGENT_HOLD = 1.2;   // a call that ended this recently is still shown, so quick calls can be read
+function agentState(S, id, t) {
+  const a = S.agents.get(id), out = { id, n: agentNo(S, id), kind: a ? a.kind : "agent", task: a ? a.task || "" : "", state: "thinking", text: "thinking", secs: 0, calls: 0, call: null }; if (!a) return out;
+  out.calls = [...a.tools.values()].reduce((x, y) => x + y, 0); let open = null, last = null; for (let i = S.calls.length - 1, k = 0; i >= 0 && k < 1500; i--, k++) { const c = S.calls[i]; if (c.ag !== id || c.start > t) continue; if (!last) last = c; if (c.end == null || c.end > t) { open = c; break; } if (t - c.start > 900) break; }
+  const over = a.ended != null && a.ended <= t && (a.status === "done" || a.status === "failed");
+  if (over) { out.state = a.status === "failed" ? "failed" : "done"; out.secs = a.ended - (a.started || a.ended); out.text = `${out.state} · ${out.calls} call${out.calls === 1 ? "" : "s"}`; out.ago = t - a.ended; return out; }
+  if (a.status === "failed") { out.state = "failed"; out.text = "failed"; return out; }
+  const wait = S.waits.find((w) => w.start <= t && (w.end == null || w.end > t) && (w.ag || "main") === id);
+  if (wait) { out.state = "waiting"; out.text = "waiting on you"; out.secs = t - wait.start; out.call = open; return out; }
+  const c = open || (last && t - last.end < AGENT_HOLD ? last : null);
+  if (c) { const own = c.tool === "Agent" || c.tool === "Task"; out.state = own ? "waiting" : "working"; out.text = callText(c); if (own) { const k = S.calls.filter((x) => x.ag === id && (x.tool === "Agent" || x.tool === "Task") && x.start <= t && (x.end == null || x.end > t)).length; out.text = `waiting for ${Math.max(1, k)} subagent${k > 1 ? "s" : ""}`; } out.secs = (open ? t : c.end) - c.start; out.call = c; out.open = !!open; return out; }
+  out.secs = Math.max(0, t - Math.max(a.started || t, last ? last.end ?? last.start : 0)); return out;
+}
+const clockStr = (s) => s < 60 ? Math.floor(s) + "s" : mmss(s);
+// ---- zoom: a view is { z, x, y }: a point p of the unzoomed picture is drawn at centre + (p - centre) * z + (x, y) ----
+const ZOOM_MIN = .7, ZOOM_MAX = 9;
+const zoomPt = (v, cx, cy, x, y) => [cx + (x - cx) * v.z + v.x, cy + (y - cy) * v.z + v.y];
+// keep the picture on screen: the middle of the stage never leaves the graph (half its size: hw, hh)
+const zoomClamp = (v, hw, hh) => { const z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, v.z)), mx = hw * Math.max(.15, z - .35), my = hh * Math.max(.15, z - .35); return { z, x: Math.max(-mx, Math.min(mx, v.x)), y: Math.max(-my, Math.min(my, v.y)) }; };
+// zoom by k around the point (px, py), which stays where it is
+const zoomAt = (v, cx, cy, px, py, k, hw, hh) => { const z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, v.z * k)), q = z / v.z; return zoomClamp({ z, x: px - cx - (px - cx - v.x) * q, y: py - cy - (py - cy - v.y) * q }, hw, hh); };
+// the drawn thing under a tap: hits are [x, y, layer, node, reach, extra] in screen pixels; the nearest one within reach
+const hitAt = (hits, x, y, slop = 20) => { let best = null, bd = 1e9; for (const h of hits) { const d = Math.hypot(h[0] - x, h[1] - y); if (d < Math.max(slop, h[4] || 0) && d < bd) { bd = d; best = h; } } return best; };
+// ==== END ZONES ====
+
+
 // ---------- data ----------
 const sessions = new Map();
 let state = null, current = null, since = 0, key = "", diffOn = false, diffSince = 0;
@@ -1321,7 +1516,7 @@ function checkPrompts() {
 let pickLive = false;
 function stateOf(s) {
   if (s.dirty || !s.state) {
-    s.dirty = false; s.state = build(s); s.samples = s.state.samples;
+    s.dirty = false; s.state = build(s); s.state.vx = null; s.samples = s.state.samples;
     s.goalText = s.state.goals.length ? s.state.goals[s.state.goals.length - 1].prompt : "";
     s.changed = true;
   }
@@ -1382,6 +1577,9 @@ function renderChat(S, now) {
 // ---------- panels ----------
 function setDiff(on) { diffOn = on; diffSince = performance.now(); $("diff").classList.toggle("on", on); }
 
+// agents have a colour of their own only in the classic look; in the zoned one the number they carry in the graph tells them apart
+const agRGB = (S, id) => webOn ? INK : PALETTE[(S.agents.get(id)?.color ?? 0) % 8], agNo = (S, id) => webOn && id !== "main" && agentNo(S, id) ? agentNo(S, id) + " " : "";
+const tickRGB = (k) => webOn ? (k === "file" || k === "read" ? LAYER_COL.files : k === "agent" ? LAYER_COL.claude : k === "other" ? INK_DIM : LAYER_COL.tools) : TICK_RGB[k];
 function renderPanels() {
   const S = state; if (!S) return;
   const now = Date.now() / 1000 - LAG;
@@ -1432,8 +1630,8 @@ function renderPanels() {
   $("model").innerHTML = S.mainModel ? `<b>${esc(shortModel(S.mainModel))}${S.effort ? " · " + esc(S.effort) : ""}</b>&nbsp; ` : "";
   $("git").textContent = S.git ? `⎇ ${S.git.branch} · ${S.git.dirty ? S.git.dirty + " uncommitted" : "clean"}${S.git.pr ? " · PR #" + S.git.pr : ""}` : "";
   const rows = [...S.usage.entries()].sort((a, b) => b[1].cost - a[1].cost);
-  const label = (id) => id === "main" ? "main" : `${S.agents.get(id)?.kind || "agent"}`;
-  const colorOf = (id) => PALETTE[(S.agents.get(id)?.color ?? 0) % 8];
+  const label = (id) => id === "main" ? "main" : agNo(S, id) + `${S.agents.get(id)?.kind || "agent"}`;
+  const colorOf = (id) => agRGB(S, id);
   const sum = rows.reduce((t, [, u]) => ({ input: t.input + u.input, output: t.output + u.output, cached: t.cached + u.cached, cost: t.cost + u.cost }), { input: 0, output: 0, cached: 0, cost: 0 });
   $("tokens").innerHTML = rows.length
     ? `<tr><th>agent</th><th>in</th><th>out</th><th>cached</th><th>usd</th></tr>` +
@@ -1486,7 +1684,7 @@ function renderPanels() {
 function renderTicker(S) {
   const hits = searchQ ? searchHits(S, searchQ) : null, rows = (hits ? hits.ticker : S.ticker).slice(-30).reverse();
   const html = rows.map((t) => {
-    const c = PALETTE[(S.agents.get(t.ag)?.color ?? 0) % 8];
+    const c = agRGB(S, t.ag);
     return `<div class="tick">${esc(new Date(t.ts * 1000).toLocaleTimeString())} <b style="color:rgb(${c})">${markQ(t.label, hits && hits.q)}</b> → ${markQ(t.what, hits && hits.q)}</div>`;
   }).join("") || (hits ? '<div class="muted">nothing matches</div>' : "");
   const el = $("ticker"); if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
@@ -1508,7 +1706,7 @@ function renderTimeline(S, now) {
   if (!tl || !tl.ticks.length && tl.done) { el.hidden = true; $("tlcap").textContent = ""; return; }
   el.hidden = false; const pct = (x) => (x * 100).toFixed(2) + "%";
   const html = tl.gaps.filter((g) => g.kind === "wait").map((g) => `<u style="left:${pct(g.x0)};width:${pct(g.x1 - g.x0)}"></u>`).join("") +
-    tl.ticks.map((k) => `<i class="${k.running ? "run" : ""}${selTick && selTick.ts === k.ts && selTick.tool === k.tool ? " sel" : ""}" style="left:${pct(k.x0)};width:${pct(Math.max(0, k.x1 - k.x0))};background:${k.fail ? "var(--red)" : rgbCss(TICK_RGB[k.kind])}"></i>`).join("");
+    tl.ticks.map((k) => `<i class="${webOn && !k.fail ? "k" + k.kind + " " : ""}${k.running ? "run" : ""}${selTick && selTick.ts === k.ts && selTick.tool === k.tool ? " sel" : ""}" style="left:${pct(k.x0)};width:${pct(Math.max(0, k.x1 - k.x0))};background:${k.fail ? "var(--red)" : rgbCss(tickRGB(k.kind))}"></i>`).join("");
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
   const waited = tl.gaps.filter((g) => g.kind === "wait").reduce((x, g) => x + (g.x1 - g.x0), 0) * (tl.t1 - tl.t0);
   $("tlcap").textContent = selTick ? `${selTick.tool} ${hhmmss(selTick.ts)} · ${secsStr(selTick.secs)}${selTick.fail ? " · failed" : ""} · ${oneLine(selTick.what, 60)} — replaying (Live to return)`
@@ -1547,7 +1745,7 @@ function renderCostSplit(S) {
   const html = !c.tools.length ? '<span class="muted">No model calls yet.</span>' :
     '<table><tr><th>tool</th><th>calls</th><th>usd</th></tr>' + top.map((t) => `<tr><td>${esc(t.name)}</td><td>${t.calls || ""}</td><td>~${money(t.usd)}</td></tr>`).join("") +
     (rest.length ? `<tr class="muted"><td>+${rest.length} more</td><td></td><td>~${money(ru)}</td></tr>` : "") + "</table>" +
-    (c.agents.length > 1 ? '<table style="margin-top:6px"><tr><th>agent</th><th>share</th><th>usd</th></tr>' + c.agents.slice(0, 8).map((a) => `<tr><td style="color:rgb(${PALETTE[(S.agents.get(a.id)?.color ?? 0) % 8]})">${esc(a.label)}</td><td>${c.total ? Math.round(a.usd / c.total * 100) : 0}%</td><td>${money(a.usd)}</td></tr>`).join("") + "</table>" : "") +
+    (c.agents.length > 1 ? '<table style="margin-top:6px"><tr><th>agent</th><th>share</th><th>usd</th></tr>' + c.agents.slice(0, 8).map((a) => `<tr><td style="color:rgb(${agRGB(S, a.id)})">${esc(agNo(S, a.id) + a.label)}</td><td>${c.total ? Math.round(a.usd / c.total * 100) : 0}%</td><td>${money(a.usd)}</td></tr>`).join("") + "</table>" : "") +
     '<div class="muted" style="font-size:10.5px;margin-top:4px">a model call’s cost is split over the tool calls it asked for</div>';
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
 }
@@ -1557,7 +1755,7 @@ const canNotify = () => typeof Notification !== "undefined";
 function renderAttention(S) {
   const nowReal = Date.now() / 1000, mine = attentionOf(S, nowReal), el = $("attn"), all = [];
   const html = mine.map((a) => `<div class="att"><span class="tag ${a.kind}">${a.kind === "wait" ? "WAITING" : a.kind === "limit" ? "LIMIT" : "FAILS"}</span>${esc(a.text)}</div>`).join("");
-  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } { const b = $("workn"); b.hidden = !mine.length; b.textContent = String(mine.length); }
   for (const s of sessions.values()) if (s.state && (s.id === current || isLive(s))) for (const a of attentionOf(s.state, nowReal)) all.push([s, a]);
   const title = all.length ? `(${all.length}) ${all[0][1].kind === "wait" ? "waiting" : all[0][1].kind === "limit" ? "limit" : "failing"} · claude-brain` : "claude-brain";
   if (document.title !== title) document.title = title;
@@ -1660,6 +1858,7 @@ function seedAux(S, set, n) {
 }
 // first spot, seeded from the node's name: near its kind's direction, loosely spread, away from the others
 function seedNode(S, set, n) {
+  if (webOn) return;   // the zones place their own nodes (stepZones)
   if (isFileNode(n.key) && !n.key.startsWith("f:")) return seedAux(S, set, n);
   if (!isFileNode(n.key)) {   // tools: a tight clump per type near the centre of the layer; they stay put
     let p = S.phys.get(n.key);
@@ -1870,12 +2069,13 @@ function sessionActivity(S, t) {
   const main = S.clusters.find((c) => c.agent === "main");
   return Math.min(1, s / 3 * 1.6 + (main ? S.act(main, t) * .6 : 0));
 }
-const EMPTY = { layers: { sets: [0, 1, 2, 3].map(() => ({ nodes: [], folded: new Set(), more: { count: 0, lastTs: 0, level: 0, lt: 0 } })), subs: [], pulses: [], links: new Map(), trail: [], leads: [], traces: [], sats: [] }, agents: new Map(), clusters: [], flashes: [], penHue: 200, act: () => 0, think: [], cache: [], msgs: [] };
+const EMPTY = { calls: [], waits: [], layers: { sets: [0, 1, 2, 3].map(() => ({ nodes: [], folded: new Set(), more: { count: 0, lastTs: 0, level: 0, lt: 0 } })), subs: [], pulses: [], links: new Map(), trail: [], leads: [], traces: [], sats: [] }, agents: new Map(), clusters: [], flashes: [], penHue: 200, act: () => 0, think: [], cache: [], msgs: [] };
 
 // One session's prism inside rectangle R. Subtler than the PC view: thin lines, few labels.
 function drawPrism(S, R, o) {
   const t = curT = o.t ?? Date.now() / 1000 - LAG, L = S.layers, W = R.w, H = R.h, aspect = W / H, lit = o.lit ?? 1, compact = !!o.compact;
-  const P = (p) => { const s = project(p, o.angle, aspect); return [R.x + s[0] * W, R.y + (1 - s[1]) * H, s[2]]; };
+  const zm = !compact && (view.z !== 1 || view.x || view.y) ? view : null;   // zoom 1 draws exactly what it always did
+  const P = (p) => { const s = project(p, o.angle, aspect), x = R.x + s[0] * W, y = R.y + (1 - s[1]) * H; return zm ? [...zoomPt(zm, R.x + W / 2, R.y + H / 2, x, y), s[2]] : [x, y, s[2]]; };
   const line = (p, q) => { ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); };
   const k0 = .4 + .6 * lit;
   let [fr, fg, fb] = hsv(phosphor(S.penHue), .75, .95);
@@ -2140,11 +2340,326 @@ function drawPrism(S, R, o) {
   for (const [p, tag, c, fade] of tags.slice(-(W < 520 ? 3 : 8))) put(tag, p[0], p[1] - 8, hotMix(c, .4), (.3 + .45 * fade) * calm, false);
 }
 
+// ==== THE ZONED WEB: the default look. PR #9's prism above is the "classic" look; both draw the same state (build()) ====
+// One colour per layer and no other hue: activity, depth and age change only how bright a node is. Everything else is told by place
+// (zones), by words and by marks: a ring is a folder or something waiting, a cross a failure, an underline a file that was edited.
+const LAYER_COL = { claude: [51, 214, 166], tools: [235, 154, 53], files: [205, 164, 251], you: [72, 128, 246] };   // checked for colour-blind readers: no two are alike
+const INK = [205, 228, 212], WEB_BG = [6, 9, 7], INK_DIM = [134, 163, 143];
+const layerColOf = (l, key) => l === 0 ? LAYER_COL.claude : l === 1 ? (isFileNode(key) ? LAYER_COL.files : LAYER_COL.tools) : LAYER_COL.you;
+const refCol = (r, S) => r[0] === "c" || r[0] === "p" || r[0] === "o" || r[0] === "s" ? LAYER_COL.claude : r[0] === "y" || r[0] === "u" ? LAYER_COL.you : r[0] === "t" ? layerColOf(1, r[1].split("|")[0]) : layerColOf(r[1], S.layers.sets[r[1]]?.nodes[r[2]]?.key ?? "");
+const WY = { c: .92, t: .36, f: -.15, y: -.86 }, WEB_TILT = .5, WEB_SPIN = .045;   // heights of the four layers; the resting tilt; the slow turn (radians a second)
+const WEB_SEP = IS_PHONE ? .115 : .1, Z_GAP = .035, BANDS = [[.27, .74], [.24, .88]];   // room between nodes, half the gap between slices, and the inner and outer edge of a slice (tools, files)
+const hexR = (th) => { const q = Math.PI / 3, a = ((th % q) + q) % q; return .8660254 / Math.cos(a - q / 2); };   // the prism's outline at an angle
+const calmMotion = (() => { try { return window.matchMedia("(prefers-reduced-motion: reduce)"); } catch (e) { return { matches: false }; } })();
+const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+let view = { z: 1, x: 0, y: 0 }, webBox = { cx: 0, cy: 0, hw: 1, hh: 1 };   // the zoom, and the unzoomed graph's middle and half size on the canvas
+
+// what the drawing looks up every frame, worked out once per build: nodes by key, each zone's nodes and calls, each agent's calls, satellites by parent
+function webIndex(S) {
+  if (S.vx) return S.vx;
+  const L = S.layers, mid = L.sets[1].nodes, by = new Map(), X = S.vx = { mid, by, placed: false, zones: ZONES.map(() => ({ files: 0, tools: 0, calls: [] })), callsOf: new Map(), sats: [], groups: [], recent: [], links: [], trail: [], traces: [], hubs: [] };
+  for (const l of [3, 2, 1]) for (const n of L.sets[l].nodes) by.set(n.key, n);
+  for (const c of S.calls) { let q = X.callsOf.get(c.ag); if (!q) X.callsOf.set(c.ag, q = []); q.push(c); if (c.z) X.zones[ZONE_IX[c.z]].calls.push(c); }
+  const top = new Map(); for (const x of L.sats) { const n = by.get(x.tool); if (!n || x.slot == null) continue; const SG = satGroup(x.tool), g = Math.floor(x.slot / SG); X.sats.push({ x, n, g, a: (x.slot % SG) * 2 * Math.PI / SG + 6.2832 * satPhase(x.tool) + g * .7, spin: satPhase(x.tool) > .5 ? 1 : -1, sp: null }); if (g > (top.get(n) || 0)) top.set(n, g); }
+  X.satBy = new Map(X.sats.map((q) => [q.x.key, q])); for (const [n, g] of top) for (let k = 1; k <= g; k++) X.groups.push([n, k]);
+  X.recent = mid.filter((n) => n.via).sort((a, b) => b.lastTs - a.lastTs).slice(0, 40);
+  X.links = [...L.links.values()].map((k) => [by.get(k.a), by.get(k.b), k]).filter((q) => q[0] && q[1]).slice(-200);
+  X.trail = L.trail.map((k) => by.get(k)).filter(Boolean); X.traces = L.traces.map((k) => [by.get(k.from), by.get(k.to), k]).filter((q) => q[0] && q[1]);
+  X.hubs = mid.filter((n) => n.kind === "d").sort((a, b) => b.key.length - a.key.length);
+  return X;
+}
+// ---- where the middle layers' nodes sit: every node has a home in its zone's slice, kept as (across the slice, distance from the middle), so it
+// moves along when a slice widens. Homes are worked out only when something new arrives; the drawing glides to them. ----
+const webState = (S) => S.phys.web || (S.phys.web = { t: 0, pos: new Map(), at: null, tgt: null, hub: new Map(), anch: new Map(), ag: new Map() });
+const zoneXZ = (T, u, r) => { const th = T.c + u * Math.max(.02, T.w / 2 - Z_GAP), q = Math.min(r, hexR(th) - .065); return [q * Math.cos(th), q * Math.sin(th)]; };
+function xzZone(T, x, z, band) {   // back from a place on the plane to a home in the slice, kept inside it
+  const r = Math.max(band[0], Math.min(band[1], Math.hypot(x, z))), hw = Math.max(.02, T.w / 2 - Z_GAP - .05 / r), u = wrapA(Math.atan2(z, x) - T.c) / Math.max(.02, T.w / 2 - Z_GAP), lim = Math.max(0, hw / Math.max(.02, T.w / 2 - Z_GAP)); return [Math.max(-lim, Math.min(lim, u)), r];
+}
+class Grid { constructor(cell) { this.c = cell; this.m = new Map(); } k(x, z) { return (Math.floor(x / this.c) + 512) * 1024 + Math.floor(z / this.c) + 512; }
+  add(q) { const k = this.k(q[0], q[1]); let a = this.m.get(k); if (!a) this.m.set(k, a = []); a.push(q); }
+  near(x, z, f) { const i = Math.floor(x / this.c) + 512, j = Math.floor(z / this.c) + 512; for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const q = this.m.get(a * 1024 + b); if (q) for (const o of q) f(o); } }
+  room(x, z) { let d = this.c * this.c; this.near(x, z, (o) => { const e = (o[0] - x) ** 2 + (o[1] - z) ** 2; if (e < d) d = e; }); return Math.sqrt(d); } }
+const webGroup = (n) => n.kind === "f" ? "f:" + n.key.slice(2, Math.max(2, n.key.lastIndexOf("/"))) : n.kind === "d" ? "f:" + n.key.slice(2) : n.kind === "u" ? "u:" + n.key.slice(2).split("/")[0] : n.kind;
+function placeWeb(S, X, W) {
+  // folders follow their files; then each zone is counted and the slices are laid out
+  const inside = new Map(); for (const h of X.hubs) { const c = {}; for (const k of h.members || []) { const m = X.by.get(k); if (!m) continue; if (m.kind === "d") { const q = inside.get(m.key) || {}; for (const z in q) c[z] = (c[z] || 0) + q[z]; } else if (m.zone) c[m.zone] = (c[m.zone] || 0) + 1; } inside.set(h.key, c); h.zone = hubZone(c, W.hub.get(h.key)) || "explore"; W.hub.set(h.key, h.zone); }
+  const counts = ZONES.map(() => 0), pools = new Map(); for (const z of X.zones) z.files = z.tools = 0;
+  for (const n of X.mid) { const z = ZONE_IX[n.zone] ?? 0, pl = isFileNode(n.key) ? 1 : 0, k = z * 2 + pl; counts[z]++; X.zones[z][pl ? "files" : "tools"]++; let q = pools.get(k); if (!q) pools.set(k, q = []); q.push(n); }
+  const before = W.tgt; W.tgt = zoneLayout(counts, W.tgt); if (!W.at) W.at = W.tgt.map((z) => ({ ...z }));
+  const moved = !before || W.tgt.some((z, i) => Math.abs(z.w - before[i].w) > 1e-6 || Math.abs(wrapA(z.c - before[i].c)) > 1e-6);
+  for (const [k, list] of pools) {
+    const z = k >> 1, pl = k & 1, T = W.tgt[z], band = BANDS[pl], area = Math.max(.02, (T.w - 2 * Z_GAP) * (band[1] ** 2 - band[0] ** 2) / 2), sep = Math.min(WEB_SEP, .84 * Math.sqrt(area / list.length)), grid = new Grid(Math.max(.02, sep)), fresh = [];
+    for (const n of list) { const p = W.pos.get(n.key); if (p && p.zone === z) { n.wp = p; const [x, y] = zoneXZ(T, p.u, p.r); grid.add([x, y, p]); } else fresh.push(n); }
+    fresh.sort((a, b) => (a.kind === "d" ? 0 : 1) - (b.kind === "d" ? 0 : 1) || a.key.length - b.key.length);
+    for (const n of fresh) {
+      const h = fnv(n.key), g = k + "|" + webGroup(n); let A = W.anch.get(g);
+      if (!A) { let far = -1; const o = Number(fnv(g) % 997n), mine = [...W.anch].filter(([q]) => q.startsWith(k + "|")).map(([, a]) => zoneXZ(T, a[0], a[1]));   // a new folder (or type of tool) opens the emptiest spot of the slice
+        for (let c = 0; c < 26; c++) { const u = (((o + c) * .7548776662) % 1 * 2 - 1) * .82, r = Math.sqrt(band[0] ** 2 + (band[1] ** 2 - band[0] ** 2) * (((o + c) * .5698402911) % 1)), [x, y] = zoneXZ(T, u, r); let d = 9; for (const a of mine) d = Math.min(d, Math.hypot(a[0] - x, a[1] - y)); d = Math.min(d, .6) + Math.min(grid.room(x, y), sep) * 2; if (d > far + 1e-9) { far = d; A = [u, r]; } }
+        W.anch.set(g, A); }
+      const [ax, ay] = zoneXZ(T, A[0], A[1]), a0 = unit(h, 5) * .8; let best = null, room = -1;   // the folder in the middle, its files round it like the seeds of a sunflower
+      for (let c = n.kind === "d" ? 0 : 1; c < 90; c++) { const d = sep * .96 * Math.sqrt(c), q = xzZone(T, ax + d * Math.cos(a0 + c * 2.399963), ay + d * Math.sin(a0 + c * 2.399963), band), [x, y] = zoneXZ(T, q[0], q[1]), e = grid.room(x, y); if (e > room) { room = e; best = [q[0], q[1], x, y]; } if (room >= sep * .93) break; }
+      let p = W.pos.get(n.key); if (!p) { p = { x: best[2], z: best[3], h: isFileNode(n.key) ? hOff(n.key) * .35 : (unit(h, 31) - .5) * .09, seen: false }; W.pos.set(n.key, p); }
+      p.u = best[0]; p.r = best[1]; p.zone = z; n.wp = p; grid.add([best[2], best[3], p]); }
+    for (const n of list) n.wp.sep = sep; if (fresh.length || moved) relaxWeb(S, list, T, band, sep);
+  }
+}
+// nudge the homes of one slice apart until none touch; files used together in a turn are drawn a little closer while that happens
+function relaxWeb(S, list, T, band, sep) {
+  const n = list.length, P = list.map((m) => zoneXZ(T, m.wp.u, m.wp.r)), ix = new Map(list.map((m, i) => [m.key, i])), pull = [];
+  if (n < 400) for (const q of S.layers.pairs.values()) { const a = ix.get(q.a), b = ix.get(q.b); if (a !== undefined && b !== undefined && q.n > 1) pull.push([a, b, Math.min(1, q.n / 4)]); }
+  for (let it = 0; it < 26; it++) {
+    const g = new Grid(Math.max(.02, sep)); P.forEach((p, i) => g.add([p[0], p[1], i])); let most = 0; const D = P.map(() => [0, 0]);
+    if (it < 8) for (const [a, b, w] of pull) { const dx = P[b][0] - P[a][0], dz = P[b][1] - P[a][1], d = Math.hypot(dx, dz); if (d > sep * 1.3) { const m = .012 * w; D[a][0] += dx * m; D[a][1] += dz * m; D[b][0] -= dx * m; D[b][1] -= dz * m; } }
+    for (let i = 0; i < n; i++) { const [x, z] = P[i]; g.near(x, z, (o) => { if (o[2] === i) return; let dx = x - o[0], dz = z - o[1], d = Math.hypot(dx, dz); if (d >= sep) return; if (d < 1e-6) { dx = Math.cos(i * 2.4); dz = Math.sin(i * 2.4); d = 1; } const m = (sep - Math.min(d, sep)) * .42 / d; D[i][0] += dx * m; D[i][1] += dz * m; }); }
+    for (let i = 0; i < n; i++) { const w = list[i].wp, q = xzZone(T, P[i][0] + D[i][0], P[i][1] + D[i][1], band), nx = zoneXZ(T, q[0], q[1]); most = Math.max(most, Math.abs(nx[0] - P[i][0]) + Math.abs(nx[1] - P[i][1])); P[i] = nx; w.u = q[0]; w.r = q[1]; }
+    if (most < .003) break;
+  }
+}
+// one step: slices and nodes glide to their places, and subagents to the zone they work in
+function stepZones(S, t) {
+  const X = webIndex(S), W = webState(S), wall = Date.now() / 1000, dt = W.t ? Math.min(.25, Math.max(0, wall - W.t)) : 0; W.t = wall;
+  if (!X.placed) { X.placed = true; placeWeb(S, X, W); }
+  const ks = 1 - Math.exp(-dt / 1.6); W.at.forEach((z, i) => { const g = W.tgt[i]; z.c += wrapA(g.c - z.c) * ks; z.w += (g.w - z.w) * ks; });
+  const kn = 1 - Math.exp(-dt / .7), cap = .7 * dt;
+  for (const n of X.mid) { const p = n.wp; if (!p) continue; const [x, z] = zoneXZ(W.at[p.zone], p.u, p.r); if (!p.seen) { p.seen = true; p.x = x; p.z = z; continue; } let dx = (x - p.x) * kn, dz = (z - p.z) * kn; const d = Math.hypot(dx, dz); if (d > cap && d > 0) { dx *= cap / d; dz *= cap / d; } p.x += dx; p.z += dz; }
+  stepAgents(S, X, W, t, dt);
+}
+const AGENT_DONE = 20;   // seconds a finished subagent keeps its place and its tag before it steps back to the small inner ring
+function stepAgents(S, X, W, t, dt) {
+  const list = []; for (const s of S.layers.subs) { const a = S.agents.get(s.id); if (!a || s.started > t + .5) continue; const st = agentState(S, s.id, t, X.callsOf.get(s.id) || []); let q = W.ag.get(s.id); if (!q) W.ag.set(s.id, q = { zone: null, votes: {}, a: null, r: .5 }); q.st = st; q.id = s.id;
+    q.old = (st.state === "done" || st.state === "failed") && (st.ago ?? 0) > AGENT_DONE; list.push(q);
+    const votes = {}; let k = 0; for (const c of (X.callsOf.get(s.id) || []).slice(-24).reverse()) { if (c.start > t || !c.z) continue; votes[c.z] = (votes[c.z] || 0) + 1; if (++k >= 6) break; } q.zone = hubZone(votes, q.zone) || q.zone; }
+  const live = list.filter((q) => !q.old), old = list.filter((q) => q.old), gap = Math.min(.5, 2 * Math.PI / Math.max(1, live.length)); live.sort((a, b) => a.st.n - b.st.n);
+  const want = live.map((q) => q.zone ? W.at[ZONE_IX[q.zone]].c : q.a ?? q.st.n * 2.399963), at = spreadAngles(want, gap); live.forEach((q, i) => { q.ta = at[i]; q.tr = .68; });
+  if (live.length > 9) live.slice().sort((a, b) => a.ta - b.ta).forEach((q, i) => { q.tr = i % 2 ? .8 : .56; });
+  old.forEach((q, i) => { q.ta = q.a ?? i; q.tr = .36; }); const oa = spreadAngles(old.map((q) => q.ta), 2 * Math.PI / Math.max(12, old.length)); old.forEach((q, i) => { q.ta = oa[i]; });
+  const k = 1 - Math.exp(-dt / .8); for (const q of list) { if (q.a == null) { q.a = q.ta; q.r = .3; } const d = wrapA(q.ta - q.a) * k, m = 1.1 * dt; q.a += Math.max(-m, Math.min(m, d)); q.r += (q.tr - q.r) * k; }
+  X.ags = list;
+}
+// how busy a zone is at a moment: calls running now, and a glow that fades over a few seconds after the last one
+function zoneNow(S, X, i, t) {
+  const cs = X.zones[i].calls, stop = Math.min(S.endedAt ?? 1e18, S.stoppedAt ?? 1e18); let run = 0, last = -1e9; const who = new Set();
+  for (let k = cs.length - 1, m = 0; k >= 0 && m < 80; k--, m++) { const c = cs[k]; if (c.start > t) continue; const end = c.end ?? (S.agents.get(c.ag)?.ended ?? (stop > c.start && stop < 1e17 ? stop : null)); if ((end == null || end > t) && t - c.start < 3600) { run++; who.add(c.ag); last = t; } else if (end != null) last = Math.max(last, Math.min(end, t)); }
+  return { run, who, last, act: run ? 1 : Math.pow(.5, Math.max(0, t - last) / 3.5) };
+}
+
+// ---- drawing ----
+// lines are gathered by colour and brightness and stroked together: hundreds of faint threads cost a few strokes
+const webLines = new Map();
+function wline(p, q, col, a, w = .7) { if (a < .004) return; const b = Math.min(63, Math.max(1, Math.round(a * 100))), k = w * 1000 + b * 8 + (col === INK ? 0 : col === LAYER_COL.claude ? 1 : col === LAYER_COL.tools ? 2 : col === LAYER_COL.files ? 3 : 4); let g = webLines.get(k); if (!g) webLines.set(k, g = { col, a: b / 100, w, d: [] }); g.d.push(p[0], p[1], q[0], q[1]); }
+function wflush() { for (const g of webLines.values()) { const d = g.d; if (!d.length) continue; ctx.strokeStyle = rgba(g.col, g.a); ctx.lineWidth = g.w; ctx.beginPath(); for (let i = 0; i < d.length; i += 4) { ctx.moveTo(d[i], d[i + 1]); ctx.lineTo(d[i + 2], d[i + 3]); } ctx.stroke(); d.length = 0; } if (webLines.size > 300) webLines.clear(); }
+// a node is one small picture per layer colour (disc, ring or glow), drawn as bright as it should be
+const webSprites = new Map();
+function wsprite(kind, col) {
+  const k = kind + col.join(); let c = webSprites.get(k); if (c) return c; c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), f = `rgb(${col})`;
+  if (kind === "glow") { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, rgba(col, .75)); r.addColorStop(.35, rgba(col, .28)); r.addColorStop(1, rgba(col, 0)); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }
+  else { g.fillStyle = `rgb(${WEB_BG})`; g.beginPath(); g.arc(32, 32, 31, 0, 7); g.fill(); if (kind === "disc") { g.fillStyle = f; g.beginPath(); g.arc(32, 32, 24, 0, 7); g.fill(); } else { g.strokeStyle = f; g.lineWidth = 9; g.beginPath(); g.arc(32, 32, 20, 0, 7); g.stroke(); } }   // the dark edge keeps touching nodes apart
+  webSprites.set(k, c); return c;
+}
+const wdraw = (kind, col, x, y, r, a) => { if (a < .01) return; const q = kind === "glow" ? r : r * 32 / 24; ctx.globalAlpha = Math.min(1, a); ctx.drawImage(wsprite(kind, col), x - q, y - q, 2 * q, 2 * q); ctx.globalAlpha = 1; };
+const wring = (x, y, r, col, a, w = 1) => { ctx.strokeStyle = rgba(col, a); ctx.lineWidth = w; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); };
+const wcross = (x, y, r, col, a, w = 1.4) => { ctx.strokeStyle = rgba(col, a); ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke(); };
+// a route as this look draws it: a folder in another zone than its file is not on the way
+const webRoute = (S, pl) => pl._wr || (pl._wr = ((ns) => ns.filter((r, k) => { if (!k || k === ns.length - 1 || r[0] !== "n" || r[1] !== 1) return true; const n = S.layers.sets[1].nodes[r[2]]; if (!n || n.kind !== "d") return true; const z = ns[k + 1], f = z[0] === "n" ? S.layers.sets[z[1]].nodes[z[2]] : null, b = ns[k - 1], g = b[0] === "n" ? S.layers.sets[b[1]].nodes[b[2]] : null; return ![f, g].some((m) => m && m.kind === "f" && m.zone !== n.zone); }))(routeOf(pl)));
+// what a node was last used for, without repeating its own name
+const nodeWhat = (n) => { const nm = n.label.replace(/^\$ /, ""), w = String(n.what); return (w.startsWith(nm + " ") ? w.slice(nm.length + 1) : w.endsWith(" " + nm) ? w.slice(0, -nm.length - 1) : w === nm ? "" : w).trim(); };
+const LABEL_FADE = .25; let webTagEnd = [0, 0], webLab = new Map(), webCols = new Map(), webLast = 0, zoneHits = [], rosterH = 0;
+const fontOf = (px, bold) => `${bold ? 600 : 400} ${px}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+const cwMemo = new Map(), charW = (px) => { let w = cwMemo.get(px); if (!w) { ctx.font = fontOf(px, false); w = ctx.measureText("0000000000").width / 10; if (!(w > 0)) w = px * .6; cwMemo.set(px, w); } return w; };
+const fit = (s, n) => { s = String(s); return s.length > n ? s.slice(0, Math.max(1, n - 1)) + "…" : s; };
+
+function drawWeb(S, R, o) {
+  const t = curT = o.t ?? Date.now() / 1000 - LAG, L = S.layers, W0 = R.w, H0 = R.h, compact = !!o.compact, small = W0 < 520, lit = o.lit ?? 1, now = performance.now() / 1000, fdt = Math.min(.25, Math.max(0, now - webLast)); if (!compact) webLast = now;
+  const X = S.phys ? webIndex(S) : null, W = X && S.phys.web, calm = calmMotion.matches, beat = calm ? .5 : .5 + .5 * Math.sin(now * 2.6), V = compact ? { z: 1, x: 0, y: 0 } : view;
+  const ags = (X && X.ags) || [], live = ags.filter((q) => !q.old).sort((a, b) => a.st.n - b.st.n);
+  // the stage: room at the sides for the zones' names, and on a phone a few lines at the top for the subagents
+  const wantRoster = !compact && small && live.length ? Math.ceil(live.length / 2) * 14 + 6 : 0; if (!compact) rosterH += (wantRoster - rosterH) * Math.min(1, fdt * 4);
+  const side = compact ? 4 : small ? 54 : Math.min(190, Math.max(96, W0 * .15)), top = compact ? 0 : small ? 10 + rosterH : 16, bot = compact ? 0 : small ? 4 : 10, s = Math.max(20, Math.min((W0 - 2 * side) / 2.06, (H0 - top - bot) / 2.62)), cx = R.x + W0 / 2, cy = R.y + top + (H0 - top - bot) / 2 - s * .07;
+  const ca = Math.cos(o.angle), sa = Math.sin(o.angle), tilt = Math.max(.06, Math.min(1.5, WEB_TILT + (compact ? 0 : dragT))), ts = Math.sin(tilt), tc = Math.cos(tilt);
+  if (!compact) webBox = { cx, cy, hw: s, hh: s * 1.2 };
+  const P = (x, y, z) => { const X1 = x * ca + z * sa, Z1 = -x * sa + z * ca, y1 = y * tc + Z1 * ts, z2 = -y * ts + Z1 * tc, k = 6 / (6 + z2) * s * V.z; return [cx + X1 * k + V.x, cy - y1 * k + V.y, Math.max(0, Math.min(1, (1.2 - z2) / 2.4))]; };
+  const zq = Math.pow(V.z, .42), base = (compact ? 1.5 : small ? 2.5 : 3.5) * zq, kl = .45 + .55 * lit, inView = (p, m = 20) => p[0] > R.x - m && p[0] < R.x + W0 + m && p[1] > R.y - m && p[1] < R.y + H0 + m;   // nodes grow less than the distances, so zooming in pulls them apart
+  const cen = P(0, WY.c, 0), you = P(0, WY.y, 0), C = LAYER_COL.claude, Y = LAYER_COL.you;
+  if (!compact) { nodeHits = []; zoneHits = []; if (S !== EMPTY && !o.replay) signalDOM(S.sig, t); }
+  const g0 = S.sig || {}, eAge = t - (g0.errorAt ?? -9), flash = !compact && eAge >= 0 && eAge < 1 ? (1 - eAge) * (calm ? .5 : Math.floor(now * 14) % 2 ? .35 : .8) : 0, cAge = t - (g0.compactAt ?? -9), cFlash = !compact && cAge >= 0 && cAge < 1.6 ? (1 - cAge / 1.6) * .6 : 0;
+  // the prism itself: a thin quiet frame (it brightens for a moment on a failure or a compaction)
+  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, b = (i + 1) * Math.PI / 3, ax = Math.cos(a), az = Math.sin(a), bx = Math.cos(b), bz = Math.sin(b);
+    for (const y of [WY.c, WY.y]) { const p = P(ax, y, az), q = P(bx, y, bz); wline(p, q, INK, (.05 + .1 * (p[2] + q[2]) / 2 + .5 * flash + .4 * cFlash) * kl, .8); }
+    const p = P(ax, WY.c, az), q = P(ax, WY.y, az); wline(p, q, INK, (.03 + .07 * p[2] + .5 * flash + .4 * cFlash) * kl, .8); }
+  // zones: a slice each, through both middle planes; the ones being worked in are brighter
+  const zs = []; if (W && W.at) ZONES.forEach(([id, name], i) => { const z = W.at[i]; if (z.w < .06) return; const nw = zoneNow(S, X, i, t), sel = !compact && selZone === id, act = nw.act; zs.push({ i, id, name, z, nw, sel });
+    const a0 = z.c - z.w / 2 + Z_GAP * .5, a1 = z.c + z.w / 2 - Z_GAP * .5, cuts = [a0]; for (let k = Math.ceil(a0 / (Math.PI / 3)); k * Math.PI / 3 < a1; k++) if (k * Math.PI / 3 > a0) cuts.push(k * Math.PI / 3); cuts.push(a1);
+    const rim = (y) => cuts.map((a) => { const r = hexR(a); return P(r * Math.cos(a), y, r * Math.sin(a)); }), inner = (y) => { const out = []; for (let k = 4; k >= 0; k--) { const a = a0 + (a1 - a0) * k / 4; out.push(P(.17 * Math.cos(a), y, .17 * Math.sin(a))); } return out; };
+    const rf = rim(WY.f), rt = rim(WY.t), nf = inner(WY.f), nt = inner(WY.t), fill = (pts, a) => { ctx.fillStyle = rgba(INK, a); ctx.beginPath(); pts.forEach((p, k) => k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); }, path = (pts, a, w) => { for (let k = 1; k < pts.length; k++) wline(pts[k - 1], pts[k], INK, a * kl, w); };
+    fill([...rf, ...nf], (.022 + .055 * act + (sel ? .03 : 0)) * kl); fill([...rt, ...nt], (.01 + .035 * act) * kl);
+    path(rf, .16 + .42 * act + (sel ? .25 : 0), 1); path([rf[rf.length - 1], ...nf, rf[0]], .05 + .1 * act, .7); path(rt, .08 + .26 * act, .8); path([rt[rt.length - 1], ...nt, rt[0]], .025 + .07 * act, .7);
+    if (act > .04) { wline(rf[0], rt[0], INK, .2 * act * kl); wline(rf[rf.length - 1], rt[rt.length - 1], INK, .2 * act * kl); } });
+  wflush();
+  // where everything is on screen this frame
+  if (X) { for (const n of X.mid) { const p = n.wp; if (!p) { n.sp = null; continue; } n.wy = (isFileNode(n.key) ? WY.f : WY.t) + p.h + (calm ? 0 : idleBob(n.key)); n.sp = P(p.x, n.wy, p.z); }
+    for (const l of [2, 3]) { const a = L.sets[l].nodes; for (let i = 0; i < a.length; i++) { const n = a[i], b = calm ? 0 : idleBob(n.key); if (n.pos) n.sp = P(n.pos.x, WY.y + hOff(n.key) * .4 + b, n.pos.z); else { const q = slotPos(l, i); n.sp = P(q[0], WY.y + hOff(n.key) * .5 + b, q[2]); } } }
+    if (!compact) for (const q of X.sats) { const p = q.n.wp; if (!p) { q.sp = null; continue; } const oa = Math.atan2(p.z, p.x), cxw = p.x + .11 * q.g * Math.cos(oa), czw = p.z + .11 * q.g * Math.sin(oa), a = q.a + (calm ? 0 : t % 1e5 * SAT_SPIN * q.spin), r = Math.min(q.x.kind === "pt" ? .06 : .046, p.sep * .52); q.sp = P(cxw + r * Math.cos(a), q.n.wy, czw + r * Math.sin(a)); q.hx = cxw; q.hz = czw; }
+    for (const q of ags) q.sp = P(q.r * Math.cos(q.a), WY.c, q.r * Math.sin(q.a)); }
+  const agAt = new Map(ags.map((q) => [q.id, q])), upt = (i) => { const p = userPos(i); return P(p[0], p[1] - layerY(2) + WY.y, p[2]); }, up = [0, 1, 2, 3, 4, 5].map(upt), spire = [0, 1, 2, 3].map((i) => { const p = spirePos(i); return P(p[0] * .62, WY.c, p[2] * .62); }), coord = P(0, WY.c + .24, 0);
+  const at = (r) => { switch (r[0]) { case "c": return cen; case "y": return you; case "p": return spire[r[1] % 4]; case "u": return up[r[1] % 6]; case "o": return coord; case "s": return agAt.get(r[1])?.sp || cen;
+    case "t": { const q = X && X.satBy.get(r[1]); return q ? q.sp || q.n.sp || cen : (X && X.by.get(r[1].split("|")[0])?.sp) || cen; } case "m": return P(0, r[1] === 1 ? WY.t : WY.y, 0); default: { const n = L.sets[r[1]]?.nodes[r[2]]; return (n && n.sp) || cen; } } };
+  const ageA = (n) => .4 + .6 * Math.pow(.5, Math.max(0, t - n.lastTs) / 40);
+  // ---- the web at rest: threads at the edge of what can be seen, so the nodes read first ----
+  if (X && !compact) {
+    for (const n of X.recent) if (n.sp) wline(n.via[0] === "s" && agAt.has(n.via[1]) ? agAt.get(n.via[1]).sp : cen, n.sp, INK, .02 * ageA(n) * kl, .6);
+    for (const h of X.hubs) if (h.sp) for (const k of h.members || []) { const m = X.by.get(k); if (m && m.sp) wline(h.sp, m.sp, INK, (m.zone === h.zone ? .045 : .014) * kl, .6); }
+    for (const [a, b, k] of X.links) if (a.sp && b.sp) wline(a.sp, b.sp, INK, .028 * linkStrength(k, t) * kl, .6);
+    for (const q of X.sats) if (q.sp) wline(q.g ? P(q.hx, q.n.wy, q.hz) : q.n.sp, q.sp, INK, .05 * kl, .6);
+    for (let k = 1; k < X.trail.length; k++) if (X.trail[k].sp && X.trail[k - 1].sp) wline(X.trail[k - 1].sp, X.trail[k].sp, INK, .035 * kl, .6);
+    for (const n of X.mid) if (n.kind === "bo" && n.cmd && n.sp) { const m = X.by.get(n.cmd); if (m && m.sp) wline(m.sp, n.sp, INK, .035 * boFade(n, t) * kl, .6); }
+    for (const n of L.sets[3].nodes) if (n.kind === "prompt") wline(n.sp, you, INK, .03 * kl, .6);
+    for (const [a, b, k] of X.traces) { const st = traceStrength(k, t); if (a.sp && b.sp && st > .02) wline(a.sp, b.sp, INK, (k.kind === "fix" ? .12 : .07) * st * kl, .7); }   // where a change came from: a file read just before, or the failed command it fixes
+  }
+  up.forEach((p, i) => { wline(p, up[(i + 1) % 6], INK, .05 * kl, .6); }); for (const p of spire) wline(cen, p, INK, .05 * kl, .6);
+  // ---- signals: straight, one after another through the nodes the action used, in the colour of the layer they come from ----
+  const T = S.talk || { packets: [], waves: [], gateAt: null, snapAt: null, waitSince: null }, pulses = [...L.pulses, ...T.packets.map((k) => k._w || (k._w = { from: ["u", k.node], via: [["y"]], to: ["c"], start: k.start, seq: k.seq, tag: "" })), ...(T.waves || [])];
+  const hot = new Map(), tags = [], edges = new Map(); let youLand = 0;
+  for (const pl of pulses) {
+    const age = t - pl.start; if (age < 0) continue; const ns = X ? webRoute(S, pl) : routeOf(pl), hops = ns.length - 1, step = !pl.laser && hops > 1, secs = step ? hops * HOP : pl.dur || 1.1; if (age > secs + BLINK + FADE) continue; const col = refCol(ns[0], S);
+    for (let k = 0; k < hops; k++) { const g = edgeGlow(age - (step ? k * HOP : 0)); if (g < .03) continue; const ka = ns[k].join(":"), kz = ns[k + 1].join(":"), key = ka < kz ? ka + ">" + kz : kz + ">" + ka, was = edges.get(key); if (!was || was[0] < g) edges.set(key, [g, ns[k], ns[k + 1], col]); }
+    if (step) for (let k = 1; k <= hops; k++) { const ar = age - (k - 1 + TRAVEL) * HOP; if (ar >= 0 && ar < 4 && ns[k][0] === "n") { const n = L.sets[ns[k][1]]?.nodes[ns[k][2]], v = .7 * Math.pow(.5, ar / .9); if (n && v > (hot.get(n) || 0)) hot.set(n, v); } }
+    if (pl.to[0] === "y" && age >= .3 && age < 1) youLand = Math.max(youLand, 1 - (age - .3) / .7);
+    if (age > secs || calm) continue;
+    if (pl.laser) { const a = at(ns[hops - 1]), z = at(ns[hops]), f = age < .07 ? 1 : Math.exp(-(age - .07) / .3), h = Math.min(1, age / .07); wline(a, [a[0] + (z[0] - a[0]) * h, a[1] + (z[1] - a[1]) * h], col, (.25 + .4 * f) * kl, 1); if (pl.tag && age < .8 && !compact) tags.push([z, pl.tag, 1 - age / .8]); continue; }
+    const hop = step ? Math.min(hops - 1, Math.floor(age / HOP)) : 0, u = step ? Math.min(1, (age / HOP - hop) / TRAVEL) : age / secs, a = at(ns[hop]), z = at(ns[hop + 1]), q = (w) => [a[0] + (z[0] - a[0]) * w, a[1] + (z[1] - a[1]) * w], tail = u < 1 ? .3 : 0, tip = q(u);
+    for (let k = 0; k < 4 && tail; k++) { const w0 = Math.max(0, u - tail * (1 - k / 4)), w1 = Math.max(0, u - tail * (1 - (k + 1) / 4)); if (w1 > w0) wline(q(w0), q(w1), col, (.12 + .16 * k) * kl, 1.1); }
+    wdraw("disc", col, tip[0], tip[1], (compact ? 1 : 1.7) * Math.sqrt(zq), .95 * kl); if (pl.tag && !compact && u < .95) tags.push([tip, pl.tag, 1 - u]);
+  }
+  for (const [g, a, z, col] of edges.values()) wline(at(a), at(z), col, (compact ? .3 : .34) * Math.pow(g, 1.6) * kl, g > .95 ? 1.1 : .8);
+  // the interrupt: the line between you and Claude snaps
+  const snap = T.snapAt != null && t >= T.snapAt ? Math.max(0, 1 - (t - T.snapAt) / 1.4) : 0; if (snap > 0) { const m = (u) => [cen[0] + (you[0] - cen[0]) * u, cen[1] + (you[1] - cen[1]) * u], gp = .04 + .1 * (1 - snap); wline(cen, m(.5 - gp), INK, .8 * snap, 1.1); wline(m(.5 + gp), you, INK, .8 * snap, 1.1); const c = m(.5); wcross(c[0], c[1], 5, INK, snap); }
+  wflush();
+  // what each agent works on right now: a line from its own node to it, for as long as the call runs
+  const work = (call, from) => { if (!call || !call.keys) return; const over = call.end != null && call.end <= t, al = over ? Math.max(0, 1 - (t - call.end) / AGENT_HOLD) * .4 : .62; if (al < .02) return; let m = 0;
+    for (const [l, key] of call.keys) { if (m++ > 3) break; const n = X.by.get(key); if (!n || !n.sp) continue; ctx.strokeStyle = rgba(C, al * kl); ctx.lineWidth = compact ? .8 : 1.15; ctx.setLineDash([5, 4]); ctx.lineDashOffset = calm ? 0 : -(now * 16) % 9; ctx.beginPath(); ctx.moveTo(from[0], from[1]); ctx.lineTo(n.sp[0], n.sp[1]); ctx.stroke(); ctx.setLineDash([]); hot.set(n, Math.max(hot.get(n) || 0, over ? .3 : .55 + .25 * beat)); } };
+  const mainSt = X ? (X.mainAt === t ? X.mainSt : (X.mainAt = t, X.mainSt = agentState(S, "main", t, X.callsOf.get("main") || []))) : null; if (X) { for (const q of live) work(q.st.call, q.sp); work(mainSt.call, cen); }
+  // the permission gate: rings spread from "you" while Claude waits for you
+  if (T.gateAt != null && t >= T.gateAt) for (const ph of calm ? [.4] : [0, .5]) { const u = ((t - T.gateAt) * .9 + ph) % 1, r = .1 + .34 * u; ctx.strokeStyle = rgba(Y, (1 - u) * .9 * kl); ctx.lineWidth = 1.1; ctx.beginPath(); for (let i = 0; i <= 24; i++) { const p = P(r * Math.cos(i * Math.PI / 12), WY.y, r * Math.sin(i * Math.PI / 12)); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); } ctx.stroke(); }
+  // ---- nodes ----
+  const labels = [], bloom = bloomOn && !compact, bdif = bloom ? difficultyOf(S, t) : 0, glow = (n, p, col, a, r) => { const b = Math.max(a * .55, bloom ? .1 + .12 * bdif : 0); if (b > .03) wdraw("glow", col, p[0], p[1], r * (3 + 2.2 * a + (bloom ? 1.5 * bdif : 0)), b * kl); };
+  const busy = X ? X.busy || (X.busy = X.mid.map((n) => n.count).sort((a, b) => b - a)[small ? 3 : 8] || 0) : 0;
+  const node = (l, n) => {
+    const p = n.sp; if (!p || !inView(p)) return; const col = layerColOf(l, n.key), dead = l === 1 && n.deleted != null && t >= n.deleted ? t - n.deleted : -1; if (dead > 3) return; const bof = n.kind === "bo" ? Math.max(.25, boFade(n, t)) : 1;
+    const bg = n.bg && !(n.bg.end != null && t > n.bg.end) ? 1 : 0, a = Math.max(nodeAct(n, t) * .8, hot.get(n) || 0, bg ? .25 + .3 * beat : 0, calm ? 0 : idleTw(n.key, t)), g = nodeGlow(n, t), r = Math.min(base * (.72 + .5 * p[2]), l === 1 && n.wp ? n.wp.sep * s * V.z * .4 : 99) * (1 + .28 * a), k = nodeAlpha(g, a, p[2], lit, stale(n, t)) * bof;
+    if (dead >= 0) { const u = Math.min(1, dead / .9), ax = unit(fnv(n.key), 5) * Math.PI, f = dead < .9 ? 1 : Math.max(0, 1 - (dead - .9) / 2.1); ctx.fillStyle = rgba(col, k * f); for (const sg of [-1, 1]) { ctx.beginPath(); ctx.arc(p[0] + sg * Math.cos(ax + 1.57) * u * 5, p[1] + sg * Math.sin(ax + 1.57) * u * 5, r, ax + (sg > 0 ? 0 : Math.PI), ax + (sg > 0 ? Math.PI : 2 * Math.PI)); ctx.fill(); } return; }
+    if (a > .06 || bloom) glow(n, p, col, a, r);
+    const wait = n.state === "waiting" || n.state === "open" || n.state === "pending"; wdraw(n.kind === "d" || n.state === "pending" ? "ring" : "disc", col, p[0], p[1], r * (n.kind === "d" ? 1.12 : 1), k);
+    if (compact) return;
+    if (n.state === "waiting" || n.state === "open" || n.state === "active") wring(p[0], p[1], r + 3 + (n.state === "waiting" ? beat * 1.5 : 0), col, .85 * kl);
+    if (n.state === "denied" || n.state === "closed") wcross(p[0], p[1], r + 1.5, col, .9 * kl); else if (n.state === "merged") { wring(p[0], p[1], r + 2.5, col, .7 * kl); wring(p[0], p[1], r + 4.5, col, .4 * kl); }
+    if (bg) wring(p[0], p[1], r + 2.5 + 2 * beat, col, .5 * kl);
+    if (n.wr && l === 1 && n.kind === "f") { ctx.strokeStyle = rgba(col, k); ctx.lineWidth = Math.max(1, r * .38); ctx.beginPath(); ctx.moveTo(p[0] - r, p[1] + r + 2.2); ctx.lineTo(p[0] + r, p[1] + r + 2.2); ctx.stroke(); }   // an underline: this file was edited
+    if (n.modeT != null && !calm) { const m = t - n.modeT; if (m >= 0 && m < .8) { const u = m / .8; wring(p[0], p[1], r + (n.mode === "w" ? 1 + 10 * u : 11 - 10 * u), col, (1 - u) * .8 * kl); } }   // written: a ring runs out; read: a ring closes in
+    const sc = l === 1 ? scarLevel(n, t) : 0; if (sc > 0) wcross(p[0] + r + 1.5, p[1] - r - 1.5, (small ? 1.8 : 2.3) * Math.sqrt(zq), INK, (.22 + .75 * Math.pow(sc, 6)) * kl, 1.2);   // a cross: its last use failed
+    nodeHits.push([p[0], p[1], l, n, Math.max(20, r + 8)]);
+    const picked = selNode && selNode.l === l && selNode.key === n.key; if (picked) wring(p[0], p[1], r + 5, INK, .9, 1.2);
+    if (ringKeys && ringKeys.has(n.key)) { const ra = (performance.now() - ringAt) / 1000; if (ra < RING_SECS) wring(p[0], p[1], r + 3 + 3 * ra, INK, .9 * (1 - ra / RING_SECS)); }
+    if (picked || a > .3 || l === 2 || (l === 1 && n.count >= busy && n.count > 2) || V.z > 1.6 || (l === 3 && wait)) labels.push([picked ? 100 : a * 5 + (l === 2 ? .8 : 0) + g + p[2] * .5 + Math.log1p(n.count) * .15, p, r, n.key, fit(n.label, V.z > 2.2 ? 28 : 18) + (n.count > 1 ? " ×" + n.count : ""), (a > .3 || picked) && n.what && l === 1 && n.kind !== "d" && !(small && a < .55) ? fit(nodeWhat(n), small ? 18 : 30) : "", picked ? 1 : Math.max(.62, a)]);
+  };
+  for (const n of L.sets[2].nodes) if (n.sp) node(2, n); for (const n of L.sets[3].nodes) if (n.sp) node(3, n);
+  if (X) { for (const n of X.mid) if (isFileNode(n.key)) node(1, n);
+    if (!compact) { for (const [n, g] of X.groups) if (n.wp) { const p = n.wp, oa = Math.atan2(p.z, p.x), q = P(p.x + .11 * g * Math.cos(oa), n.wy, p.z + .11 * g * Math.sin(oa)); if (inView(q)) wdraw("ring", layerColOf(1, n.key), q[0], q[1], base * .62, .6 * kl); }
+      for (const q of X.sats) { const p = q.sp; if (!p || !inView(p)) continue; const x = q.x, a = Math.max(satAct(x, t), (hot.get(q.n) || 0) * .6), col = layerColOf(1, x.tool), r = ((x.kind === "cm" ? 1.7 : 1.25) + .5 * a) * (small ? .85 : 1) * zq; if (x.state === "fail") wcross(p[0], p[1], r + .8, col, .95 * kl, 1.2); else wdraw("disc", col, p[0], p[1], r, (.5 + .5 * a) * (.7 + .3 * p[2]) * kl);
+        if (a > .5 || V.z > 3 || (selNode && selNode.key === x.tool)) labels.push([a * 2.5 + (selNode && selNode.key === x.tool ? 6 : 0), p, r, "~" + x.key, (x.kind === "tc" && x.state ? (x.state === "pass" ? "✓ " : "✕ ") : "") + x.label, "", Math.max(.6, a)]); } }
+    for (const n of X.mid) if (!isFileNode(n.key)) node(1, n); }
+  // you: the middle and its small ring
+  const sentAt = [0, 0, 0, 0, 0, 0]; for (const k of T.packets) { const a = t - k.start; if (a >= 0 && a < .5) sentAt[k.node % 6] = 1 - a / .5; }
+  up.forEach((p, i) => wdraw("disc", Y, p[0], p[1], base * .55 * (1 + .5 * sentAt[i]), (.55 + .45 * sentAt[i]) * kl)); if (youLand > .05) wdraw("glow", Y, you[0], you[1], base * 6, youLand * .7); wdraw("disc", Y, you[0], you[1], base * 1.25, kl); wring(you[0], you[1], base * 2.3, Y, (.55 + (T.gateAt != null ? .45 * beat : 0)) * kl);
+  // Claude: its cluster, a glow that deepens with thinking tokens, and the subagents over the zones they work in
+  const mi = S.clusters.findIndex((c) => c.agent === "main"), mc = S.clusters[mi], thinking = !!(S.thinking && t - S.thinking < 600), act = mc ? Math.max(Math.min(1, S.act(mc, t)), thinking ? .3 + .45 * beat : 0) : 0, depth = depthOf(S, t);
+  wdraw("glow", C, cen[0], cen[1], base * (6 + 5 * depth + (bloom ? 4 * bdif : 0)), (.16 + .4 * depth + .25 * act) * kl);
+  if (mc) { const nd = mc.nodes.map((q) => P(q[0], q[1] - .7 + WY.c, q[2])); for (const p of nd) wline(cen, p, C, (.18 + .4 * act) * kl, .8); for (const f of S.flashes) { if (f.a[0] !== "c" || f.b[0] !== "c" || f.a[1] !== mi || f.b[1] !== mi) continue; const lv = flashLevel(t - f.start); if (lv > .03) wline(nd[f.a[2]], nd[f.b[2]], C, .7 * lv * kl, 1); } wflush(); for (const p of nd) wdraw("disc", C, p[0], p[1], base * .6, (.55 + .45 * act) * kl); }
+  for (const p of spire) wdraw("disc", C, p[0], p[1], base * .5, .5 * kl); wdraw("disc", C, cen[0], cen[1], base * 1.5, kl);
+  if (!compact) nodeHits.push([cen[0], cen[1], 0, null, 24, "main"]);
+  const ultra = S.ultra && (S.stoppedAt == null || live.some((q) => q.st.state !== "done" && q.st.state !== "failed")); if (ultra) { wline(cen, coord, C, .3 * kl); wflush(); wdraw("disc", C, coord[0], coord[1], base * 1.1, .9 * kl); wring(coord[0], coord[1], base * 2.2, C, (.35 + .3 * beat) * kl); }
+  const nr = compact ? base * 1.3 : (small ? 6.5 : 7.5) * Math.sqrt(zq);
+  for (const q of ags) { const p = q.sp, st = q.st, run = st.state !== "done" && st.state !== "failed", sel = selAgent === q.id; if (q.old) { wdraw("disc", C, p[0], p[1], base * .8, .45 * kl); if (st.state === "failed") wcross(p[0], p[1], base, INK, .7 * kl); if (!compact) nodeHits.push([p[0], p[1], 0, null, 14, q.id]); continue; }
+    if (run) wdraw("glow", C, p[0], p[1], nr * 2.6, (.25 + (st.state === "working" ? .3 : .12) * beat) * kl); wdraw(run ? "disc" : "ring", C, p[0], p[1], nr * .85, (run ? 1 : .6) * kl); if (sel) wring(p[0], p[1], nr + 4, INK, .9, 1.2);
+    if (st.state === "waiting") wring(p[0], p[1], nr + 2.5, C, (.5 + .5 * beat) * kl); if (st.state === "failed") wcross(p[0], p[1], nr * .7, INK, .95 * kl);
+    if (!compact) { if (st.state !== "failed") { ctx.font = fontOf(Math.round(nr * 1.35), true); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = run ? `rgb(${WEB_BG})` : rgba(INK, .85); ctx.fillText(String(st.n), p[0], p[1] + .5); ctx.textAlign = "left"; } nodeHits.push([p[0], p[1], 0, null, 22, q.id]); } }
+  if (compact) return;
+  // ---- words, in neutral ink on a dark plate; the most important first, never over each other ----
+  const px = small ? 10 : 11, cw = charW(px), boxes = [], hitBox = (x, y, w, h) => boxes.some((b) => x < b[0] + b[2] && x + w > b[0] && y < b[1] + b[3] && y + h > b[1]), smooth = (key, v, rate = 7) => { const w = webCols.get(key), n = w == null ? v : w + (v - w) * Math.min(1, fdt * rate); webCols.set(key, n); return n; };
+  const text = (str, x, y, al, bold, col = INK, plate = true, size = px) => { if (al < .02) return; if (plate) { ctx.fillStyle = rgba(WEB_BG, .78 * Math.min(1, al * 1.4)); ctx.fillRect(x - 2, y - size * .62, str.length * charW(size) + 4, size * 1.24); } ctx.font = fontOf(size, bold); ctx.textBaseline = "middle"; ctx.fillStyle = rgba(col, al); ctx.fillText(str, x, y); };
+  boxes.push(small ? [R.x + W0 - 126, R.y + H0 - 48, 126, 48] : [R.x + W0 - 130, R.y + H0 - 52, 130, 52]); if (!small) boxes.push([R.x, R.y + H0 - 30, 400, 30]);   // the zoom buttons and the key
+  webAgentTags(S, live, { R, small, px, cw, top, s, cx, cy, V, boxes, text, smooth, beat, kl, hot: null });
+  webZoneTags(zs, X, { R, small, px, cw, s, cx, cy, V, P, boxes, text, smooth, kl, S, t });
+  // the layers' names, on a scale at the left edge (they do not turn with the graph)
+  if (!small) for (const [y, name, col] of [[WY.c, "CLAUDE", C], [WY.t, "TOOLS", LAYER_COL.tools], [WY.f, "FILES", LAYER_COL.files], [WY.y, "YOU", Y]]) { const yy = P(0, y, 0)[1]; if (yy < R.y + 10 || yy > R.y + H0 - 8 || hitBox(R.x + 14, yy - 7, 58, 14)) continue; ctx.fillStyle = rgba(col, .9 * kl); ctx.fillRect(R.x + 14, yy - 4, 3, 8); text(name, R.x + 22, yy, .78 * kl, true, col, false, 10); }
+  // Claude and you
+  const fixed = (p, dy, str, al, bold) => { const w = str.length * cw, x = Math.max(R.x + 3, Math.min(R.x + W0 - w - 3, p[0] - w / 2)), y = p[1] + dy; if (hitBox(x, y - 7, w, 14) || y < R.y + 6 || y > R.y + H0 - 6) return; boxes.push([x, y - 7, w, 14]); text(str, x, y, al, bold); };
+  { const since = thinking ? Math.max(0, t - S.thinking) : 0, dy = -(base * 5 + 8), m = mainSt; fixed(ultra ? coord : cen, dy, thinking ? `${thinkVerb(S.thinking, t)}… ${mmss(since)}` : m && m.state === "working" ? `${m.text} · ${clockStr(m.secs)}` : m && m.state === "waiting" ? `${m.text} · ${clockStr(m.secs)}` : "Claude", 1, true); if (ultra) fixed(coord, dy - 14, `ultracode · ${live.filter((q) => q.st.state !== "done" && q.st.state !== "failed").length} running`, .8, false); }
+  { const yd = base * 3.4 + 8, wOn = warnNow && warnNow.sid === current && S !== EMPTY && Date.now() / 1000 - warnNow.at < 12; if (T.gateAt != null && t >= T.gateAt) fixed(you, yd, "waiting on you: approve? " + mmss(t - T.gateAt), .7 + .3 * beat, true); else if (T.waitSince != null && t >= T.waitSince) fixed(you, yd, "your turn · " + sinceStr(t - T.waitSince), .8, false); else fixed(you, yd, "you", .8, true); if (wOn) fixed([you[0], you[1] + 15], yd, "! " + warnNow.text, .9, true); if (snap > 0) fixed([(cen[0] + you[0]) / 2, (cen[1] + you[1]) / 2], 12, "interrupted", snap, true); }
+  labels.sort((a, b) => b[0] - a[0]); const max = Math.round((small ? 6 : 18) * Math.min(4, Math.max(1, V.z))), seen = new Set(); let shown = 0;
+  for (const [, p, r, key, str, extra, al] of labels) { if (shown >= max) break; if (!inView(p, -6)) continue; let m = webLab.get(key); if (!m) webLab.set(key, m = { a: 0, side: 0 });
+    const full = extra ? str + " " + extra : str, w = full.length * cw, h = px + 3, g = r + 5, spots = [[p[0] + g, p[1]], [p[0] - g - w, p[1]], [p[0] - w / 2, p[1] - g - 6], [p[0] - w / 2, p[1] + g + 7]]; let ok = -1;
+    let least = 1e9; for (const i of [m.side, 0, 1, 2, 3]) { const [x, y] = spots[i]; if (x < R.x + 2 || x + w > R.x + W0 - 2 || y < R.y + 7 || y > R.y + H0 - 7 || hitBox(x, y - h / 2, w, h)) continue;
+      let over = i === m.side ? -.5 : 0; if (nodeHits.length < 900) for (const q of nodeHits) if (q[0] > x - 3 && q[0] < x + w + 3 && Math.abs(q[1] - y) < h / 2 + 3) over++; if (over < least) { least = over; ok = i; } if (over < .5) break; }   // the spot that hides the fewest nodes
+    if (ok < 0 || (least > 1.6 && al <= .8)) continue; m.side = ok; const [x, y] = spots[ok]; boxes.push([x, y - h / 2, w, h]); seen.add(key); m.a = Math.min(1, m.a + fdt / LABEL_FADE); m.at = [x - p[0], y - p[1], str, extra, al]; shown++; text(str, x, y, al * m.a * kl, al > .8); if (extra) { text(extra, x + (str.length + 1) * cw, y, .95 * m.a * kl, false, INK_DIM); } }
+  for (const k of webLab.keys()) if (!seen.has(k)) webLab.delete(k);
+  for (const [p, tag, f] of tags.slice(small ? -3 : -6)) { const w = tag.length * cw, x = p[0] + 6, y = p[1] - 9; if (hitBox(x, y - 6, w, 12) || x + w > R.x + W0) continue; boxes.push([x, y - 6, w, 12]); text(tag, x, y, (.35 + .5 * f) * kl, false, INK_DIM); }
+  if (webCols.size > 200) webCols.clear();
+}
+// subagents' tags: number, kind and task, and what it is doing now. On a wide screen in two columns beside the prism, each tied to its node; on a phone two short rows of lines at the top
+const AG_MARK = { working: "▸", thinking: "…", waiting: "○", failed: "✕", done: "✓" };
+function webAgentTags(S, live, o) {
+  const { R, small, px, cw, boxes, text, smooth, s, cx, cy, V, beat, kl } = o; webTagEnd = [0, 0]; if (!live.length) return;
+  const act = (st) => st.state === "done" || st.state === "failed" ? st.text : `${st.text} · ${clockStr(st.secs)}`, al = (st) => (st.state === "done" ? .6 : 1) * kl, chip = (st, x, y) => { const w = Math.max(2, String(st.n).length) * cw + 4; ctx.fillStyle = rgba(LAYER_COL.claude, (st.state === "done" || st.state === "failed" ? .45 : .95) * kl); ctx.fillRect(x, y - px * .62, w, px * 1.24); ctx.font = fontOf(px, true); ctx.textBaseline = "middle"; ctx.fillStyle = `rgb(${WEB_BG})`; ctx.fillText(String(st.n), x + 2 + (String(st.n).length < 2 ? cw / 2 : 0), y); return w; };
+  if (small) { const colW = R.w / 2, n = Math.ceil(live.length / 2); live.forEach((q, i) => { const c = Math.floor(i / n), x = R.x + 4 + c * colW, y = R.y + 9 + (i % n) * 14, st = q.st, w = chip(st, x, y), room = Math.floor((colW - w - 12) / cw) - 2; text(AG_MARK[st.state] + " " + fit(act(st), room), x + w + 4, y, al(st), false, INK, false); boxes.push([x, y - 7, colW - 4, 14]); zoneHits.push([x, y - 12, colW - 4, 24, "agent", q.id]); }); webTagEnd = [R.y + n * 14 + 6, R.y + n * 14 + 6]; return; }
+  const wide = live.length <= 6, lh = wide ? 52 : 17, edge = Math.min(s * Math.max(1, V.z) * 1.02 + 16, R.w / 2 - 150), cols = [live.filter((q) => (q.side ?? (q.side = q.sp[0] < cx ? 0 : 1)) === 0), live.filter((q) => q.side === 1)];
+  for (const q of live) if (Math.abs(q.sp[0] - cx) > s * .12) q.side = q.sp[0] < cx ? 0 : 1;
+  cols.forEach((list, side) => { list.sort((a, b) => a.sp[1] - b.sp[1] || a.st.n - b.st.n); const maxW = R.w / 2 - edge - 12, room = Math.max(12, Math.floor(maxW / cw) - 4); let y = R.y + 18; webTagEnd[side] = list.length ? y + (list.length - 1) * lh + (wide ? 36 : 8) : 0;
+    list.forEach((q) => { const st = q.st, l1 = wide ? fit(st.task || st.kind, room) : "", l2 = AG_MARK[st.state] + " " + fit(act(st), room), w = (Math.max(l1.length, l2.length) + 4) * cw, yy = smooth("ag:" + q.id, y), x = side ? cx + edge : cx - edge - w, n = q.sp; y += lh;
+      const w0 = chip(st, x, yy); if (wide) { text(l1, x + w0 + 5, yy, al(st), true, INK, false); text(l2, x + w0 + 5, yy + 14, al(st), false, INK, false); if (st.task) text(fit(st.kind, room), x + w0 + 5, yy + 28, .85 * kl, false, INK_DIM, false); } else text(l2, x + w0 + 5, yy, al(st), false, INK, false);
+      const jx = side ? x - 5 : x + w + 3; ctx.strokeStyle = rgba(LAYER_COL.claude, .22 * kl); ctx.lineWidth = .8; ctx.beginPath(); ctx.moveTo(jx, yy); ctx.lineTo(n[0] + (side ? 9 : -9), n[1]); ctx.stroke();
+      boxes.push([x - 2, yy - 8, w + 4, wide ? 44 : 16]); zoneHits.push([x - 4, yy - (wide ? 10 : 8), w + 8, wide ? 48 : 17, "agent", q.id]); }); });
+}
+// a zone's name stands outside the prism, level with its slice and tied to its edge, so it stays readable while the prism turns and covers no node
+function webZoneTags(zs, X, o) {
+  const { R, small, px, cw, s, cx, V, P, boxes, text, smooth, kl, S, t } = o; if (!zs.length) return; const edge = Math.min(s * V.z * 1.02 + (small ? 4 : 18), R.w / 2 - (small ? 50 : 96)), lh = small ? 30 : 36, cols = [[], []];
+  for (const z of zs) { const r = hexR(z.z.c), a = P(r * Math.cos(z.z.c), WY.f, r * Math.sin(z.z.c)), k = "zs:" + z.id; let sd = webCols.get(k); if (sd == null || Math.abs(a[0] - cx) > s * .14) { sd = a[0] < cx ? 0 : 1; webCols.set(k, sd); } z.a = a; z.side = sd; cols[sd].push(z); }
+  cols.forEach((list, side) => { list.sort((a, b) => a.a[1] - b.a[1]); const lo = Math.max(R.y + 14, (webTagEnd[side] || 0) + 14), hi = R.y + R.h - (small ? (side ? 82 : 24) : 72), ys = list.map((z) => Math.max(lo, Math.min(hi, z.a[1])));
+    for (let i = 1; i < ys.length; i++) ys[i] = Math.max(ys[i], ys[i - 1] + lh); if (ys.length && ys[ys.length - 1] > hi) { ys[ys.length - 1] = hi; for (let i = ys.length - 2; i >= 0; i--) ys[i] = Math.min(ys[i], ys[i + 1] - lh); }
+    list.forEach((z, i) => { const c = X.zones[z.i], n = c.files + c.tools, act = z.nw.act, name = (small && z.id === "run" ? "Run" : z.name).toUpperCase(), l2 = z.nw.run ? `${z.nw.run} ${small ? "now" : "running"}` : act > .3 ? "just now" : small ? String(n) : `${n} node${n === 1 ? "" : "s"}`, w = Math.max(name.length, l2.length) * cw, yy = smooth("zy:" + z.id, ys[i], 5), x = smooth("zx:" + z.id, side ? cx + edge : cx - edge - w, 6), on = Math.max(act, z.sel ? 1 : 0);
+      ctx.strokeStyle = rgba(INK, (.13 + .4 * on) * kl); ctx.lineWidth = .8; ctx.beginPath(); ctx.moveTo(side ? x - 4 : x + w + 4, yy); ctx.lineTo(z.a[0], z.a[1]); ctx.stroke(); ctx.fillStyle = rgba(INK, (.3 + .6 * on) * kl); ctx.fillRect(z.a[0] - 1.5, z.a[1] - 1.5, 3, 3);
+      text(name, side ? x : x + w - name.length * cw, yy, (.66 + .34 * on) * kl, true); text(l2, side ? x : x + w - l2.length * cw, yy + 13, (z.nw.run ? 1 : .8) * kl, z.nw.run > 0, z.nw.run ? INK : INK_DIM);
+      boxes.push([x - 3, yy - 8, w + 6, 30]); const hw = Math.max(w + 12, 44); zoneHits.push([side ? x - 6 : x + w + 6 - hw, yy - 13, hw, 38, "zone", z.id]); }); });
+}
+// which look is on: the zones (default) or classic
+const stepAny = (S, t) => webOn ? stepZones(S, t) : stepNodes(S, t), drawAny = (S, R, o) => webOn ? drawWeb(S, R, o) : drawPrism(S, R, o);
+// what a tap at (x, y) means in the zoned web: a node, an agent (Claude is "main"), a zone, or nothing. Words sit beside the graph, so they come first when hit squarely.
+function webTap(x, y) {
+  const b = zoneHits.find((h) => x >= h[0] && x < h[0] + h[2] && y >= h[1] && y < h[1] + h[3]), h = hitAt(nodeHits, x, y, 16);
+  if (h && (!b || Math.hypot(h[0] - x, h[1] - y) < 10)) return h[5] ? { kind: "agent", id: h[5] } : { kind: "node", l: h[2], key: h[3].key }; return b ? { kind: b[4], id: b[5] } : null;
+}
+
 // Tap a node to see its last five actions (a file's card also opens its history drawer).
 let selNode = null, nodeHits = [];
 const RING_SECS = 3;   // how long a search match keeps its ring
+// what the zoned web can also have picked: a zone, or an agent (its scene opens instead where there is one)
+let selZone = null, selAgent = null;
+const cardRow = (a, b, cls = "") => `<div class="r ${cls}"><span>${esc(a)}</span><span>${esc(b)}</span></div>`;
+// a zone's card: what is going on there, what it holds, its last five actions
+function zoneCard(S, t) {
+  const i = ZONE_IX[selZone], [, name, about] = ZONES[i], X = webIndex(S), Z = X.zones[i], nw = zoneNow(S, X, i, t), who = (ag) => ag === "main" ? "Claude" : `${agentNo(S, ag) || ""} ${S.agents.get(ag)?.kind || "agent"}`, past = Z.calls.filter((c) => c.start <= t), run = past.filter((c) => (c.end == null || c.end > t) && t - c.start < 3600).slice(-6);
+  return `<div class="h">${esc(name)} <span class="muted">${esc(about)}</span></div><div class="muted">${Z.files} file${Z.files === 1 ? "" : "s"} · ${Z.tools} tool${Z.tools === 1 ? "" : "s"} · ${past.length} call${past.length === 1 ? "" : "s"}</div>` +
+    (nw.run ? `<div class="s">now</div>` + run.map((c) => cardRow(who(c.ag), `${callText(c)} · ${clockStr(t - c.start)}`, "on")).join("") : `<div class="s">${past.length ? "quiet for " + esc(sinceStr(Math.max(0, t - nw.last))) : "nothing yet"}</div>`) +
+    (past.length ? `<div class="s">last five</div>` + past.slice(-5).reverse().map((c) => cardRow(hhmmss(c.start), `${c.fail && c.end <= t ? "✕ " : ""}${who(c.ag)}: ${callText(c)}`)).join("") : "");
+}
+// an agent's card (only while there is no Claude scene to open)
+function agentCard(S, t) {
+  const st = agentState(S, selAgent, t), cs = S.calls.filter((c) => c.ag === selAgent && c.start <= t).slice(-5).reverse();
+  return `<div class="h">${selAgent === "main" ? "Claude" : esc(`${st.n} ${st.kind}`)}</div>` + (st.task ? `<div class="muted">${esc(oneLine(st.task, 80))}</div>` : "") + `<div class="s">${esc(st.state)}</div>` + cardRow(clockStr(st.secs), st.text, "on") +
+    (cs.length ? `<div class="s">last five of ${st.calls}</div>` + cs.map((c) => cardRow(hhmmss(c.start), `${c.fail ? "✕ " : ""}${callText(c)}`)).join("") : "");
+}
 function nodeCard() {
   const el = $("nodecard"), S = state;
+  if (webOn && S && S.phys && (selZone || selAgent) && !fleetOn && !diffOn && !ambientOn) { const t = Date.now() / 1000 - (rp ? rp.lag : LAG), Q = rp && rp.S ? rp.S : S, html = selZone ? zoneCard(Q, t) : agentCard(Q, t); if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } el.hidden = false; el.style.left = el.style.right = ""; return; }
   const set = selNode && S ? S.layers.sets[selNode.l] : null;
   const n = set ? (selNode.key === "+" ? set.more : set.nodes.find((x) => x.key === selNode.key)) : null;
   if (!n || !n.hist.length || fleetOn || diffOn || ambientOn) { if (!el.hidden) el.hidden = true; return; }
@@ -2155,6 +2670,7 @@ function nodeCard() {
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
   el.hidden = false;
   // keep the card on the side of the stage the node isn't on
+  if (webOn) { el.style.left = el.style.right = ""; return; }   // the zoned look keeps the card in one place
   const hit = nodeHits.find((h) => h[3] === n), left = hit && hit[0] > cv.clientWidth / 2;
   el.style.left = left ? "8px" : "auto"; el.style.right = left ? "auto" : "8px";
 }
@@ -2181,8 +2697,8 @@ function drawFleet(W, H, wall) {
     ctx.fillText(head, x + 10, y + 9);
     ctx.fillStyle = "#3a8a52"; ctx.font = "10px ui-monospace, Menlo, monospace";
     ctx.save(); ctx.beginPath(); ctx.rect(x + 8, y + 20, cw - 16, 12); ctx.clip(); ctx.fillText(S?.goals.length ? oneLine(S.goals[S.goals.length - 1].prompt, 60) : "no prompt yet", x + 10, y + 21); ctx.restore();
-    if (S && S.phys) stepNodes(S, t);
-    if (S) drawPrism(S, { x: x + (cw - pw) / 2, y: y + 30 + (ch - 36 - ph) / 2, w: pw, h: ph }, { compact: true, lit: .25 + .75 * act, angle: wall / 1000 * .175 + i * .7 });
+    if (S && S.phys) stepAny(S, t);
+    if (S) drawAny(S, { x: x + (cw - pw) / 2, y: y + 30 + (ch - 36 - ph) / 2, w: pw, h: ph }, { compact: true, lit: .25 + .75 * act, angle: wall / 1000 * .175 + i * .7 });
     fleetHits.push({ x, y, w: cw, h: ch, id: s.id });
   });
 }
@@ -2222,6 +2738,9 @@ function ambientFor(sess, dt) {
 let lastFrame = performance.now();
 function frame() {
   requestAnimationFrame(frame);
+  if (typeof sceneOpen === "function" && sceneOpen()) return;   // the Claude scene covers the graph
+  if (webOn) { if (!cv.clientWidth) { lastFrame = performance.now(); animateMoney(0, lastFrame); return; }   // another tab is open on a phone: nothing to draw
+    const q = Date.now() / 1000 - LAG, busy = drag || pinch || viewTo || rp || !state || q - (state.last || 0) < 9 || state.talk?.gateAt != null || (state.thinking && q - state.thinking < 600); if (performance.now() - lastFrame < (busy ? 10 : 30)) return; }   // quiet: about 30 frames a second are enough for the slow turn
   const wall = performance.now(), dt = Math.min(.5, (wall - lastFrame) / 1000); lastFrame = wall;
   animateMoney(dt, wall);
   const live = fleetOn ? [...sessions.values()].filter(isLive).length : 0;
@@ -2230,29 +2749,31 @@ function frame() {
   const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = webOn ? `rgb(${WEB_BG})` : "#000"; ctx.fillRect(0, 0, W, H);
+  if (!webOn) { const m = Math.min(W, H) * .36; webBox = { cx: W / 2, cy: H / 2, hw: m, hh: m * 1.2 }; }
+  if (viewTo) { const k = 1 - Math.exp(-dt * 11), v = view; view = { z: v.z + (viewTo.z - v.z) * k, x: v.x + (viewTo.x - v.x) * k, y: v.y + (viewTo.y - v.y) * k }; if (Math.abs(viewTo.z - view.z) < .004 && Math.hypot(viewTo.x - view.x, viewTo.y - view.y) < .5) { view = viewTo; viewTo = null; } }
   $("thought").hidden = fleetOn;
   if (fleetOn) { signalDOM(BLANK_SIG, 0); nodeCard(); return drawFleet(W, H, wall); }
   $("rp").hidden = fleetOn || diffOn;
-  const S = state, t = Date.now() / 1000 - LAG, angle = wall / 1000 * .175 + dragA, aspect = W / H;
+  const S = state, t = Date.now() / 1000 - LAG, angle = (webOn ? (calmMotion.matches ? 0 : wall / 1000 * WEB_SPIN) : wall / 1000 * .175) + dragA, aspect = W / H;
   { const sess = rp && !diffOn ? sessions.get(current) : null;
     if (sess) {   // replaying the past: the prism is built from the events up to that moment
       if (rp.sid !== current) { rp.sid = current; rp.phys = new Map(); rp.built = -1; }
-      const at = Date.now() / 1000 - rp.lag; if (rp.built < 0 || wall - rp.built > 250) { rp.built = wall; rp.S = build({ id: sess.id, root: sess.root, phys: rp.phys, events: sess.events.filter((x) => x.ts <= at) }); }
-      ambientOn = false; signalDOM(BLANK_SIG, 0); nodeHits = []; stepNodes(rp.S, at); drawPrism(rp.S, { x: 0, y: 0, w: W, h: H }, { angle, compact: false, lit: 1, t: at, replay: true }); nodeCard(); return; } }
+      const at = Date.now() / 1000 - rp.lag; if (rp.built < 0 || wall - rp.built > 250) { rp.built = wall; rp.S = build({ id: sess.id, root: sess.root, phys: rp.phys, events: sess.events.filter((x) => x.ts <= at) }); rp.S.vx = null; }
+      ambientOn = false; signalDOM(BLANK_SIG, 0); nodeHits = []; stepAny(rp.S, at); drawAny(rp.S, { x: 0, y: 0, w: W, h: H }, { angle, compact: false, lit: 1, t: at, replay: true }); nodeCard(); return; } }
   if (S && diffOn) { ambientOn = false; nodeCard(); return drawDiff(S, t, angle, aspect, W, H); }
   // nothing running: replay the day's busiest moments, dimmed (any live event ends it at once)
   const idle = S && ![...sessions.values()].some(isLive), a = idle ? ambientFor(sessions.get(current), dt) : (amb = null);
   ambientOn = !!(a && a.S);
-  if (ambientOn) { signalDOM(BLANK_SIG, 0); nodeHits = []; stepNodes(a.S, a.clock); drawPrism(a.S, { x: 0, y: 0, w: W, h: H }, { angle, compact: false, lit: .45, t: a.clock, replay: true }); nodeCard(); return; }
-  if (S && S.phys) stepNodes(S, t);
-  drawPrism(S || EMPTY, { x: 0, y: 0, w: W, h: H }, { angle, compact: false, lit: 1 });
+  if (ambientOn) { signalDOM(BLANK_SIG, 0); nodeHits = []; stepAny(a.S, a.clock); drawAny(a.S, { x: 0, y: 0, w: W, h: H }, { angle, compact: false, lit: .45, t: a.clock, replay: true }); nodeCard(); return; }
+  if (S && S.phys) stepAny(S, t);
+  drawAny(S || EMPTY, { x: 0, y: 0, w: W, h: H }, { angle, compact: false, lit: 1 });
   nodeCard();
 }
 
 // The session diff map: only the files that changed, with +/-.
 function drawDiff(S, t, angle, aspect, W, H) {
-  const P = (p) => { const s = project(p, angle, aspect); return [s[0] * W, (1 - s[1]) * H, s[2]]; };
+  const P = (p) => { const s = project(p, angle, aspect); return [...zoomPt(view, W / 2, H / 2, s[0] * W, (1 - s[1]) * H), s[2]]; };
   const line = (p, q) => { ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); };
   // the glowing wireframe
   let [fr, fg, fb] = hsv(phosphor(S ? S.penHue : 200), .75, .95);
@@ -2281,6 +2802,35 @@ function drawDiff(S, t, angle, aspect, W, H) {
   ctx.fillText(`session diff: ${ed.length} files  +${ed.reduce((a, n) => a + n.plus, 0)} -${ed.reduce((a, n) => a + n.minus, 0)}`, 12, H - 14);
 }
 
+// ---------- zoom, and the two looks ----------
+const fingers = new Map(); let pinch = null, viewTo = null, lastTap = [0, 0, 0];
+const zoomTo = (v) => { viewTo = zoomClamp(v, webBox.hw, webBox.hh); };
+const zoomBy = (k) => { const v = viewTo || view, B = webBox; zoomTo({ z: v.z * k, x: v.x * k, y: v.y * k }); };   // the buttons and keys keep what is in the middle in the middle
+const zoomed = () => Math.abs(view.z - 1) > .02 || Math.hypot(view.x, view.y) > 2;
+// The zoned look has its own page. Its parts are the classic page's own elements, moved into the places in #v2; a marker is left where each
+// one was, so the classic page can be put back exactly as it was.
+const V2_PLACES = [["v2top", "session", "metarow", "totrow", "ctxrow"], ["v2lead", "goal", "nowrow", "tline", "tlcap"], ["v2foot", "thought", "rp"], ["v2ctl", "fleet", "diff", "bloom", "resetview", "keybtn", "classic", "chiplink"],
+  ["pane:work", "alertsec", "agentsec", "filesec", "heatsec"], ["pane:cost", "costsec", "splitsec", "latsec"], ["pane:talk", "chatsec", "actsec"], ["pane:report", "reportsec"]];
+let v2Moved = [];
+function setLook(on, first) {
+  webOn = on; if (!first) localStorage.setItem("cbLook", on ? "zones" : "classic"); document.body.classList.toggle("v2", on);
+  if (on && !v2Moved.length) {
+    const put = (el, to, before) => { const m = document.createComment(""); el.parentNode.insertBefore(m, el); to.insertBefore(el, before || null); v2Moved.push([el, m]); };
+    put($("stage"), $("v2stage"), $("v2stage").firstChild);
+    for (const [to, ...ids] of V2_PLACES) { const box = to.startsWith("pane:") ? document.querySelector(`#v2rail [data-pane="${to.slice(5)}"]`) : $(to); for (const id of ids) put($(id), box); }
+  } else if (!on) { for (const [el, m] of v2Moved.reverse()) { m.parentNode.insertBefore(el, m); m.remove(); } v2Moved = []; }
+  $("v2").hidden = !on; $("classic").hidden = $("keybtn").hidden = !on; $("stage").style.touchAction = ""; if (on) goTab(localStorage.getItem("cbTab") || "work", true);
+  if (first) return;
+  selNode = selZone = selAgent = null; view = { z: 1, x: 0, y: 0 }; viewTo = null; dragA = dragT = 0; amb = null; if (rp) { rp.phys = new Map(); rp.built = -1; }
+  for (const s of sessions.values()) { s.phys = new Map(); s.dirty = true; } cv.style.height = ""; for (const id of ["ticker", "chatlist", "tline", "costsplit"]) $(id).dataset.html = ""; refreshSessions(); renderPanels();
+}
+// the panels in groups: tabs beside the web on a wide screen; on a phone the web is a tab of its own and the bar sits at the bottom, by the thumb
+function goTab(k, first) {
+  const wide = !IS_PHONE && innerWidth >= 900; if (first) k = wide ? (k === "web" ? "work" : k) : "web"; $("v2").dataset.tab = k; if (!first) localStorage.setItem("cbTab", k);
+  for (const b of document.querySelectorAll("#v2tabs button")) { b.classList.toggle("on", b.dataset.go === k); b.setAttribute("aria-pressed", String(b.dataset.go === k)); } $("v2rail").scrollTop = 0;
+  if (k === "talk") { const c = $("chatlist"); c.scrollTop = c.scrollHeight; }
+}
+
 let notifiedWait = null;
 const BLANK_SIG = { doing: "", errorAt: null, waitAt: null, loop: null, compactAt: null };
 function signalDOM(g, t) {
@@ -2307,13 +2857,31 @@ function start() {
   $("fleet").onclick = () => setFleet(!fleetOn);
   // Tap a fleet card to open that session; tap the prism in active mode to go back to the fleet.
   cv.style.touchAction = "none";
-  cv.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, a: dragA, t: dragT, moved: false }; });
-  addEventListener("pointermove", (e) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true; if (drag.moved) { dragA = drag.a + dx * .008; dragT = drag.t - dy * .008; } });
-  addEventListener("pointerup", () => { if (drag && drag.moved) dragEnd = Date.now(); drag = null; });
+  cv.addEventListener("pointerdown", (e) => { fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (fingers.size === 2 && !fleetOn) { const [a, b] = [...fingers.values()]; drag = null; viewTo = null; pinch = { d: Math.max(10, Math.hypot(a[0] - b[0], a[1] - b[1])), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, v: view }; return; }
+    if (fingers.size === 1) drag = { x: e.clientX, y: e.clientY, a: dragA, t: dragT, moved: false, pan: (e.shiftKey || e.button === 1) && !fleetOn ? view : null }; });
+  addEventListener("pointermove", (e) => { if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pinch && fingers.size >= 2) { const [a, b] = [...fingers.values()], r = cv.getBoundingClientRect(), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, B = webBox, v = zoomAt(pinch.v, B.cx, B.cy, pinch.x - r.left, pinch.y - r.top, Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d, B.hw, B.hh); view = zoomClamp({ z: v.z, x: v.x + mx - pinch.x, y: v.y + my - pinch.y }, B.hw, B.hh); return; }
+    if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true; if (!drag.moved) return;
+    if (drag.pan) { viewTo = null; view = zoomClamp({ z: view.z, x: drag.pan.x + dx, y: drag.pan.y + dy }, webBox.hw, webBox.hh); } else { dragA = drag.a + dx * .008; dragT = drag.t - dy * .008; if (webOn) dragT = Math.max(.06 - WEB_TILT, Math.min(1.5 - WEB_TILT, dragT)); } });
+  const lift = (e) => { fingers.delete(e.pointerId); if (pinch) { dragEnd = Date.now(); if (fingers.size < 2) pinch = null; } if (drag && drag.moved) dragEnd = Date.now(); drag = null; };
+  addEventListener("pointerup", lift); addEventListener("pointercancel", lift);
+  // zoom: wheel and trackpad around the pointer (in the classic look only with ctrl or a pinch, so the page still scrolls), buttons, keys, double tap
+  cv.addEventListener("wheel", (e) => { if (fleetOn || (!webOn && !e.ctrlKey && !e.metaKey)) return; e.preventDefault(); const r = cv.getBoundingClientRect(), B = webBox, d = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 200 : 1); viewTo = null; view = zoomAt(view, B.cx, B.cy, e.clientX - r.left, e.clientY - r.top, Math.exp(-Math.max(-160, Math.min(160, d)) * (e.ctrlKey ? .011 : .0022)), B.hw, B.hh); }, { passive: false });
+  for (const k of ["gesturestart", "gesturechange"]) $("stage").addEventListener(k, (e) => e.preventDefault(), { passive: false });   // Safari must not zoom the page while the graph is pinched
+  $("zin").onclick = () => zoomBy(1.6); $("zout").onclick = () => zoomBy(1 / 1.6); $("zfit").onclick = () => zoomTo({ z: 1, x: 0, y: 0 });
+  addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName || "") || (typeof sceneOpen === "function" && sceneOpen())) return; const k = e.key;
+    if (k === "+" || k === "=") zoomBy(1.6); else if (k === "-" || k === "_") zoomBy(1 / 1.6); else if (k === "0") zoomTo({ z: 1, x: 0, y: 0 }); else if (webOn && k >= "1" && k <= String(ZONES.length)) { selNode = selAgent = null; selZone = selZone === ZONES[k - 1][0] ? null : ZONES[k - 1][0]; } else if (k === "Escape") selNode = selZone = selAgent = null; });
   cv.addEventListener("click", (e) => {
     if (Date.now() - dragEnd < 50) return;
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     if (fleetOn) { const h = fleetHits.find((h) => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h); if (h) pick(h.id, true); }
+    else if (webOn && !diffOn) {
+      const h = webTap(x, y), now = Date.now(), twice = !h && now - lastTap[0] < 320 && Math.hypot(lastTap[1] - x, lastTap[2] - y) < 24; lastTap = [h ? 0 : now, x, y];
+      const same = h && (h.kind === "node" ? selNode && selNode.key === h.key : h.kind === "zone" ? selZone === h.id : selAgent === h.id); selNode = selZone = selAgent = null;
+      if (twice) { lastTap[0] = 0; const B = webBox; zoomTo(Math.abs(view.z - 1) > .05 || Math.hypot(view.x, view.y) > 4 ? { z: 1, x: 0, y: 0 } : zoomAt(view, B.cx, B.cy, x, y, 2.4, B.hw, B.hh)); }
+      if (!h || same) return; if (h.kind === "node") selNode = { l: h.l, key: h.key }; else if (h.kind === "zone") selZone = h.id; else if (typeof openClaudeScene === "function") openClaudeScene(h.id); else selAgent = h.id;
+    }
     else if (!diffOn) {
       const near = nodeHits.map((h) => [Math.hypot(h[0] - x, h[1] - y), h]).filter((d) => d[0] < 20).sort((a, b) => a[0] - b[0])[0];
       if (near) { const [, , l, n] = near[1]; selNode = selNode && selNode.l === l && selNode.key === n.key ? null : { l, key: n.key }; }
@@ -2334,7 +2902,10 @@ function start() {
   setNotify(notifyOn && canNotify());
   $("notify").onclick = async () => { if (!canNotify()) return setNotify(false); if (!notifyOn && Notification.permission === "default") { try { await Notification.requestPermission(); } catch (e) {} } setNotify(!notifyOn && Notification.permission === "granted"); if (!notifyOn && Notification.permission === "denied") $("notifyNote").textContent = "blocked in browser settings"; };
   const bb = $("bloom"); bb.classList.toggle("on", bloomOn); bb.onclick = () => { bloomOn = !bloomOn; localStorage.setItem("cbBloom", bloomOn ? "1" : "0"); bb.classList.toggle("on", bloomOn); };
-  $("resetview").onclick = () => { dragA = 0; dragT = 0; };
+  $("resetview").onclick = () => { dragA = 0; dragT = 0; zoomTo({ z: 1, x: 0, y: 0 }); };
+  $("classic").onclick = () => setLook(false); $("newlook").onclick = () => setLook(true); $("keybtn").onclick = () => $("v2").classList.toggle("key");
+  $("v2tabs").addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button"); if (b) goTab(b.dataset.go); });
+  setLook(webOn, true);
   $("chatmin").onclick = () => { const c = $("chatsec").classList; c.remove("max"); c.toggle("min"); $("chatlist").dataset.html = ""; if (state) renderChat(state, Date.now() / 1000 - LAG); };
   $("chatmax").onclick = () => { const c = $("chatsec").classList; c.remove("min"); c.toggle("max"); $("chatlist").dataset.html = ""; if (state) renderChat(state, Date.now() / 1000 - LAG); };
   $("budget").value = localStorage.getItem("cbBudget") || "";
