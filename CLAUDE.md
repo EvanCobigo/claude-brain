@@ -27,10 +27,10 @@ claude-brain is a read-only live visualizer for Claude Code sessions. The web vi
 - Tools stand under the zone of their work (`zoneOfCall`, `zoneOfUse`): Explore, Edit, Test, Build & run, Git, Connect, Web; folders follow that order. A node changes zone only when another is clearly ahead, at most every 12 s.
 - State is told by marks, shapes and words; a layer's hue never changes, only its brightness. A dark centre is a folder or a file only read, a full one is edited.
 - Subagents act directly on tools and files. Claude (and in ultracode the coordinator) is only in the start path, and the answer returns to Claude. Each running subagent says what it does now, at its node (on a phone in lines at the top).
-- Words never cover each other or a node more than needed: put new labels through `boxes`/`hitBox`. No text in the page is under 11px.
+- Words never cover each other or a node more than needed: put new labels through `boxes`/`hitBox`. No text in the page is under 11px. Names never flash: every name that can lose its place goes through `wordOf`/`fadeWord` (a shown one keeps its place and side, a lost one fades and waits `WORD_WAIT`). In a crowded picture the names of what is idle and the lines of subagents are faint (`crowd`, `agentInk`); only what is in use, picked or waiting stands out.
 - Buttons: set them with `press()`, which also sets `aria-pressed`; a label never changes. Notices such as CONTEXT COMPACTED stand on a solid ground at the bottom.
 - Zoom by wheel, pinch, `+` `-` `0`; a tap must hit the right node at every zoom.
-- The diff (`drawDiff`) is a list on fibres: every changed file under its folder.
+- The diff (`drawDiff`) is a list on fibres: every changed file under its folder. It opens by itself only when the session ends while it is being watched, never when a page or view is opened (`pickedAt`).
 - The Claude scene (between the `CLAUDE SCENE` markers, CSS prefix `.sc-`) and the Processes panel both read `delegation(S, now)`; anything the events don't say shows as "unknown". Agents differ by number, kind and task, not colour. Only the short goal line and task descriptions appear there, never an answer's words.
 
 ## Fibres
