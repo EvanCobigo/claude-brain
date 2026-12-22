@@ -564,6 +564,15 @@ test("colours: one per layer, for every node in every state, and signals wear th
   for (const l of [1, 2, 3]) for (const n of S.layers.sets[l].nodes) assert.equal(G.layerColOf(l, n.key), l > 1 ? L.you : G.isFileNode(n.key) ? L.files : L.tools, n.key);
   for (const r of [["c"], ["o"], ["s", "a1"], ["p", 2]]) assert.equal(G.refCol(r, S), L.claude); for (const r of [["y"], ["u", 3]]) assert.equal(G.refCol(r, S), L.you);
   // what is really painted: every sprite of a node is one of the four, whatever its state
-  D.ctx.__S = S; D.get("__seen = [], __wd = wsprite, wsprite = (k, col) => { __seen.push(col); return __wd(k, col); }"); try { for (const t of [131, 140.2, 141, 142.3, 143.5, 200, 900]) D.get(`drawAny(__S, { x: 0, y: 0, w: 1000, h: 700 }, { compact: false, lit: 1, t: ${t} })`); } finally { D.get("wsprite = __wd"); }
+  D.ctx.__S = S; D.get("__seen = [], __wd = wsprite, wsprite = (k, col) => { __seen.push(col); return __wd(k, col); }, __cs = cellSprite, cellSprite = (k, f, col, ...r) => { __seen.push(col); return __cs(k, f, col, ...r); }"); try { for (const t of [131, 140.2, 141, 142.3, 143.5, 200, 900]) D.get(`drawAny(__S, { x: 0, y: 0, w: 1000, h: 700 }, { compact: false, lit: 1, t: ${t} })`); } finally { D.get("wsprite = __wd, cellSprite = __cs"); }
   const seen = D.get("__seen"); assert.ok(seen.length > 100, seen.length); for (const c of seen) assert.ok(Object.values(L).includes(c), String(c));
+});
+test("cells: a neuron keeps its own shape, and a fibre ends at a dendrite's tip, the same one both ways", () => {
+  const plan = D.get("cellPlan"), kinds = Object.keys(D.get("CELL_KINDS")), reach = D.get("CELL_REACH");
+  for (const k of kinds) for (let f = 0; f < D.get("CELL_FORMS"); f++) { const p = plan(k, f); assert.equal(plan(k, f), p); assert.ok(p.tips.length >= 2, k + f); for (const q of p.limbs) for (let i = 0; i < q.length; i += 4) assert.ok(Math.abs(q[i]) + q[i + 2] < reach && Math.abs(q[i + 1]) + q[i + 2] < reach, `${k}${f} is cut off by its picture`); }
+  const cell = (x, y, h, kind) => Object.assign([x, y], { h, r: 4, tips: plan(kind, 1).tips, out: plan(kind, 1).out }), fibre = D.get("fibre"), wat = D.get("wat");
+  for (const [a, b] of [[cell(100, 300, .2, "mid"), cell(400, 90, .7, "leaf")], [cell(300, 60, .4, "mid"), cell(301, 200, .9, "mid")]]) {
+    const f = fibre(a, b), g = fibre(b, a); assert.equal(f.rev, !g.rev); assert.deepEqual([...f.e, ...f.s], [...g.e, ...g.s]);
+    for (const u of [0, .3, .8, 1]) { const p = wat(a, b, u), q = wat(b, a, 1 - u); assert.ok(Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-6); }   // an answer runs back along it
+    const to = f.rev ? a : b; assert.ok(to.tips.some((t) => Math.abs(to[0] + t[0] * to.r - D.get("GAP") - f.e[0]) < 1e-6 && Math.abs(to[1] + t[1] * to.r - f.e[1]) < 1e-6)); }
 });
