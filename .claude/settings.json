@@ -1,5 +1,68 @@
 {
   "hooks": {
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "timeout": 2,
+            "type": "http",
+            "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "async": true,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/claude_brain_relay.py\" https://claude-brain-relay.evancobigo.workers.dev 2>/dev/null || true",
+            "timeout": 15,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "PermissionDenied": [
+      {
+        "hooks": [
+          {
+            "timeout": 2,
+            "type": "http",
+            "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "async": true,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/claude_brain_relay.py\" https://claude-brain-relay.evancobigo.workers.dev 2>/dev/null || true",
+            "timeout": 15,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "timeout": 2,
+            "type": "http",
+            "url": "http://127.0.0.1:7878/event"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "async": true,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/claude_brain_relay.py\" https://claude-brain-relay.evancobigo.workers.dev 2>/dev/null || true",
+            "timeout": 15,
+            "type": "command"
+          }
+        ]
+      }
+    ],
     "PostCompact": [
       {
         "hooks": [
