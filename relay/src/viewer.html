@@ -159,9 +159,9 @@
   #v2stage { position:relative; flex:1 1 auto; min-height:0; overflow:hidden; } body.v2 #stage { position:absolute; inset:0; overflow:auto; overscroll-behavior:none; } body.v2 #net { height:100%; cursor:grab; } body.v2 #net:active { cursor:grabbing; }
   body.v2 #stage.wait::after { box-shadow:inset 0 0 0 1px var(--y); } body.v2 #waitTag { background:var(--y); color:#fff; } body.v2 #tag { left:16px; right:16px; } body.v2 #loopTag { background:#060907; border:1px solid var(--red); color:var(--red); } body.v2 #compactTag { background:var(--text); }
   body.v2 .tag, body.v2 .tag.stuck, body.v2 .tag.conflict, body.v2 .tag.limit, body.v2 .tag.fails, body.v2 #limitTag { background:none; border:1px solid var(--red); color:var(--red); border-radius:0; } body.v2 .tag.stuck { border-color:var(--dim); color:var(--text); } body.v2 .tag.wait { background:var(--y); border-color:var(--y); color:#fff; } body.v2 #warnTag { background:#060907; border:1px solid var(--red); color:var(--hot); left:25%; right:25%; animation:none; }
-  #webkey { position:absolute; left:16px; bottom:8px; font-size:11px; line-height:1.6; color:var(--dim); pointer-events:none; max-width:62%; } #webkey i { display:inline-block; width:8px; height:8px; border-radius:50%; margin:0 5px 0 8px; } #webkey .k i:first-child { margin-left:0; } #webkey .c { background:var(--c); } #webkey .t { background:var(--t); } #webkey .f { background:var(--f); } #webkey .y { background:var(--y); } #webkey .m span { margin-right:14px; white-space:nowrap; display:inline-block; } #webkey .m { display:none; } #v2.key #webkey { background:rgba(6,9,7,.94); border:1px solid var(--faint); padding:8px 10px; color:var(--text); z-index:2; } #v2.key #webkey .m { display:block; }
+  #webkey { position:absolute; left:16px; bottom:8px; font-size:11px; line-height:1.6; color:var(--dim); pointer-events:none; max-width:62%; } #webkey i { display:inline-block; width:8px; height:8px; border-radius:50%; margin:0 5px 0 8px; } #webkey .k i:first-child { margin-left:0; } #webkey .c { background:var(--c); } #webkey .t { background:var(--t); } #webkey .f { background:var(--f); } #webkey .y { background:var(--y); } #webkey .m span { margin-right:14px; white-space:nowrap; display:inline-block; } #webkey .m { display:none; } #v2.key #nodecard { display:none; } #v2:is(.fleeton, .diffon) #webkey, #v2.fleeton #zoomctl { display:none; } body.v2 #thought[hidden] { display:block; visibility:hidden; } #v2.key #webkey { background:rgba(6,9,7,.94); border:1px solid var(--faint); padding:8px 10px; color:var(--text); z-index:2; } #v2.key #webkey .m { display:block; }
   #zoomctl { position:absolute; right:12px; bottom:10px; display:flex; } #zoomctl button { width:38px; height:38px; padding:0; margin-left:-1px; font-size:15px; background:#060907; } #zoomctl #zfit { font-size:11px; }
-  body.v2 #nodecard { top:10px; left:50%; right:auto; transform:translateX(-50%); width:min(400px, calc(100% - 24px)); background:rgba(9,14,11,.96); border:1px solid var(--dim); border-radius:0; padding:10px 12px; font-size:12px; } body.v2 #nodecard .h { color:var(--hot); font-size:13px; } body.v2 #nodecard .r { padding:1px 0; } body.v2 #nodecard .r span:first-child { flex:none; min-width:5.2em; } body.v2 #nodecard .r.on span { color:var(--hot); } #nodecard .s { color:var(--dim); margin-top:6px; } body.v2 #nodecard button { min-height:38px; font-size:12px; }
+  body.v2 #nodecard { top:auto; bottom:40px; left:16px; right:auto; width:min(400px, calc(100% - 24px)); max-height:calc(100% - 60px); overflow-y:auto; background:rgba(9,14,11,.96); border:1px solid var(--dim); border-radius:0; padding:10px 12px; font-size:12px; } body.v2 #nodecard .h { color:var(--hot); font-size:13px; } body.v2 #nodecard .r { padding:1px 0; } body.v2 #nodecard .r span:first-child { flex:none; min-width:5.2em; } body.v2 #nodecard .r.on span { color:var(--hot); } #nodecard .s { color:var(--dim); margin-top:6px; } body.v2 #nodecard button { min-height:38px; font-size:12px; }
   #v2foot { padding:4px 16px 0; display:flex; align-items:center; gap:18px; border-top:1px solid var(--line); min-height:40px; } body.v2 #thought { position:static; flex:0 1 46%; opacity:1; color:var(--text); font-size:12px; } body.v2 #thought::before { color:var(--dim); } body.v2 #rp { position:static; flex:1; font:inherit; font-size:11.5px; color:var(--dim); opacity:1; } body.v2 #rp[hidden] { visibility:hidden; } body.v2 #rp input { min-height:32px; border:0; padding:0; accent-color:#cde4d4; } body.v2 #rp button { background:none; border-color:var(--faint); border-radius:0; color:var(--text); min-height:28px; } body.v2 #rp #rpt { min-width:88px; } body.v2 #rp.back #rpt { color:var(--hot); }
   #v2ctl { display:flex; align-items:center; gap:8px; padding:6px 16px 10px; } #v2ctl #chiplink { margin-left:auto; color:var(--text); font-size:12px; text-decoration:none; border-bottom:1px solid var(--faint); padding:6px 0; white-space:nowrap; }
   /* panels: one column of plain sections, a tab per group */
@@ -179,7 +179,7 @@
     body.v2 #v2 { grid-template:auto minmax(0,1fr) auto / minmax(0,1fr); grid-template-areas:"top" "left" "tabs"; } #v2top { flex-wrap:wrap; gap:0 14px; padding:4px 14px 6px; } body.v2 #session { flex:1 1 40%; max-width:none; min-height:38px; } body.v2 #totrow { gap:10px; } body.v2 #totrow .big { font-size:17px; } body.v2 #cache { display:none; } body.v2 #metarow { display:none; } body.v2 #ctxrow { flex:1 1 100%; }
     #v2lead { padding:6px 14px 0; } body.v2 .goal { font-size:14px; } body.v2 #tline { height:12px; margin-top:4px; } body.v2 #tlcap { margin-top:2px; font-size:10.5px; }
     #v2left, #v2rail { grid-area:left; } #v2rail { display:none; border:0; padding:14px 14px 24px; } #v2:not([data-tab="web"]) #v2rail { display:block; } #v2:not([data-tab="web"]) #v2left { display:none; }
-    #webkey { display:none; left:8px; right:8px; bottom:8px; max-width:none; } #v2.key #webkey { display:block; } #zoomctl { right:8px; bottom:6px; } body.v2 #nodecard { top:auto; bottom:52px; }
+    #webkey { display:none; left:8px; right:8px; bottom:8px; max-width:none; } #v2.key #webkey { display:block; } #zoomctl { right:8px; bottom:6px; } body.v2 #nodecard { bottom:52px; left:12px; }
     #v2foot { padding:0 14px; gap:10px; min-height:38px; } body.v2 #thought { flex:0 1 38%; font-size:11px; } body.v2 #rp #rpt { min-width:0; } body.v2 #rp button { min-height:38px; }  #v2foot { min-height:46px !important; }
     #v2ctl { padding:4px 14px 6px; gap:6px; } #v2ctl button { min-height:38px; padding:4px 0; flex:1 1 auto; font-size:12px; } #v2ctl #resetview { font-size:0; } #v2ctl #resetview::after { content:"Reset"; font-size:12px; } #v2ctl #chiplink { flex:none; font-size:0; border:1px solid var(--faint); padding:0 9px; line-height:36px; } #v2ctl #chiplink::after { content:"Chip"; font-size:12px; }
     #v2tabs { grid-area:tabs; border:0; border-top:1px solid var(--line); margin:0; padding:0 6px env(safe-area-inset-bottom); } #v2tabs button { min-height:48px; padding:0; border-bottom:0; border-top:2px solid transparent; } #v2tabs button.on { border-top-color:var(--text); } #v2tabs [data-go="web"] { display:block; } body.v2 #chatlist { max-height:52vh; }
@@ -238,7 +238,7 @@
     <div id="v2left">
       <div id="v2lead"></div>
       <div id="v2stage">
-        <div id="webkey" aria-label="key"><div class="k"><i class="c"></i>Claude and subagents <i class="t"></i>tools <i class="f"></i>files <i class="y"></i>you</div><div class="k m"><span>○ folder</span><span>● underlined: edited</span><span>ring in: read</span><span>ring out: written</span><span>✕ failed</span><span>ringed: waiting or open</span><span>dashed line: working on it now</span></div></div>
+        <div id="webkey" aria-label="key"><div class="k"><i class="c"></i>Claude and subagents <i class="t"></i>tools <i class="f"></i>files <i class="y"></i>you</div><div class="k m"><span>○ folder</span><span>● underlined: edited</span><span>ring closing in: read</span><span>ring running out: written</span><span>✕ failed</span><span>✓ passed</span><span>ringed: waiting or open</span><span>small dots: flags, functions, tests, commits</span><span>dashed line: working on it now</span><span>numbered: a subagent</span></div></div>
         <div id="zoomctl"><button id="zin" type="button" aria-label="zoom in">+</button><button id="zout" type="button" aria-label="zoom out">−</button><button id="zfit" type="button" aria-label="reset the zoom">1:1</button></div>
       </div>
       <div id="v2foot"></div>
@@ -1523,7 +1523,7 @@ function stateOf(s) {
   return s.state;
 }
 function pick(id, fromUser) { current = id; const s = sessions.get(id); pickLive = !!s && isLive(s); if (s) s.dirty = true; if (fromUser) setFleet(false); money_.prevTok = null; money_.prevCost = null; setDiff(false); refreshSessions(); }
-function setFleet(on) { fleetOn = on; $("fleet").classList.toggle("on", on); $("fleet").textContent = on ? "Active" : "Fleet"; }
+function setFleet(on) { fleetOn = on; $("v2").classList.toggle("fleeton", on); $("fleet").classList.toggle("on", on); $("fleet").textContent = on ? "Active" : "Fleet"; }
 function refreshSessions() {
   const list = [...sessions.values()].sort((a, b) => (b.last || 0) - (a.last || 0));
   if (!current && list.length) { current = list[0].id; pickLive = isLive(list[0]); }
@@ -1575,7 +1575,7 @@ function renderChat(S, now) {
 }
 
 // ---------- panels ----------
-function setDiff(on) { diffOn = on; diffSince = performance.now(); $("diff").classList.toggle("on", on); }
+function setDiff(on) { diffOn = on; $("v2").classList.toggle("diffon", on); diffSince = performance.now(); $("diff").classList.toggle("on", on); }
 
 // agents have a colour of their own only in the classic look; in the zoned one the number they carry in the graph tells them apart
 const agRGB = (S, id) => webOn ? INK : PALETTE[(S.agents.get(id)?.color ?? 0) % 8], agNo = (S, id) => webOn && id !== "main" && agentNo(S, id) ? agentNo(S, id) + " " : "";
@@ -2502,7 +2502,7 @@ function drawWeb(S, R, o) {
     for (const q of ags) q.sp = P(q.r * Math.cos(q.a), WY.c, q.r * Math.sin(q.a)); }
   const agAt = new Map(ags.map((q) => [q.id, q])), upt = (i) => { const p = userPos(i); return P(p[0], p[1] - layerY(2) + WY.y, p[2]); }, up = [0, 1, 2, 3, 4, 5].map(upt), spire = [0, 1, 2, 3].map((i) => { const p = spirePos(i); return P(p[0] * .62, WY.c, p[2] * .62); }), coord = P(0, WY.c + .24, 0);
   const at = (r) => { switch (r[0]) { case "c": return cen; case "y": return you; case "p": return spire[r[1] % 4]; case "u": return up[r[1] % 6]; case "o": return coord; case "s": return agAt.get(r[1])?.sp || cen;
-    case "t": { const q = X && X.satBy.get(r[1]); return q ? q.sp || q.n.sp || cen : (X && X.by.get(r[1].split("|")[0])?.sp) || cen; } case "m": return P(0, r[1] === 1 ? WY.t : WY.y, 0); default: { const n = L.sets[r[1]]?.nodes[r[2]]; return (n && n.sp) || cen; } } };
+    case "t": { const q = X && X.satBy.get(r[1]); return q ? (!compact && q.sp) || q.n.sp || cen : (X && X.by.get(r[1].split("|")[0])?.sp) || cen; } case "m": return P(0, r[1] === 1 ? WY.t : WY.y, 0); default: { const n = L.sets[r[1]]?.nodes[r[2]]; return (n && n.sp) || cen; } } };
   const ageA = (n) => .4 + .6 * Math.pow(.5, Math.max(0, t - n.lastTs) / 40);
   // ---- the web at rest: threads at the edge of what can be seen, so the nodes read first ----
   if (X && !compact) {
@@ -2528,7 +2528,7 @@ function drawWeb(S, R, o) {
     if (pl.laser) { const a = at(ns[hops - 1]), z = at(ns[hops]), f = age < .07 ? 1 : Math.exp(-(age - .07) / .3), h = Math.min(1, age / .07); wline(a, [a[0] + (z[0] - a[0]) * h, a[1] + (z[1] - a[1]) * h], col, (.25 + .4 * f) * kl, 1); if (pl.tag && age < .8 && !compact) tags.push([z, pl.tag, 1 - age / .8]); continue; }
     const hop = step ? Math.min(hops - 1, Math.floor(age / HOP)) : 0, u = step ? Math.min(1, (age / HOP - hop) / TRAVEL) : age / secs, a = at(ns[hop]), z = at(ns[hop + 1]), q = (w) => [a[0] + (z[0] - a[0]) * w, a[1] + (z[1] - a[1]) * w], tail = u < 1 ? .3 : 0, tip = q(u);
     for (let k = 0; k < 4 && tail; k++) { const w0 = Math.max(0, u - tail * (1 - k / 4)), w1 = Math.max(0, u - tail * (1 - (k + 1) / 4)); if (w1 > w0) wline(q(w0), q(w1), col, (.12 + .16 * k) * kl, 1.1); }
-    wdraw("disc", col, tip[0], tip[1], (compact ? 1 : 1.7) * Math.sqrt(zq), .95 * kl); if (pl.tag && !compact && u < .95) tags.push([tip, pl.tag, 1 - u]);
+    wdraw("disc", col, tip[0], tip[1], (compact ? 1 : 1.7) * Math.sqrt(zq), .95 * kl); if (pl.tag && !compact && u < .95 && ns[0][0] !== "c") tags.push([tip, pl.tag, 1 - u]);
   }
   for (const [g, a, z, col] of edges.values()) wline(at(a), at(z), col, (compact ? .3 : .34) * Math.pow(g, 1.6) * kl, g > .95 ? 1.1 : .8);
   // the interrupt: the line between you and Claude snaps
@@ -2621,12 +2621,13 @@ function webAgentTags(S, live, o) {
 }
 // a zone's name stands outside the prism, level with its slice and tied to its edge, so it stays readable while the prism turns and covers no node
 function webZoneTags(zs, X, o) {
-  const { R, small, px, cw, s, cx, V, P, boxes, text, smooth, kl, S, t } = o; if (!zs.length) return; const edge = Math.min(s * V.z * 1.02 + (small ? 4 : 18), R.w / 2 - (small ? 50 : 96)), lh = small ? 30 : 36, cols = [[], []];
-  for (const z of zs) { const r = hexR(z.z.c), a = P(r * Math.cos(z.z.c), WY.f, r * Math.sin(z.z.c)), k = "zs:" + z.id; let sd = webCols.get(k); if (sd == null || Math.abs(a[0] - cx) > s * .14) { sd = a[0] < cx ? 0 : 1; webCols.set(k, sd); } z.a = a; z.side = sd; cols[sd].push(z); }
+  const { R, small, px, cw, s, cx, V, P, boxes, text, smooth, kl, S, t } = o; if (!zs.length) return; const edge = Math.min(s * V.z * 1.02 + (small ? 4 : 18), R.w / 2 - (small ? 50 : 96)), lh = small ? 30 : 36, cols = [[], []], near = V.z > 1.25 || Math.hypot(V.x, V.y) > s * .3;   // zoomed in, a name sits on its own slice instead, kept inside the view
+  for (const z of zs) { const r = hexR(z.z.c), a = P(r * Math.cos(z.z.c), WY.f, r * Math.sin(z.z.c)), k = "zs:" + z.id; let sd = webCols.get(k); if (sd == null || Math.abs(a[0] - cx) > s * .14) { sd = a[0] < cx ? 0 : 1; webCols.set(k, sd); } z.a = a; z.side = sd; if (near) z.at = P(r * .98 * Math.cos(z.z.c), WY.f, r * .98 * Math.sin(z.z.c)); cols[sd].push(z); }
   cols.forEach((list, side) => { list.sort((a, b) => a.a[1] - b.a[1]); const lo = Math.max(R.y + 14, (webTagEnd[side] || 0) + 14), hi = R.y + R.h - (small ? (side ? 82 : 24) : 72), ys = list.map((z) => Math.max(lo, Math.min(hi, z.a[1])));
     for (let i = 1; i < ys.length; i++) ys[i] = Math.max(ys[i], ys[i - 1] + lh); if (ys.length && ys[ys.length - 1] > hi) { ys[ys.length - 1] = hi; for (let i = ys.length - 2; i >= 0; i--) ys[i] = Math.min(ys[i], ys[i + 1] - lh); }
-    list.forEach((z, i) => { const c = X.zones[z.i], n = c.files + c.tools, act = z.nw.act, name = (small && z.id === "run" ? "Run" : z.name).toUpperCase(), l2 = z.nw.run ? `${z.nw.run} ${small ? "now" : "running"}` : act > .3 ? "just now" : small ? String(n) : `${n} node${n === 1 ? "" : "s"}`, w = Math.max(name.length, l2.length) * cw, yy = smooth("zy:" + z.id, ys[i], 5), x = smooth("zx:" + z.id, side ? cx + edge : cx - edge - w, 6), on = Math.max(act, z.sel ? 1 : 0);
-      ctx.strokeStyle = rgba(INK, (.13 + .4 * on) * kl); ctx.lineWidth = .8; ctx.beginPath(); ctx.moveTo(side ? x - 4 : x + w + 4, yy); ctx.lineTo(z.a[0], z.a[1]); ctx.stroke(); ctx.fillStyle = rgba(INK, (.3 + .6 * on) * kl); ctx.fillRect(z.a[0] - 1.5, z.a[1] - 1.5, 3, 3);
+    list.forEach((z, i) => { if (near && (z.at[0] < R.x - s * .9 || z.at[0] > R.x + R.w + s * .9 || z.at[1] < R.y - s * .9 || z.at[1] > R.y + R.h + s * .9)) return; const c = X.zones[z.i], n = c.files + c.tools, act = z.nw.act, name = (small && z.id === "run" ? "Run" : z.name).toUpperCase(), l2 = z.nw.run ? `${z.nw.run} ${small ? "now" : "running"}` : act > .3 ? "just now" : small ? String(n) : `${n} node${n === 1 ? "" : "s"}`, w = Math.max(name.length, l2.length) * cw, on = Math.max(act, z.sel ? 1 : 0); let ty = ys[i], tx = side ? cx + edge : cx - edge - w; if (near) { tx = Math.max(R.x + (small ? 6 : 84), Math.min(R.x + R.w - w - 12, z.at[0] - w / 2)); ty = Math.max(R.y + 14, Math.min(hi, z.at[1])); for (let k = 0; k < 5 && boxes.some((b) => tx < b[0] + b[2] && tx + w > b[0] && ty - 8 < b[1] + b[3] && ty + 22 > b[1]); k++) ty = ty + 34 > hi ? R.y + 14 : ty + 34; }
+      const yy = smooth("zy:" + z.id, ty, near ? 12 : 5), x = smooth("zx:" + z.id, tx, near ? 12 : 6);
+      if (!near) { ctx.strokeStyle = rgba(INK, (.13 + .4 * on) * kl); ctx.lineWidth = .8; ctx.beginPath(); ctx.moveTo(side ? x - 4 : x + w + 4, yy); ctx.lineTo(z.a[0], z.a[1]); ctx.stroke(); ctx.fillStyle = rgba(INK, (.3 + .6 * on) * kl); ctx.fillRect(z.a[0] - 1.5, z.a[1] - 1.5, 3, 3); }
       text(name, side ? x : x + w - name.length * cw, yy, (.66 + .34 * on) * kl, true); text(l2, side ? x : x + w - l2.length * cw, yy + 13, (z.nw.run ? 1 : .8) * kl, z.nw.run > 0, z.nw.run ? INK : INK_DIM);
       boxes.push([x - 3, yy - 8, w + 6, 30]); const hw = Math.max(w + 12, 44); zoneHits.push([side ? x - 6 : x + w + 6 - hw, yy - 13, hw, 38, "zone", z.id]); }); });
 }
@@ -2647,7 +2648,7 @@ const cardRow = (a, b, cls = "") => `<div class="r ${cls}"><span>${esc(a)}</span
 // a zone's card: what is going on there, what it holds, its last five actions
 function zoneCard(S, t) {
   const i = ZONE_IX[selZone], [, name, about] = ZONES[i], X = webIndex(S), Z = X.zones[i], nw = zoneNow(S, X, i, t), who = (ag) => ag === "main" ? "Claude" : `${agentNo(S, ag) || ""} ${S.agents.get(ag)?.kind || "agent"}`, past = Z.calls.filter((c) => c.start <= t), run = past.filter((c) => (c.end == null || c.end > t) && t - c.start < 3600).slice(-6);
-  return `<div class="h">${esc(name)} <span class="muted">${esc(about)}</span></div><div class="muted">${Z.files} file${Z.files === 1 ? "" : "s"} · ${Z.tools} tool${Z.tools === 1 ? "" : "s"} · ${past.length} call${past.length === 1 ? "" : "s"}</div>` +
+  return `<div class="h">${esc(name)} <span class="muted">· ${esc(about)}</span></div><div class="muted">${Z.files} file${Z.files === 1 ? "" : "s"} · ${Z.tools} tool${Z.tools === 1 ? "" : "s"} · ${past.length} call${past.length === 1 ? "" : "s"}</div>` +
     (nw.run ? `<div class="s">now</div>` + run.map((c) => cardRow(who(c.ag), `${callText(c)} · ${clockStr(t - c.start)}`, "on")).join("") : `<div class="s">${past.length ? "quiet for " + esc(sinceStr(Math.max(0, t - nw.last))) : "nothing yet"}</div>`) +
     (past.length ? `<div class="s">last five</div>` + past.slice(-5).reverse().map((c) => cardRow(hhmmss(c.start), `${c.fail && c.end <= t ? "✕ " : ""}${who(c.ag)}: ${callText(c)}`)).join("") : "");
 }
@@ -2681,21 +2682,22 @@ let fleetOn = false, fleetHits = [];
 function drawFleet(W, H, wall) {
   const t = Date.now() / 1000 - LAG, list = [...sessions.values()].filter(isLive).sort((a, b) => (b.last || 0) - (a.last || 0)).slice(0, 12);
   fleetHits = [];
-  if (!list.length) { ctx.fillStyle = "#3a8a52"; ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textBaseline = "top"; ctx.fillText("No session has sent an event in the last 10 minutes.", 14, 14); return; }
-  const cols = W < 520 ? 2 : W < 900 ? 3 : 4, rows = Math.ceil(list.length / cols), cw = W / cols, ch = H / rows;
+  if (!list.length) { ctx.fillStyle = webOn ? `rgb(${INK_DIM})` : "#3a8a52"; ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textBaseline = "top"; ctx.fillText("No session has sent an event in the last 10 minutes.", 14, 14); return; }
+  const F1 = webOn ? INK : [158, 255, 176], F2 = webOn ? INK_DIM : [70, 205, 105], F3 = webOn ? `rgb(${INK_DIM})` : "#3a8a52";
+  const cols = webOn ? Math.max(1, Math.min(W < 520 ? 2 : 4, Math.ceil(Math.sqrt(list.length * W / Math.max(1, H) * .8)))) : W < 520 ? 2 : W < 900 ? 3 : 4, rows = Math.ceil(list.length / cols), cw = W / cols, ch = H / rows;
   const maxCost = Math.max(.0001, ...list.map((s) => s.state?.total || 0));
   { // the only place the sessions are added together on screen (besides the 5-hour gauge)
     const usd = list.reduce((x, s) => x + (s.state?.total || 0), 0), tk = list.reduce((x, s) => x + [...(s.state?.usage.values() || [])].reduce((y, u) => y + u.tokens, 0), 0);
-    ctx.font = "10px ui-monospace, Menlo, monospace"; ctx.textBaseline = "top"; ctx.textAlign = "right"; ctx.fillStyle = rgba([158, 255, 176], .55); ctx.fillText(`all sessions ${money(usd)} · ${toks(tk)} tok`, W - 8, H - 14); ctx.textAlign = "left"; }
+    ctx.font = "10px ui-monospace, Menlo, monospace"; ctx.textBaseline = "top"; ctx.textAlign = "right"; ctx.fillStyle = rgba(F1, .55); ctx.fillText(`all sessions ${money(usd)} · ${toks(tk)} tok`, W - 8, H - 14); ctx.textAlign = "left"; }
   list.forEach((s, i) => {
     const S = s.state, x = (i % cols) * cw, y = Math.floor(i / cols) * ch, act = S ? sessionActivity(S, t) : 0, sel = s.id === current;
     // Sized by spend: the prism grows with the square root of what the session cost.
     const sc = .5 + .5 * Math.sqrt((S?.total || 0) / maxCost), pw = (cw - 10) * sc, ph = (ch - 30) * sc;
-    ctx.strokeStyle = sel ? "#46cd69" : rgba([70, 205, 105], .15 + .4 * act); ctx.lineWidth = sel ? 1.5 : 1; ctx.strokeRect(x + 4.5, y + 4.5, cw - 9, ch - 9);
-    ctx.font = "600 10px ui-monospace, Menlo, monospace"; ctx.textBaseline = "top"; ctx.fillStyle = rgba([158, 255, 176], .5 + .5 * act);
+    ctx.strokeStyle = sel ? (webOn ? `rgb(${INK})` : "#46cd69") : rgba(F2, .15 + .4 * act); ctx.lineWidth = sel ? 1.5 : 1; ctx.strokeRect(x + 4.5, y + 4.5, cw - 9, ch - 9);
+    ctx.font = "600 10px ui-monospace, Menlo, monospace"; ctx.textBaseline = "top"; ctx.fillStyle = rgba(F1, .5 + .5 * act);
     const head = `${s.id.slice(-6)} · ${money(S?.total || 0)} · ${S?.layers.subs.length || 0} sub`;
     ctx.fillText(head, x + 10, y + 9);
-    ctx.fillStyle = "#3a8a52"; ctx.font = "10px ui-monospace, Menlo, monospace";
+    ctx.fillStyle = F3; ctx.font = "10px ui-monospace, Menlo, monospace";
     ctx.save(); ctx.beginPath(); ctx.rect(x + 8, y + 20, cw - 16, 12); ctx.clip(); ctx.fillText(S?.goals.length ? oneLine(S.goals[S.goals.length - 1].prompt, 60) : "no prompt yet", x + 10, y + 21); ctx.restore();
     if (S && S.phys) stepAny(S, t);
     if (S) drawAny(S, { x: x + (cw - pw) / 2, y: y + 30 + (ch - 36 - ph) / 2, w: pw, h: ph }, { compact: true, lit: .25 + .75 * act, angle: wall / 1000 * .175 + i * .7 });
@@ -2744,7 +2746,7 @@ function frame() {
   const wall = performance.now(), dt = Math.min(.5, (wall - lastFrame) / 1000); lastFrame = wall;
   animateMoney(dt, wall);
   const live = fleetOn ? [...sessions.values()].filter(isLive).length : 0;
-  const want = fleetOn ? Math.max(1, Math.ceil(Math.min(12, live) / (cv.clientWidth < 520 ? 2 : cv.clientWidth < 900 ? 3 : 4))) * (cv.clientWidth < 520 ? 200 : 240) + "px" : "";
+  const want = webOn ? "" : fleetOn ? Math.max(1, Math.ceil(Math.min(12, live) / (cv.clientWidth < 520 ? 2 : cv.clientWidth < 900 ? 3 : 4))) * (cv.clientWidth < 520 ? 200 : 240) + "px" : "";
   if (cv.style.height !== want) cv.style.height = want;
   const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
@@ -2776,29 +2778,31 @@ function drawDiff(S, t, angle, aspect, W, H) {
   const P = (p) => { const s = project(p, angle, aspect); return [...zoomPt(view, W / 2, H / 2, s[0] * W, (1 - s[1]) * H), s[2]]; };
   const line = (p, q) => { ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); };
   // the glowing wireframe
-  let [fr, fg, fb] = hsv(phosphor(S ? S.penHue : 200), .75, .95);
+  let [fr, fg, fb] = webOn ? INK : hsv(phosphor(S ? S.penHue : 200), .75, .95); const dim = webOn ? .3 : 1;
   if (S) { const g = S.sig, age = t - (g.errorAt ?? -9);
     if (age >= 0 && age < 1) { const w = (1 - age) * (Math.floor(performance.now() / 70) % 2 ? .35 : .8); fr += (255 - fr) * w; fg += (85 - fg) * w; fb += (70 - fb) * w; }
     signalDOM(g, t); }
-  ctx.save(); ctx.shadowColor = `rgb(${fr|0},${fg|0},${fb|0})`; ctx.shadowBlur = 8; ctx.lineWidth = 1.1;
-  for (const [a, b] of HEX) { const p = P(a), q = P(b), d = (p[2] + q[2]) / 2; ctx.strokeStyle = `rgba(${fr|0},${fg|0},${fb|0},${.3 + .55 * d})`; line(p, q); }
+  ctx.save(); ctx.shadowColor = `rgb(${fr|0},${fg|0},${fb|0})`; ctx.shadowBlur = webOn ? 0 : 8; ctx.lineWidth = 1.1;
+  for (const [a, b] of HEX) { const p = P(a), q = P(b), d = (p[2] + q[2]) / 2; ctx.strokeStyle = `rgba(${fr|0},${fg|0},${fb|0},${(.3 + .55 * d) * dim})`; line(p, q); }
   ctx.restore();
   const diffAge = (performance.now() - diffSince) / 1000, touched = (n) => n.reads + n.edits > 0;
   const vis = S.neurons.map((n, i) => i).filter((i) => diffAge > 2.5 ? S.neurons[i].edited : touched(S.neurons[i]));
   const proj = S.neurons.map((n) => P(n.p)), blink = Math.floor(Date.now() / 300) % 2 === 0;
   for (const i of vis.slice().sort((x, y) => proj[x][2] - proj[y][2])) {
-    const n = S.neurons[i], [x, y, d] = proj[i], a = Math.min(1, S.act(n, t)), size = .7 + .6 * d, [r, g, b] = neuronRGB(S, n, t), k = !n.edited ? .35 : .5 + .5 * d;
+    const n = S.neurons[i], [x, y, d] = proj[i], a = Math.min(1, S.act(n, t)), size = .7 + .6 * d, [r, g, b] = webOn ? LAYER_COL.files : neuronRGB(S, n, t), k = !n.edited ? .35 : .5 + .5 * d;
     ctx.fillStyle = `rgb(${r * k | 0},${g * k | 0},${b * k | 0})`; ctx.shadowColor = `rgb(${r},${g},${b})`; ctx.shadowBlur = 16 * a;
     ctx.beginPath(); ctx.arc(x, y, (2.2 + 3 * a) * size, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
     if (n.edited) { ctx.strokeStyle = `rgba(${r},${g},${b},.8)`; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, 5.5 * size, 0, 7); ctx.stroke(); }
     if (n.conflict && t - n.conflict < 600 && blink) { ctx.strokeStyle = "#ff5546"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 9 * size, 0, 7); ctx.stroke(); }
   }
   ctx.font = "600 11px ui-monospace, Menlo, monospace"; ctx.textBaseline = "middle";
+  const put = [];
   for (const i of vis.filter((i) => S.neurons[i].edited).slice(0, 40)) {
     const n = S.neurons[i]; let [x, y] = proj[i]; const name = base(n.path), wtext = ctx.measureText(name + ` +${n.plus} -${n.minus}`).width; x = x + 9 + wtext > W - 4 ? x - 9 - wtext : x + 9;
+    if (webOn) { let up = 0; while (up++ < 12 && put.some((b) => x < b[0] + b[2] && x + wtext > b[0] && Math.abs(y - b[1]) < 14)) y += 14; put.push([x, y, wtext]); }   // names step down instead of covering each other
     ctx.fillStyle = "#e2ffe6"; ctx.fillText(name, x, y); let xx = x + ctx.measureText(name).width; ctx.fillStyle = "#46cd69"; ctx.fillText(` +${n.plus}`, xx, y); xx += ctx.measureText(` +${n.plus}`).width; ctx.fillStyle = "#ff5546"; ctx.fillText(` -${n.minus}`, xx, y);
   }
-  ctx.fillStyle = "#3a8a52"; ctx.font = "600 12px ui-monospace, Menlo, monospace"; const ed = S.neurons.filter((n) => n.edited);
+  ctx.fillStyle = webOn ? `rgb(${INK})` : "#3a8a52"; ctx.font = "600 12px ui-monospace, Menlo, monospace"; const ed = S.neurons.filter((n) => n.edited);
   ctx.fillText(`session diff: ${ed.length} files  +${ed.reduce((a, n) => a + n.plus, 0)} -${ed.reduce((a, n) => a + n.minus, 0)}`, 12, H - 14);
 }
 
