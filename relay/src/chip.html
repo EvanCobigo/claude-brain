@@ -27,12 +27,12 @@
   #sp { flex:1; }
   #meters { display:flex; align-items:stretch; height:100%; margin:0; }
   .mt { display:flex; flex-direction:column; justify-content:center; gap:2px; padding:0 12px; border-left:1px solid var(--line); line-height:1.15; }
-  .mt > small { font-size:10px; color:var(--dim); } .mt > span { color:var(--silk); font-size:13px; display:flex; align-items:center; gap:7px; }
+  .mt > small { font-size:11px; color:var(--dim); } .mt > span { color:var(--silk); font-size:13px; display:flex; align-items:center; gap:7px; }
   .k { color:var(--dim); font-size:11px; }
   #ctx, #winb { position:relative; width:76px; height:9px; background:#1d2838; overflow:hidden; } #ctx i, #winb i { display:block; height:100%; width:0; background:var(--silk); transition:width .4s; }
   #ctx::after, #winb::after { content:""; position:absolute; inset:0; background:repeating-linear-gradient(90deg, transparent 0 4px, var(--panel) 4px 5px); } /* an LED bar */
   #usdc { position:relative; min-width:88px; box-sizing:border-box; } #gain { position:absolute; right:8px; top:7px; color:var(--green); font-size:11px; opacity:0; pointer-events:none; } #gain.go { animation:gain 1.6s ease-out; }
-  @keyframes gain { 0% { opacity:1; transform:translateY(0); } 100% { opacity:0; transform:translateY(-10px); } }
+  @keyframes gain { 0% { opacity:1; transform:translateY(0); } 100% { opacity:0; transform:translateY(-2px); } }
   #cache.drop { color:var(--red); }
   #logbtn { flex:none; height:28px; padding:0 11px; }
 
@@ -43,7 +43,7 @@
   .pane { flex:1; min-height:0; display:flex; flex-direction:column; } .pane > .scroll { flex:1; overflow-y:auto; padding:10px 12px 20px; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
   #log div { margin:0 0 12px; padding-left:9px; border-left:2px solid; white-space:pre-wrap; word-break:break-word; }
   #log .you { color:#d5e3f8; border-color:var(--blue); } #log .cl { color:#f7d9e8; border-color:var(--pink); }
-  #log .t { color:var(--dim); font-size:10px; display:block; }
+  #log .t { color:var(--dim); font-size:11px; display:block; }
   .none { color:var(--dim); }
   #actq { flex:none; margin:10px 12px 6px; padding:0 9px; height:30px; color:var(--silk); background:var(--mask); } #actq::placeholder { color:var(--dim); opacity:1; }
   #act { padding:0 0 20px !important; }
@@ -125,7 +125,7 @@
   @media (max-width:700px) { /* a phone: what you read on top, what you press at the bottom, panels as sheets over the bar */
     #top { height:auto; flex-wrap:wrap; gap:0 9px; padding:max(5px, env(safe-area-inset-top)) max(10px, var(--sr)) 0 max(10px, var(--sl)); }
     #who { flex:1; } #sess { font-size:16px; height:34px; border:0; max-width:none; flex:1; padding:0; } #attn { padding:8px 12px; } #sp { display:none; }
-    #meters { width:100%; height:31px; justify-content:space-between; border-top:1px solid var(--line); margin-top:4px; } .mt { flex-direction:row; align-items:center; gap:5px; padding:0 0 0 7px; } .mt:nth-child(2) { border:0; padding:0; } .mt > small { font-size:10px; } .mt > span { font-size:12px; gap:5px; } #ctx { width:34px; } #usdc { min-width:0; } #gain { top:-3px; right:0; font-size:10px; } .opt3 { display:none !important; } .opt2 { display:flex !important; }
+    #meters { width:100%; height:31px; justify-content:space-between; border-top:1px solid var(--line); margin-top:4px; } .mt { flex-direction:row; align-items:center; gap:5px; padding:0 0 0 7px; } .mt:nth-child(2) { border:0; padding:0; } .mt > small { font-size:10px; } .mt > span { font-size:12px; gap:5px; } #ctx { width:34px; } #usdc { min-width:0; } #gain { top:0; right:0; font-size:10px; line-height:1; } .opt3 { display:none !important; } .opt2 { display:flex !important; }
     #views { position:fixed; left:0; right:92px; bottom:0; z-index:5; border:0; border-top:1px solid var(--line); background:var(--panel); padding:0 0 max(0px, calc(var(--sb) - 10px)) var(--sl); } #views > * { flex:1; height:48px; padding:0; font-size:13px; }
     #views > .on { background:none; color:var(--silk); box-shadow:inset 0 3px var(--silk); }
     #logbtn { position:fixed; right:0; bottom:0; z-index:5; width:92px; height:calc(49px + max(0px, var(--sb) - 10px)); padding:0 var(--sr) max(0px, calc(var(--sb) - 10px)) 0; border-width:1px 0 0 1px; background:var(--panel); font-size:13px; } #logbtn.on { background:var(--silk); }
@@ -137,7 +137,7 @@
   @media (prefers-reduced-motion:reduce) { #attn { animation:none; } #gain.go { animation-timing-function:step-end; } }
 </style></head><body>
 <header id="top">
-  <nav id="views"><a id="prismlink" href="/">prism</a><button id="cboard" class="on">board</button><button id="cfac" title="look inside Claude">factory</button></nav>
+  <nav id="views"><a id="prismlink" href="/">prism</a><button id="cboard" class="on" aria-pressed="true">board</button><button id="cfac" aria-pressed="false" title="look inside Claude">factory</button></nav>
   <div id="who"><span id="mode">demo</span><select id="sess" title="session" aria-label="session"></select></div>
   <button id="attn" class="cut" hidden></button>
   <span id="sp"></span>
@@ -157,7 +157,7 @@
   <section class="pane" id="p-legend" hidden><div class="scroll" id="legend"></div></section>
 </aside>
 <div id="card" class="cut edge"></div>
-<div id="cam"><button id="cspin" title="turn slowly by itself" aria-label="turn slowly by itself">⟳</button><button id="cout" title="zoom out" aria-label="zoom out">−</button><button id="cin" title="zoom in" aria-label="zoom in">+</button><button id="chome" title="reset the view" aria-label="reset the view">⌂</button></div>
+<div id="cam"><button id="cspin" aria-pressed="false" title="turn slowly by itself" aria-label="turn slowly by itself">⟳</button><button id="cout" title="zoom out" aria-label="zoom out">−</button><button id="cin" title="zoom in" aria-label="zoom in">+</button><button id="chome" title="reset the view" aria-label="reset the view">⌂</button></div>
 <div id="note"><div id="replay" class="cut" hidden></div><div id="warn" class="cut" role="alert" hidden></div><div id="idle" hidden></div></div>
 <div id="tl"><button id="tplay" title="replay the last turn" aria-label="play or pause the replay">▶</button><div id="ttrack" role="slider" tabindex="0" aria-label="session timeline: drag to go back in time"><canvas id="tcv"></canvas><i id="tcur"></i></div><div id="tspeed" hidden><button data-x="1" class="on">1×</button><button data-x="4">4×</button><button data-x="16">16×</button></div><button id="tlive" hidden>live</button></div>
 <script>
@@ -471,7 +471,7 @@ function moveCam(dt) {
   const k = calm ? 1 : 1 - Math.exp(-dt * 9); for (const f in cam) { cam[f] += (aim[f] - cam[f]) * k; if (Math.abs(aim[f] - cam[f]) < 1e-4) cam[f] = aim[f]; }
   setP(); const still = !spin && !hands.size && cam.yaw === aim.yaw && cam.zoom === aim.zoom && cam.tilt === aim.tilt && cam.px === aim.px && cam.py === aim.py, res = still ? DPR : Math.max(1, DPR * .65), key = `${cam.yaw},${cam.tilt},${cam.zoom},${cam.px},${cam.py},${res}`;
   if (key !== bgKey && inside < 1) { bgKey = key; paintBg(res); }
-  const fac = aim.zoom <= OPEN * 1.3 ? 0 : room ? 2 : 1; if (fac !== moveCam.fac) { moveCam.fac = fac; $("cfac").classList.toggle("on", fac === 1); $("cboard").classList.toggle("on", !fac); }
+  const fac = aim.zoom <= OPEN * 1.3 ? 0 : room ? 2 : 1; if (fac !== moveCam.fac) { moveCam.fac = fac; press("cfac", fac === 1); press("cboard", !fac); }
 }
 // from a subagent to its work: right-angled as every trace, but never across Claude's chip, because Claude has no part in it
 const APART = .19;
@@ -886,8 +886,9 @@ cv.addEventListener("pointerup", (ev) => {
 cv.addEventListener("contextmenu", (ev) => ev.preventDefault());
 cv.addEventListener("wheel", (ev) => { ev.preventDefault(); zoomAt(Math.exp(-clamp(ev.deltaY * (ev.deltaMode ? 16 : 1), -120, 120) * (ev.ctrlKey ? .01 : .0022)), ev.clientX, ev.clientY); if (picked) card(null); }, { passive: false });
 $("cin").onclick = () => zoomAt(1.5); $("cout").onclick = () => zoomAt(1 / 1.5);
-$("chome").onclick = () => { const full = Math.round(cam.yaw / (2 * Math.PI)) * 2 * Math.PI; Object.assign(aim, { yaw: full, tilt: 0, zoom: 1, px: 0, py: 0 }); spin = false; track = null; $("cspin").classList.toggle("on", spin); card(null); };
-$("cspin").onclick = () => { spin = !spin; $("cspin").classList.toggle("on", spin); };
+function press(id, on) { $(id).classList.toggle("on", on); $(id).setAttribute?.("aria-pressed", String(!!on)); }
+$("chome").onclick = () => { const full = Math.round(cam.yaw / (2 * Math.PI)) * 2 * Math.PI; Object.assign(aim, { yaw: full, tilt: 0, zoom: 1, px: 0, py: 0 }); spin = false; track = null; press("cspin", spin); card(null); };
+$("cspin").onclick = () => { spin = !spin; press("cspin", spin); };
 $("cfac").onclick = () => goInside(!!room || aim.zoom <= OPEN * 1.3); $("cboard").onclick = () => goInside(false);
 addEventListener("keydown", (ev) => {
   if (ev.metaKey || ev.ctrlKey || ev.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(ev.target?.tagName || "")) return;

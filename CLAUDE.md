@@ -22,6 +22,7 @@ claude-brain is a read-only live visualizer for Claude Code sessions. The web vi
 - One colour per layer from `LAYER_COL`, with no variation in hue whatever the state; only brightness changes. State is told by marks, shapes and words.
 - Subagents act directly on tools and files. Claude (and in ultracode the coordinator) is only in the start path, and the answer returns to Claude. Each running subagent says what it does now, on its own axon.
 - Words never cover each other or a neuron's line more than needed: put new labels through `boxes`/`hitBox`.
+- The command row has no boxes: a filled button means it is on (set it with `press()`, which also sets `aria-pressed`), and its label never changes. No text in the page is under 11px. The Live button only shows while replaying. Notices such as CONTEXT COMPACTED stand on a solid ground at the bottom, clear of the layer names. The diff has no 3D box. The key page follows the chosen look.
 - Zoom by wheel, pinch, `+` `-` `0`; a tap must hit the right node at every zoom.
 - The Claude scene (between the `CLAUDE SCENE` markers, CSS prefix `.sc-`) and the Processes panel both read `delegation(S, now)`; anything the events don't say shows as "unknown". Agents differ by number, kind and task, not colour. Only the short goal line and task descriptions appear there, never an answer's words.
 
