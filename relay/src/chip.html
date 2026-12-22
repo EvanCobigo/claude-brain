@@ -68,6 +68,12 @@
   #tcur { position:absolute; top:0; bottom:0; left:-1px; width:2px; background:var(--silk); pointer-events:none; } #tcur::before { content:""; position:absolute; top:0; left:-4px; border:5px solid transparent; border-top-color:var(--silk); }
 
   /* css: agents */
+  .agsum { margin:0 0 10px; color:var(--silk); }
+  .agrow { display:block; width:100%; box-sizing:border-box; margin:0 0 8px; padding:8px 10px; text-align:left; background:none; min-height:38px; } .agrow[style] { width:auto; min-width:calc(100% - 56px); } .agrow:active { background:var(--raise); }
+  .agrow > span { display:block; overflow-wrap:anywhere; } .agrow > span:not(.agbar):empty { display:none; }
+  .agh { color:var(--silk); font-size:13px; } .agt, .agk, .aga { color:var(--dim); font-size:11px; } .agn { margin:3px 0; color:var(--green); } .agw { color:var(--silk); }
+  .agrow > .agbar { height:7px; margin:6px 0; background-color:#1d2838; } .agk em { display:inline-block; font-style:normal; margin-right:6px; } .agk i { display:inline-block; width:8px; height:8px; margin:0 4px 0 0; } .agrow > .aga { margin-top:5px; white-space:pre-wrap; }
+  .agrow.hot { border-color:var(--green); border-left-width:4px; } .agrow.off .agh, .agrow.off .agn { color:var(--dim); } .agrow.off .aga, .agrow.off .agk { display:none; }
   /* end css: agents */
 
   /* css: compare */
@@ -167,6 +173,7 @@ const DIST = Object.fromEntries(DISTRICTS.map((d) => [d.id, d]));
 //   Labels on the board: call tag() (see "names" below) from items' draw, ground or over; one placer keeps them off each other. goTo(o) brings a thing with u, v to the middle and opens its card.
 //   M.acts is the list behind the activity tab: {ts, end, tool, text, key, who, st: run | ok | fail | cut}. Read the time from clock() and everything else from M, so that a replay shows it as it was.
 //   A module with interior(k, dt, wall) draws the inside of the chip (k = 0..1 how far it has opened); pick(x, y) -> a tappable {card()} there.
+//   tap(x, y) -> the thing whose sign on the board stands at that point of the screen, asked before the blocks are.
 const MODS = [], modErr = new Set();
 const mods = (fn, ...a) => { const out = []; for (const m of MODS) if (m[fn]) try { const x = m[fn](...a); if (x) out.push(x); } catch (err) { if (!modErr.has(m.id + fn)) { modErr.add(m.id + fn); console.error("module " + m.id + "." + fn, err); } } return out; };
 
@@ -278,12 +285,14 @@ function linkHits(sb, pattern, found, ts) {
   hist(sb, ts, `→ ${found.length} file${found.length === 1 ? "" : "s"} matched`);
   return out;
 }
+// where a subagent's chip stands: a ring of 8 around Claude, then a wider one that leaves out the side of the files
+const SUB_MAX = 18, subSpot = (i) => { const a = i < 8 ? i / 8 * Math.PI * 2 + Math.PI / 8 : (138 + (i - 8) * 26.5) * Math.PI / 180, r = i < 8 ? .29 : .41; return [Math.cos(a) * r, Math.sin(a) * r]; };
 function subFor(id, kind, ts) {
   let s = M.subs.get(id); if (s) return s;
   let slot = M.subSlots.findIndex((x) => !x);
-  if (slot < 0) { if (M.subSlots.length < 8) slot = M.subSlots.length; else { slot = 0; let t = Infinity; M.subSlots.forEach((x, i) => { const o = M.subs.get(x); if (o && o.done && o.done < t) { t = o.done; slot = i; } }); M.subs.delete(M.subSlots[slot]); } }
-  const a = slot / 8 * Math.PI * 2 + Math.PI / 8, r = .29;
-  s = { id, kind: kind || "agent", u: Math.cos(a) * r, v: Math.sin(a) * r, started: ts, done: null, failed: false, hist: [], flash: 0, sub: true };
+  if (slot < 0) { if (M.subSlots.length < SUB_MAX) slot = M.subSlots.length; else { slot = 0; let t = Infinity; M.subSlots.forEach((x, i) => { const o = M.subs.get(x); if (o && o.done && o.done < t) { t = o.done; slot = i; } }); M.subs.delete(M.subSlots[slot]); } }
+  const [u, v] = subSpot(slot);
+  s = { id, kind: kind || "agent", u, v, started: ts, done: null, failed: false, hist: [], flash: 0, sub: true };
   M.subSlots[slot] = id; M.subs.set(id, s); return s;
 }
 const CHIP = { u: 0, v: 0, chip: true };
@@ -326,8 +335,7 @@ function core(row, live) {
   }
   if (k === "SubagentStart") {
     const s = subFor(ag, e.agent_type, ts); s.done = null; hist(s, ts, "started"); logged(ts, "agent", `${oneLine(s.kind, 30)} started`, COL.agent, ag);
-    if (live) wave(s.route = s.route || route(CHIP, s, 0, true), COL.agent, .5, 0, 1.2, () => (s.flash = 1));
-    return;
+    return; // the agents module lights the way: it knows who handed the task over
   }
   if (k === "SubagentStop") { const s = M.subs.get(ag); if (s) { s.done = ts; hist(s, ts, "done"); logged(ts, "agent", `${oneLine(s.kind, 30)} done`, COL.agent, ag); } return; }
   if (!sub && (k === "Stop" || k === "StopFailure" || k === "Interrupt" || k === "SessionEnd")) { over("cut", k !== "SessionEnd"); logged(ts, "turn", { Stop: "finished", StopFailure: "ended with an error", Interrupt: "interrupted", SessionEnd: "session ended" }[k], k === "Stop" ? "#d6e8ff" : COL.fail, "chip"); return; }
@@ -337,7 +345,7 @@ function core(row, live) {
     if (sub) hist(from, ts, list[0] ? list[0].text : e.tool_name);
     const made = [];
     for (const t of list) {
-      if (t.d === "you") { M.youHist.push([ts, t.text]); if (M.youHist.length > 5) M.youHist.shift(); if (live) wave(route(from, DIST.you, -.04, from === CHIP), COL.agent, .5, 0, 1, () => (youHit = 1)); continue; }
+      if (t.d === "you") { M.youHist.push([ts, t.text]); if (M.youHist.length > 5) M.youHist.shift(); if (live) wave((from === CHIP ? route(from, DIST.you, -.04, true) : flight(from, DIST.you)), COL.agent, .5, 0, 1, () => (youHit = 1)); continue; }
       const b = blockFor(t, ts); b.uses++; b.last = ts; hist(b, ts, t.text);
       if (t.op === "write") b.writes++; else if (t.op === "read") b.reads++;
       (t.flags || []).forEach((f) => { b.flags.add(f); padFor(b, f, "flag", b.d.col, ts); });
@@ -357,13 +365,13 @@ function core(row, live) {
     if (live && hits.length) { // pattern -> every matched file, then the answer goes home
       const lit = hits.slice(0, LIT_HITS);
       lit.forEach((l, i) => { const p = l.pad ? padPos(l.pad) : null, d = i * .05; if (p) { wave([[sb.u, sb.v, blockH(sb)], p], COL.search, .15, d, .7, () => (l.pad.flash = 1)); } wave(l.route, COL.read, WAVE_OUT, d + .15 + HOP_DELAY, .8, () => { l.b.flash = 1; l.b.fcol = COL.read; }); });
-      wave([...(from === CHIP ? sb.route : route(from, sb, 0, false))].reverse(), COL.search, WAVE_OUT, WAVE_OUT + lit.length * .05 + HOP_DELAY * 2 + .15, .8, () => { chipHit = Math.max(chipHit, .5); if (from !== CHIP) from.flash = 1; });
+      wave([...(from === CHIP ? sb.route : flight(from, sb))].reverse(), COL.search, WAVE_OUT, WAVE_OUT + lit.length * .05 + HOP_DELAY * 2 + .15, .8, () => { if (from !== CHIP) from.flash = 1; else chipHit = Math.max(chipHit, .5); });
     }
     return { call, hits, from };
   }
   if (k === "PostToolUseFailure" && e.is_interrupt !== true) {
     const call = M.byUse.get(e.tool_use_id), keys = call?.keys || [], b = M.blocks.get(keys[0]);
-    if (b) { b.burn = ts; hist(b, ts, "✗ " + oneLine(e.error || "failed", 60)); if (live) wave([...b.route].reverse(), COL.fail, .6, 0, 1); }
+    if (b) { b.burn = ts; hist(b, ts, "✗ " + oneLine(e.error || "failed", 60)); const own = sub && M.subs.get(ag); if (live) wave((own ? flight(own, b) : [...b.route]).reverse(), COL.fail, .6, 0, 1, own ? () => (own.flash = 1) : undefined); }
     return { call, failed: b };
   }
 }
@@ -379,9 +387,9 @@ function light(from, made) {
       wave(hop, col, .45, d0 + WAVE_OUT + HOP_DELAY, 1, touch(m.b, col)); wave([...hop].reverse(), col, .45, d0 + WAVE_OUT + HOP_DELAY * 2 + .45, .55);
       continue;
     }
-    const r = fromChip ? m.b.route : route(from, m.b, 0, false);
+    const r = fromChip ? m.b.route : flight(from, m.b);
     wave(r, col, WAVE_OUT, delay, 1, touch(m.b, col));
-    wave([...r].reverse(), col, WAVE_OUT, delay + WAVE_OUT + HOP_DELAY + (m.b.d.id !== "files" ? 1 : 0), .55, () => { chipHit = Math.max(chipHit, .5); if (!fromChip) from.flash = 1; });
+    wave([...r].reverse(), col, WAVE_OUT, delay + WAVE_OUT + HOP_DELAY + (m.b.d.id !== "files" ? 1 : 0), .55, () => { if (!fromChip) from.flash = 1; else chipHit = Math.max(chipHit, .5); });
     (m.t.flags || []).slice(0, 5).forEach((f, i) => { const p = m.b.pads.get(f); if (p) wave([[m.b.u, m.b.v, blockH(m.b)], padPos(p)], col, .15, delay + WAVE_OUT + HOP_DELAY + i * .06, .6, () => (p.flash = 1)); });
     if (m.b.d.id !== "files") lastTool = m.b; delay += WAVE_OUT + HOP_DELAY;
   }
@@ -419,6 +427,19 @@ function moveCam(dt) {
   setP(); const still = !spin && !hands.size && cam.yaw === aim.yaw && cam.zoom === aim.zoom && cam.tilt === aim.tilt && cam.px === aim.px && cam.py === aim.py, res = still ? DPR : Math.max(1, DPR * .65), key = `${cam.yaw},${cam.tilt},${cam.zoom},${cam.px},${cam.py},${res}`;
   if (key !== bgKey && inside < 1) { bgKey = key; paintBg(res); }
   const fac = aim.zoom > OPEN * 1.3; if (fac !== moveCam.fac) { moveCam.fac = fac; $("cfac").classList.toggle("on", fac); $("cboard").classList.toggle("on", !fac); }
+}
+// from a subagent to its work: right-angled as every trace, but never across Claude's chip, because Claude has no part in it
+const APART = .19;
+function flight(a, b) {
+  const A = [a.u, a.v], B = [b.u, b.v], c = APART + .03, ways = [[A, [B[0], A[1]], B], [A, [A[0], B[1]], B]]; if (Math.abs(B[0] - A[0]) < Math.abs(B[1] - A[1])) ways.reverse();
+  for (const w of [c, -c]) ways.push([A, [A[0], w], [B[0], w], B], [A, [w, A[1]], [w, B[1]], B]);
+  const len = (p) => p.reduce((n, q, i) => (i ? n + Math.abs(q[0] - p[i - 1][0]) + Math.abs(q[1] - p[i - 1][1]) : 0), 0), over = (p) => p.some((q, i) => { if (!i) return false; const o = p[i - 1]; return Math.min(q[0], o[0]) < APART && Math.max(q[0], o[0]) > -APART && Math.min(q[1], o[1]) < APART && Math.max(q[1], o[1]) > -APART; });
+  let best = null; for (const p of ways) if (!over(p) && (!best || len(p) < len(best) - 1e-9)) best = p; best = best || ways[0];
+  const out = [A]; for (let i = 1; i < best.length - 1; i++) { // corners cut at 45°
+    const [p, q, n] = [best[i - 1], best[i], best[i + 1]], d1 = [Math.sign(q[0] - p[0]), Math.sign(q[1] - p[1])], d2 = [Math.sign(n[0] - q[0]), Math.sign(n[1] - q[1])], k = Math.min(.03, Math.hypot(q[0] - p[0], q[1] - p[1]) / 2, Math.hypot(n[0] - q[0], n[1] - q[1]) / 2);
+    if (k < 1e-6 || (d1[0] === d2[0] && d1[1] === d2[1])) continue; out.push([q[0] - d1[0] * k, q[1] - d1[1] * k], [q[0] + d2[0] * k, q[1] + d2[1] * k]);
+  }
+  out.push(B); return out;
 }
 function route(a, b, lane = 0, fromChip = false) { // right-angled, 45° chamfered corners; from the chip it leaves its edge
   const ch = .03, uFirst = Math.abs(b.u - a.u) >= Math.abs(b.v - a.v), sw = (p) => (uFirst ? p : [p[1], p[0]]);
@@ -558,11 +579,12 @@ const restCol = (b) => b.d.id === "files" ? (b.writes > b.reads ? COL.write : CO
 const blockH = (b) => Math.min(.07, .012 + Math.log2(1 + b.uses) * .01);
 
 // ---------- names: one placer for every label on the board. The important ones first; one that would cover another tries the other sides, else waits
-let tags = [], tagN = 0; const held = new Map(); // text -> [side it stood on, when]: names keep their place instead of hopping about
+let tags = [], taken = [], tagN = 0; // taken: [x, y, w, h] of what else stands there this frame, e.g. the agents' tags
+ const held = new Map(); // text -> [side it stood on, when]: names keep their place instead of hopping about
 // tag(u, v, z, text, colour, alpha, priority, dy): ask for a label this frame, dy pixels from that point (negative is above). Priorities: 20 the thinking line, 12 the tapped thing, 9 a running subagent, 7 just used, 2 to 5 at rest
 const tag = (u, v, z, text, col, a, pr, dy = -8) => { const [x, y] = proj(u, v, z); if (a > .03 && x > -40 && x < P.aw + 40 && y > TOP - 20 && y < H - BOT + 20) tags.push([pr, x, y, dy, text, col, a]); };
 function drawTags() {
-  const f = P.narrow ? 10 : clamp(P.sx * .033, 10.5, 13.5), h = f + 4, put = fixed.slice(), last = tagN++; ctx.font = font(f); ctx.textAlign = "center";
+  const f = P.narrow ? 10 : clamp(P.sx * .033, 10.5, 13.5), h = f + 4, put = fixed.concat(taken), last = tagN++; ctx.font = font(f); ctx.textAlign = "center";
   for (const t of tags) { const o = held.get(t[4]); if (o && o[1] === last) t[0] += .45; } tags.sort((a, b) => b[0] - a[0]);
   for (const [, x, y, dy, text, col, a] of tags) {
     const w = text.length * f * .605 + 7, side = w / 2 + 11, spots = [[0, dy], [0, dy < 0 ? f + 8 : -8], [side, f * .35], [-side, f * .35]], was = held.get(text), first = was && was[1] >= last - 30 ? was[0] : 0;
@@ -572,7 +594,7 @@ function drawTags() {
       put.push([L, T, w, h]); held.set(text, [s, tagN]); ctx.fillStyle = rgba("#070b12", .74 * a); ctx.fillRect(L, T, w, h); ctx.fillStyle = rgba(lite(col), a); ctx.fillText(text, X, Y); break;
     }
   }
-  tags = []; if (held.size > 400) held.clear();
+  tags = []; taken = []; if (held.size > 400) held.clear();
 }
 
 let modItems = [], lastLive = -9, slow = 0, slowN = 0, skip = false, lastMs = 0;
@@ -606,7 +628,7 @@ function restTraces() {
 function drawBoard(dt, wall, tk, idle) {
   const T = restTraces(), base = DPR; if (T.key !== restKey) { restKey = T.key; bgKey = ""; } // a new trace: the still picture is painted again next frame
   plane(ctx); ctx.lineJoin = "round"; ctx.lineWidth = .0034;
-  for (const s of M.subs.values()) { s.route = s.route || route(CHIP, s, 0, true); ctx.strokeStyle = rgba(COL.agent, s.done ? .2 : .55); ctx.beginPath(); trace(ctx, s.route); ctx.stroke(); }
+  for (const s of M.subs.values()) { s.route = s.route || route(CHIP, s, 0, true); ctx.strokeStyle = rgba(COL.agent, s.done ? .1 : .28); ctx.beginPath(); trace(ctx, s.route); ctx.stroke(); }
   drawLinks(wall); ctx.globalCompositeOperation = "lighter"; ctx.lineWidth = .0042;
   for (const b of M.blocks.values()) { const lit = 1 - (wall - b.last) / 6; if (lit <= 0) continue; ctx.strokeStyle = rgba(restCol(b), Math.min(1, lit) * .55); ctx.beginPath(); trace(ctx, b.route); ctx.stroke(); }
   const lane = Math.max(tk * (.5 + .25 * Math.sin(now * 2.2)), chipHit * .5); if (lane > .03) for (const [w, a] of [[.05, .16], [.009, .8]]) { ctx.lineWidth = w; ctx.strokeStyle = rgba(w > .02 ? BLUE : GLOW, a * lane); ctx.beginPath(); for (const [u, v, x, y] of LANES) { ctx.moveTo(u, v); ctx.lineTo(x, y); } ctx.stroke(); }
@@ -805,6 +827,7 @@ cv.addEventListener("pointerup", (ev) => {
   const was = hands.has(ev.pointerId); letGo(ev); if (!was || moved || hands.size) return;
   const x = ev.clientX, y = ev.clientY, twice = now - tapT < .35; tapT = now;
   if (inside > .5) { card(mods("pick", x, y)[0] || null, x, y); return; }
+  const sign = mods("tap", x, y)[0]; if (sign) { card(sign, x, y); return; }
   let best = null, bd = 24;
   const consider = (o, z, r = 24) => { const [px, py] = proj(o.u, o.v, z); const d = Math.hypot(x - px, y - py); if (d < Math.max(r, bd) && (!best || d < bd)) { best = o; bd = d; } };
   for (const b of M.blocks.values()) consider(b, blockH(b) / 2);
@@ -1012,7 +1035,7 @@ function demo() {
       const k = 5 + Math.floor(Math.random() * 7);
       for (let i = 0; i < k; i++) {
         if (Math.random() < .12) { const ag = "agent-" + (++sub); send({ hook_event_name: "SubagentStart", agent_id: ag, agent_type: R(["Explore", "Plan", "general-purpose"]) }); yield .6;
-          for (let j = 0; j < 3; j++) { tool(ag); yield .5; usage(ag); } send({ hook_event_name: "SubagentStop", agent_id: ag }); yield .4; continue; }
+          for (let j = 0; j < 3; j++) { const [id, e] = tool(ag); yield .8; send({ hook_event_name: "PostToolUse", tool_use_id: id, tool_name: e.tool_name, agent_id: ag, ...answer(e) }); usage(ag); yield .5; } send({ hook_event_name: "SubagentStop", agent_id: ag }); yield .4; continue; }
         const [id, e] = tool(); yield .5 + Math.random() * .7;
         if (Math.random() < .07) send({ hook_event_name: "PostToolUseFailure", tool_use_id: id, tool_name: e.tool_name, error: "exit code 1" });
         else send({ hook_event_name: "PostToolUse", tool_use_id: id, tool_name: e.tool_name, ...answer(e) });
@@ -2317,7 +2340,300 @@ MODS.push({
 }
 
 // ---------- slot: agents
-{ /* subagents on the board, their panel, stuck-agent warnings */ }
+// What every subagent is doing, told from its events alone: a sign by its chip, a line to the block it works on, a row in the
+// Agents panel, and a guess when one of them (or Claude) looks stuck. State: M.ext.agents, one record per agent ("main" is Claude).
+const STUCK = { // when to say "looks stuck". Set to miss one rather than to cry wolf
+  same: 4,          // the same call with the same outcome this often ...
+  span: 900,        // ... within this many seconds, with nothing changed in between
+  quiet: 300,       // seconds without a sign of life in the middle of a task: long thinking and long answers stay below it
+  call: 900,        // the same while a call runs: a command may take 10 minutes
+  gone: 3600,       // after this the session was most likely closed: "no news" instead
+  clash: 90,        // two agents edited the same file within this many seconds
+};
+// S: the state above. -> [{id, kind: "repeat" | "clash" | "quiet", why}], at most one per agent. Pure: it reads S and the time, nothing else
+function stuck(S, now) {
+  const out = [], all = S && !S.over ? [...S.list.values()] : [], on = (a) => a && a.on && a.end == null, secs = (n) => (n < 90 ? Math.round(n) + "s" : Math.round(n / 60) + " min");
+  for (const a of all) {
+    if (!on(a) || a.wait || S.wait || now - a.last > STUCK.gone) continue;
+    let hit = null; // one of its last two calls is the repeated one: two others in a row and it has moved on
+    for (const l of a.runs.slice(-2)) { const n = l.res == null ? 0 : a.runs.filter((r) => r.sig === l.sig && r.res === l.res && l.ts - r.ts <= STUCK.span).length; if (n >= STUCK.same && now - l.ts < STUCK.span) hit = { id: a.id, kind: "repeat", why: `${l.said} ${n} times, same ${l.fail ? "error" : "result"}` }; }
+    if (!hit) for (const [key, c] of S.clash) if ((c.a === a.id || c.b === a.id) && a.edit === key && a.calls - a.editAt < 3 && now - c.ts < STUCK.clash) { const o = S.list.get(c.a === a.id ? c.b : c.a); if (on(o)) hit = { id: a.id, kind: "clash", why: `${o.id === "main" ? "Claude" : "#" + o.no} edits ${c.name} at the same time` }; }
+    if (!hit && !S.limit) {
+      const open = [...a.open.values()], still = now - a.last;
+      if (!open.some((c) => c.slow) && !all.some((k) => k.by === a.id && on(k)) && still > (open.length || a.packing ? STUCK.call : STUCK.quiet)) hit = { id: a.id, kind: "quiet", why: open.length ? `${open[open.length - 1].name} runs for ${secs(now - open[open.length - 1].t0)} already` : `no sign of life for ${secs(still)}` };
+    }
+    if (hit) out.push(hit);
+  }
+  return out;
+}
+{ // ---------- agents
+const SHOW_DONE = 40, FOLD = 300, HOLD = 1.6; // seconds a finished agent keeps its sign, and its full chip; and how long a call that just ended is still named
+const KINDS = { read: ["read", COL.read], write: ["write", COL.write], shell: ["shell", COL.shell], search: ["search", COL.search], web: ["web", COL.web], mcp: ["connector", COL.mcp], skill: ["skill", COL.skill], agent: ["agents", COL.agent], other: ["other", "#8f9dad"] };
+const PATIENT = /^(Agent|Task|Workflow|Monitor|TaskOutput|AgentOutputTool|BashOutput|AskUserQuestion|ExitPlanMode)$/; // calls that wait for someone else
+const NO_REPEAT = /^(Agent|Task|Todo\w*|Task\w+|Workflow|Monitor|BashOutput|Kill\w+|AskUserQuestion|\w+PlanMode|SendMessage|ScheduleWakeup|AgentOutputTool)$/; // asked again on purpose
+const POLL = /\b(sleep|watch|wait|until|while|timeout|curl|wget|ping|nc|date|ps|jobs)\b|\bgh\s+(run|pr|api)\b|\btail\s+-f|^\s*(git\s+status|ls|pwd)\b/; // looking whether something is ready, or just a glance
+const HARMLESS = /^\s*(cat|head|tail|less|grep|rg|ls|wc|diff|pwd|echo|find|which|stat|du|true|jq|sort|uniq|sed\s+-n|cd|git\s+(status|diff|log|show|branch|blame)|cargo\s+(test|check|clippy|build|nextest)|(npm|pnpm|yarn|bun)\s+(test|t|run\s+(test|build|lint|check)\S*)|pytest|go\s+(test|vet|build)|make(\s+(test|check|build))?|tsc|npx\s+(tsc|jest|vitest|eslint)|node\s+--test)(?=\s|$)/;
+const state = () => ({ list: new Map(), q: [], n: 0, over: false, wait: 0, limit: 0, edits: new Map(), clash: new Map(), early: new Map(), tok: 0, usd: 0 });
+const quote = (s, n) => `“${oneLine(s, n)}”`, secsOf = (s) => (s = Math.max(0, Math.floor(s)), s < 60 ? s + "s" : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m`), usdOf = (x) => (x > 0 && x < .01 ? "<$0.01" : money(x)), many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+function command(line) { // "cd x && CI=1 cargo test --quiet | tail" -> "cargo test"
+  const segs = String(line || "").split("\n")[0].split(/&&|\|\||;|\|/).map((s) => s.trim()).filter(Boolean), seg = segs.find((s) => !/^((cd|export|set|source|mkdir|\.)\s|\w+=\S*$)/.test(s)) || segs[0] || "command";
+  const w = seg.split(/\s+/); while (w.length > 1 && (/^\w+=/.test(w[0]) || w[0] === "sudo" || w[0] === "env")) w.shift();
+  let out = base(w[0]) || "command"; for (const x of w.slice(1, 4)) { if (!/^[\w./:@+-]+$/.test(x) || x[0] === "-") break; const y = x.length > 20 ? base(x) : x; if ((out + y).length > 26) break; out += " " + y; } return out;
+}
+// one call in words: [while it runs, when it is over, its bare name], and its kind of work
+function words(tool, i) {
+  const f = base(i.file_path || i.notebook_path) || "a file";
+  if (FILE_TOOLS[tool]) return tool === "Write" ? ["writing " + f, "wrote " + f, f, "write"] : FILE_TOOLS[tool] === "write" ? ["editing " + f, "edited " + f, f, "write"] : ["reading " + f, "read " + f, f, "read"];
+  if (tool === "Bash") { const c = command(i.command); return [c, "ran " + c, c, "shell"]; }
+  if (tool === "Grep" || tool === "Glob") { const p = quote(i.pattern, 24); return ["searching " + p, "searched " + p, "the search for " + p, "search"]; }
+  if (tool === "WebFetch") { let h = "a page"; try { h = new URL(i.url).hostname; } catch {} return ["fetching " + h, "fetched " + h, h, "web"]; }
+  if (tool === "WebSearch") { const p = quote(i.query, 24); return ["web search " + p, "searched the web for " + p, "the web search", "web"]; }
+  if (tool.startsWith("mcp__")) { const [, srv, fn] = tool.split("__"), n = oneLine(`${srv} ${String(fn || "").replace(/_/g, " ")}`, 34); return [n, "used " + n, n, "mcp"]; }
+  if (tool === "Skill") { const n = "skill " + oneLine(i.skill || i.command || "", 24); return [n, "used " + n, n, "skill"]; }
+  if (tool === "Agent" || tool === "Task") { const d = oneLine(i.description || i.subagent_type || "a task", 34); return ["handing over: " + d, "handed over: " + d, "the agent it started", "agent"]; }
+  if (tool === "TodoWrite" || /^Task(Create|Update|List|Get)$/.test(tool)) return ["updating its list", "updated its list", "its list", "other"];
+  if (tool === "AskUserQuestion") return ["asking you", "asked you", "its question", "other"]; if (/PlanMode$/.test(tool)) return ["planning", "showed its plan", "its plan", "other"];
+  if (/^(BashOutput|TaskOutput|Monitor|AgentOutputTool)$/.test(tool)) return ["watching a background job", "looked at a background job", "the background job", "shell"];
+  const n = oneLine(tool || "a tool", 30); return [n, "used " + n, n, "other"];
+}
+const clean = (s) => String(s).replace(/\d+(?:[.:]\d+)*\s*(?:ms|s|secs?|seconds?|m|min(?:utes?)?)\b/g, "#").replace(/\d{4}-\d\d-\d\d[T ][\d:.Z+-]+|\b\d\d:\d\d:\d\d\b|0x[0-9a-f]+/g, "#"), ends = (s) => (s = String(s), s.length + "|" + clean(s.length > 800 ? s.slice(0, 400) + "\n" + s.slice(-400) : s));
+function outcome(e, fail) { // a short print of a result, blind to the time it took. null: the result is not known
+  if (fail) return "✗" + hash(clean(oneLine(e.error || (typeof e.tool_response === "string" ? e.tool_response : ""), 400))); const r = e.tool_response; if (r == null || r === "") return null;
+  if (typeof r !== "object") return "" + hash(clean(ends(r)).replace(/^\d+\|/, "")); const parts = Object.keys(r).slice(0, 12).map((k) => { const v = r[k]; return /ms$|time|duration|id$/i.test(k) ? "" : k + (typeof v === "string" ? clean(ends(v)).replace(/^\d+\|/, "") : v && typeof v === "object" ? "" + (Array.isArray(v) ? v.length + JSON.stringify(v[0] ?? "").slice(0, 200) : Object.keys(v).length) : v); }); return parts.length ? "" + hash(parts.join()) : null;
+}
+function record(S, id, kind, ts) { // an agent is known from the first thing heard of it, also when its start was missed
+  let a = S.list.get(id); if (a) { if (kind && a.kind === "agent") a.kind = oneLine(kind, 40); return a; }
+  a = { id, no: id === "main" ? 0 : ++S.n, kind: id === "main" ? "Claude" : oneLine(kind || "agent", 40), task: "", guess: false, by: id === "main" ? null : "main", sp: null, bg: false, on: id !== "main", at: ts, end: null, how: "", last: ts, open: new Map(), runs: [], spans: [], kinds: {}, calls: 0, fails: 0, files: new Set(), tok: 0, usd: 0, acts: [], wait: null, was: null, edit: "", editAt: 0, packing: false, step: 0 };
+  const e = S.early.get(id); if (e) { a.tok = e[0]; a.usd = e[1]; S.early.delete(id); } S.list.set(id, a);
+  if (S.list.size > 200) for (const [k, o] of S.list) if (o.end != null) { S.list.delete(k); break; } // the oldest finished one
+  return a;
+}
+const told = (a, ts, text) => { a.acts.push([ts, text]); if (a.acts.length > 5) a.acts.shift(); };
+function take(a, q, sure) { a.sp = q.sp; a.task = q.task; a.by = q.by; a.bg = q.bg; a.guess = !sure; if (a.kind === "agent" && q.kind) a.kind = q.kind; }
+function started(S, a, e) { // which hand-over does this start belong to? By the call's id, else the oldest of its kind (a guess if there are more)
+  if (a.sp) return; const id = e.parent_tool_use_id, kin = S.q.filter((q) => q.kind === a.kind), q = (id && S.q.find((q) => q.sp === id)) || kin[0] || (!id && S.q.length === 1 ? S.q[0] : null);
+  if (q) { S.q.splice(S.q.indexOf(q), 1); take(a, q, q.sp === id || kin.length === 1); } else if (e.task) a.task = oneLine(e.task, 200);
+}
+function named(S, sp, id) { // the answer to a hand-over names its agent: put right what was guessed
+  const b = S.list.get(id); if (!b) return; if (b.sp === sp) { b.guess = false; return; }
+  const o = [...S.list.values()].find((a) => a.sp === sp), i = S.q.findIndex((q) => q.sp === sp), mine = { sp: b.sp, task: b.task, by: b.by, bg: b.bg, kind: b.kind };
+  if (o) { take(b, { ...o, kind: b.kind }, true); if (mine.sp) take(o, mine, false); else { o.sp = null; o.task = ""; o.by = "main"; } home(S, o); } else if (i >= 0) take(b, S.q.splice(i, 1)[0], true); home(S, b);
+}
+function shutCall(a, c, ts, st) { c.t1 = ts; c.span[1] = ts; a.open.delete(c.id); a.was = { t1: ts, now: c.now, past: c.past, lines: c.lines, fail: st === "fail" }; }
+function finish(S, a, ts, how, live) {
+  if (a.end != null) { if (how === "failed" && a.how === "done") a.how = how; return; }
+  for (const c of [...a.open.values()]) shutCall(a, c, ts, "cut"); a.on = false; a.end = ts; a.how = how; a.wait = null; a.was = null; told(a, ts, how === "done" ? "finished" : how); const s = M.subs.get(a.id); if (!s) return; s.done = s.done || ts; s.failed = how === "failed";
+  if (live && s.route && (how === "done" || how === "failed")) { const up = M.subs.get(a.by); wave([...s.route].reverse(), COL.agent, .6, 0, 1.3, () => { if (up) up.flash = 1; else chipHit = 1; }); } // its answer goes to whoever sent it
+}
+function home(S, a) { // the board's chip of an agent, and the trace to the one that started it
+  const s = M.subs.get(a.id); if (!s) return; const up = M.subs.get(a.by); if (s.draw && s.from === (up ? a.by : "") && s.route) return;
+  s.no = a.no; s.from = up ? a.by : ""; s.route = up ? flight(up, s) : route(CHIP, s, 0, true); s.draw = drawChipOf; s.card = cardOf;
+}
+const turnOver = (S, ts, live, how) => { const m = S.list.get("main"); if (!m) return; for (const c of [...m.open.values()]) { shutCall(m, c, ts, "cut"); if (c.kind === "agent") { const a = [...S.list.values()].find((a) => a.sp === c.id && !a.bg); if (a) finish(S, a, ts, how, live); S.q = S.q.filter((q) => q.sp !== c.id); } } m.on = false; m.wait = null; m.end = ts; m.was = null; };
+const jsonish = (r) => { if (typeof r === "string" && r[0] === "{") try { return JSON.parse(r); } catch {} return r && typeof r === "object" ? r : {}; };
+function heard(e, ts, live, cx) {
+  const S = M.ext.agents, k = e.hook_event_name, id = String(cx.ag), tool = String(e.tool_name || cx.call?.name || ""), use = e.tool_use_id;
+  if (k === "Usage") { // the core has priced it and dropped repeats: what its totals grew by is this agent's
+    const t = M.tokens - S.tok, u = M.cost - S.usd; S.tok = M.tokens; S.usd = M.cost; S.limit = 0; const a = id === "main" ? record(S, id, "", ts) : S.list.get(id);
+    if (a) { a.tok += t; a.usd += u; if (a.on) a.last = Math.max(a.last, ts); if (t > 0) { a.step++; for (const c of [...a.open.values()]) if (a.step - c.step > 1) { shutCall(a, c, ts, "ok"); a.was = null; } } } // two answers later: that call is over, its result was missed else { const x = S.early.get(id) || [0, 0]; S.early.set(id, [x[0] + t, x[1] + u]); if (S.early.size > 50) S.early.delete(S.early.keys().next().value); } return;
+  }
+  if (k === "Limit") { S.limit = ts; return; }
+  if (k === "SessionStart") { S.over = false; return; }
+  if (k === "SessionEnd") { turnOver(S, ts, false, "session ended"); for (const a of S.list.values()) if (a.id !== "main") finish(S, a, ts, "session ended", false); S.over = true; S.wait = 0; S.q = []; return; }
+  if (k === "UserPromptSubmit" && !cx.sub) { const m = record(S, "main", "", ts); if (!m.on) { m.at = ts; m.spans = []; m.runs = []; } m.on = true; m.end = null; m.last = ts; m.wait = null; S.over = false; S.wait = S.limit = 0; return; }
+  if ((k === "Stop" || k === "StopFailure" || k === "Interrupt") && !cx.sub) { turnOver(S, ts, live, "stopped"); S.wait = 0; return; }
+  if (k === "PreCompact" || k === "PostCompact") { const a = S.list.get(id); if (a) { a.packing = k === "PreCompact"; a.last = ts; a.runs = []; } return; } // after it, things are read again for good reason
+  if (k === "SubagentStart") { const old = S.list.get(id), a = record(S, id, e.agent_type, ts); if (old && a.end != null) { a.end = null; a.how = ""; } a.on = true; a.last = ts; if (e.agent_type) a.kind = oneLine(e.agent_type, 40); started(S, a, e); told(a, ts, "started"); home(S, a);
+    const s = M.subs.get(id), up = M.subs.get(a.by); if (live && s) { if (up) up.flash = 1; wave(s.route, COL.agent, .5, 0, 1.3, () => (s.flash = 1)); } return; }
+  if (k === "SubagentStop") { const a = S.list.get(id); if (a && cx.sub) finish(S, a, ts, "done", live); return; }
+  if (k === "PermissionRequest") {
+    if (tool === "AskUserQuestion" || tool === "ExitPlanMode") return; let a = null, c = null; const sig = JSON.stringify(e.tool_input ?? null);
+    for (const o of S.list.values()) for (const x of o.open.values()) if (use ? x.id === use : (!cx.sub || o.id === id) && x.tool === tool && x.args === sig) { a = o; c = x; }
+    a = a || (cx.sub ? record(S, id, e.agent_type, ts) : null); if (a) { a.wait = { ts, id: c?.id || use || "", what: "allow " + (c ? c.name : tool || "it") }; a.last = ts; } else S.wait = ts; return; // S.wait: someone waits, but not known who
+  }
+  if (k === "Notification") { if (/permission_prompt|elicitation_dialog/.test(e.notification_type || (/permission/i.test(e.message || "") ? "permission_prompt" : "")) && ![...S.list.values()].some((a) => a.wait)) S.wait = ts; return; }
+  if (k === "PermissionDenied") { for (const a of S.list.values()) if (a.wait && (use ? a.wait.id === use : a.id === id)) { a.wait = null; a.last = ts; } S.wait = 0; return; }
+  if (k === "PreToolUse") {
+    const a = record(S, id, e.agent_type, ts), i = e.tool_input && typeof e.tool_input === "object" ? e.tool_input : {}; if (cx.sub) home(S, a);
+    if (a.end != null || !a.on) { a.end = null; a.how = ""; a.on = true; const s = M.subs.get(id); if (s) { s.done = null; s.failed = false; } if (id === "main") { a.at = ts; a.spans = []; } } // it was sent on
+    a.last = ts; S.wait = 0; a.wait = null; const [doing, past, name, kind] = words(tool, i), blocks = (cx.made || []).map((m) => m.b), you = targets(e, M.root)[0]?.d === "you", from = M.subs.get(id);
+    const c = { id: use || "n" + a.calls + ":" + tool, tool, t0: ts, t1: null, now: doing, past, name, kind, slow: PATIENT.test(tool), args: tool === "Write" ? "" : JSON.stringify(e.tool_input ?? null).slice(0, 4000), lines: [], step: a.step, span: [ts, null, kind] };
+    if (from) { let at = null; for (const b of blocks.slice(0, 5)) { if (at && b.d.id === "files") c.lines.push(route(at, b, 0, false)); else c.lines.push(flight(from, b)); if (b.d.id !== "files") at = b; } if (you) c.lines.push(flight(from, DIST.you)); }
+    a.open.set(c.id, c); a.calls++; a.kinds[kind] = (a.kinds[kind] || 0) + 1; for (const b of blocks) if (b.d.id === "files") a.files.add(b.key); told(a, ts, tool === "Bash" ? "ran " + oneLine(String(i.command || "").replace(/^\s*cd\s+\S+\s*(&&|;)\s*/, ""), 60) : past); a.spans.push(c.span); if (a.spans.length > 400) a.spans.shift();
+    if (tool === "AskUserQuestion" || tool === "ExitPlanMode") a.wait = { ts, id: c.id, what: tool === "ExitPlanMode" ? "approve its plan" : "answer its question" };
+    if (kind === "agent") { S.q.push({ sp: c.id, kind: oneLine(i.subagent_type || "general-purpose", 40), task: oneLine(i.description, 200), by: id, bg: i.run_in_background === true }); if (S.q.length > 60) S.q.shift(); }
+    if (FILE_TOOLS[tool] === "write") { const key = "f:" + (i.file_path || i.notebook_path || ""), was = S.edits.get(key); a.edit = key; a.editAt = a.calls; if (was && was.ag !== id && ts - was.ts < STUCK.clash) { S.clash.set(key, { a: was.ag, b: id, ts, name }); if (S.clash.size > 30) S.clash.delete(S.clash.keys().next().value); } S.edits.delete(key); S.edits.set(key, { ag: id, ts }); if (S.edits.size > 200) S.edits.delete(S.edits.keys().next().value); }
+    return;
+  }
+  if (k === "PostToolUse" || k === "PostToolUseFailure") {
+    let a = S.list.get(id); if (use && !a?.open.has(use)) a = [...S.list.values()].find((o) => o.open.has(use)) || a; if (!a) return; if (a.end == null) a.last = ts; S.wait = 0;
+    if (a.wait && (!use || !a.wait.id || a.wait.id === use)) a.wait = null;
+    const c = use ? a.open.get(use) : [...a.open.values()].find((c) => c.tool === tool), fail = k === "PostToolUseFailure", cut = e.is_interrupt === true;
+    if (c) {
+      shutCall(a, c, ts, fail ? "fail" : "ok"); if (fail && !cut) { a.fails++; told(a, ts, "✗ " + c.name + " failed"); }
+      const sig = tool + " " + c.args, line = tool === "Bash" ? String(e.tool_input?.command || cx.call?.input?.command || "") : "";
+      if (!fail && (c.kind === "write" || (tool === "Bash" && (WRITES.test(line.replace(/\d?>\s*(\/dev\/null|&\d)/g, "")) || line.split(/&&|\|\||;|\|/).some((s) => s.trim() && !HARMLESS.test(s)))) || (c.kind === "mcp"))) for (const o of S.list.values()) if (o.runs.length) o.runs = o.runs.filter((r) => r.sig === sig); // something may have changed: running it again makes sense
+      if (!cut && !NO_REPEAT.test(tool) && c.args.length > 4 && !(line && POLL.test(line)) && !PERM.test(String(e.error || "").slice(0, 200))) { a.runs.push({ sig, res: outcome(e, fail), ts, fail, said: c.past }); if (a.runs.length > 24) a.runs.shift(); }
+    }
+    if (tool === "Agent" || tool === "Task") { // the answer of the agent it started, or the news that it works in the background
+      const r = jsonish(e.tool_response), who = r.agentId || r.agent_id; if (who) named(S, use, String(who)); const b = [...S.list.values()].find((x) => x.sp === use); if (!b) { S.q = S.q.filter((q) => q.sp !== use || (!fail && r.status === "async_launched")); return; }
+      if (r.isAsync === true || r.status === "async_launched" || (b.bg && !fail)) b.bg = true; else finish(S, b, ts, fail ? "failed" : "done", live); if (fail) { const s = M.subs.get(b.id); if (s) s.failed = true; }
+    }
+  }
+}
+const PERM = /permission|denied|rejected|doesn't want|not allowed/i;
+
+// ---------- what an agent does now: {st, mark, text, t} (t: the timer, or "")
+const live1 = (a) => a.on && a.end == null;
+function doing(S, a, wall) {
+  const bill = () => many(a.calls, "call") + (a.usd > 0 ? " · " + usdOf(a.usd) : "");
+  if (a.end != null || !a.on) return a.id === "main" ? { st: "rest", mark: "·", text: S.over ? "session ended" : "not working", t: "" } : a.how === "failed" ? { st: "failed", mark: "✕", text: "failed · " + bill(), t: "" } : a.how === "done" ? { st: "done", mark: "✓", text: "done · " + bill(), t: "" } : { st: "cut", mark: "■", text: a.how + " · " + bill(), t: "" };
+  if (a.wait) return { st: "wait", mark: "?", text: "waiting for you", t: secsOf(wall - a.wait.ts), more: a.wait.what };
+  if (wall - a.last > STUCK.gone) return { st: "lost", mark: "·", text: "no news for " + secsOf(wall - a.last), t: "" };
+  const open = [...a.open.values()], c = open[open.length - 1], plus = open.length > 1 ? ` +${open.length - 1}` : "";
+  if (c) { let text = c.now; if (c.kind === "agent") { const b = [...S.list.values()].filter((x) => live1(x) && a.open.has(x.sp)); if (b.length) return { st: "run", mark: "▸", text: "waiting for " + b.slice(0, 3).map((x) => "#" + x.no).join(" ") + (b.length > 3 ? " …" : ""), t: secsOf(wall - c.t0) }; } return { st: "run", mark: "▸", text: text + plus, t: secsOf(wall - c.t0) }; }
+  if (a.packing) return { st: "run", mark: "▸", text: "compacting its context", t: secsOf(wall - a.last) };
+  if (a.was && wall - a.was.t1 < HOLD) return { st: "hold", mark: a.was.fail ? "✕" : "▸", text: a.was.past + (a.was.fail ? ", failed" : ""), t: "" };
+  const kids = [...S.list.values()].filter((x) => x.by === a.id && live1(x)); if (kids.length && wall - a.last > 20) return { st: "run", mark: "▸", text: "waiting for " + kids.slice(0, 3).map((x) => "#" + x.no).join(" ") + (kids.length > 3 ? " …" : ""), t: secsOf(wall - a.last) };
+  return { st: "think", mark: "~", text: a.calls ? "thinking" : "thinking, no call yet", t: secsOf(wall - a.last) };
+}
+const line = (d) => d.text + (d.more ? " to " + d.more : "") + (d.t ? " · " + d.t : ""), short = (k) => (k === "general-purpose" ? "general" : k);
+let guess = { S: null, t: -9, by: new Map() }; // the guesses, made afresh twice a second
+const guesses = (wall) => { const S = M.ext.agents; if (guess.S !== S || Math.abs(now - guess.t) > .5) guess = { S, t: now, by: new Map(stuck(S, wall).map((g) => [g.id, g.why])) }; return guess.by; };
+const nameOf = (S, id) => { const a = S.list.get(id); return !a || id === "main" ? "Claude" : "#" + a.no; }, taskOf = (a) => (a.task ? a.task + (a.guess ? " (likely)" : "") : "task unknown");
+
+// ---------- on the board
+function drawChipOf(dt, wall) { // `this`: a subagent's chip
+  const s = this, S = M.ext.agents, a = S.list.get(s.id); s.flash = Math.max(0, s.flash - dt * 1.5); const run = a ? live1(a) : !s.done, old = !run && wall - (s.done || 0) > FOLD && s !== picked;
+  const hot = run ? .5 + (calm ? 0 : .12 * Math.sin(now * 3 + s.u * 9)) : .2, k = Math.min(1, hot + s.flash * .5); ctx.lineWidth = 1;
+  cube(s.u, s.v, old ? .008 : .035, old ? .026 : .045, tint(COL.agent, k), shade(COL.agent, run ? .26 : .14), shade(COL.agent, run ? .36 : .2), rgba(COL.agent, run ? .95 : .4)); if (old) return;
+  const [x, y] = proj(s.u, s.v, .035), f = clamp(P.sx * .036, 8, 20); ctx.font = "bold " + font(f); ctx.textAlign = "center"; ctx.fillStyle = k > .45 ? "#04120a" : rgba(lite(COL.agent), .9); ctx.fillText(s.no ?? "", x, y + f * .36);
+  if (s === picked) { ctx.strokeStyle = INK; ctx.lineWidth = 1.5; const r = .062; ctx.beginPath(); trace(ctx, [[-r, -r], [r, -r], [r, r], [-r, r]].map(([p, o]) => proj(s.u + p, s.v + o)), true); ctx.stroke(); }
+}
+function drawWork(wall) { // from each agent to what it works on, for as long as the call runs (a quick one lingers for a moment)
+  const S = M.ext.agents, thin = [...S.list.values()].filter(live1).length > 9 ? .6 : 1; ctx.lineJoin = "round"; ctx.globalCompositeOperation = "source-over";
+  for (const a of S.list.values()) {
+    if (a.id === "main" || !live1(a) || !M.subs.has(a.id)) continue; const path = (pts, w, A) => { ctx.beginPath(); trace(ctx, poly(pts)); w *= thin; ctx.lineWidth = w * 4; ctx.strokeStyle = rgba(COL.agent, A * .16); ctx.stroke(); ctx.lineWidth = w; ctx.strokeStyle = rgba(COL.agent, A); ctx.stroke(); };
+    const end = (pts, A) => { const [u, v] = pts[pts.length - 1], r = CELL * .6; ctx.beginPath(); trace(ctx, [[-r, -r], [r, -r], [r, r], [-r, r]].map(([p, o]) => proj(u + p, v + o)), true); ctx.lineWidth = 1.5; ctx.strokeStyle = rgba(COL.agent, A); ctx.stroke(); };
+    if (a.wait) { const s = M.subs.get(a.id); ctx.setLineDash([3, 5]); path(flight(s, DIST.you), 1.6, .9); ctx.setLineDash([]); continue; }
+    const open = [...a.open.values()].slice(-3), quick = a.was && !open.length ? 1 - (wall - a.was.t1) / HOLD : 0; if (quick > 0) for (const p of a.was.lines) path(p, 1.4, .8 * quick);
+    for (const c of open) for (const p of c.lines) { path(p, 1.8, .9); end(p, .95); if (!calm) { ctx.setLineDash([3, 22]); ctx.lineDashOffset = -now * 34; ctx.lineWidth = 2.6 * thin; ctx.strokeStyle = rgba("#ffffff", .85); ctx.beginPath(); trace(ctx, poly(p)); ctx.stroke(); ctx.setLineDash([]); } }
+  }
+}
+
+// ---------- the signs. Their places are found together: near the chip, on the side away from Claude, never on one another
+const hit4 = (a, b, m = 0) => a[0] < b[0] + b[2] + m && b[0] < a[0] + a[2] + m && a[1] < b[1] + b[3] + m && b[1] < a[1] + a[3] + m;
+// signs: [{id, x, y, w, h, dx, dy}] (x, y: the chip; dx, dy: where its middle stood). Sets dx, dy, or `off` when there is no room. walls: never covered; soft: better not
+function place(signs, walls, soft, [L, T, R, B], [cx, cy], afresh) {
+  const put = [], ok = (r, id) => r[0] >= L && r[1] >= T && r[0] + r[2] <= R && r[1] + r[3] <= B && !put.some((p) => hit4(r, p, 3)) && !walls.some((w) => hit4(r, w)), dull = (r) => soft.reduce((n, s) => n + (hit4(r, s) ? s[4] || 45 : 0), 0);
+  for (const s of signs) {
+    const rect = (dx, dy) => [s.x + dx - s.w / 2, s.y + dy - s.h / 2, s.w, s.h], had = s.dx != null && ok(rect(s.dx, s.dy)); s.off = false;
+    if (had && !afresh) { put.push(rect(s.dx, s.dy)); continue; }
+    const out = Math.atan2(s.y - cy, s.x - cx); let best = had ? s.cost * 1 - 40 : Infinity, at = had ? [s.dx, s.dy] : null; if (had) best = Math.max(0, best);
+    for (let k = 0; k < 16; k++) { const da = (k & 1 ? -1 : 1) * ((k + 1) >> 1) * Math.PI / 8, a = out + da, c = Math.cos(a), d = Math.sin(a), reach = Math.min(s.w / 2 / Math.max(1e-6, Math.abs(c)), s.h / 2 / Math.max(1e-6, Math.abs(d)));
+      for (let r = 20; r < 620; r += r < 120 ? 12 : 26) { const cost = r + Math.abs(da) * 34; if (cost >= best) break; const dx = c * (r + reach), dy = d * (r + reach), q = rect(dx, dy); if (!ok(q)) continue; const all = cost + dull(q); if (all < best) { best = all; at = [dx, dy]; } } }
+    if (at) { if (best !== Infinity && !(had && at[0] === s.dx && at[1] === s.dy)) s.cost = best; [s.dx, s.dy] = at; put.push(rect(...at)); } else { s.off = true; s.dx = null; }
+  }
+  return signs;
+}
+const stood = new Map(); let boxes = [], lastPlace = -9, uiAt = -9, ui = []; // where each sign stood; the signs on the screen now, for a tap
+const wrap = (t, n) => { const out = []; let l = ""; for (const w of t.split(" ")) { if (l && (l + " " + w).length > n) { out.push(l); l = w; } else l = l ? l + " " + w : w; } if (l) out.push(l); return out.map((x) => oneLine(x, n)); };
+function signsFor(S, wall) { // who gets one: whoever works, whoever just finished, the tapped one, and Claude only when it looks stuck
+  const bad = guesses(wall), on = [...S.list.values()].filter((a) => (a.id === "main" ? bad.has("main") : M.subs.has(a.id) && (live1(a) || wall - a.end < SHOW_DONE || M.subs.get(a.id) === picked)));
+  const rank = (a) => (M.subs.get(a.id) === picked && picked ? 0 : a.wait ? 1 : bad.has(a.id) ? 2 : live1(a) ? 3 : 4); on.sort((a, b) => rank(a) - rank(b) || a.no - b.no);
+  if (on.length > 6) on.splice(0, on.length, ...on.filter((a) => a.wait || !live1(a) || wall - a.last < STUCK.gone || M.subs.get(a.id) === picked)); // a crowd: no signs for those not heard of for an hour
+  const roomy = !P.narrow && on.length <= 6, n = P.narrow ? (on.length > 10 ? 25 : 28) : roomy ? 38 : on.length > 12 ? 31 : 34;
+  return on.map((a) => {
+    const d = doing(S, a, wall), why = bad.get(a.id), who = a.no ? "#" + a.no : "Claude", mark = why ? "!" : d.mark, gap = P.narrow ? " " : " · ", room = (k) => oneLine(d.text, Math.max(6, k - (d.t ? d.t.length + gap.length : 0))) + (d.t ? gap + d.t : ""); let rows;
+    if (P.narrow) rows = [[why ? `${who} ! looks stuck` : `${who} ${mark} ${room(n - who.length - 3)}`, 1]];
+    else { const by = a.by && a.by !== "main" ? ` by ${nameOf(S, a.by)}` : "", head = `${who} ${a.no ? oneLine(a.kind, 16) : ""}${by}`; rows = roomy ? [[head, .8], [oneLine(a.no ? taskOf(a) : "", n), .8], [`${mark} ${room(n - 2)}`, 1]].filter((r) => r[0]) : [[oneLine(a.no ? `${who}${by} ${a.kind === "agent" ? "" : oneLine(short(a.kind), 11) + " · "}${taskOf(a)}` : who, n), .8], [`${mark} ${room(n - 2)}`, 1]]; if (why) for (const l of wrap("looks stuck: " + why, n)) rows.push([l, 1]); }
+    return { a, d, why, rows, n, full: d.st === "wait" || !!why, dim: !live1(a) };
+  });
+}
+function drawSigns(wall) {
+  const S = M.ext.agents; boxes = []; if (!S.n && !guesses(wall).size) return; const A = Math.max(0, 1 - inside * 3); if (A <= 0) return;
+  const f = P.narrow ? 10 : 11, lh = f + 3.5, cw = f * .605, list = signsFor(S, wall).filter((t) => { const s = M.subs.get(t.a.id), [x, y] = s ? proj(s.u, s.v, .035) : proj(0, 0, .095); t.x = x; t.y = y; return x > 0 && x < P.aw && y > TOP && y < H - BOT; }); if (!list.length) return;
+  for (const t of list) { const o = stood.get(t.a.id); t.id = t.a.id; t.w = (P.narrow ? Math.min(t.n, Math.ceil(t.rows[0][0].length / 5) * 5) : t.n) * cw + 14; t.h = t.rows.length * lh + 7; if (o && o.m === M.sid) { t.dx = o.dx; t.dy = o.dy; t.cost = o.cost; } }
+  const [cx, cy] = proj(0, 0, .04), g = proj(0, 0, .2), k = P.sx * .15, tw = P.narrow ? 66 : 80, walls = [[cx - k * 1.45, cy - P.sy * .3 - P.sz * .05, k * 2.9, P.sy * .6 + P.sz * .05], ...(M.think != null ? [[g[0] - tw, g[1] - 14, tw * 2, 20]] : []), ...ui];
+  const soft = [...M.subs.values()].filter((s) => !s.done).map((s) => { const [x, y] = proj(s.u, s.v, .035), r = P.sx * .06; return [x - r, y - r, r * 2, r * 2, 130]; }).concat(fixed); for (const a of S.list.values()) for (const c of a.open.values()) for (const p of c.lines) { const [x, y] = proj(...p[p.length - 1]); soft.push([x - 14, y - 14, 28, 28]); }
+  if (now - uiAt > 1) { uiAt = now; ui = ["cam"].map((id) => $(id).getBoundingClientRect()).filter((r) => r.width).map((r) => [r.left, r.top, r.width, r.height]); }
+  const afresh = now - lastPlace > 2 && !hands.size && !spin && !track; if (afresh) lastPlace = now; place(list, walls, soft, [5, TOP + 6, P.aw - 5, Math.min(H - BOT - 5, TOP + P.ah)], [cx, cy], afresh);
+  const shown = []; let clash = false; for (const t of list) { if (t.off) continue; const o = stood.get(t.id), q = calm || !o || o.m !== M.sid ? 1 : .22; t.sx = o ? lerp(o.sx, t.dx, q) : t.dx; t.sy = o ? lerp(o.sy, t.dy, q) : t.dy; if (Math.abs(t.sx - t.dx) + Math.abs(t.sy - t.dy) < .6) { t.sx = t.dx; t.sy = t.dy; } const r = [t.x + t.sx - t.w / 2, t.y + t.sy - t.h / 2, t.w, t.h]; if (shown.some((p) => hit4(p, r))) clash = true; shown.push(r); }
+  if (stood.size > 300) stood.clear(); ctx.textAlign = "left"; ctx.globalAlpha = A; ctx.globalCompositeOperation = "source-over";
+  for (const t of list) { // gliding to a new place must not cross another sign: then all of them stand where they belong at once
+    if (t.off) continue; if (clash) { t.sx = t.dx; t.sy = t.dy; } stood.set(t.id, { dx: t.dx, dy: t.dy, sx: t.sx, sy: t.sy, cost: t.cost, m: M.sid }); const x = Math.round(t.x + t.sx - t.w / 2), y = Math.round(t.y + t.sy - t.h / 2);
+    boxes.push({ r: [x, y, t.w, t.h], a: t.a }); taken.push([x, y, t.w, t.h]); const a = t.dim ? .55 : 1, ex = clamp(t.x, x, x + t.w), ey = clamp(t.y, y, y + t.h);
+    ctx.strokeStyle = rgba(COL.agent, .75 * a); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(t.x, t.y); ctx.lineTo(ex, ey); ctx.stroke();
+  }
+  for (const b of boxes) { const t = list.find((t) => t.a === b.a), [x, y, w, h] = b.r, a = t.dim ? .55 : 1, c = 6; ctx.beginPath(); trace(ctx, [[x + c, y], [x + w, y], [x + w, y + h - c], [x + w - c, y + h], [x, y + h], [x, y + c]], true); ctx.fillStyle = t.full ? COL.agent : rgba("#070b12", .9); ctx.fill(); ctx.lineWidth = M.subs.get(t.id) === picked && picked ? 2 : 1; ctx.strokeStyle = rgba(COL.agent, .8 * a); ctx.stroke(); // waiting or stuck: filled, so that it stands out without a colour of its own
+    ctx.font = font(f); t.rows.forEach(([text, k], i) => { ctx.fillStyle = t.full ? "#04120a" : rgba(lite(COL.agent), k * a); ctx.fillText(text, x + 7, y + 3 + lh * (i + 1) - 3.5, w - 10); }); }
+  ctx.globalAlpha = 1;
+}
+
+// ---------- the card
+function cardOf() { // `this`: the board's chip, or {id} for one that is no longer on the board
+  const S = M.ext.agents, a = S.list.get(this.id), wall = clock(); if (!a) return { h: "subagent", m: "nothing known", rows: this.hist || [] };
+  return { h: a.no ? `#${a.no} ${a.kind}` : "Claude", m: facts(S, a, wall), rows: a.acts };
+}
+const countsOf = (a) => [many(a.calls, "call"), many(a.files.size, "file"), a.fails + " failed", a.tok ? toks(a.tok) + " tok" : "tokens unknown", a.usd > 0 ? usdOf(a.usd) : "cost unknown"].join(" · ");
+const facts = (S, a, wall) => { const d = doing(S, a, wall), why = guesses(wall).get(a.id); return `${taskOf(a)} · started by ${nameOf(S, a.by)} ${hhmm(a.at)} · now: ${line(d)}${why ? " · looks stuck: " + why : ""} · ${countsOf(a)}`; };
+let cardAt = -9;
+function keepCard(wall) { // an open card's numbers go on; and the way into the agent's own room, once there is one
+  if (!picked || !picked.sub) return; const el = $("card"), a = M.ext.agents.list.get(picked.id); if (!a) return;
+  if (now - cardAt > .5) { cardAt = now; const m = el.querySelector(".m"), t = facts(M.ext.agents, a, wall); if (m && m.textContent !== t) m.textContent = t; }
+  if (typeof openAgentRoom === "function" && !el.querySelector(".goin")) { const b = document.createElement("button"), id = a.id; b.className = "goin"; b.textContent = "go inside ▸"; b.onclick = () => openAgentRoom(id); el.append(b); if (pin) pin.h = el.offsetHeight; }
+}
+
+// ---------- the panel: a row per agent, under the one that started it. Rows stay, only what changed is written
+const views = new WeakMap(), set = (n, t) => { if (n.said !== t) { n.said = t; n.textContent = t; } }, cls = (n, c) => { if (n.cl !== c) { n.cl = c; n.className = c; } };
+function treeOf(S) { // working ones first, the finished newest first; a child whose parent is unknown stands under Claude
+  const kids = new Map(), out = [], seen = new Set(); for (const a of S.list.values()) if (a.id !== "main") { const p = S.list.has(a.by) && a.by !== a.id ? a.by : "main"; if (!kids.has(p)) kids.set(p, []); kids.get(p).push(a); }
+  const walk = (id, d) => { if (seen.has(id)) return; seen.add(id); const a = S.list.get(id); if (a) out.push([a, d]); for (const k of (kids.get(id) || []).sort((a, b) => live1(b) - live1(a) || (live1(a) ? a.no - b.no : b.no - a.no))) walk(k.id, d + 1); }; walk("main", 0); return out.slice(0, 80);
+}
+function barOf(a, wall) { // its time so far in 48 parts, each in the colour of the work that filled most of it
+  const N = 48, t0 = a.at, span = Math.max(1, (a.end ?? wall) - t0), cells = Array.from({ length: N }, () => ({})); let any = false;
+  for (const [x, y, k] of a.spans) { const p = (x - t0) / span * N, q = ((y ?? a.end ?? wall) - t0) / span * N; if (q < 0) continue; for (let i = Math.max(0, Math.floor(p)); i <= Math.min(N - 1, Math.floor(q)); i++) { cells[i][k] = (cells[i][k] || 0) + Math.max(.02, Math.min(q, i + 1) - Math.max(p, i)); any = true; } }
+  if (!any) return "none"; const col = cells.map((c) => { let b = null; for (const k in c) if (!b || c[k] > c[b]) b = k; return b ? KINDS[b][1] : "transparent"; }), stops = []; let i = 0;
+  while (i < N) { let j = i; while (j < N && col[j] === col[i]) j++; stops.push(`${col[i]} ${(i / N * 100).toFixed(1)}% ${(j / N * 100).toFixed(1)}%`); i = j; } return `linear-gradient(90deg, ${stops.join(", ")})`;
+}
+function newRow() { const el = (t, c) => { const n = document.createElement(t); n.className = n.cl = c; return n; }, b = el("button", "agrow"), r = { b, head: el("span", "agh"), now: el("span", "agn"), why: el("span", "agw"), task: el("span", "agt"), bar: el("span", "agbar"), kinds: el("span", "agk"), num: el("span", "agt"), acts: el("span", "aga"), ks: "" }; b.append(r.head, r.task, r.now, r.why, r.bar, r.kinds, r.num, r.acts); return r; }
+function render(el, wall) {
+  const S = M.ext.agents; let v = views.get(el);
+  if (!v) { v = { sum: document.createElement("p"), box: document.createElement("div"), rows: new Map(), order: "" }; v.sum.className = "agsum"; el.append(v.sum, v.box); views.set(el, v); v.box.addEventListener("click", (ev) => { const b = ev.target.closest?.(".agrow"); if (b) visit(b.dataset.id); }); }
+  if (v.sid !== M.sid) { v.sid = M.sid; v.box.textContent = ""; v.rows.clear(); v.order = ""; }
+  const bad = guesses(wall), list = treeOf(S), subs = [...S.list.values()].filter((a) => a.no), lost = (a) => live1(a) && !a.wait && wall - a.last > STUCK.gone, n = subs.filter((a) => live1(a) && !lost(a)).length, gone = subs.filter(lost).length, w = subs.filter((a) => live1(a) && a.wait).length, stuckN = subs.filter((a) => bad.has(a.id)).length;
+  set(v.sum, subs.length ? [n + " working", w ? w + (w === 1 ? " waits" : " wait") + " for you" : "", stuckN ? stuckN + (stuckN === 1 ? " looks" : " look") + " stuck" : "", gone ? gone + " without news" : "", subs.length - n - gone + " finished"].filter(Boolean).join(" · ") : "No subagents in this session yet.");
+  const ids = list.map(([a]) => a.id), order = ids.join(); for (const [id, r] of v.rows) if (!ids.includes(id)) { r.b.remove(); v.rows.delete(id); }
+  for (const [a, depth] of list) {
+    let r = v.rows.get(a.id); if (!r) { r = newRow(); r.b.dataset.id = a.id; v.rows.set(a.id, r); v.order = ""; } const d = doing(S, a, wall), why = bad.get(a.id), run = live1(a);
+    cls(r.b, "agrow" + (run ? "" : " off") + (why || d.st === "wait" ? " hot" : "")); const dp = String(Math.min(depth, 4)); if (r.dp !== dp) { r.dp = dp; r.b.style.marginLeft = Math.max(0, dp - 1) * 14 + "px"; }
+    set(r.head, a.no ? `#${a.no} ${a.kind}${a.by && a.by !== "main" ? " · started by " + nameOf(S, a.by) : ""}` : "Claude"); set(r.task, a.no ? taskOf(a) : ""); set(r.now, `${d.mark} ${line(d)}`); set(r.why, why ? "! looks stuck: " + why : "");
+    const bar = barOf(a, wall); if (r.bg !== bar) { r.bg = bar; r.bar.style.backgroundImage = bar; }
+    const ks = Object.entries(a.kinds).sort((x, y) => y[1] - x[1]), key = ks.join(); if (r.ks !== key) { r.ks = key; r.kinds.innerHTML = ks.map(([k, n]) => `<em><i style="background:${KINDS[k][1]}"></i>${KINDS[k][0]} ${n}</em>`).join(" "); }
+    set(r.num, countsOf(a)); set(r.acts, a.acts.slice(-3).reverse().map(([t, x]) => `${hhmm(t)} ${x}`).join("\n"));
+  }
+  if (v.order !== order) { v.order = order; for (const id of ids) v.box.append(v.rows.get(id).b); }
+}
+function visit(id) { const s = id === "main" ? CHIP : M.subs.get(id); if (s) goTo(s); else card({ id, card: cardOf }, P.bx - 110, P.by); }
+function tap(x, y) { // a sign counts as its chip; on a phone the small ones reach a little further than they look
+  let best = null, bd = 1e9; for (const { r, a } of boxes) { const px = 4, py = Math.max(4, (38 - r[3]) / 2); if (x < r[0] - px || x > r[0] + r[2] + px || y < r[1] - py || y > r[1] + r[3] + py) continue; const d = Math.abs(y - r[1] - r[3] / 2); if (d < bd) { bd = d; best = a; } } return best && (best.id === "main" ? CHIP : M.subs.get(best.id));
+}
+MODS.push({
+  id: "agents", state, event: heard, ground: (dt, wall) => { if (M.ext.agents.n) drawWork(wall); }, over: (dt, wall) => { drawSigns(wall); keepCard(wall); }, tap, panel: { id: "agents", title: "agents", render },
+  doing, place, command, barOf, treeOf, // for the tests and other modules
+  demo: (() => { let n = 0; return function* (send, R, root) { // three at once: one starts a helper of its own, one waits for you, one keeps running into the same error
+    const T = "ag" + Date.now().toString(36) + n++, ev = (k, ag, o = {}) => send({ hook_event_name: k, ...(ag ? { agent_id: T + ag } : {}), ...o }); let u = 0;
+    const go = (ag, tool_name, tool_input) => { const tool_use_id = T + "u" + ++u; ev("PreToolUse", ag, { tool_name, tool_input, tool_use_id }); return (r, bad) => ev(bad ? "PostToolUseFailure" : "PostToolUse", ag, { tool_name, tool_input, tool_use_id, ...(bad ? { error: bad } : { tool_response: r || {} }) }); };
+    const cost = (ag) => ev("Usage", ag, { message_id: T + "m" + ++u, model: "claude-opus-5-5", input: 900, output: 700, cache_read: 30000 });
+    const spawn = (by, ag, kind, description) => { const d = go(by, "Agent", { subagent_type: kind, description }); ev("SubagentStart", ag, { agent_type: kind, parent_tool_use_id: T + "u" + u }); return d; }, f = (p) => ({ file_path: root + "/" + p });
+    const A = spawn("", "a", "Explore", "Find every place the cache meter is read"), B = spawn("", "b", "general-purpose", "Move the relay's price table into one file"), C = spawn("", "c", "test-runner", "Run the relay tests and say what fails"); yield 1;
+    const a1 = go("a", "Grep", { pattern: "cache_read" }), b1 = go("b", "Read", f("src/usage.rs")), c1 = go("c", "Bash", { command: "npm test" }); yield 2; a1({ filenames: [root + "/src/usage.rs", root + "/src/model.rs"] }); b1(); cost("a"); cost("b"); yield 1;
+    const A2 = spawn("a", "d", "Explore", "Check the same in the web viewer"); yield .6; const d1 = go("d", "Read", f("relay/src/viewer.html")), b2 = go("b", "Edit", f("src/usage.rs")); yield 2; d1(); b2(); cost("d"); c1("", "exit code 1: 1 failing"); yield .8;
+    const input = { command: "git push origin prices" }, b3 = go("b", "Bash", input); ev("PermissionRequest", "b", { tool_name: "Bash", tool_input: input }); for (let i = 0; i < 3; i++) { const c = go("c", "Bash", { command: "npm test" }); yield 1.4; c("", "exit code 1: 1 failing"); cost("c"); yield .5; }
+    ev("SubagentStop", "d"); A2(); yield 1.5; b3({ stdout: "ok" }); const c5 = go("c", "Read", f("relay/test/prism.test.mjs")); yield 1.2; c5(); const c6 = go("c", "Edit", f("relay/test/prism.test.mjs")); yield 1; c6(); ev("SubagentStop", "a"); A(); yield .7; cost("b"); ev("SubagentStop", "b"); B(); yield 1; ev("SubagentStop", "c"); C(); yield 1;
+  }; })(),
+});
+}
 // ---------- end of slot: agents
 
 // ---------- slot: compare

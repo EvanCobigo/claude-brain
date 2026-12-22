@@ -1,0 +1,95 @@
+// Tests of the chip view's subagents (slot "agents" in relay/src/chip.html): what each one does, who sent it, the signs' places, the "looks stuck" guesses.
+import test from "node:test";
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import fs from "node:fs";
+
+let writes = 0;
+class El { // just enough of an element for the panel, counting what is written to it
+  constructor(t) { this.tag = t; this.kids = []; this.style = new Proxy({}, { set: (o, k, v) => ((o[k] = v), writes++, true) }); this.dataset = {}; this.text = ""; }
+  append(...k) { writes++; for (const x of k) { x.up?.kids.splice(x.up.kids.indexOf(x), 1); x.up = this; this.kids.push(x); } } remove() { writes++; this.up.kids.splice(this.up.kids.indexOf(this), 1); }
+  set textContent(t) { writes++; this.text = t; this.kids = []; } get textContent() { return this.text + this.kids.map((k) => k.textContent).join("|"); } set innerHTML(h) { writes++; this.html = h; } addEventListener() {}
+}
+function load() {
+  const html = fs.readFileSync(new URL("../src/chip.html", import.meta.url), "utf8"), src = html.match(/<script>([\s\S]*)<\/script>/)[1];
+  const stub = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === "offsetHeight" ? 40 : stub()), apply: () => stub(), construct: () => stub(), set: () => true });
+  const doc = { getElementById: stub, createElement: stub, body: stub(), documentElement: stub(), activeElement: null };
+  const ctx = vm.createContext({ document: doc, location: { hash: "", search: "", pathname: "/chip" }, localStorage: { getItem: () => null, setItem() {} }, history: { replaceState() {} }, Path2D: stub(),
+    innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1, addEventListener() {}, setTimeout() {}, setInterval() {}, requestAnimationFrame() {}, performance: { now: () => 0 }, URLSearchParams, URL, Date, Math, console, fetch: async () => ({}) });
+  const api = vm.runInContext(src + "\n;({ stuck, STUCK, apply, newModel, fork, flight, subSpot, SUB_MAX, MODS, CHIP, DIST, waves, get M() { return M; }, set M(m) { M = m; } })", ctx); api.doc = doc; return api;
+}
+const C = load(), A = C.MODS.find((m) => m.id === "agents"), plain = (x) => JSON.parse(JSON.stringify(x));
+let t = 0, n = 0;
+const fresh = () => { C.M = C.newModel("s" + ++n); t = 1000; }, S = () => C.M.ext.agents, get = (id) => S().list.get(id);
+const ev = (k, ag, o = {}, at = t) => { t = at; C.apply({ ts: at, event: { hook_event_name: k, session_id: "s", cwd: "/r", ...(ag ? { agent_id: ag, agent_type: o.agent_type || "Explore" } : {}), ...o } }, false); };
+const pre = (ag, tool_name, tool_input, id = "u" + ++n) => (ev("PreToolUse", ag, { tool_name, tool_input, tool_use_id: id }), id);
+const post = (ag, tool_name, tool_input, id, r = {}, error) => ev(error ? "PostToolUseFailure" : "PostToolUse", ag, { tool_name, tool_input, tool_use_id: id, ...(error ? { error } : { tool_response: r }) });
+const call = (ag, tool, input, r, error, secs = 3) => { const id = pre(ag, tool, input); t += secs; post(ag, tool, input, id, r, error); t += 2; };
+const bash = (ag, command, stdout, error, secs) => call(ag, "Bash", { command }, { stdout, stderr: "" }, error, secs);
+const spawn = (by, id, kind, description, linked = true) => { const u = pre(by, "Agent", { subagent_type: kind, description, prompt: "SECRET words" }); ev("SubagentStart", id, { agent_type: kind, ...(linked ? { parent_tool_use_id: u } : {}) }); return u; };
+const says = (id, at = t) => { const d = A.doing(S(), get(id), at); return d.text + (d.t ? " · " + d.t : ""); }, bad = (at = t) => plain(C.stuck(S(), at)).map((g) => [g.id, g.kind]);
+const prompt = () => ev("UserPromptSubmit", null, { prompt: "go" });
+
+test("an agent's words: action with a timer, thinking, waiting for you, done with calls and cost", () => {
+  fresh(); prompt(); const u = spawn(null, "a", "Explore", "Find it"); t += 5; assert.equal(says("a"), "thinking, no call yet · 5s");
+  const r = pre("a", "Read", { file_path: "/r/src/model.rs" }); assert.equal(says("a", t + 4), "reading model.rs · 4s"); t += 6; post("a", "Read", {}, r); assert.equal(says("a", t + 12), "thinking · 12s");
+  const p = pre("a", "Bash", { command: "cd /r && CI=1 cargo test --quiet 2>&1 | tail" }); assert.equal(says("a", t + 31), "cargo test · 31s");
+  ev("PermissionRequest", "a", { tool_name: "Bash", tool_input: { command: "cd /r && CI=1 cargo test --quiet 2>&1 | tail" } }); assert.match(says("a", t + 9), /^waiting for you · 9s/); post("a", "Bash", {}, p); assert.equal(get("a").wait, null);
+  ev("Usage", "a", { message_id: "m", model: "claude-opus-5-5", input: 10000, output: 0 }); ev("SubagentStop", "a"); assert.equal(says("a"), "done · 2 calls · $0.04"); post(null, "Agent", {}, u); assert.equal(get("a").how, "done"); assert.equal(says("main", t + 40), "thinking · 40s");
+});
+test("tasks, numbers and parents: by the call's id, corrected by the answer, nested; no prompt words anywhere", () => {
+  fresh(); prompt(); const u1 = pre(null, "Agent", { subagent_type: "Explore", description: "one", prompt: "SECRET" }), u2 = pre(null, "Agent", { subagent_type: "Explore", description: "two", prompt: "SECRET" });
+  ev("SubagentStart", "b"); ev("SubagentStart", "a"); assert.deepEqual([get("b").no, get("a").no, get("b").task, get("b").guess], [1, 2, "one", true]); // in the order of the calls: a guess
+  for (const [u, id] of [[u1, "a"], [u2, "b"]]) post(null, "Agent", {}, u, { status: "async_launched", isAsync: true, agentId: id });
+  assert.deepEqual([get("a").task, get("b").task, get("a").guess, get("a").end], ["one", "two", false, null]);
+  spawn("a", "c", "Plan", "three"); assert.equal(get("c").by, "a"); assert.equal(C.M.subs.get("c").from, "a"); assert.deepEqual(plain(A.treeOf(S()).map(([x, d]) => [x.id, d])), [["main", 0], ["b", 1], ["a", 1], ["c", 2]]);
+  assert.ok(!JSON.stringify([...S().list.values()].map((a) => [a.task, a.acts, a.kinds, [...a.open.values()].map((c) => [c.now, c.past])])).includes("SECRET"));
+  ev("PreToolUse", "x", { tool_name: "Read", tool_input: { file_path: "/r/a" } }); assert.equal(get("x").task, ""); // its start was missed: unknown, not made up
+});
+test("ends: a failed agent, a stopped turn, a closed session, and one that is sent on after its end", () => {
+  fresh(); prompt(); const u = spawn(null, "a", "Explore", "x"); t += 3; post(null, "Agent", {}, u, null, "boom"); assert.equal(get("a").how, "failed"); assert.ok(C.M.subs.get("a").failed);
+  spawn(null, "b", "Explore", "y"); const d = spawn(null, "c", "Explore", "z"); post(null, "Agent", {}, d, { status: "async_launched" }); ev("Stop"); assert.equal(get("b").how, "stopped"); assert.equal(get("c").end, null);
+  pre("b", "Read", { file_path: "/r/a" }); assert.equal(get("b").end, null); assert.equal(C.M.subs.get("b").done, null); ev("SessionEnd"); assert.equal(says("c"), "session ended · 0 calls"); assert.deepEqual(bad(t + 2000), []);
+});
+test("a result that never came does not keep a call open for ever", () => { fresh(); prompt(); spawn(null, "a", "Explore", "x"); pre("a", "Read", { file_path: "/r/a" }); const u = (i) => ev("Usage", "a", { message_id: "q" + n + i, model: "claude-opus-5-5", input: 10, output: 5 }); u(1); assert.equal(get("a").open.size, 1); u(2); assert.equal(get("a").open.size, 0); });
+
+test("stuck: the same call with the same outcome four times, until it does something else", () => {
+  fresh(); prompt(); spawn(null, "a", "Explore", "x"); for (let i = 0; i < 3; i++) bash("a", "cargo test", `9 failed; finished in 0.${i}s`); assert.deepEqual(bad(), []); bash("a", "cargo test", "9 failed; finished in 1.7s"); assert.deepEqual(bad(), [["a", "repeat"]]);
+  assert.equal(C.stuck(S(), t)[0].why, "ran cargo test 4 times, same result"); call("a", "Read", { file_path: "/r/a" }, {}); assert.deepEqual(bad(), [["a", "repeat"]]); call("a", "Read", { file_path: "/r/b" }, {}); assert.deepEqual(bad(), []);
+  fresh(); prompt(); for (let i = 0; i < 4; i++) bash(null, "npm run lint", "", "exit code 1"); assert.equal(C.stuck(S(), t)[0].why, "ran npm run lint 4 times, same error"); assert.deepEqual(bad(), [["main", "repeat"]]);
+});
+test("not stuck: tests again after an edit or another command, other results, polling, results nobody knows", () => {
+  fresh(); prompt(); for (let i = 0; i < 8; i++) { bash(null, "cargo test", "1 failed"); call(null, "Edit", { file_path: "/r/a.rs", old_string: "a", new_string: "b" + i }, {}); } assert.deepEqual(bad(), []);
+  for (let i = 0; i < 6; i++) { bash(null, "cargo test", "1 failed"); bash(null, "./fix.sh " + i, "ok"); } assert.deepEqual(bad(), []); for (let i = 0; i < 6; i++) bash(null, "cargo test --all", `${9 - i} failed`); assert.deepEqual(bad(), []);
+  for (let i = 0; i < 9; i++) bash(null, "sleep 20; cat build.log", "building"); for (let i = 0; i < 9; i++) bash(null, "gh pr checks 12", "pending"); for (let i = 0; i < 9; i++) bash(null, "git status", "clean"); for (let i = 0; i < 9; i++) call(null, "TaskOutput", { task_id: "b1" }, "running"); assert.deepEqual(bad(), []);
+  for (let i = 0; i < 6; i++) call(null, "Grep", { pattern: "x" }, null); assert.deepEqual(bad(), []);
+});
+test("silence: a guess only in the middle of a task, later while a call runs, never while waiting", () => {
+  const { quiet, call: long, gone } = C.STUCK; fresh(); prompt(); const u = spawn(null, "a", "Explore", "x"); assert.deepEqual(bad(t + quiet - 1), []); assert.deepEqual(bad(t + quiet + 1), [["a", "quiet"]]); assert.deepEqual(bad(t + gone + 1), []); // Claude waits for it: not stuck itself
+  pre("a", "Bash", { command: "cargo build --release" }); assert.deepEqual(bad(t + 600), []); assert.deepEqual(bad(t + long + 1), [["a", "quiet"]]);
+  ev("PermissionRequest", "a", { tool_name: "Bash", tool_input: { command: "cargo build --release" } }); assert.deepEqual(bad(t + 3000), []); ev("SubagentStop", "a"); post(null, "Agent", {}, u); assert.deepEqual(bad(t + quiet + 1), [["main", "quiet"]]); ev("Stop"); assert.deepEqual(bad(t + 3000), []);
+  prompt(); ev("Notification", null, { notification_type: "permission_prompt" }); assert.deepEqual(bad(t + 3000), []); prompt(); ev("Limit", null, { text: "limit" }); assert.deepEqual(bad(t + 3000), []); prompt(); pre(null, "AskUserQuestion", { questions: [] }); assert.deepEqual(bad(t + 3000), []);
+});
+test("two agents editing one file at the same time; not one after the other", () => {
+  fresh(); prompt(); spawn(null, "a", "Explore", "x"); spawn(null, "b", "Explore", "y"); const E = (p) => ({ file_path: p, old_string: "a", new_string: "b" }); call("a", "Edit", E("/r/m.rs")); call("b", "Edit", E("/r/m.rs")); assert.deepEqual(bad(), [["a", "clash"], ["b", "clash"]]); assert.equal(C.stuck(S(), t)[0].why, "#2 edits m.rs at the same time");
+  call("a", "Edit", E("/r/other.rs")); assert.deepEqual(bad(), [["b", "clash"]]); assert.deepEqual(bad(t + C.STUCK.clash), []);
+  fresh(); prompt(); spawn(null, "a", "Explore", "x"); call("a", "Edit", E("/r/m.rs")); ev("SubagentStop", "a"); call(null, "Edit", E("/r/m.rs")); assert.deepEqual(bad(), []);
+});
+
+test("an agent's lines go from its chip to the work, right-angled, and never across Claude's chip", () => {
+  const dists = Object.values(C.DIST).flatMap((d) => [d, ...(d.cells || []).map(([u, v]) => ({ u, v }))]);
+  for (let i = 0; i < C.SUB_MAX; i++) { const [u, v] = C.subSpot(i); for (const d of dists) { const p = plain(C.flight({ u, v }, d)); assert.deepEqual(p[0], [u, v]); assert.deepEqual(p.at(-1), [d.u, d.v]);
+    for (let k = 1; k < p.length; k++) { const [a, b] = [p[k - 1], p[k]], x = Math.abs(a[0] - b[0]), y = Math.abs(a[1] - b[1]); assert.ok(x < 1e-9 || y < 1e-9 || Math.abs(x - y) < 1e-9); for (let q = 0; q <= 20; q++) assert.ok(Math.max(Math.abs(a[0] + (b[0] - a[0]) * q / 20), Math.abs(a[1] + (b[1] - a[1]) * q / 20)) > .176, "clear of the chip"); } } }
+  for (let i = 0; i < C.SUB_MAX; i++) for (let j = 0; j < i; j++) { const [a, b] = [C.subSpot(i), C.subSpot(j)]; assert.ok(Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])) > .092, `chips ${i} and ${j} stand apart`); }
+});
+test("signs never cover one another or Claude, up to 18, and stay where they are", () => {
+  for (const [w, h, R, B, sx] of [[240, 38, 1100, 850, 280], [150, 20, 390, 560, 170]]) { const cx = R / 2, cy = B / 2, wall = [cx - 60, cy - 50, 120, 100];
+    const list = Array.from({ length: 18 }, (_, i) => { const [u, v] = C.subSpot(i); return { id: i, x: cx + (u - v) * sx, y: cy + (u + v) * sx * .6, w, h }; }), go = () => A.place(list, [wall], [], [5, 50, R - 5, B - 5], [cx, cy]); go(); const at = () => JSON.stringify(list.map((s) => [s.dx, s.dy])), was = at(); go(); assert.equal(at(), was);
+    const r = list.filter((s) => !s.off).map((s) => [s.x + s.dx - w / 2, s.y + s.dy - h / 2, w, h]); assert.equal(r.length, 18); r.push(wall); for (let i = 0; i < r.length; i++) for (let j = 0; j < i; j++) assert.ok(r[i][0] >= r[j][0] + r[j][2] || r[j][0] >= r[i][0] + r[i][2] || r[i][1] >= r[j][1] + r[j][3] || r[j][1] >= r[i][1] + r[i][3], `${i} on ${j}`); }
+});
+test("18 at once all keep a chip; a copied model keeps its own state", () => { fresh(); prompt(); for (let i = 0; i < 18; i++) spawn(null, "k" + i, "Explore", "job " + i); assert.equal(C.M.subs.size, 18); const f = C.fork(C.M); pre("k3", "Read", { file_path: "/r/a" }); assert.equal(f.ext.agents.list.get("k3").open.size, 0); assert.equal(typeof f.subs.get("k3").draw, "function"); });
+test("command names are short and leave out folders, variables and flags", () => { for (const [a, b] of [["cd x && FOO=1 npm test -- --grep y", "npm test"], ["S=/tmp/a; git commit -m 'x'", "git commit"], ["sudo /usr/bin/python3 -I a.py", "python3"], ["", "command"], ["curl -H 'Authorization: Bearer k' https://x", "curl"]]) assert.equal(A.command(a), b); });
+test("the panel writes only what changed, and text goes in as text", () => {
+  fresh(); prompt(); spawn(null, "a", "Explore", "<img src=x> task"); call("a", "Grep", { pattern: "q" }, {}); C.doc.createElement = (x) => new El(x); const el = new El("div"); A.panel.render(el, t); const first = el.textContent; assert.match(first, /1 working/); assert.match(first, /#1 Explore/); assert.match(first, /<img src=x> task/);
+  const rows = [...el.kids[1].kids]; writes = 0; A.panel.render(el, t); assert.equal(writes, 0); A.panel.render(el, t + 1); assert.ok(writes > 0 && writes <= 4, "timers and bars only: " + writes); assert.deepEqual(el.kids[1].kids, rows);
+});
