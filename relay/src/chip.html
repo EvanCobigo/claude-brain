@@ -2931,6 +2931,7 @@ const wrap = (t, n) => { const out = []; let l = ""; for (const w of t.split(" "
 function signsFor(S, wall) { // who gets one: whoever works, whoever just finished, the tapped one, and Claude only when it looks stuck
   const bad = guesses(wall), on = [...S.list.values()].filter((a) => (a.id === "main" ? bad.has("main") : M.subs.has(a.id) && (live1(a) || wall - a.end < SHOW_DONE || M.subs.get(a.id) === picked)));
   const rank = (a) => (M.subs.get(a.id) === picked && picked ? 0 : a.wait ? 1 : bad.has(a.id) ? 2 : live1(a) ? 3 : 4); on.sort((a, b) => rank(a) - rank(b) || a.no - b.no);
+  const ended = on.filter((a) => !live1(a) && a.id !== "main" && M.subs.get(a.id) !== picked).sort((a, b) => b.end - a.end).slice(P.narrow ? 1 : 3); if (ended.length) on.splice(0, on.length, ...on.filter((a) => !ended.includes(a))); // only the newest finished ones: the rest are in the panel
   if (on.length > 6) on.splice(0, on.length, ...on.filter((a) => a.wait || !live1(a) || wall - a.last < STUCK.gone || M.subs.get(a.id) === picked)); // a crowd: no signs for those not heard of for an hour
   const roomy = !P.narrow && on.length <= 6, n = P.narrow ? (on.length > 10 ? 25 : 28) : roomy ? 38 : on.length > 12 ? 31 : 34;
   return on.map((a) => {
