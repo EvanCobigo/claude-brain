@@ -122,12 +122,10 @@ def encode(item):
 def own_dir(path):
     """True if `path` is, or now becomes, a real directory that only this user can use."""
     try:
-        os.mkdir(path, 0o700)
-    except FileExistsError:
-        pass
-    except OSError:
-        return False
-    try:
+        try:
+            os.mkdir(path, 0o700)
+        except FileExistsError:
+            pass
         st = os.lstat(path)
         if not stat.S_ISDIR(st.st_mode) or (hasattr(os, "getuid") and st.st_uid != os.getuid()):
             return False
@@ -252,7 +250,7 @@ def unlock(fd):
         os.close(fd)
 
 
-# ---------- the spool: one file per hook run, one event per line, named by the time of the run so they sort in order
+# ---------- the spool: a few files per hook run, one event per line, named by time so they sort in order
 
 SPOOL_NAME = re.compile(r"^(\d{19})-\d+-\d+\.jsonl$")
 
@@ -260,7 +258,6 @@ SPOOL_NAME = re.compile(r"^(\d{19})-\d+-\d+\.jsonl$")
 class Spool:
     def __init__(self, folder):
         self.dir = folder
-        self.at = time.time_ns()
         self.id, self.n = os.urandom(8).hex(), 0
         self.mine = []  # files this run wrote
         self.loose = []  # this run's events when the disk can't take them
@@ -287,14 +284,14 @@ class Spool:
         self.n += len(items)
         return [x for x in (encode(dict(it, id="%s-%d" % (self.id, self.n - i))) for i, it in enumerate(items)) if x]
 
-    def add(self, items):
-        """Write events to the spool. False if the disk can't take them."""
+    def add(self, items, at):
+        """Write events to the spool, in the order of `at` (ns). False if the disk can't take them."""
         lines = self.lines(items)
         if not lines:
             return True
         if not self.dir:
             return False
-        name = "%019d-%07d-%03d.jsonl" % (self.at, os.getpid(), len(self.mine))
+        name = "%019d-%07d-%03d.jsonl" % (at, os.getpid(), len(self.mine))
         if not write_file(self.path(name), b"\n".join(lines) + b"\n"):
             return False
         self.mine.append(name)
@@ -331,39 +328,28 @@ class Spool:
         return out
 
     def batch(self, most_bytes, most_items, locked):
-        """The oldest events that fit in one POST: (lines, [(file, lines taken, lines left)])."""
+        """The oldest events that fit in one POST: (lines, [(file, lines left in it)])."""
         lines, parts, size = [], [], 2
-        for name, _ in self.files():
-            # without locks another run may be sending its own file right now: leave it unless that run is long over
-            if not locked and name not in self.mine and time.time() - int(name[:19]) / 1e9 < 20:
-                continue
-            all_ = self.load(name)
-            n = 0
-            while n < len(all_) and len(lines) < most_items and (size + len(all_[n]) + 1 <= most_bytes or not lines):
-                lines.append(all_[n])
-                size += len(all_[n]) + 1
+        # without locks another run may be sending its own file right now: leave it unless that run is long over
+        names = [n for n, _ in self.files() if locked or n in self.mine or time.time() - int(n[:19]) / 1e9 > 20]
+        for name in names + [None]:
+            have, n = self.load(name) if name else self.loose, 0
+            while n < len(have) and len(lines) < most_items and (size + len(have[n]) + 1 <= most_bytes or not lines):
+                lines.append(have[n])
+                size += len(have[n]) + 1
                 n += 1
             if n:
-                parts.append((name, n, all_[n:]))
-            if n < len(all_):
-                return lines, parts
-        n = 0
-        while n < len(self.loose) and len(lines) < most_items and (size + len(self.loose[n]) + 1 <= most_bytes or not lines):
-            lines.append(self.loose[n])
-            size += len(self.loose[n]) + 1
-            n += 1
-        if n:
-            parts.append((None, n, self.loose[n:]))
+                parts.append((name, have[n:]))
+            if n < len(have):
+                break
         return lines, parts
 
     def forget(self, parts):
         """These were stored by the relay, or will never be."""
-        for name, _, rest in parts:
+        for name, rest in parts:
             if name is None:
                 self.loose = rest
-            elif rest and write_file(self.path(name), b"\n".join(rest) + b"\n"):
-                pass
-            else:
+            elif not rest or not write_file(self.path(name), b"\n".join(rest) + b"\n"):
                 remove(self.path(name))
 
 
@@ -749,34 +735,32 @@ def read_new(transcript, session, offsets):
     return out, False
 
 
-def collect(spool, transcript, session, own):
-    """Spool this run's event and the new transcript lines, and only then move on in the transcript: if this run is
-    killed in between, the lines are read again. True if there are more lines to read."""
-    held, more = None, False
+def collect(spool, transcript, session, by):
+    """Spool the new transcript lines, and only then move on in the transcript: if this run is killed in between, or
+    the disk is full, the lines are read again. True if there are more lines to read."""
+    # with a lot waiting for the relay already, leave the lines in the transcript: they are safe there
+    if not transcript or not spool.dir or sum(n for _, n in spool.files()) > SPOOL_BYTES // 2:
+        return False
+    held = lock(spool.path("read.lock"), by)
+    if held is None:
+        return False
     try:
-        # with a lot waiting for the relay already, leave the lines in the transcript: they are safe there
-        if transcript and spool.dir and sum(n for _, n in spool.files()) < SPOOL_BYTES // 2:
-            held = lock(spool.path("read.lock"), READ_BY if own else SEND_BY - 4)
-        if held is not None:
-            path = spool.path("offsets.json")
-            offsets = read_json(path)
-            if not offsets:  # the place an older version of this script saved
-                offsets = read_json(os.path.join(tempfile.gettempdir(), "claude-brain-relay-%s.json" % (session or "x")))
-            before = json.dumps(offsets)
-            new, more = read_new(transcript, session, offsets)
-            if spool.add(own + new):
-                own = []
-                if json.dumps(offsets) != before:
-                    write_file(path, json.dumps(offsets).encode())
-            else:
-                more = False
+        path = spool.path("offsets.json")
+        offsets = read_json(path)
+        if not offsets:  # the place an older version of this script saved
+            offsets = read_json(os.path.join(tempfile.gettempdir(), "claude-brain-relay-%s.json" % (session or "x")))
+        before = json.dumps(offsets)
+        new, more = read_new(transcript, session, offsets)
+        # named by the time now, not by the run's start: another run may have read the lines before these meanwhile
+        if not spool.add(new, time.time_ns()):
+            return False
+        if json.dumps(offsets) != before:
+            write_file(path, json.dumps(offsets).encode())
+        return more
     except Exception:
-        more = False
+        return False
     finally:
         unlock(held)
-    if own and not spool.add(own):
-        spool.loose = spool.lines(own)
-    return more
 
 
 def settle(transcript):
@@ -806,16 +790,18 @@ def main():
     kind, session, transcript = event.get("hook_event_name"), event.get("session_id", ""), event.get("transcript_path")
     folder = session_dir(session, relay)
     spool = Spool(folder)
-    own = [{"ts": time.time(), "event": shrink(event)}]
+    own, at = [{"ts": time.time(), "event": shrink(event)}], time.time_ns()
     if transcript and kind == "Stop":
         settle(transcript)
-    more = collect(spool, transcript, session, own)
+    if not spool.add(own, at):
+        spool.loose = spool.lines(own)
+    more = collect(spool, transcript, session, READ_BY)
     git = git_event(event.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR"), session, folder)
     if git:
-        spool.add([git])
+        spool.add([git], time.time_ns())
     key = os.environ.get("CLAUDE_BRAIN_KEY")
     while drain(spool, relay, key, kind in ("Stop", "SessionEnd")) and more and left(SEND_BY - 4) > 0:
-        more = collect(spool, transcript, session, [])
+        more = collect(spool, transcript, session, SEND_BY - 4)
 
 
 if __name__ == "__main__":
