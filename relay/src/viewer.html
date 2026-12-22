@@ -199,8 +199,9 @@ const base = (p) => String(p).split(/[\\/]/).pop();
 const oneLine = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
 const money = (x) => "$" + (x >= 100 ? x.toFixed(0) : x.toFixed(2));
 const toks = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
-const hhmm = (t) => new Date(t * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
-const HM24 = { hour: "2-digit", minute: "2-digit", hour12: false }, clocks = new Map(), clock = (opts, t) => { const d = new Date(t * 1000); if (isNaN(d)) return d.toLocaleTimeString([], opts); let f = clocks.get(opts); if (!f) clocks.set(opts, f = new Intl.DateTimeFormat([], opts)); return f.format(d); };   // toLocaleTimeString makes a new formatter on every call; this keeps one
+// toLocaleTimeString makes a new formatter on every call (slow with many rows); these are the same texts from one kept formatter each
+const clockOf = (opts) => { const f = new Intl.DateTimeFormat([], opts); return (t) => { const d = new Date(t * 1000); return isNaN(d) ? "Invalid Date" : f.format(d); }; };
+const hhmm = clockOf({ hour: "2-digit", minute: "2-digit" }), hm24 = clockOf({ hour: "2-digit", minute: "2-digit", hour12: false }), hhmmss = clockOf({ hour: "numeric", minute: "numeric", second: "numeric", hour12: false });
 // FNV-1a, 64 bit, worked out in two 32-bit halves (fnvHi, fnvLo): the same number as with BigInt, many times faster. The prime is 2^40 + 435.
 let fnvHi = 0, fnvLo = 0;
 function hash2(s) {
@@ -733,7 +734,6 @@ function builder(sess, from) {
   const satMode = (sk, m, ts) => { const so = satOf.get(sk); if (so && m) { so.mode = m; so.modeT = ts + 2 * HOP; } };   // a function flashes cyan or amber like its file
   const mkPulse = (path, start, tag, color) => ({ from: path[0], to: path[path.length - 1], via: path.slice(1, -1), start, tag, color, laser: false });
   // ---- the new you-layer nodes (set 3): todo items, your prompts, permissions you answered, questions, PRs ----
-  const hm = (ts) => clock(HM24, ts);
   const you3 = (key, label, what, ts, color) => { const i = touch(3, key, label, what, ts, color, /^(prompt|appr):/.test(key) ? ["y"] : ["c"]); return i < 0 ? null : [i, L.sets[3].nodes[i]]; };
   const wave = (i, ts, color, tag) => { if (i != null) T.waves.push({ from: ["n", 3, i], to: ["c"], start: ts, rgb: Array.isArray(color) ? color : PALETTE[(color || 0) % 8], dur: 1, tag: tag || "" }); };
   const laserTo = (i, ts, color, tag) => { const p = mkPulse([["c"], ["n", 3, i]], ts, tag || "", color); p.laser = true; lpush(p); };
@@ -946,7 +946,7 @@ function builder(sess, from) {
     else if (kind === "SessionEnd") { L.pending = []; endBg(ts, () => true); }
     else if (kind === "UserPromptSubmit" && ag === "main") {
       L.turnFiles = []; settleAll(ts, color); const text = String(e.prompt || "").trim(); L.lastPrompt = null; if (!text) return;
-      if (you3("prompt:" + ts, "prompt " + hm(ts), `${text.split(/\s+/).length} words`, ts, color)) L.lastPrompt = "prompt:" + ts;   // your prompt is a node; its words are never shown
+      if (you3("prompt:" + ts, "prompt " + hm24(ts), `${text.split(/\s+/).length} words`, ts, color)) L.lastPrompt = "prompt:" + ts;   // your prompt is a node; its words are never shown
     }
   };
 
@@ -1327,7 +1327,13 @@ function summaryMd(S, id, now) {
 const sessions = new Map();
 let state = null, current = null, since = 0, key = "", diffOn = false, diffSince = 0;
 
+// While the page is hidden the relay is asked every 10 s (for the attention badge and notifications); while it can't be reached less and less
+// often, up to every 30 s. Coming back to the page, or back online, asks at once.
+let pollT = 0, polling = false, pollFails = 0;
+const pollWait = () => pollFails ? Math.min(30000, POLL_MS * 2 ** pollFails) : document.hidden ? 10000 : POLL_MS;
+function wake() { if (document.hidden) return; pollFails = 0; refreshSessions() || renderPanels(); poll(); }
 async function poll() {
+  if (polling) return; polling = true; clearTimeout(pollT); let reached = false;
   try {
     for (;;) {
       const r = await fetch(`/events?since=${since}&limit=2000`, { headers: { Authorization: "Bearer " + key }, cache: "no-store" });
@@ -1344,9 +1350,9 @@ async function poll() {
       if (data.events.length) amb = null;   // any live event ends the replay at once
       if (!data.more) break;
     }
-    refreshSessions();
+    reached = true; refreshSessions();
   } catch (e) { console.warn("poll", e); }
-  setTimeout(poll, POLL_MS);
+  pollFails = reached ? 0 : Math.min(9, pollFails + 1); polling = false; pollT = setTimeout(poll, pollWait());
 }
 
 // ---------- learned 5-hour ceiling and the limit warning (estimates, same method as src/ceiling.rs) ----------
@@ -1358,8 +1364,8 @@ const ceiling = () => median(ceilHits().map((h) => h[1]));
 function windowAt(t) { let n = 0; for (const s of sessions.values()) for (const [ts, k] of usageSamples(s)) if (ts > t - 18000 && ts <= t) n += k; return n; }
 function learnCeiling() {
   const hits = ceilHits(); let changed = false;
-  for (const s of sessions.values()) for (const { ts, event: e } of s.events) {
-    if (e.hook_event_name !== "Limit" || hits.some((h) => Math.abs(h[0] - ts) < 60)) continue;
+  for (const s of sessions.values()) for (const ts of (usageSamples(s), s.limits)) {
+    if (hits.some((h) => Math.abs(h[0] - ts) < 60)) continue;
     const n = windowAt(ts); if (n > 0) { hits.push([ts, n]); changed = true; }
   }
   if (changed) localStorage.setItem("cbCeil", JSON.stringify(hits.slice(-50)));
@@ -1407,7 +1413,7 @@ function refreshSessions() {
   const html = list.map((s) => `<option value="${esc(s.id)}" ${s.id === current ? "selected" : ""}>${isLive(s) ? "● " : "○ "}${esc(hhmm(s.last || 0))} · ${esc(oneLine(s.goalText || s.id, 48))}</option>`).join("");
   if (sel.dataset.html !== html) { sel.innerHTML = html; sel.dataset.html = html; }
   // Fleet cards need every running session's model, not just the picked one.
-  for (const s of list) if (isLive(s) || s.id === current) stateOf(s);
+  for (const s of list) if (isLive(s) || s.id === current) stateOf(s); else s.inc = null;   // a session that has stopped keeps its state, not the means to go on
   learnCeiling(); checkPrompts();
   const s = sessions.get(current);
   if (s && s.state) {
@@ -1415,22 +1421,23 @@ function refreshSessions() {
     if (s.changed) {
       s.changed = false;
       if (state.endedAt && !s.autoDiff) { s.autoDiff = true; setDiff(true); }
-      renderPanels();
+      renderPanels(); return true;
     }
   }
 }
 
-// Token samples [ts, tokens] of one session, straight from its events (so sessions that aren't built still count).
+// Token samples [ts, tokens] of one session, straight from its events (so sessions that aren't built still count), and when it hit a limit
+// (s.limits). Only events not read yet are looked at; after a trim it starts over.
 function usageSamples(s) {
-  if (s.sampN !== s.events.length) {
-    const seen = new Set(), out = [];
-    for (const { ts, event: e } of s.events) {
-      if (e.hook_event_name !== "Usage" || e.model === "<synthetic>") continue;
-      if (e.message_id) { if (seen.has(e.message_id)) continue; seen.add(e.message_id); }
-      out.push([ts, (e.input || 0) + (e.output || 0) + (e.cache_write_5m || 0) + (e.cache_write_1h || 0) + (e.cache_read || 0)]);
-    }
-    s.samp = out; s.sampN = s.events.length;
+  const evs = s.events, n = evs.length;
+  if (!s.samp || s.sampN > n || evs[0] !== s.samp0 || (s.sampN && evs[s.sampN - 1] !== s.sampLast)) { s.samp = []; s.limits = []; s.sampSeen = new Set(); s.sampN = 0; }
+  for (let i = s.sampN; i < n; i++) {
+    const { ts, event: e } = evs[i]; if (e.hook_event_name === "Limit") s.limits.push(ts);
+    if (e.hook_event_name !== "Usage" || e.model === "<synthetic>") continue;
+    if (e.message_id) { if (s.sampSeen.has(e.message_id)) continue; s.sampSeen.add(e.message_id); }
+    s.samp.push([ts, (e.input || 0) + (e.output || 0) + (e.cache_write_5m || 0) + (e.cache_write_1h || 0) + (e.cache_read || 0)]);
   }
+  s.sampN = n; s.samp0 = evs[0]; s.sampLast = evs[n - 1];
   return s.samp;
 }
 
@@ -1441,16 +1448,26 @@ function renderChat(S, now) {
   $("chatname").textContent = name;
   const hits = searchQ ? searchHits(S, searchQ) : null, list = hits ? hits.msgs : S.msgs, newest = hits ? -1 : list.length - 1;
   if (hits) $("chatname").textContent = name + ` · ${list.length} match${list.length === 1 ? "" : "es"} for “${oneLine(hits.q, 20)}”`;
-  const html = list.map((m, i) => `<div class="m ${m.user ? "u" : ""} ${i === newest && now - m.ts < 5 ? "fresh" : ""}"><div class="h">${esc(new Date(m.ts * 1000).toLocaleTimeString([], { hour12: false }))} ${m.user ? "you" : esc(name)}</div><div class="b">${markQ(m.text, hits && hits.q)}</div></div>`).join("") || `<div class="muted">${hits ? "no message matches" : "no messages yet"}</div>`;
-  const el = $("chatlist");
-  if (el.dataset.html !== html) { const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 60 || !el.dataset.html; el.innerHTML = html; el.dataset.html = html; if (atEnd) el.scrollTop = el.scrollHeight; }
+  const fresh = newest >= 0 && now - list[newest].ts < 5 ? newest : -1, row = (m, i) => `<div class="m ${m.user ? "u" : ""} ${i === fresh ? "fresh" : ""}"><div class="h">${esc(hhmmss(m.ts))} ${m.user ? "you" : esc(name)}</div><div class="b">${markQ(m.text, hits && hits.q)}</div></div>`;
+  // the list only grows at its end most of the time: then only the new messages are added (dataset.html: "1" while what is shown is known, emptied to draw it all again)
+  const el = $("chatlist"), n = list.length, q = hits ? hits.q : null, P = el.dataset.html && chatShown, same = (a, b) => a === b || (!!a && !!b && a.ts === b.ts && a.user === b.user && a.text === b.text);
+  const grown = P && P.name === name && P.q === q && P.n && P.n <= n && (n === P.n || !hits) && same(P.first, list[0]) && same(P.last, list[P.n - 1]);
+  if (grown && P.n === n && P.fresh === fresh) return;
+  if (P && !P.n && !n && P.q === q) return;
+  const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 60 || !P;
+  if (grown) { if (P.fresh >= 0 && P.fresh !== fresh) el.children[P.fresh].classList.remove("fresh"); if (n > P.n) el.insertAdjacentHTML("beforeend", list.slice(P.n).map((m, i) => row(m, P.n + i)).join("")); }
+  else el.innerHTML = list.map(row).join("") || `<div class="muted">${hits ? "no message matches" : "no messages yet"}</div>`;
+  el.dataset.html = "1"; chatShown = { name, q, n, fresh, first: list[0], last: list[n - 1] }; if (atEnd) el.scrollTop = el.scrollHeight;
 }
+let chatShown = null;
 
 // ---------- panels ----------
 function setDiff(on) { diffOn = on; diffSince = performance.now(); $("diff").classList.toggle("on", on); }
 
+const setHtml = (id, html) => { const el = $(id); if (el.cbHtml !== html) { el.innerHTML = html; el.cbHtml = html; } };   // the same again would still make the browser lay the page out
 function renderPanels() {
   const S = state; if (!S) return;
+  if (document.hidden) return renderAttention(S);   // nobody is looking: only the badge and the notifications; wake() draws the rest
   const now = Date.now() / 1000 - LAG;
   const g = S.goals[S.goals.length - 1];
   $("goal").textContent = g ? oneLine(g.prompt, 140) : "Waiting for a prompt…";
@@ -1492,17 +1509,17 @@ function renderPanels() {
     else el.innerHTML = '<span class="muted">limit not learned yet</span>'; }
   $("winbar").textContent = buckets.map((b) => b ? "▁▂▃▄▅▆▇█"[Math.min(7, Math.round(b / top * 7))] : "·").join("");
   // cost per prompt: the last five, newest first
-  $("prompts").innerHTML = '<div class="pr hd"><span class="mk"></span><span class="t">prompt</span><span class="n">tok</span><span class="c">usd</span><span class="tm">time</span></div>' +
+  setHtml("prompts", '<div class="pr hd"><span class="mk"></span><span class="t">prompt</span><span class="n">tok</span><span class="c">usd</span><span class="tm">time</span></div>' +
     (S.prompts.slice(-5).reverse().map((p) => { const w = p.text.split(/\s+/), head = w.slice(0, 5).join(" ") + (w.length > 5 ? "…" : "");
-      return `<div class="pr"><span class="mk">${p.compactions ? "⟲" : ""}</span><span class="t">${esc(head)}</span><span class="n">${toks(p.tokens)}</span><span class="c">${money(p.cost)}</span><span class="tm ${p.interrupted ? "bad" : p.done == null ? "run" : ""}">${mmss(p.done == null ? now - p.ts : p.done - p.ts)}</span></div>`; }).join("") || '<div class="muted">no prompts yet</div>');
+      return `<div class="pr"><span class="mk">${p.compactions ? "⟲" : ""}</span><span class="t">${esc(head)}</span><span class="n">${toks(p.tokens)}</span><span class="c">${money(p.cost)}</span><span class="tm ${p.interrupted ? "bad" : p.done == null ? "run" : ""}">${mmss(p.done == null ? now - p.ts : p.done - p.ts)}</span></div>`; }).join("") || '<div class="muted">no prompts yet</div>'));
   // model, effort and git
-  $("model").innerHTML = S.mainModel ? `<b>${esc(shortModel(S.mainModel))}${S.effort ? " · " + esc(S.effort) : ""}</b>&nbsp; ` : "";
+  setHtml("model", S.mainModel ? `<b>${esc(shortModel(S.mainModel))}${S.effort ? " · " + esc(S.effort) : ""}</b>&nbsp; ` : "");
   $("git").textContent = S.git ? `⎇ ${S.git.branch} · ${S.git.dirty ? S.git.dirty + " uncommitted" : "clean"}${S.git.pr ? " · PR #" + S.git.pr : ""}` : "";
   const rows = [...S.usage.entries()].sort((a, b) => b[1].cost - a[1].cost);
   const label = (id) => id === "main" ? "main" : `${S.agents.get(id)?.kind || "agent"}`;
   const colorOf = (id) => PALETTE[(S.agents.get(id)?.color ?? 0) % 8];
   const sum = rows.reduce((t, [, u]) => ({ input: t.input + u.input, output: t.output + u.output, cached: t.cached + u.cached, cost: t.cost + u.cost }), { input: 0, output: 0, cached: 0, cost: 0 });
-  $("tokens").innerHTML = rows.length
+  setHtml("tokens", rows.length
     ? `<tr><th>agent</th><th>in</th><th>out</th><th>cached</th><th>usd</th></tr>` +
       (() => { const isLive = (id) => id === "main" || !["done", "failed"].includes(S.agents.get(id)?.status);
         const shown = rows.filter(([id]) => isLive(id)).concat(rows.filter(([id]) => !isLive(id)).slice(0, 3));
@@ -1511,7 +1528,7 @@ function renderPanels() {
           (rest.length ? `<tr class="muted"><td>+${rest.length} finished</td><td>${toks(rs.input)}</td><td>${toks(rs.output)}</td><td>${toks(rs.cached)}</td><td>${money(rs.cost)}</td></tr>` : ""); })() +
       "" + [].map(([id, u]) => `<tr><td style="color:rgb(${colorOf(id)})">${esc(label(id))}</td><td>${toks(u.input)}</td><td>${toks(u.output)}</td><td>${toks(u.cached)}</td><td>${money(u.cost)}</td></tr>`).join("") +
       `<tr class="total"><td>total</td><td>${toks(sum.input)}</td><td>${toks(sum.output)}</td><td>${toks(sum.cached)}</td><td>${money(sum.cost)}</td></tr>`
-    : `<tr><td class="muted">No token counts yet.</td></tr>`;
+    : `<tr><td class="muted">No token counts yet.</td></tr>`);
   // processes
   const state_ = { working: "running", tool: "running", done: "done", failed: "failed", queued: "queued", idle: "idle" };
   const dur = (s) => { s = Math.max(0, Math.floor(s)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
@@ -1533,19 +1550,19 @@ function renderPanels() {
   $("agents").innerHTML = `<tr><th>name</th><th style="text-align:left">state</th><th>time</th></tr>` + walk("main", 0, true);
   // hot files and tests: quiet by design
   const hot = [...S.heat.entries()].sort((a, b) => b[1].n - a[1].n || b[1].ts - a[1].ts), hmax = hot.length ? hot[0][1].n : 1;
-  $("heat").innerHTML = hot.slice(0, 8).map(([p, h]) => `<div class="file" style="color:rgba(120,255,160,${(.25 + .6 * h.n / hmax).toFixed(2)})"><span>${esc(p)}</span><span>${h.edit ? "◆" : ""}${h.n}</span></div>`).join("") +
-    (hot.length > 8 ? `<div class="more">+${hot.length - 8} more</div>` : "") || '<span class="muted">No files yet.</span>';
-  $("tests").innerHTML = S.tests.length ? '<div class="hd">tests</div>' + S.tests.slice().reverse().map((t) => {
+  setHtml("heat", hot.slice(0, 8).map(([p, h]) => `<div class="file" style="color:rgba(120,255,160,${(.25 + .6 * h.n / hmax).toFixed(2)})"><span>${esc(p)}</span><span>${h.edit ? "◆" : ""}${h.n}</span></div>`).join("") +
+    (hot.length > 8 ? `<div class="more">+${hot.length - 8} more</div>` : "") || '<span class="muted">No files yet.</span>');
+  setHtml("tests", S.tests.length ? '<div class="hd">tests</div>' + S.tests.slice().reverse().map((t) => {
     const c = t.passed === null ? "" : ` · ${t.passed}✓` + (t.failed ? ` ${t.failed}✗` : "");
-    return `<div class="t ${t.ok === null ? "run" : t.ok ? "ok" : "bad"}">${t.ok === null ? "…" : t.ok ? "✓" : "✗"} ${esc(t.cmd)}${c}</div>`; }).join("") : "";
+    return `<div class="t ${t.ok === null ? "run" : t.ok ? "ok" : "bad"}">${t.ok === null ? "…" : t.ok ? "✓" : "✗"} ${esc(t.cmd)}${c}</div>`; }).join("") : "");
   // alerts
-  $("alerts").innerHTML = S.alerts.slice().reverse().map((x) => {
+  setHtml("alerts", S.alerts.slice().reverse().map((x) => {
     const a = S.agents.get(x.agent); const who = x.agent === "main" ? "main" : `${a?.kind || "agent"}`;
     return `<div class="alert"><span class="tag ${x.kind}">${x.kind === "stuck" ? "STUCK?" : x.kind.toUpperCase()}</span>${esc(hhmm(x.ts))} <b>${esc(who)}</b>: ${esc(x.msg)}</div>`;
-  }).join("") || "No loops or conflicts.";
+  }).join("") || "No loops or conflicts.");
   // files
   const changed = S.neurons.filter((n) => n.edited).sort((a, b) => (b.plus + b.minus) - (a.plus + a.minus));
-  $("files").innerHTML = changed.map((n) => `<div class="file"><span>${n.conflict ? "⚠️ " : ""}${esc(n.path)}</span><span><span class="plus">+${n.plus}</span> <span class="minus">-${n.minus}</span></span></div>`).join("") || "None yet.";
+  setHtml("files", changed.map((n) => `<div class="file"><span>${n.conflict ? "⚠️ " : ""}${esc(n.path)}</span><span><span class="plus">+${n.plus}</span> <span class="minus">-${n.minus}</span></span></div>`).join("") || "None yet.");
   // ticker
   renderTicker(S);
   renderFeatures(S, now);
@@ -1581,7 +1598,6 @@ function renderTimeline(S, now) {
   $("tlcap").textContent = selTick ? `${selTick.tool} ${hhmmss(selTick.ts)} · ${secsStr(selTick.secs)}${selTick.fail ? " · failed" : ""} · ${oneLine(selTick.what, 60)} — replaying (Live to return)`
     : `turn ${mmss(tl.t1 - tl.t0)}${tl.done ? "" : " so far"} · ${tl.ticks.length} call${tl.ticks.length === 1 ? "" : "s"}` + (tl.fails ? ` · ${tl.fails} ✗` : "") + (waited >= 1 ? ` · waited on you ${mmss(waited)}` : "") + " · tap a tick to replay it";
 }
-const hhmmss = (t) => new Date(t * 1000).toLocaleTimeString([], { hour12: false });
 function tickAt(x) {   // the tick nearest x (0..1) on the strip, within a few pixels
   if (!tlNow) return null; const w = Math.max(1, $("tline").clientWidth), slack = 6 / w; let best = null, bd = 9;
   for (const k of tlNow.ticks) { const d = x < k.x0 ? k.x0 - x : x > k.x1 ? x - k.x1 : 0; if (d <= slack && d < bd) { bd = d; best = k; } }
@@ -2262,6 +2278,15 @@ let rp = null;
 function setReplay(v, lag) { rp = v >= 1000 ? null : { lag: lag ?? Math.max(2, RP_SPAN * (1 - v / 1000)), sid: null, phys: new Map(), built: -1, S: null }; $("rp").classList.toggle("back", !!rp); $("rpt").textContent = rp ? "-" + mmss(rp.lag) + " ago" : "live"; if (!rp) selTick = null; }
 { const r = $("rpr");
   r.addEventListener("input", () => { selTick = null; setReplay(+r.value); }); $("rpl").addEventListener("click", () => { r.value = 1000; setReplay(1000); }); }
+// a session as it was at a moment that moves on with the clock: only the events that have become due since the last call are fed
+function replayTo(R, sess, at) {
+  const evs = sess.events;
+  if (!R.sess || R.sess.phys !== R.phys || R.src !== evs[0] || R.seen > evs.length || at < R.at) { R.sess = { id: sess.id, root: sess.root, phys: R.phys, events: [] }; R.wait = []; R.seen = 0; }
+  R.src = evs[0]; R.at = at; if (sess.root) R.sess.root = sess.root;
+  for (; R.seen < evs.length; R.seen++) R.wait.push(evs[R.seen]);
+  const later = []; for (const x of R.wait) (x.ts <= at ? R.sess.events : later).push(x); R.wait = later;
+  return advance(R.sess);
+}
 const AMB_SPAN = 45;
 // the n busiest windows of `span` seconds among event times (most events first, none overlapping): same rule as busiest_windows in src/app.rs
 function busiest(times, span, n) {
@@ -2305,7 +2330,7 @@ function frame() {
   { const sess = rp && !diffOn ? sessions.get(current) : null;
     if (sess) {   // replaying the past: the prism is built from the events up to that moment
       if (rp.sid !== current) { rp.sid = current; rp.phys = new Map(); rp.built = -1; }
-      const at = Date.now() / 1000 - rp.lag; if (rp.built < 0 || wall - rp.built > 250) { rp.built = wall; rp.S = build({ id: sess.id, root: sess.root, phys: rp.phys, events: sess.events.filter((x) => x.ts <= at) }); }
+      const at = Date.now() / 1000 - rp.lag; if (rp.built < 0 || wall - rp.built > 250) { rp.built = wall; rp.S = replayTo(rp, sess, at); }
       ambientOn = false; signalDOM(BLANK_SIG, 0); nodeHits = []; stepNodes(rp.S, at); drawPrism(rp.S, { x: 0, y: 0, w: W, h: H }, { angle, compact: false, lit: 1, t: at, replay: true }); nodeCard(); return; } }
   if (S && diffOn) { ambientOn = false; nodeCard(); return drawDiff(S, t, angle, aspect, W, H); }
   // nothing running: replay the day's busiest moments, dimmed (any live event ends it at once)
@@ -2406,7 +2431,8 @@ function start() {
   $("chatmax").onclick = () => { const c = $("chatsec").classList; c.remove("min"); c.toggle("max"); $("chatlist").dataset.html = ""; if (state) renderChat(state, Date.now() / 1000 - LAG); };
   $("budget").value = localStorage.getItem("cbBudget") || "";
   $("budget").oninput = (e) => { localStorage.setItem("cbBudget", e.target.value); renderPanels(); };
-  setInterval(() => { refreshSessions(); renderPanels(); }, 2000);
+  setInterval(() => { refreshSessions() || renderPanels(); }, 2000);
+  document.addEventListener("visibilitychange", wake); addEventListener("online", wake);
   requestAnimationFrame(frame);
   poll();
 }
