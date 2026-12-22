@@ -2889,6 +2889,7 @@ function doing(S, a, wall) {
 }
 const line = (d) => d.text + (d.more ? " to " + d.more : "") + (d.t ? " · " + d.t : ""), short = (k) => (k === "general-purpose" ? "general" : k);
 let guess = { S: null, t: -9, by: new Map() }; // the guesses, made afresh twice a second
+const clashes = (why) => /at the same time$/.test(why), oddly = (why) => (clashes(why) ? "same file" : "looks stuck"); // two agents in one file are both busy, not stuck
 const guesses = (wall) => { const S = M.ext.agents; if (guess.S !== S || Math.abs(now - guess.t) > .5) guess = { S, t: now, by: new Map(stuck(S, wall).map((g) => [g.id, g.why])) }; return guess.by; };
 const nameOf = (S, id) => { const a = S.list.get(id); return !a || id === "main" ? "Claude" : "#" + a.no; }, taskOf = (a) => (a.task ? a.task + (a.guess ? " (likely)" : "") : "task unknown");
 
@@ -2936,8 +2937,8 @@ function signsFor(S, wall) { // who gets one: whoever works, whoever just finish
   const roomy = !P.narrow && on.length <= 6, n = P.narrow ? (on.length > 10 ? 25 : 28) : roomy ? 38 : on.length > 12 ? 31 : 34;
   return on.map((a) => {
     const d = doing(S, a, wall), why = bad.get(a.id), who = a.no ? "#" + a.no : "Claude", mark = why ? "!" : d.mark, gap = P.narrow ? " " : " · ", room = (k) => oneLine(d.text, Math.max(6, k - (d.t ? d.t.length + gap.length : 0))) + (d.t ? gap + d.t : ""); let rows;
-    if (P.narrow) rows = [[why ? `${who} ! looks stuck` : `${who} ${mark} ${room(n - who.length - 3)}`, 1]];
-    else { const by = a.by && a.by !== "main" ? ` by ${nameOf(S, a.by)}` : "", head = `${who} ${a.no ? oneLine(a.kind, 16) : ""}${by}`; rows = roomy ? [[head, .8], [oneLine(a.no ? taskOf(a) : "", n), .8], [`${mark} ${room(n - 2)}`, 1]].filter((r) => r[0]) : [[oneLine(a.no ? `${who}${by} ${a.kind === "agent" ? "" : oneLine(short(a.kind), 11) + " · "}${taskOf(a)}` : who, n), .8], [`${mark} ${room(n - 2)}`, 1]]; if (why) for (const l of wrap("looks stuck: " + why, n)) rows.push([l, 1]); }
+    if (P.narrow) rows = [[why ? `${who} ! ${oddly(why)}` : `${who} ${mark} ${room(n - who.length - 3)}`, 1]];
+    else { const by = a.by && a.by !== "main" ? ` by ${nameOf(S, a.by)}` : "", head = `${who} ${a.no ? oneLine(a.kind, 16) : ""}${by}`; rows = roomy ? [[head, .8], [oneLine(a.no ? taskOf(a) : "", n), .8], [`${mark} ${room(n - 2)}`, 1]].filter((r) => r[0]) : [[oneLine(a.no ? `${who}${by} ${a.kind === "agent" ? "" : oneLine(short(a.kind), 11) + " · "}${taskOf(a)}` : who, n), .8], [`${mark} ${room(n - 2)}`, 1]]; if (why) for (const l of wrap(oddly(why) + ": " + why, n)) rows.push([l, 1]); }
     return { a, d, why, rows, n, full: d.st === "wait" || !!why, dim: !live1(a) };
   });
 }
@@ -2967,7 +2968,7 @@ function cardOf() { // `this`: the board's chip, or {id} for one that is no long
   return { h: a.no ? `#${a.no} ${a.kind}` : "Claude", m: facts(S, a, wall), rows: a.acts };
 }
 const countsOf = (a) => [many(a.calls, "call"), many(a.files.size, "file"), a.fails + " failed", a.tok ? toks(a.tok) + " tok" : "tokens unknown", a.usd > 0 ? usdOf(a.usd) : "cost unknown"].join(" · ");
-const facts = (S, a, wall) => { const d = doing(S, a, wall), why = guesses(wall).get(a.id); return `${taskOf(a)} · started by ${nameOf(S, a.by)} ${hhmm(a.at)} · now: ${line(d)}${why ? " · looks stuck: " + why : ""} · ${countsOf(a)}`; };
+const facts = (S, a, wall) => { const d = doing(S, a, wall), why = guesses(wall).get(a.id); return `${taskOf(a)} · started by ${nameOf(S, a.by)} ${hhmm(a.at)} · now: ${line(d)}${why ? ` · ${oddly(why)}: ${why}` : ""} · ${countsOf(a)}`; };
 let cardAt = -9;
 function keepCard(wall) { // an open card's numbers go on; and the way into the agent's own room, once there is one
   if (!picked || !picked.sub) return; const el = $("card"), a = M.ext.agents.list.get(picked.id); if (!a) return;
@@ -2992,13 +2993,13 @@ function render(el, wall) {
   const S = M.ext.agents; let v = views.get(el);
   if (!v) { v = { sum: document.createElement("p"), box: document.createElement("div"), rows: new Map(), order: "" }; v.sum.className = "agsum"; el.append(v.sum, v.box); views.set(el, v); v.box.addEventListener("click", (ev) => { const b = ev.target.closest?.(".agrow"); if (b) visit(b.dataset.id); }); }
   if (v.sid !== M.sid) { v.sid = M.sid; v.box.textContent = ""; v.rows.clear(); v.order = ""; }
-  const bad = guesses(wall), list = treeOf(S), subs = [...S.list.values()].filter((a) => a.no), lost = (a) => live1(a) && !a.wait && wall - a.last > STUCK.gone, n = subs.filter((a) => live1(a) && !lost(a)).length, gone = subs.filter(lost).length, w = subs.filter((a) => live1(a) && a.wait).length, stuckN = subs.filter((a) => bad.has(a.id)).length;
+  const bad = guesses(wall), list = treeOf(S), subs = [...S.list.values()].filter((a) => a.no), lost = (a) => live1(a) && !a.wait && wall - a.last > STUCK.gone, n = subs.filter((a) => live1(a) && !lost(a)).length, gone = subs.filter(lost).length, w = subs.filter((a) => live1(a) && a.wait).length, stuckN = subs.filter((a) => bad.has(a.id) && !clashes(bad.get(a.id))).length;
   set(v.sum, subs.length ? [n + " working", w ? w + (w === 1 ? " waits" : " wait") + " for you" : "", stuckN ? stuckN + (stuckN === 1 ? " looks" : " look") + " stuck" : "", gone ? gone + " without news" : "", subs.length - n - gone + " finished"].filter(Boolean).join(" · ") : "No subagents in this session yet.");
   const ids = list.map(([a]) => a.id), order = ids.join(); for (const [id, r] of v.rows) if (!ids.includes(id)) { r.b.remove(); v.rows.delete(id); }
   for (const [a, depth] of list) {
     let r = v.rows.get(a.id); if (!r) { r = newRow(); r.b.dataset.id = a.id; v.rows.set(a.id, r); v.order = ""; } const d = doing(S, a, wall), why = bad.get(a.id), run = live1(a);
     cls(r.b, "agrow" + (run ? "" : " off") + (why || d.st === "wait" ? " hot" : "")); const dp = String(Math.min(depth, 4)); if (r.dp !== dp) { r.dp = dp; r.b.style.marginLeft = Math.max(0, dp - 1) * 14 + "px"; }
-    set(r.head, a.no ? `#${a.no} ${a.kind}${a.by && a.by !== "main" ? " · started by " + nameOf(S, a.by) : ""}` : "Claude"); set(r.task, a.no ? taskOf(a) : ""); set(r.now, `${d.mark} ${line(d)}`); set(r.why, why ? "! looks stuck: " + why : "");
+    set(r.head, a.no ? `#${a.no} ${a.kind}${a.by && a.by !== "main" ? " · started by " + nameOf(S, a.by) : ""}` : "Claude"); set(r.task, a.no ? taskOf(a) : ""); set(r.now, `${d.mark} ${line(d)}`); set(r.why, why ? `! ${oddly(why)}: ${why}` : "");
     const bar = barOf(a, wall); if (r.bg !== bar) { r.bg = bar; r.bar.style.backgroundImage = bar; }
     const ks = Object.entries(a.kinds).sort((x, y) => y[1] - x[1]), key = ks.join(); if (r.ks !== key) { r.ks = key; r.kinds.innerHTML = ks.map(([k, n]) => `<em><i style="background:${KINDS[k][1]}"></i>${KINDS[k][0]} ${n}</em>`).join(" "); }
     set(r.num, countsOf(a)); set(r.acts, a.acts.slice(-3).reverse().map(([t, x]) => `${hhmm(t)} ${x}`).join("\n"));
