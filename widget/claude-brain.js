@@ -194,7 +194,8 @@ function build(cache, problem, family, now) {
 
 // ---------- in the app: setup, and a look at each size
 function parseRelay(text) { // the address, or the whole link with #key=
-  const m = String(text).trim().match(/^(https:\/\/[^\s\/?#@]+)(?:[\/?][^#]*)?(?:#(?:(?:.*&)?key=([^&\s]+).*)?)?$/i); if (!m) return null;
+  let s = String(text).trim(); if (/^[\w-]+(\.[\w-]+)+(:\d+)?([\/?#]|$)/.test(s)) s = "https://" + s;   // typed without https://
+  const m = s.match(/^(https:\/\/[^\s\/?#@]+)(?:[\/?][^#]*)?(?:#(?:(?:.*&)?key=([^&\s]+).*)?)?$/i); if (!m) return null;
   let key = m[2] || ""; try { key = decodeURIComponent(key); } catch (err) { /* as it is */ } return { url: m[1].toLowerCase(), key };
 }
 const read = (k) => (Keychain.contains(k) ? Keychain.get(k) : "");
@@ -203,7 +204,8 @@ async function setup() {
   a.addTextField("https://claude-brain-relay….workers.dev", read(KEYS.url)); a.addSecureTextField("Read key", ""); a.addAction("Save"); a.addCancelAction("Cancel");
   if ((await a.presentAlert()) !== 0) return false;
   const got = parseRelay(a.textFieldValue(0)), key = a.textFieldValue(1).trim() || (got && got.key) || (got && got.url === read(KEYS.url) ? read(KEYS.key) : "");   // a saved key is never sent to another address
-  if (!got || !key) { await tell("Not saved", "It needs an address that starts with https:// and the read key."); return false; }
+  if (!got) { await tell("Not saved", "The first field needs your relay's address, like https://claude-brain-relay.NAME.workers.dev"); return false; }
+  if (!key) { await tell("Not saved", "The address is fine, but the read key is missing. It is the READ_KEY you set for the relay."); return false; }
   Keychain.set(KEYS.url, got.url); Keychain.set(KEYS.key, key); return true;
 }
 async function tell(title, text) { const a = new Alert(); a.title = title; a.message = text; a.addAction("OK"); await a.presentAlert(); }

@@ -62,7 +62,7 @@ test("offline keeps the last numbers and says so", async () => {
 });
 
 test("setup: a whole link works, http does not, and a saved key never goes to another address", async () => {
-  assert.deepEqual({ ...api.parseRelay(" https://A.example.dev/chip#key=ab%2Bc ") }, { url: "https://a.example.dev", key: "ab+c" }); assert.equal(api.parseRelay("http://a.example.dev"), null); assert.equal(api.parseRelay("https://user@evil.dev"), null);
+  assert.deepEqual({ ...api.parseRelay(" https://A.example.dev/chip#key=ab%2Bc ") }, { url: "https://a.example.dev", key: "ab+c" }); assert.deepEqual({ ...api.parseRelay("a.example.dev/#key=q") }, { url: "https://a.example.dev", key: "q" }); assert.equal(api.parseRelay("hello"), null); assert.equal(api.parseRelay("user@evil.dev"), null); assert.equal(api.parseRelay("http://a.example.dev"), null); assert.equal(api.parseRelay("https://user@evil.dev"), null);
   const keychain = {}; await run({ keychain, inWidget: false, answers: [{ button: 0, text: [URL0 + "/#key=zz", ""] }] }); assert.deepEqual(keychain, { "claude-brain.url": URL0, "claude-brain.key": "zz" });
   await run({ keychain, inWidget: false, answers: [{ button: 3 }, { button: 0, text: ["https://other.dev", ""] }] }); assert.equal(keychain["claude-brain.url"], URL0);
   const r = await run({}); assert.match(texts(r.widget).join(" "), /Set up/); assert.equal(r.requests.length, 0);
