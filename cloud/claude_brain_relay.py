@@ -14,6 +14,15 @@ CLAUDE_BRAIN_KEY in the environment's variables.
 By default it only runs in cloud sessions (CLAUDE_CODE_REMOTE=true).
 Set CLAUDE_BRAIN_LOCAL=1 to also forward local sessions.
 Any failure is silent: watching must never get in Claude's way.
+
+Nothing is lost when the relay can't be reached. Each run first writes its events to a small spool on disk (a
+private folder in the temp directory, one per session and relay), then one run at a time sends the spool, oldest
+first, and removes what the relay has stored. What is left goes first at the next hook event, with its original
+timestamps. The spool holds at most 8 MB and 3 days per session; beyond that the oldest events are dropped.
+The key is never written there. A run ends within 12.5 s (the hooks are async, with a timeout of 15 s).
+
+An event is sent twice only when the relay stored it but its answer got lost. So after a failure the relay is
+first asked with an empty POST, which stores nothing, and gets the events once it answers again.
 """
 
 import glob
@@ -21,28 +30,477 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
-import urllib.request
+import zlib
 from datetime import datetime
 
 MAX_STR = 2000
 
+# The relay's limits: 1,000,000 bytes and 5,000 events a POST, 64,000 characters an event. Stay well under them.
+POST_BYTES = 900_000
+POST_ITEMS = 4000
+EVENT_CHARS = 60_000
 
-def shrink(v):
-    """Cut long strings but keep their line count, so +/- line stats survive."""
+# The spool, per session.
+SPOOL_BYTES = 8_000_000
+SPOOL_FILES = 4000
+SPOOL_AGE = 3 * 24 * 3600
+FOLDER_AGE = 7 * 24 * 3600  # a session's folder is removed this long after its last hook
+
+# New transcript lines taken in one go; the rest follows once these are sent.
+READ_ITEMS = 4000
+READ_BYTES = 2_000_000
+
+# Seconds since the start of this run by which each step is over. The hooks' timeout is 15 s.
+READ_BY = 4.0
+GIT_BY = 6.0
+SEND_BY = 11.0
+EXIT_BY = 12.5
+POST_SECONDS = 8.0  # one POST
+POST_MIN = 1.5  # don't start one with less time left: a POST cut short may arrive twice
+
+STARTED = time.monotonic()
+
+
+def left(by):
+    return STARTED + by - time.monotonic()
+
+
+def shrink(v, size=MAX_STR, items=200, breaks=None):
+    """Cut long strings but keep their line count, so +/- line stats survive (`breaks` caps the added line ends)."""
     if isinstance(v, str):
-        if len(v) <= MAX_STR:
+        if len(v) <= size:
             return v
-        rest = v[MAX_STR:]
-        return v[:MAX_STR] + "\n" * rest.count("\n")
+        n = v.count("\n", size)
+        return v[:size] + "\n" * (n if breaks is None else min(n, breaks))
     if isinstance(v, list):
-        return [shrink(x) for x in v[:200]]
+        return [shrink(x, size, items, breaks) for x in v[:items]]
     if isinstance(v, dict):
-        return {k: shrink(x) for k, x in v.items()}
+        return {k: shrink(x, size, items, breaks) for k, x in v.items()}
     return v
+
+
+def scalars(d):
+    """The short plain values of a dict. Longer ones are left out, not cut: half a path is another path."""
+    keep = [(k, v) for k, v in d.items() if v is None or isinstance(v, (bool, int, float)) or (isinstance(v, str) and len(v) <= 500)]
+    return dict(keep[:40])
+
+
+def encode(item):
+    """One event as a line of JSON, made smaller if the relay would skip it for its size. None if it can't be sent."""
+    for step in range(4):
+        try:
+            ev = item["event"]
+            if step == 1:
+                ev = shrink(ev, 500, 40, 4000)
+            elif step == 2:
+                ev = shrink(ev, 300, 10, 500)
+            elif step == 3:
+                ev = dict(scalars(ev), **{k: scalars(v) for k, v in ev.items() if k in ("tool_input", "tool_response") and isinstance(v, dict)})
+            out = dict(item, event=ev)
+            try:
+                text = json.dumps(out, separators=(",", ":"), allow_nan=False)
+            except ValueError:  # NaN and Infinity are not JSON: the relay would refuse the whole POST
+                out = json.loads(json.dumps(out), parse_constant=lambda c: None)
+                text = json.dumps(out, separators=(",", ":"))
+            # the relay counts characters as JavaScript does (UTF-16 units, without \u escapes)
+            if len(text) <= EVENT_CHARS or len(json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode("utf-16-le", "surrogatepass")) // 2 <= EVENT_CHARS:
+                return text.encode()
+        except Exception:
+            continue
+    return None
+
+
+# ---------- files: in a private folder, never through a symlink
+
+
+def own_dir(path):
+    """True if `path` is, or now becomes, a real directory that only this user can use."""
+    try:
+        os.mkdir(path, 0o700)
+    except FileExistsError:
+        pass
+    except OSError:
+        return False
+    try:
+        st = os.lstat(path)
+        if not stat.S_ISDIR(st.st_mode) or (hasattr(os, "getuid") and st.st_uid != os.getuid()):
+            return False
+        if hasattr(os, "getuid") and st.st_mode & 0o077:
+            os.chmod(path, 0o700)
+        return True
+    except OSError:
+        return False
+
+
+def session_dir(session, relay):
+    """The folder of this session and relay, or None. The home directory is used if someone else has taken the
+    name in the temp directory."""
+    who = str(os.getuid()) if hasattr(os, "getuid") else "user"
+    name = "%s-%08x" % (re.sub(r"[^\w-]", "_", str(session or "x"))[:100], zlib.crc32(relay.encode("utf-8", "replace")))
+    for root in (os.path.join(tempfile.gettempdir(), "claude-brain-" + who), os.path.join(os.path.expanduser("~"), ".claude-brain-hook")):
+        if not own_dir(root):
+            continue
+        path = os.path.join(root, name)
+        fresh = not os.path.lexists(path)
+        if not own_dir(path):
+            try:  # a file or a link where the folder should be
+                os.unlink(path)
+            except OSError:
+                continue
+            if not own_dir(path):
+                continue
+        if fresh:
+            sweep(root)
+        return path
+    return None
+
+
+def sweep(root):
+    """Remove the folders of sessions that ended long ago."""
+    try:
+        for name in os.listdir(root):
+            path = os.path.join(root, name)
+            if time.time() - os.lstat(path).st_mtime > FOLDER_AGE:
+                shutil.rmtree(path, ignore_errors=True)
+    except OSError:
+        pass
+
+
+def read_file(path, most):
+    """The bytes of a plain file of this user, or None."""
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+    except OSError:
+        return None
+    try:
+        with os.fdopen(fd, "rb") as f:
+            st = os.fstat(f.fileno())
+            if not stat.S_ISREG(st.st_mode) or st.st_size > most or (hasattr(os, "getuid") and st.st_uid != os.getuid()):
+                return None
+            return f.read()
+    except OSError:
+        return None
+
+
+def write_file(path, data):
+    """Write all of it or nothing, readable by this user only (mkstemp makes a new 0600 file, and the rename
+    replaces a planted link instead of following it)."""
+    tmp = None
+    try:
+        fd, tmp = tempfile.mkstemp(prefix="tmp-", dir=os.path.dirname(path))
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)
+        return True
+    except OSError:
+        if tmp:
+            remove(tmp)
+        return False
+
+
+def remove(path):
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
+
+def read_json(path):
+    try:
+        v = json.loads((read_file(path, 4_000_000) or b"").decode())
+    except ValueError:
+        return {}
+    return v if isinstance(v, dict) else {}
+
+
+NO_LOCK = -1
+
+
+def lock(path, by, done=None):
+    """Take a lock: a file descriptor to close, NO_LOCK where files can't be locked, or None when time is up or
+    `done()` says the lock is no longer needed. The system frees it if this process dies. No run holds one lock
+    while it waits for another, so they can't block each other."""
+    try:
+        import fcntl
+
+        fd = os.open(path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    except (ImportError, OSError):
+        return NO_LOCK
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd
+        except (BlockingIOError, PermissionError, InterruptedError):
+            pass
+        except OSError:
+            os.close(fd)
+            return NO_LOCK
+        if left(by) <= 0 or (done and done()):
+            os.close(fd)
+            return None
+        time.sleep(0.03)
+
+
+def unlock(fd):
+    if fd is not None and fd != NO_LOCK:
+        os.close(fd)
+
+
+# ---------- the spool: one file per hook run, one event per line, named by the time of the run so they sort in order
+
+SPOOL_NAME = re.compile(r"^(\d{19})-\d+-\d+\.jsonl$")
+
+
+class Spool:
+    def __init__(self, folder):
+        self.dir = folder
+        self.at = time.time_ns()
+        self.id, self.n = os.urandom(8).hex(), 0
+        self.mine = []  # files this run wrote
+        self.loose = []  # this run's events when the disk can't take them
+
+    def path(self, name):
+        return os.path.join(self.dir, name)
+
+    def files(self):
+        """[(name, bytes)], oldest first."""
+        out = []
+        try:
+            for name in os.listdir(self.dir) if self.dir else ():
+                if SPOOL_NAME.match(name):
+                    try:
+                        out.append((name, os.lstat(self.path(name)).st_size))
+                    except OSError:  # sent by another run meanwhile
+                        pass
+        except OSError:
+            pass
+        return sorted(out)
+
+    def lines(self, items):
+        # The relay ignores "id" today. It is there so that a relay can tell an event it already has from a new one.
+        self.n += len(items)
+        return [x for x in (encode(dict(it, id="%s-%d" % (self.id, self.n - i))) for i, it in enumerate(items)) if x]
+
+    def add(self, items):
+        """Write events to the spool. False if the disk can't take them."""
+        lines = self.lines(items)
+        if not lines:
+            return True
+        if not self.dir:
+            return False
+        name = "%019d-%07d-%03d.jsonl" % (self.at, os.getpid(), len(self.mine))
+        if not write_file(self.path(name), b"\n".join(lines) + b"\n"):
+            return False
+        self.mine.append(name)
+        self.trim()
+        return True
+
+    def trim(self):
+        """Keep the spool within its bounds: the oldest go first."""
+        files = self.files()
+        total, count, now = sum(n for _, n in files), len(files), time.time()
+        for name, n in files:
+            if total <= SPOOL_BYTES and count <= SPOOL_FILES and now - int(name[:19]) / 1e9 <= SPOOL_AGE:
+                break
+            remove(self.path(name))
+            total -= n
+            count -= 1
+
+    def sent(self):
+        """True once another run has sent everything this one wrote."""
+        return not self.loose and not any(os.path.exists(self.path(n)) for n in self.mine)
+
+    def load(self, name):
+        """The good lines of a spool file. A damaged line is left out, a file that is no use is removed."""
+        out = []
+        for raw in (read_file(self.path(name), SPOOL_BYTES * 2) or b"").splitlines():
+            try:
+                item = json.loads(raw.decode("ascii"))
+                if isinstance(item["event"], dict) and len(raw) < POST_BYTES:
+                    out.append(raw)
+            except Exception:
+                pass
+        if not out:
+            remove(self.path(name))
+        return out
+
+    def batch(self, most_bytes, most_items, locked):
+        """The oldest events that fit in one POST: (lines, [(file, lines taken, lines left)])."""
+        lines, parts, size = [], [], 2
+        for name, _ in self.files():
+            # without locks another run may be sending its own file right now: leave it unless that run is long over
+            if not locked and name not in self.mine and time.time() - int(name[:19]) / 1e9 < 20:
+                continue
+            all_ = self.load(name)
+            n = 0
+            while n < len(all_) and len(lines) < most_items and (size + len(all_[n]) + 1 <= most_bytes or not lines):
+                lines.append(all_[n])
+                size += len(all_[n]) + 1
+                n += 1
+            if n:
+                parts.append((name, n, all_[n:]))
+            if n < len(all_):
+                return lines, parts
+        n = 0
+        while n < len(self.loose) and len(lines) < most_items and (size + len(self.loose[n]) + 1 <= most_bytes or not lines):
+            lines.append(self.loose[n])
+            size += len(self.loose[n]) + 1
+            n += 1
+        if n:
+            parts.append((None, n, self.loose[n:]))
+        return lines, parts
+
+    def forget(self, parts):
+        """These were stored by the relay, or will never be."""
+        for name, _, rest in parts:
+            if name is None:
+                self.loose = rest
+            elif rest and write_file(self.path(name), b"\n".join(rest) + b"\n"):
+                pass
+            else:
+                remove(self.path(name))
+
+
+# ---------- sending
+
+
+def ask(url, key, body, seconds):
+    """One POST: (what came of it, seconds the relay asks to wait).
+
+    ok: stored · big: 413 · bad: 400 · down: no connection, 5xx, 408, 425 · busy: 429 ·
+    refused: 401, 403 and any other answer that is not the relay's (its address or the network settings are wrong)"""
+    import urllib.error
+    import urllib.request
+
+    class Stay(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):  # following one would turn the POST into a GET, and give the key to another host
+            return None
+
+    headers = {"Content-Type": "application/json", "User-Agent": "claude-brain-hook"}
+    if key:
+        headers["Authorization"] = "Bearer " + key
+    req = urllib.request.Request(url + "/event", data=body, headers=headers, method="POST")
+    try:
+        with urllib.request.build_opener(Stay).open(req, timeout=seconds) as r:
+            answer = r.read(100_000)
+    except urllib.error.HTTPError as e:
+        try:
+            wait = max(0.0, float(e.headers.get("Retry-After") or 0))
+        except (TypeError, ValueError):
+            wait = 0.0
+        if e.code in (400, 413):
+            return ("big" if e.code == 413 else "bad"), 0
+        if e.code == 429:
+            return "busy", wait
+        return ("down" if e.code >= 500 or e.code in (408, 425) else "refused"), wait
+    except Exception as e:  # a proxy that doesn't allow the host says so before there is a connection
+        return ("refused" if re.search(r"Tunnel connection failed: 4(?!29|08)", str(e)) else "down"), 0
+    try:
+        return ("ok" if "stored" in json.loads(answer.decode()) else "refused"), 0
+    except (ValueError, TypeError):
+        return "refused", 0  # some other page answered, such as a login
+
+
+def post(url, key, lines, seconds):
+    """ask() in a thread, because urllib's timeout covers neither a slow name lookup nor an answer that trickles in."""
+    out = []
+
+    def run():
+        try:
+            out.append(ask(url, key, b"[" + b",".join(lines) + b"]", seconds))
+        except Exception:
+            out.append(("down", 0))
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(seconds)
+    return out[0] if out else ("slow", 0)
+
+
+def drain(spool, url, key, last):
+    """Send the spool, oldest first. One run per session does this at a time; the others wait until it has sent
+    theirs too, or take over. True when everything was sent. `last`: a turn ends, so another hook may be long in
+    coming, and it is worth trying a relay that was down a moment ago."""
+    held = lock(spool.path("send.lock"), SEND_BY, spool.sent) if spool.dir else NO_LOCK
+    if held is None:
+        return spool.sent()
+    try:
+        return send_all(spool, url, key, last, held != NO_LOCK)
+    finally:
+        unlock(held)
+
+
+def send_all(spool, url, key, last, locked):
+    state_path = spool.path("state.json") if spool.dir else None
+    st = read_json(state_path) if state_path else {}
+
+    def num(k, d):
+        return st[k] if isinstance(st.get(k), (int, float)) else d
+
+    fails, again, why = int(num("fails", 0)), num("next", 0), st.get("why")
+    most, stuck = min(POST_ITEMS, max(1, int(num("most", POST_ITEMS)))), int(num("stuck", 0))
+    if 0 < again - time.time() < 700 and not (last and why == "down"):
+        return False
+    known, size = fails > 0, POST_BYTES
+    ping, answered = known, False
+    pauses = [] if known else [0.4, 1.2]  # a hiccup is sat out here; a relay known to be down gets one try per run
+
+    while True:
+        lines, parts = spool.batch(size, most, locked)
+        if not lines:
+            if st and state_path:
+                remove(state_path)
+            return True
+        if left(SEND_BY) < POST_MIN:
+            return False
+        if ping:
+            what, wait = post(url, key, [], min(4.0, left(SEND_BY)))
+            if what == "ok":
+                ping, answered = False, True
+                continue
+        else:
+            what, wait = post(url, key, lines, min(POST_SECONDS, left(SEND_BY)))
+            if what in ("ok", "bad"):  # a 400 will not get better by asking again
+                spool.forget(parts)
+                if what == "ok":
+                    answered, fails, stuck, most = False, 0, 0, min(POST_ITEMS, most * 8)
+                continue
+            if what == "big":
+                if len(lines) == 1:
+                    spool.forget(parts)
+                else:
+                    size = max(3, sum(map(len, lines)) // 2)
+                continue
+            if answered and what in ("down", "slow"):
+                # it answers, but not to these events: fewer next time, and one that never gets through is dropped
+                stuck += 1
+                if stuck >= 5 and len(lines) == 1:
+                    spool.forget(parts)
+                    stuck = 0
+                most, answered = max(1, len(lines) // 8), False
+            if what == "down" and pauses:
+                ping = True
+        if what == "down" and pauses and wait <= pauses[0] and left(SEND_BY) > pauses[0] + POST_MIN:
+            time.sleep(pauses.pop(0))
+            continue
+        fails += 1
+        if what == "refused":  # a wrong key or a blocked host: someone has to change a setting first
+            pause = min(300, 60 * 2 ** min(fails - 1, 9))
+        else:
+            pause = min(60, 2 ** min(fails, 9))
+        st = {"fails": fails, "next": time.time() + min(600, max(pause, wait)), "why": "down" if what in ("down", "slow") and not wait else what, "most": most, "stuck": stuck}
+        if state_path:
+            write_file(state_path, json.dumps(st).encode())
+        return False
+
+
+# ---------- what is sent
 
 
 def parse_ts(s):
@@ -196,19 +654,17 @@ def effort_event(line, session):
     return {"ts": parse_ts(line.get("timestamp", "")), "event": ev}
 
 
-def git_event(cwd, session):
+def git_event(cwd, session, folder):
     """Branch, uncommitted files and open PR (if `gh` is installed), at most every 20 s."""
-    state_path = os.path.join(tempfile.gettempdir(), "claude-brain-git-%s.json" % (session or "x"))
-    try:
-        with open(state_path) as f:
-            last = json.load(f)
-    except Exception:
-        last = {}
-    if time.time() - last.get("t", 0) < 20 or not cwd:
+    if not folder or not cwd:
+        return None
+    state_path = os.path.join(folder, "git.json")
+    last = read_json(state_path)
+    if time.time() - last.get("t", 0) < 20:
         return None
 
     def run(*cmd):
-        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=6, env=dict(os.environ, GH_PROMPT_DISABLED="1", GIT_OPTIONAL_LOCKS="0"))
+        r = subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=max(0.1, left(GIT_BY)), env=dict(os.environ, GH_PROMPT_DISABLED="1", GIT_OPTIONAL_LOCKS="0"))
         return r.stdout.strip() if r.returncode == 0 else None
 
     ev = {"hook_event_name": "Git", "session_id": session}
@@ -219,85 +675,108 @@ def git_event(cwd, session):
         ev["branch"] = branch if branch != "HEAD" else "detached " + (run("git", "rev-parse", "--short", "HEAD") or "")
         ev["dirty"] = len((run("git", "status", "--porcelain") or "").splitlines())
         if shutil.which("gh") and time.time() - last.get("pr_t", 0) > 120:
+            last["pr_t"] = time.time()  # before asking: a gh that hangs is not asked again at every hook
             num = run("gh", "pr", "view", "--json", "number,state", "-q", 'select(.state=="OPEN") | .number')
             last["pr"] = int(num) if num and num.isdigit() else None
-            last["pr_t"] = time.time()
         if last.get("pr"):
             ev["pr"] = last["pr"]
     except Exception:
         return None
-    last["t"] = time.time()
-    try:
-        with open(state_path, "w") as f:
-            json.dump(last, f)
-    except Exception:
-        pass
+    finally:
+        last["t"] = time.time()
+        write_file(state_path, json.dumps(last).encode())
     return {"ts": time.time(), "event": ev}
 
 
-def new_usage(transcript, session):
-    """Usage lines appended to the transcript and its subagent transcripts since last time."""
+def line_events(line, session, forced, history):
+    """What one transcript line says: token usage, Claude's words, a limit, an effort level, an interrupt."""
     out = []
-    state_path = os.path.join(tempfile.gettempdir(), "claude-brain-relay-%s.json" % (session or "x"))
-    lock = None
-    try:
-        import fcntl
+    agent = forced
+    if agent is None and line.get("isSidechain"):
+        agent = line.get("agentId")
+    ev = usage_event(line, session, agent)
+    if ev:
+        out.append(ev)
+    if agent is None:
+        out += typed_events(line, session, history)
+        out += [x for x in (limit_event(line, session), effort_event(line, session), interrupt_event(line, session)) if x]
+    return out
 
-        lock = open(state_path + ".lock", "w")
-        fcntl.flock(lock, fcntl.LOCK_EX)
-    except Exception:
-        pass
-    try:
+
+def read_new(transcript, session, offsets):
+    """Events from the lines appended to the transcript and its subagent transcripts since last time, and whether
+    there are more to read. Moves `offsets` on."""
+    out, size_out = [], 0
+    # where each file ended when it was first seen: the lines before that are history, also when read in parts
+    old = offsets.get("|history")
+    old = offsets["|history"] = old if isinstance(old, dict) else {}
+    files = [(transcript, None)]
+    base = os.path.splitext(transcript)[0]
+    for p in sorted(glob.glob(os.path.join(glob.escape(base), "subagents", "*.jsonl"))):
+        stem = os.path.splitext(os.path.basename(p))[0]
+        files.append((p, stem[6:] if stem.startswith("agent-") else stem))
+    for path, forced in files:
         try:
-            with open(state_path) as f:
-                offsets = json.load(f)
-        except Exception:
-            offsets = {}
-        files = [(transcript, None)]
-        base = os.path.splitext(transcript)[0]
-        for p in sorted(glob.glob(os.path.join(base, "subagents", "*.jsonl"))):
-            stem = os.path.splitext(os.path.basename(p))[0]
-            files.append((p, stem[6:] if stem.startswith("agent-") else stem))
-        for path, forced in files:
-            try:
-                size = os.path.getsize(path)
-            except OSError:
-                continue
-            first_look = path not in offsets
-            off = offsets.get(path, 0)
-            if size < off:
-                off = 0
-            if size == off:
+            size = os.path.getsize(path)
+            if path not in offsets:
+                old[path] = size
+            pos = offsets.get(path, 0)
+            if not isinstance(pos, int) or size < pos:
+                pos = 0
+            offsets[path] = pos
+            if size == pos:
                 continue
             with open(path, "rb") as f:
-                f.seek(off)
-                data = f.read(size - off)
-            end = data.rfind(b"\n")
-            if end < 0:
-                continue
-            offsets[path] = off + end + 1
-            for raw in data[:end].splitlines():
-                try:
-                    line = json.loads(raw)
-                except Exception:
-                    continue
-                agent = forced
-                if agent is None and line.get("isSidechain"):
-                    agent = line.get("agentId")
-                ev = usage_event(line, session, agent)
-                if ev:
-                    out.append(ev)
-                if agent is None:
-                    out += typed_events(line, session, first_look)
-                    for extra in (limit_event(line, session), effort_event(line, session), interrupt_event(line, session)):
-                        if extra:
-                            out.append(extra)
-        with open(state_path, "w") as f:
-            json.dump(offsets, f)
+                f.seek(pos)
+                while pos < size:
+                    if len(out) >= READ_ITEMS or size_out >= READ_BYTES or left(SEND_BY - 4) <= 0:
+                        return out, True
+                    raw = f.readline()
+                    if not raw.endswith(b"\n"):  # still being written
+                        break
+                    pos += len(raw)
+                    try:
+                        new = line_events(json.loads(raw), session, forced, pos <= old.get(path, 0))
+                    except Exception:
+                        new = []
+                    out += new
+                    size_out += sum(300 + len(x["event"].get("text", "")) for x in new)
+                    offsets[path] = pos
+            if pos >= old.get(path, 0):
+                old.pop(path, None)
+        except OSError:
+            continue
+    return out, False
+
+
+def collect(spool, transcript, session, own):
+    """Spool this run's event and the new transcript lines, and only then move on in the transcript: if this run is
+    killed in between, the lines are read again. True if there are more lines to read."""
+    held, more = None, False
+    try:
+        # with a lot waiting for the relay already, leave the lines in the transcript: they are safe there
+        if transcript and spool.dir and sum(n for _, n in spool.files()) < SPOOL_BYTES // 2:
+            held = lock(spool.path("read.lock"), READ_BY if own else SEND_BY - 4)
+        if held is not None:
+            path = spool.path("offsets.json")
+            offsets = read_json(path)
+            if not offsets:  # the place an older version of this script saved
+                offsets = read_json(os.path.join(tempfile.gettempdir(), "claude-brain-relay-%s.json" % (session or "x")))
+            before = json.dumps(offsets)
+            new, more = read_new(transcript, session, offsets)
+            if spool.add(own + new):
+                own = []
+                if json.dumps(offsets) != before:
+                    write_file(path, json.dumps(offsets).encode())
+            else:
+                more = False
+    except Exception:
+        more = False
     finally:
-        if lock:
-            lock.close()
-    return out
+        unlock(held)
+    if own and not spool.add(own):
+        spool.loose = spool.lines(own)
+    return more
 
 
 def settle(transcript):
@@ -321,28 +800,31 @@ def main():
     relay = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("CLAUDE_BRAIN_RELAY", "")).rstrip("/")
     if not relay.startswith("https://") and not relay.startswith("http://"):
         return
-    event = json.loads(sys.stdin.read() or "{}")
+    event = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
     if not isinstance(event, dict):
         return
-    items = [{"ts": time.time(), "event": shrink(event)}]
-    transcript = event.get("transcript_path")
-    if transcript and event.get("hook_event_name") == "Stop":
+    kind, session, transcript = event.get("hook_event_name"), event.get("session_id", ""), event.get("transcript_path")
+    folder = session_dir(session, relay)
+    spool = Spool(folder)
+    own = [{"ts": time.time(), "event": shrink(event)}]
+    if transcript and kind == "Stop":
         settle(transcript)
-    if transcript:
-        items += new_usage(transcript, event.get("session_id", ""))
-    git = git_event(event.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR"), event.get("session_id", ""))
+    more = collect(spool, transcript, session, own)
+    git = git_event(event.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR"), session, folder)
     if git:
-        items.append(git)
-    headers = {"Content-Type": "application/json", "User-Agent": "claude-brain-hook"}
+        spool.add([git])
     key = os.environ.get("CLAUDE_BRAIN_KEY")
-    if key:
-        headers["Authorization"] = "Bearer " + key
-    req = urllib.request.Request(relay + "/event", data=json.dumps(items).encode(), headers=headers, method="POST")
-    urllib.request.urlopen(req, timeout=8).read()
+    while drain(spool, relay, key, kind in ("Stop", "SessionEnd")) and more and left(SEND_BY - 4) > 0:
+        more = collect(spool, transcript, session, [])
 
 
 if __name__ == "__main__":
+    # The last resort for the time budget: whatever is stuck, this process is gone in time. What it has spooled stays.
+    guard = threading.Timer(EXIT_BY, os._exit, (0,))
+    guard.daemon = True
+    guard.start()
     try:
         main()
     except Exception:
         pass
+    os._exit(0)  # don't wait for a POST that was given up on
