@@ -8,9 +8,9 @@ function load() {
   const html = fs.readFileSync(new URL("../src/chip.html", import.meta.url), "utf8");
   const src = html.match(/<script>([\s\S]*)<\/script>/)[1];
   const stub = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === "offsetHeight" ? 40 : stub()), apply: () => stub(), set: () => true });
-  const timers = [];
+  const timers = [];   // the stopwatch below stands still: on a busy machine a session is loaded in slices, and these tests would read it half loaded
   const ctx = vm.createContext({ document: { getElementById: stub, createElement: stub, body: stub(), documentElement: stub(), activeElement: null }, location: { hash: "", search: "", pathname: "/chip" }, localStorage: { getItem: () => null, setItem() {} }, history: { replaceState() {} },
-    innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1, addEventListener() {}, setTimeout(f) { timers.push(f); }, setInterval() {}, requestAnimationFrame() {}, performance, URLSearchParams, URL, Date, Math, console, fetch: async () => ({}) });
+    innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1, addEventListener() {}, setTimeout(f) { timers.push(f); }, setInterval() {}, requestAnimationFrame() {}, performance: { now: () => 0 }, URLSearchParams, URL, Date, Math, console, fetch: async () => ({}) });
   const api = vm.runInContext(src + "\n;({ ...MODS.find((m) => m.id === 'compare')._, sessions, addRow, show, EV_CAP, get M() { return M; }, get cur() { return cur; }, reset() { sessions.clear(); cur = null; M = newModel(null); } })", ctx);
   return Object.assign(api, { timers });
 }

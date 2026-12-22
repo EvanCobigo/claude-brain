@@ -3,7 +3,7 @@
 claude-brain is a read-only live visualizer for Claude Code sessions. The web viewer (relay/src/viewer.html), fed through the relay, is the only view, for desktop browsers and iPhone. The Rust code collects events (hooks, transcript reading, relay) and is changed only for that. The PC terminal view and the Windows exe are frozen: don't change or rebuild them. It never steers Claude.
 
 ## Baseline
-- The viewer has two looks. It opens in the **zoned look** (the user asked for the overhaul); **Classic** (saved as `cbLook`) brings PR #9's look back. The rules below on PR #9's look, "The prism", colours, spires and signal paths bind the classic look; "The zoned look" section binds the new one. Data, privacy, panel and security rules bind both.
+- The viewer has two looks. It opens in the **network look** (the user asked for something clean and beautiful, like neural synapses and neural-network diagrams); **Classic** (saved as `cbLook`) brings PR #9's look back. The rules below on PR #9's look, "The prism", colours, spires and signal paths bind the classic look; "The network look" section binds the new one. Data, privacy, panel and security rules bind both.
 - In classic: the same prism size and scale on screen, panel widths and font sizes; the same node positions, shapes and movement for PR #9's nodes; nodes are always visible (even the oldest, least used node keeps about half its brightness); tapping a node shows its last five actions and there is no hover handler. Compare with `git show 2b25b19:relay/src/viewer.html` before changing anything visual there.
 - If a feature can't fit classic without changing that look, leave it out of classic and tell the user which.
 - The exceptions the user asked for: the middle layer is split into a tools plane (warm diamonds in small clumps by type) above a files plane (larger cool circles, spread as before), with a legend, and the hop delay is 0.1 s.
@@ -14,10 +14,14 @@ claude-brain is a read-only live visualizer for Claude Code sessions. The web vi
 - Anything estimated (5-hour gauge, learned limit, limit warning, bloom difficulty, cost by tool) is labelled as an estimate, and the method is in the README.
 - Motion follows PR #9: the prism turns slowly and nodes drift as they did; ambient mode replays the day dimmed when no session is running.
 
-## The zoned look (default)
-- Every tool and file sits in the zone of its work (`zoneOfCall`, `zoneOfUse`): Explore, Edit, Test, Build & run, Git, Connect, Web. Zones win over folders; a node changes zone only when another is clearly ahead, at most every 12 s, and glides.
-- One colour per layer from `LAYER_COL`, with no variation in hue whatever the state; only brightness changes. State is told by marks, shapes and words. Resting lines between nodes stay at the edge of visible.
-- Subagents act directly on tools and files. Claude (and in ultracode the coordinator) is only in the start path, and the answer returns to Claude. Each running subagent has a tag saying what it does now.
+## The network look (default)
+- A flat neural-network diagram, left to right: what came from you, you, Claude, subagents, tools, folders, files (`netLayout`, `netSynapses`, `drawWeb`). No 3D and no rotation; drag pans. Clean comes first: when something new needs room, show less of something older.
+- A layer holds only as many neurons as fit (`capT`, `capF`, `capD`), ranked by last use and count. What runs or was used in the last 20 s, is picked or matches the search always shows; the rest is counted in words ("N more") and comes out on zoom. The "no caps" rule of the prism is for classic. Positions keep a fixed order (`N.ord`) and glide.
+- Synapses are curves made only from real calls (`X.uses`); resting ones stay at the edge of visible. A light ends at the folder or zone name when its neuron isn't shown.
+- Tools stand under the zone of their work (`zoneOfCall`, `zoneOfUse`): Explore, Edit, Test, Build & run, Git, Connect, Web; folders follow that order. A node changes zone only when another is clearly ahead, at most every 12 s.
+- One colour per layer from `LAYER_COL`, with no variation in hue whatever the state; only brightness changes. State is told by marks, shapes and words.
+- Subagents act directly on tools and files. Claude (and in ultracode the coordinator) is only in the start path, and the answer returns to Claude. Each running subagent says what it does now, on its own axon.
+- Words never cover each other or a neuron's line more than needed: put new labels through `boxes`/`hitBox`.
 - Zoom by wheel, pinch, `+` `-` `0`; a tap must hit the right node at every zoom.
 - The Claude scene (between the `CLAUDE SCENE` markers, CSS prefix `.sc-`) and the Processes panel both read `delegation(S, now)`; anything the events don't say shows as "unknown". Agents differ by number, kind and task, not colour. Only the short goal line and task descriptions appear there, never an answer's words.
 

@@ -2,16 +2,21 @@
 
 **The web viewer is the only view going forward.** `relay/src/viewer.html`, fed through the relay, works in a desktop browser and on an iPhone. The PC terminal view and `claude-brain.exe` are frozen: not changed or rebuilt, and the sections below that describe them are the old design. The Rust code is changed only where it collects data for the web viewer (hooks, transcript reading, relay, the demo).
 
-**Two looks.** The viewer opens in the zoned look described next. The **Classic** button brings PR #9's look back (its placement, colours, movement and paths) and is remembered per browser; the sections "Added on top of PR #9", "Spires, …" and "More nodes on the files plane" below describe that look.
+**Two looks.** The viewer opens in the network look described next. The **Classic** button brings PR #9's look back (its placement, colours, movement and paths) and is remembered per browser; the sections "Added on top of PR #9", "Spires, …" and "More nodes on the files plane" below describe that look.
 
-![The zoned prism, the chip view and PR #9, desktop and iPhone](screenshots/overhaul-desktop.png)
+![The network, the chip view and PR #9, desktop and iPhone](screenshots/overhaul-desktop.png)
 
-### The zoned look
+### The network look
 
-- **Zones.** Every tool and file sits in the zone of the work it is used for: Explore, Edit, Test, Build & run, Git, Connect, Web. A zone is a slice through both the tools and the files plane, so a task's tools hang above its files. Empty zones take no room. A node changes zone only when another zone's share is clearly ahead, and at most every 12 s. Tap a zone's name (or keys `1` to `7`) for what runs there now and its last five actions.
-- **One colour per layer** (Claude and its subagents, tools, files, you), whatever the state; only brightness changes. State is told by marks and words: a ring for a folder, an underline for an edited file, a ring closing in for a read and running out for a write, `✕` for a failure. Resting lines are at the edge of visible.
-- **Subagents act directly**: their light goes from their own node to the tool or file and back. Claude is only touched when it hands over the task and when the answer returns. Each running subagent has a tag with its number, task and current action (number and action only with more than 6 agents, or on a phone).
-- **Zoom**: wheel, pinch, `+` `-` `0`, or the buttons; shift-drag or two fingers move the view; double-tap zooms.
+The session drawn as a neural network, read from left to right: what you gave (prompts, todos, approvals, questions, PRs) and you, Claude, its subagents, the tools, the folders, the files.
+
+- **Only what matters now.** Each layer shows as many neurons as fit without touching: the ones used last and most, with everything in use or just used always among them. The rest is counted ("20 more"). Zooming in makes room for more, tapping a folder or a zone brings out its files, and a search shows its matches. The order stays the same when something new arrives.
+- **Synapses** are curves, and only what happened makes one: who used which tool, and which files that went on to. At rest they are at the edge of visible, a little brighter where they were used lately and often. An action runs along its own as a light; while a call lasts, small sparks keep running along it. A file read or edited directly skips the tools layer. The last few "read, then edited" and "failed, then fixed" links are faint grey curves.
+- **Zones.** Tools stand under the zone of the work they are used for: Explore, Edit, Test, Build & run, Git, Connect, Web. Folders follow the same order. A node changes zone only when another zone's share is clearly ahead, and at most every 12 s. Tap a zone's name (or keys `1` to `7`) for what runs there now and its last five actions.
+- **One colour per layer** (Claude and its subagents, tools, files, you), whatever the state; only brightness changes. State is told by marks and words: hollow for a folder or a file that was only read, filled for an edited file, a ring closing in for a read and running out for a write, `✕` for a failure in the last 90 s.
+- **Subagents act directly**: their light goes from their own neuron to the tool or file and back. Claude is only touched when it hands over the task and when the answer returns. A subagent's task and current action stand on its axon (on a phone, in short lines at the top). 20 s after it finishes, it becomes the tip of one of Claude's dendrites.
+- **Moving around**: drag to move, wheel, pinch, `+` `-` `0` or the buttons to zoom, double-tap to zoom in. Tapping a neuron shows its last five actions and dims everything it has nothing to do with.
+- In both looks, shell words (`for`, `do`, `done`, `then`, brackets) are no longer counted as commands; the command inside a loop or condition is.
 - **The Claude scene.** Press Claude, a subagent, or a row in Processes: a full-screen page with what Claude does now, its last steps, goal, plan and context, and one lane per agent with its task, current action, a time bar of its calls, files, failures and cost. What the events don't say shows as "unknown". After you approve a permission, the agent reads "waiting for you" until that call ends, because no event marks the approval.
 
 Try it without Claude or Cloudflare:

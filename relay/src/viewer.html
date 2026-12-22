@@ -328,7 +328,7 @@
     <div id="v2left">
       <div id="v2lead"></div>
       <div id="v2stage">
-        <div id="webkey" aria-label="key"><div class="k"><i class="c"></i>Claude and subagents <i class="t"></i>tools <i class="f"></i>files <i class="y"></i>you</div><div class="k m"><span>○ folder</span><span>● underlined: edited</span><span>ring closing in: read</span><span>ring running out: written</span><span>✕ failed</span><span>✓ passed</span><span>ringed: waiting or open</span><span>small dots: flags, functions, tests, commits</span><span>dashed line: working on it now</span><span>numbered: a subagent</span></div></div>
+        <div id="webkey" aria-label="key"><div class="k"><i class="c"></i>Claude and subagents <i class="t"></i>tools <i class="f"></i>files <i class="y"></i>you</div><div class="k m"><span>● edited</span><span>○ folder, or only read</span><span>ring closing in: read</span><span>ring running out: written</span><span>✕ failed</span><span>ringed: waiting or open</span><span>running sparks: working on it now</span><span>numbered: a subagent</span><span>zoom in for more of each layer</span></div></div>
         <div id="zoomctl"><button id="zin" type="button" aria-label="zoom in">+</button><button id="zout" type="button" aria-label="zoom out">−</button><button id="zfit" type="button" aria-label="reset the zoom">1:1</button></div>
       </div>
       <div id="v2foot"></div>
@@ -503,11 +503,13 @@ const FLAG_RE = /^--?[A-Za-z][\w.-]*(=|$)/;
 // the flags of one command: each as written (-abc stays one flag), a --name=value gives --name, no values
 const flagsOf = (toks) => { const out = []; for (const t of toks) if (FLAG_RE.test(t)) { const f = t.split("=")[0]; if (!out.includes(f)) out.push(f); } return out; };
 const WRAP = new Set(["sudo", "time", "nohup", "env", "exec", "command", "nice"]);
+const SH_LEAD = new Set(["do", "then", "else", "elif", "if", "while", "until", "!"]), SH_WORD = new Set(["for", "case", "select", "function", "done", "fi", "esac", "return", "break", "continue", "in", "[", "[[", "test", "exit", "true", "false", ":"]);
 function parseSeg(seg) {
   const toks = shTokens(seg);
-  while (toks.length && ((/^[A-Za-z_]\w*=/.test(toks[0])) || WRAP.has(toks[0]))) toks.shift();
-  if (!toks.length) return null;
-  const prog = toks[0].replace(/^["'`]+|["'`]+$/g, "").split(/[\\/]/).pop(); if (!prog) return null;
+  // a loop, a condition or a bracket is not a command: what it runs is
+  for (;;) { if (!toks.length) return null; const w = toks[0]; if (/^[({]+$/.test(w) || SH_LEAD.has(w) || /^[A-Za-z_]\w*=/.test(w) || WRAP.has(w)) toks.shift(); else if (w[0] === "(") toks[0] = w.replace(/^\(+/, ""); else break; }
+  if (SH_WORD.has(toks[0])) return null;
+  const prog = toks[0].replace(/^["'`]+|["'`]+$/g, "").split(/[\\/]/).pop(); if (!/^[\w.][\w.+@-]*$/.test(prog)) return null;
   let rest = toks.slice(1); if (prog === "git" && rest[0] === "-C" && rest.length > 2) rest = rest.slice(2);
   const args = rest.filter((x) => !x.startsWith("-")), plain = args.filter((x) => !/^["'`]/.test(x));
   return { prog, toks: rest, flags: flagsOf(rest), args, sub: plain[0] || "", files: [...new Set(args.map(fileArg).filter(Boolean))].slice(0, 3), seg };
@@ -1567,25 +1569,6 @@ const zoneTouch = (n, what, ts) => { if (n.kind !== "f" && n.kind !== "d") zoneU
 const zoneMark = (n, mode, ts) => { if (n.kind === "f") zoneUse(n, zoneOfUse(n.key, n.what, mode), ts); };               // files: by how they were used
 // A folder sits with most of its files (zones win over folders): its files in other zones keep to their own zone, on a thread to it.
 function hubZone(counts, now) { let best = now && counts[now] ? now : null; for (const [z] of ZONES) if (counts[z] && (!best || counts[z] > counts[best] + (best === now ? 1 : 0))) best = z; return best; }
-// How wide each slice is: nothing while its zone is empty, then in steps of how many nodes it holds (so one more node rarely moves
-// anything), and all of them together a full turn. The turn is chosen so that the slices already there move as little as possible.
-// counts: nodes per zone; prev: the layout before, or null. Returns [{ c, w }]: centre and width in radians, in ZONES order.
-const zoneStep = (n) => n > 0 ? 1 + .46 * Math.floor(Math.sqrt(n) * 1.2) : 0;
-function zoneLayout(counts, prev) {
-  const TAU = 2 * Math.PI, ws = counts.map(zoneStep), used = ws.filter((w) => w > 0).length, sum = ws.reduce((a, b) => a + b, 0); if (!used) return counts.map((_, i) => ({ c: TAU * i / counts.length, w: 0 }));
-  const free = TAU - used * ZONE_MIN, w = ws.map((x) => x > 0 ? ZONE_MIN + free * x / sum : 0), out = []; let at = 0; for (const x of w) { out.push({ c: at + x / 2, w: x }); at += x; }
-  let sx = 0, sy = 0; out.forEach((z, i) => { const p = prev && prev[i], k = p && p.w > .01 && z.w > 0 ? counts[i] : 0; if (k) { sx += k * Math.cos(p.c - z.c); sy += k * Math.sin(p.c - z.c); } });   // the mean turn that brings the slices back to where they were
-  const off = sx || sy ? Math.atan2(sy, sx) : prev ? 0 : -out[0].c - Math.PI / 2; for (const z of out) z.c += off; return out;
-}
-// angles as close as possible to the wanted ones, at least `gap` apart, in the same order round the circle (subagents above the zone they work in)
-function spreadAngles(want, gap) {
-  const TAU = 2 * Math.PI, n = want.length; if (n < 2) return want.slice(); gap = Math.min(gap, TAU / n * .98);
-  const norm = (a) => ((a % TAU) + TAU) % TAU, ord = want.map((a, i) => [norm(a), i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  let cut = 0, big = -1; for (let k = 0; k < n; k++) { const g = norm(ord[(k + 1) % n][0] - ord[k][0]) || (k === n - 1 ? TAU : 0); if (g > big + 1e-9) { big = g; cut = (k + 1) % n; } }   // open the circle at its widest gap
-  const seq = ord.slice(cut).concat(ord.slice(0, cut)), a = []; seq.forEach(([x], k) => { a[k] = k ? a[k - 1] + norm(x - a[k - 1]) : x; });
-  const want2 = a.slice(), groups = []; for (let k = 0; k < n; k++) { let g = { from: k, n: 1, at: want2[k] }; while (groups.length) { const p = groups[groups.length - 1]; if (p.at + gap * p.n <= g.at) break; groups.pop(); const N = p.n + g.n; g = { from: p.from, n: N, at: (p.at * p.n + (g.at - gap * p.n) * g.n) / N }; } groups.push(g); }
-  const out = []; for (const g of groups) for (let k = 0; k < g.n; k++) out[seq[g.from + k][1]] = norm(g.at + gap * k); return out;
-}
 // what a tool call is doing, in words: "reading model.rs", "cargo test", "searching rotate"
 function callSay(t, input) {
   input = input || {}; const f = fileOf(t, input), verb = { Read: "reading", NotebookRead: "reading", Edit: "editing", MultiEdit: "editing", NotebookEdit: "editing", Write: "writing" }[t]; if (verb) return oneLine(`${verb} ${f ? base(f) : "a file"}`, 60);
@@ -2520,98 +2503,79 @@ function drawPrism(S, R, o) {
 // (zones), by words and by marks: a ring is a folder or something waiting, a cross a failure, an underline a file that was edited.
 const LAYER_COL = { claude: [51, 214, 166], tools: [235, 154, 53], files: [205, 164, 251], you: [72, 128, 246] };   // checked for colour-blind readers: no two are alike
 const INK = [205, 228, 212], WEB_BG = [6, 9, 7], INK_DIM = [134, 163, 143];
-const layerColOf = (l, key) => l === 0 ? LAYER_COL.claude : l === 1 ? (isFileNode(key) ? LAYER_COL.files : LAYER_COL.tools) : LAYER_COL.you;
+const layerColOf = (l, key) => l === 0 ? LAYER_COL.claude : l === 1 ? (isFileNode(key) || key.startsWith("g:") ? LAYER_COL.files : LAYER_COL.tools) : LAYER_COL.you;
 const refCol = (r, S) => r[0] === "c" || r[0] === "p" || r[0] === "o" || r[0] === "s" ? LAYER_COL.claude : r[0] === "y" || r[0] === "u" ? LAYER_COL.you : r[0] === "t" ? layerColOf(1, r[1].split("|")[0]) : layerColOf(r[1], S.layers.sets[r[1]]?.nodes[r[2]]?.key ?? "");
-const WY = { c: .92, t: .36, f: -.15, y: -.86 }, WEB_TILT = .5, WEB_SPIN = .045;   // heights of the four layers; the resting tilt; the slow turn (radians a second)
-const WEB_SEP = IS_PHONE ? .115 : .1, Z_GAP = .035, BANDS = [[.27, .74], [.24, .88]];   // room between nodes, half the gap between slices, and the inner and outer edge of a slice (tools, files)
-const hexR = (th) => { const q = Math.PI / 3, a = ((th % q) + q) % q; return .8660254 / Math.cos(a - q / 2); };   // the prism's outline at an angle
 const calmMotion = (() => { try { return window.matchMedia("(prefers-reduced-motion: reduce)"); } catch (e) { return { matches: false }; } })();
-const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 let view = { z: 1, x: 0, y: 0 }, webBox = { cx: 0, cy: 0, hw: 1, hh: 1 };   // the zoom, and the unzoomed graph's middle and half size on the canvas
 
 // what the drawing looks up every frame, worked out once per build: nodes by key, each zone's nodes and calls, each agent's calls, satellites by parent
 function webIndex(S) {
   if (S.vx) return S.vx;
-  const L = S.layers, mid = L.sets[1].nodes, by = new Map(), X = S.vx = { mid, by, placed: false, zones: ZONES.map(() => ({ files: 0, tools: 0, calls: [] })), callsOf: new Map(), sats: [], groups: [], recent: [], links: [], trail: [], traces: [], hubs: [] };
+  const L = S.layers, mid = L.sets[1].nodes, by = new Map(), X = S.vx = { mid, by, zones: ZONES.map(() => ({ files: 0, tools: 0, calls: [] })), callsOf: new Map(), sats: [], traces: [], uses: new Map(), open: [] };
   for (const l of [3, 2, 1]) for (const n of L.sets[l].nodes) by.set(n.key, n);
   for (const c of S.calls) { let q = X.callsOf.get(c.ag); if (!q) X.callsOf.set(c.ag, q = []); q.push(c); if (c.z) X.zones[ZONE_IX[c.z]].calls.push(c); }
-  const top = new Map(); for (const x of L.sats) { const n = by.get(x.tool); if (!n || x.slot == null) continue; const SG = satGroup(x.tool), g = Math.floor(x.slot / SG); X.sats.push({ x, n, g, a: (x.slot % SG) * 2 * Math.PI / SG + 6.2832 * satPhase(x.tool) + g * .7, spin: satPhase(x.tool) > .5 ? 1 : -1, sp: null }); if (g > (top.get(n) || 0)) top.set(n, g); }
-  X.satBy = new Map(X.sats.map((q) => [q.x.key, q])); for (const [n, g] of top) for (let k = 1; k <= g; k++) X.groups.push([n, k]);
-  X.recent = mid.filter((n) => n.via).sort((a, b) => b.lastTs - a.lastTs).slice(0, 40);
-  X.links = [...L.links.values()].map((k) => [by.get(k.a), by.get(k.b), k]).filter((q) => q[0] && q[1]).slice(-200);
-  X.trail = L.trail.map((k) => by.get(k)).filter(Boolean); X.traces = L.traces.map((k) => [by.get(k.from), by.get(k.to), k]).filter((q) => q[0] && q[1]);
-  X.hubs = mid.filter((n) => n.kind === "d").sort((a, b) => b.key.length - a.key.length);
+  for (const x of L.sats) { const n = by.get(x.tool); if (!n || x.slot == null) continue; const SG = satGroup(x.tool), g = Math.floor(x.slot / SG); X.sats.push({ x, n, g, a: (x.slot % SG) * 2 * Math.PI / SG + 6.2832 * satPhase(x.tool) + g * .7, spin: satPhase(x.tool) > .5 ? 1 : -1 }); }
+  X.traces = L.traces.map((k) => [by.get(k.from), by.get(k.to), k]).filter((q) => q[0] && q[1]); X.you = new Set([...L.sets[2].nodes, ...L.sets[3].nodes].map((n) => n.key));
+  for (const n of mid) X.zones[ZONE_IX[n.zone] ?? 0][isFileNode(n.key) ? "files" : "tools"]++;
+  const use = (a, b, ts) => { const k = a + "\n" + b, q = X.uses.get(k); if (q) { q.n++; q.ts = Math.max(q.ts, ts); } else X.uses.set(k, { a, b, n: 1, ts }); };   // who used what, and what a tool went on to, call by call
+  for (const c of S.calls) { if (!c.keys) continue; if (c.end == null) X.open.push(c); const who = c.ag === "main" ? "@c" : "@s:" + c.ag; let tool = null; for (const [l, k] of c.keys) { if (l !== 1) continue; if (isFileNode(k)) use(tool || who, k, c.start); else { use(who, k, c.start); tool = k; } } }
   return X;
 }
-// ---- where the middle layers' nodes sit: every node has a home in its zone's slice, kept as (across the slice, distance from the middle), so it
-// moves along when a slice widens. Homes are worked out only when something new arrives; the drawing glides to them. ----
-const webState = (S) => S.phys.web || (S.phys.web = { t: 0, pos: new Map(), at: null, tgt: null, hub: new Map(), anch: new Map(), ag: new Map() });
-const zoneXZ = (T, u, r) => { const th = T.c + u * Math.max(.02, T.w / 2 - Z_GAP), q = Math.min(r, hexR(th) - .065); return [q * Math.cos(th), q * Math.sin(th)]; };
-function xzZone(T, x, z, band) {   // back from a place on the plane to a home in the slice, kept inside it
-  const r = Math.max(band[0], Math.min(band[1], Math.hypot(x, z))), hw = Math.max(.02, T.w / 2 - Z_GAP - .05 / r), u = wrapA(Math.atan2(z, x) - T.c) / Math.max(.02, T.w / 2 - Z_GAP), lim = Math.max(0, hw / Math.max(.02, T.w / 2 - Z_GAP)); return [Math.max(-lim, Math.min(lim, u)), r];
+// ---- the network: a neural-network diagram read from left to right. What you gave (prompts, todos, approvals) and you, Claude, its subagents, the
+// tools, the folders and the files, each in its own layer. A layer shows the neurons that matter now: the ones used last and most; zooming in makes
+// room for more of them, picking a folder or a zone brings out what it holds, and whatever is used takes its place at once. ----
+const NET_X = { wide: { in: .035, you: .12, c: .225, o: .272, s: .325, t: .6, d: .735, f: .835 }, small: { in: .05, you: .05, c: .2, o: .26, s: .33, t: .5, d: .63, f: .71 }, mini: { in: .06, you: .06, c: .26, o: .33, s: .42, t: .62, d: .78, f: .93 } };
+const netState = (S, mini) => { const k = mini ? "mini" : "net"; return S.phys[k] || (S.phys[k] = { at: new Map(), on: new Set(), ord: new Map(), sig: null, syn: [], rows: {}, t: 0 }); };
+const youNodes = (S) => [...S.layers.sets[2].nodes.map((n) => [2, n]), ...S.layers.sets[3].nodes.map((n) => [3, n])], openYou = (n) => n.state === "waiting" || n.state === "open" || n.state === "active";
+const dirKeyOf = (n) => n.kind === "u" ? "g:" + n.key.slice(2).split("/")[0] : n.kind === "pk" ? "g:packages" : n.kind === "bo" ? "g:built" : n.hubNode ? n.hubNode.key : "g:other files";
+const LIMIT = (v, a, b) => Math.max(a, Math.min(b, v));
+// which neurons each layer shows, and where: rows of a height in pixels, centred, squeezed only when they would not fit
+function netLayout(S, X, N, t, o) {
+  const { H, zc, small, mini, live } = o, x = mini ? NET_X.mini : small ? NET_X.small : NET_X.wide, sel = mini ? null : selNode, run = new Set(), px = (v) => v / (H * zc), avail = H * zc * .94;
+  for (const q of X.open) if (q.start <= t && t - q.start < 600 && (q.end == null || q.end > t)) for (const [, k] of q.keys || []) run.add(k);
+  const zone = mini ? null : selZone, score = (n) => 1e5 * LIMIT(20 - t + n.lastTs, 0, 20) + n.lastTs + 75 * Math.log2(1 + n.count) + (N.on.has(n.key) ? 40 : 0) + (run.has(n.key) ? 1e6 : 0) + (sel && (sel.key === n.key || (isFileNode(n.key) && dirKeyOf(n) === sel.key)) ? 1e9 : 0) + (zone && n.zone === zone ? 1e8 : 0) + (!mini && ringKeys && ringKeys.has(n.key) ? 1e8 : 0);
+  const gone = (n) => n.deleted != null && t > n.deleted + 3, best = (list) => list.filter((n) => !gone(n)).map((n) => [score(n), n]).sort((a, b) => b[0] - a[0]).map((q) => q[1]), rank = (k) => { let v = N.ord.get(k); if (v === undefined) N.ord.set(k, v = N.ord.size); return v; };
+  const rowF = mini ? 7 : small ? 21 : 21, rowT = mini ? 9 : small ? 25 : 27, headH = mini ? 0 : small ? 21 : 24;
+  // files, with their folders
+  const files = X.mid.filter((n) => isFileNode(n.key) && n.kind !== "d"), capD = Math.round(LIMIT(avail / 64, 2, 9 * zc)), keep = mini ? 0 : 56, capF = Math.round(LIMIT((avail - keep - capD * 11) / rowF, 4, (small ? 16 : 22) * zc)), dirs = new Map(); let nf = 0;
+  for (const n of best(files)) { if (nf >= capF) break; const d = dirKeyOf(n); let q = dirs.get(d); if (!q) { if (dirs.size >= capD) continue; dirs.set(d, q = { key: d, list: [], z: {} }); } q.list.push(n); q.z[n.zone] = (q.z[n.zone] || 0) + 1; nf++; }
+  const zix = (z) => ZONE_IX[z] ?? 0, groups = [...dirs.values()]; for (const g of groups) { g.zone = hubZone(g.z, N.rows["z" + g.key]) || "explore"; N.rows["z" + g.key] = g.zone; g.node = X.by.get(g.key) || null; }
+  for (const n of files) rank(n.key); groups.sort((a, b) => zix(a.zone) - zix(b.zone) || rank(a.key) - rank(b.key));
+  // tools, under the name of the zone they belong to
+  const tools = X.mid.filter((n) => !isFileNode(n.key)), zones = ZONES.map(([id], i) => ({ id, i })).filter((z) => X.zones[z.i].files + X.zones[z.i].tools > 0), capT = Math.round(LIMIT((avail - zones.length * headH) / rowT, 3, (small ? 9 : 13) * zc)), pick = best(tools).slice(0, capT), used = zones.filter((z) => pick.some((n) => zix(n.zone) === z.i) || z.id === zone || X.zones[z.i].calls.some((c) => c.end == null && t - c.start < 600)); for (const n of tools) rank(n.key);
+  const T = []; for (const z of used) { if (!mini) T.push(["@z:" + z.id, headH]); for (const n of pick.filter((n) => zix(n.zone) === z.i).sort((a, b) => rank(a.key) - rank(b.key))) T.push([n.key, rowT]); }
+  const want = new Map(), put = (rows, cx, mid = .5, grow = 1, room = avail) => { const sum = rows.reduce((a, r) => a + r[1], 0) || 1, k = Math.min(grow, room / sum); let y = mid * H * zc - sum * k / 2; const out = []; for (const [key, h] of rows) { if (key) { want.set(key, [cx, .5 + px(y + h * k / 2 - H * zc / 2)]); out.push(y + h * k / 2); } y += h * k; } return out; };
+  const F = []; groups.forEach((g, i) => { if (i) F.push([null, mini ? 3 : 13]); g.list.sort((a, b) => rank(a.key) - rank(b.key)); for (const n of g.list) F.push([n.key, rowF]); }); put(F, x.f, .5 - keep / 2 / (H * zc), mini ? 4 : 1.25, avail - keep); put(T, x.t, .5, mini ? 4 : 1.2);
+  for (const g of groups) want.set(g.key, [x.d, g.list.reduce((a, n) => a + want.get(n.key)[1], 0) / g.list.length]);
+  // you, and what came from you: whatever waits first, then the latest
+  const yn = youNodes(S).sort((a, b) => (openYou(b[1]) ? 1e9 : 0) + b[1].lastTs - (openYou(a[1]) ? 1e9 : 0) - a[1].lastTs), capY = mini ? 3 : small ? 6 : Math.round(9 * Math.min(2, zc)), ys = yn.filter(([, n]) => (sel && sel.key === n.key) || n.lastTs > 0 || openYou(n)).slice(0, capY).sort((a, b) => a[1].lastTs - b[1].lastTs);
+  want.set("@y", [x.you, .5]); want.set("@c", [x.c, .5]); want.set("@o", [x.o, .5]);
+  if (small || mini) { const half = Math.ceil(ys.length / 2), up = ys.slice(0, half), dn = ys.slice(half), h = mini ? Math.max(9, H / 22) : 34; up.forEach(([, n], i) => want.set(n.key, [x.in, .5 - px((half - i) * h + (mini ? H / 40 : 14))])); dn.forEach(([, n], i) => want.set(n.key, [x.in, .5 + px((i + 1) * h + (mini ? H / 40 : 14))])); } else put(ys.map(([, n]) => [n.key, 46]), x.in, .5, 1);
+  put(live.map((q) => ["@s:" + q.id, mini ? 12 : small ? 40 : live.length > 7 ? 46 : 74]), x.s, .5, 1);
+  N.on = new Set(want.keys()); N.groups = new Map(groups.map((g) => [g.key, g])); N.names = new Map(); for (const g of groups) { const nm = (k, i) => k.slice(2).replace(/\/+$/, "").split("/").slice(-i).join("/") + (k[0] === "d" ? "/" : ""); let i = 1; while (i < 4 && groups.some((o) => o !== g && nm(o.key, i) === nm(g.key, i))) i++; N.names.set(g.key, nm(g.key, i)); }   // two folders of one name show their parents too
+  N.zones = used; N.pickT = pick; N.hidF = files.length - nf; N.hidT = tools.length - pick.length; N.ys = ys; N.last = want.size && F.length ? want.get(F[F.length - 1][0]) : null; N.lastT = T.length ? want.get(T[T.length - 1][0]) : null;
+  for (const [k, [wx, wy]] of want) { let q = N.at.get(k); if (!q) { const n = X.by.get(k), p = n && isFileNode(k) && n.kind !== "d" ? N.at.get(dirKeyOf(n)) || want.get(dirKeyOf(n)) : k.startsWith("@s:") ? N.at.get("@c") : null, from = Array.isArray(p) ? { x: p[0], y: p[1] } : p; N.at.set(k, q = N.t ? { x: from ? from.x : wx, y: from ? from.y : wy, a: 0 } : { x: wx, y: wy, a: 1 }); } q.tx = wx; q.ty = wy; q.ta = 1; }   // a new neuron grows out of its folder; a new subagent out of Claude
+  for (const [k, q] of N.at) if (!want.has(k)) q.ta = 0;
+  netSynapses(S, X, N);
 }
-class Grid { constructor(cell) { this.c = cell; this.m = new Map(); } k(x, z) { return (Math.floor(x / this.c) + 512) * 1024 + Math.floor(z / this.c) + 512; }
-  add(q) { const k = this.k(q[0], q[1]); let a = this.m.get(k); if (!a) this.m.set(k, a = []); a.push(q); }
-  near(x, z, f) { const i = Math.floor(x / this.c) + 512, j = Math.floor(z / this.c) + 512; for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const q = this.m.get(a * 1024 + b); if (q) for (const o of q) f(o); } }
-  room(x, z) { let d = this.c * this.c; this.near(x, z, (o) => { const e = (o[0] - x) ** 2 + (o[1] - z) ** 2; if (e < d) d = e; }); return Math.sqrt(d); } }
-const webGroup = (n) => n.kind === "f" ? "f:" + n.key.slice(2, Math.max(2, n.key.lastIndexOf("/"))) : n.kind === "d" ? "f:" + n.key.slice(2) : n.kind === "u" ? "u:" + n.key.slice(2).split("/")[0] : n.kind;
-function placeWeb(S, X, W) {
-  // folders follow their files; then each zone is counted and the slices are laid out
-  const inside = new Map(); for (const h of X.hubs) { const c = {}; for (const k of h.members || []) { const m = X.by.get(k); if (!m) continue; if (m.kind === "d") { const q = inside.get(m.key) || {}; for (const z in q) c[z] = (c[z] || 0) + q[z]; } else if (m.zone) c[m.zone] = (c[m.zone] || 0) + 1; } inside.set(h.key, c); h.zone = hubZone(c, W.hub.get(h.key)) || "explore"; W.hub.set(h.key, h.zone); }
-  const counts = ZONES.map(() => 0), pools = new Map(); for (const z of X.zones) z.files = z.tools = 0;
-  for (const n of X.mid) { const z = ZONE_IX[n.zone] ?? 0, pl = isFileNode(n.key) ? 1 : 0, k = z * 2 + pl; counts[z]++; X.zones[z][pl ? "files" : "tools"]++; let q = pools.get(k); if (!q) pools.set(k, q = []); q.push(n); }
-  const before = W.tgt; W.tgt = zoneLayout(counts, W.tgt); if (!W.at) W.at = W.tgt.map((z) => ({ ...z }));
-  const moved = !before || W.tgt.some((z, i) => Math.abs(z.w - before[i].w) > 1e-6 || Math.abs(wrapA(z.c - before[i].c)) > 1e-6);
-  for (const [k, list] of pools) {
-    const z = k >> 1, pl = k & 1, T = W.tgt[z], band = BANDS[pl], area = Math.max(.02, (T.w - 2 * Z_GAP) * (band[1] ** 2 - band[0] ** 2) / 2), sep = Math.min(WEB_SEP, .84 * Math.sqrt(area / list.length)), grid = new Grid(Math.max(.02, sep)), fresh = [];
-    for (const n of list) { const p = W.pos.get(n.key); if (p && p.zone === z) { n.wp = p; const [x, y] = zoneXZ(T, p.u, p.r); grid.add([x, y, p]); } else fresh.push(n); }
-    fresh.sort((a, b) => (a.kind === "d" ? 0 : 1) - (b.kind === "d" ? 0 : 1) || a.key.length - b.key.length);
-    for (const n of fresh) {
-      const h = fnv(n.key), g = k + "|" + webGroup(n); let A = W.anch.get(g);
-      if (!A) { let far = -1; const o = Number(fnv(g) % 997n), mine = [...W.anch].filter(([q]) => q.startsWith(k + "|")).map(([, a]) => zoneXZ(T, a[0], a[1]));   // a new folder (or type of tool) opens the emptiest spot of the slice
-        for (let c = 0; c < 26; c++) { const u = (((o + c) * .7548776662) % 1 * 2 - 1) * .82, r = Math.sqrt(band[0] ** 2 + (band[1] ** 2 - band[0] ** 2) * (((o + c) * .5698402911) % 1)), [x, y] = zoneXZ(T, u, r); let d = 9; for (const a of mine) d = Math.min(d, Math.hypot(a[0] - x, a[1] - y)); d = Math.min(d, .6) + Math.min(grid.room(x, y), sep) * 2; if (d > far + 1e-9) { far = d; A = [u, r]; } }
-        W.anch.set(g, A); }
-      const [ax, ay] = zoneXZ(T, A[0], A[1]), a0 = unit(h, 5) * .8; let best = null, room = -1;   // the folder in the middle, its files round it like the seeds of a sunflower
-      for (let c = n.kind === "d" ? 0 : 1; c < 90; c++) { const d = sep * .96 * Math.sqrt(c), q = xzZone(T, ax + d * Math.cos(a0 + c * 2.399963), ay + d * Math.sin(a0 + c * 2.399963), band), [x, y] = zoneXZ(T, q[0], q[1]), e = grid.room(x, y); if (e > room) { room = e; best = [q[0], q[1], x, y]; } if (room >= sep * .93) break; }
-      let p = W.pos.get(n.key); if (!p) { p = { x: best[2], z: best[3], h: isFileNode(n.key) ? hOff(n.key) * .35 : (unit(h, 31) - .5) * .09, seen: false }; W.pos.set(n.key, p); }
-      p.u = best[0]; p.r = best[1]; p.zone = z; n.wp = p; grid.add([best[2], best[3], p]); }
-    for (const n of list) n.wp.sep = sep; if (fresh.length || moved) relaxWeb(S, list, T, band, sep);
-  }
+// where something is drawn: itself, else its folder, else the name of its zone
+function netId(X, N, key) { if (N.on.has(key)) return key; const n = X.by.get(key); if (!n) return null; if (isFileNode(key)) { const d = n.kind === "d" ? null : dirKeyOf(n); if (d && N.on.has(d)) return d; } const z = "@z:" + (n.zone || "explore"); return N.on.has(z) ? z : null; }
+// the synapses: who used which tool, and which files that went on to. Worked out from the calls themselves, so every line is something that happened
+function netSynapses(S, X, N) {
+  const E = new Map(), link = (a, b, ts, n) => { if (!a || !b || a === b || a.startsWith("@z") || b.startsWith("@z")) return; const k = a + "\n" + b, q = E.get(k); if (q) { q.n += n; q.ts = Math.max(q.ts, ts); } else E.set(k, { a, b, n, ts }); };
+  const to = (a, file, ts, n) => { const m = X.by.get(file), id = netId(X, N, file); if (!id) return; const d = m && m.kind !== "d" ? dirKeyOf(m) : null; if (d && id === file && N.on.has(d)) { link(a, d, ts, n); link(d, id, ts, n); } else link(a, id, ts, n); };
+  for (const e of X.uses.values()) { const a = e.a[0] === "@" ? (N.on.has(e.a) ? e.a : e.a.startsWith("@s:") ? e.a : "@c") : netId(X, N, e.a); if (isFileNode(e.b)) to(a, e.b, e.ts, e.n); else link(a, netId(X, N, e.b), e.ts, e.n); }
+  for (const [, n] of N.ys) link(n.key, "@y", n.lastTs, 1); link("@y", "@c", S.last || 0, 4); N.syn = [...E.values()];
 }
-// nudge the homes of one slice apart until none touch; files used together in a turn are drawn a little closer while that happens
-function relaxWeb(S, list, T, band, sep) {
-  const n = list.length, P = list.map((m) => zoneXZ(T, m.wp.u, m.wp.r)), ix = new Map(list.map((m, i) => [m.key, i])), pull = [];
-  if (n < 400) for (const q of S.layers.pairs.values()) { const a = ix.get(q.a), b = ix.get(q.b); if (a !== undefined && b !== undefined && q.n > 1) pull.push([a, b, Math.min(1, q.n / 4)]); }
-  for (let it = 0; it < 26; it++) {
-    const g = new Grid(Math.max(.02, sep)); P.forEach((p, i) => g.add([p[0], p[1], i])); let most = 0; const D = P.map(() => [0, 0]);
-    if (it < 8) for (const [a, b, w] of pull) { const dx = P[b][0] - P[a][0], dz = P[b][1] - P[a][1], d = Math.hypot(dx, dz); if (d > sep * 1.3) { const m = .012 * w; D[a][0] += dx * m; D[a][1] += dz * m; D[b][0] -= dx * m; D[b][1] -= dz * m; } }
-    for (let i = 0; i < n; i++) { const [x, z] = P[i]; g.near(x, z, (o) => { if (o[2] === i) return; let dx = x - o[0], dz = z - o[1], d = Math.hypot(dx, dz); if (d >= sep) return; if (d < 1e-6) { dx = Math.cos(i * 2.4); dz = Math.sin(i * 2.4); d = 1; } const m = (sep - Math.min(d, sep)) * .42 / d; D[i][0] += dx * m; D[i][1] += dz * m; }); }
-    for (let i = 0; i < n; i++) { const w = list[i].wp, q = xzZone(T, P[i][0] + D[i][0], P[i][1] + D[i][1], band), nx = zoneXZ(T, q[0], q[1]); most = Math.max(most, Math.abs(nx[0] - P[i][0]) + Math.abs(nx[1] - P[i][1])); P[i] = nx; w.u = q[0]; w.r = q[1]; }
-    if (most < .003) break;
-  }
-}
-// one step: slices and nodes glide to their places, and subagents to the zone they work in
-function stepZones(S, t) {
-  const X = webIndex(S), W = webState(S), wall = Date.now() / 1000, dt = W.t ? Math.min(.25, Math.max(0, wall - W.t)) : 0; W.t = wall;
-  if (!X.placed) { X.placed = true; placeWeb(S, X, W); }
-  const ks = 1 - Math.exp(-dt / 1.6); W.at.forEach((z, i) => { const g = W.tgt[i]; z.c += wrapA(g.c - z.c) * ks; z.w += (g.w - z.w) * ks; });
-  const kn = 1 - Math.exp(-dt / .7), cap = .7 * dt;
-  for (const n of X.mid) { const p = n.wp; if (!p) continue; const [x, z] = zoneXZ(W.at[p.zone], p.u, p.r); if (!p.seen) { p.seen = true; p.x = x; p.z = z; continue; } let dx = (x - p.x) * kn, dz = (z - p.z) * kn; const d = Math.hypot(dx, dz); if (d > cap && d > 0) { dx *= cap / d; dz *= cap / d; } p.x += dx; p.z += dz; }
-  stepAgents(S, X, W, t, dt);
-}
-const AGENT_DONE = 20;   // seconds a finished subagent keeps its place and its tag before it steps back to the small inner ring
-function stepAgents(S, X, W, t, dt) {
+// one step: every subagent's state now
+function stepZones(S, t) { const X = webIndex(S), N = netState(S); stepAgents(S, X, N, t); }
+const AGENT_DONE = 20;   // seconds a finished subagent keeps its place in the layer and its label before it becomes the tip of one of Claude's dendrites
+function stepAgents(S, X, W, t) {
   // who was stopped, cut off or still waits to start: from the scene's own tree, so both say the same (worked out at most twice a second)
-  if (S.layers.subs.length && (!W.tree || W.tree.S !== S || W.t - W.tree.at > 1) && !(W.tree && W.t - W.tree.at < .5)) W.tree = { S, at: W.t, at2: delegation(S, t).at };
-  const list = []; for (const s of S.layers.subs) { const a = S.agents.get(s.id); if (!a || s.started > t + .5) continue; const st = agentState(S, s.id, t, X.callsOf.get(s.id) || []); let q = W.ag.get(s.id); if (!q) W.ag.set(s.id, q = { zone: null, votes: {}, a: null, r: .5 }); q.st = st; q.id = s.id;
+  const wall = Date.now() / 1000; if (S.layers.subs.length && (!W.tree || W.tree.S !== S || wall - W.tree.at > 1) && !(W.tree && wall - W.tree.at < .5)) W.tree = { S, at: wall, at2: delegation(S, t).at };
+  const list = []; for (const s of S.layers.subs) { const a = S.agents.get(s.id); if (!a || s.started > t + .5) continue; const st = agentState(S, s.id, t, X.callsOf.get(s.id) || []), q = { id: s.id, st };
     const tn = W.tree && W.tree.at2.get(s.id); if (tn) { if (tn.state === "stopped" || tn.state === "cut") Object.assign(st, { state: "done", text: `${tn.state === "cut" ? "cut off" : "stopped"} · ${st.calls} call${st.calls === 1 ? "" : "s"}`, call: null, ago: Math.max(0, t - (tn.ended ?? t)) }); else if (tn.state === "failed" && st.state !== "failed") Object.assign(st, { state: "failed", text: `failed · ${st.calls} call${st.calls === 1 ? "" : "s"}`, call: null, ago: Math.max(0, t - (tn.ended ?? t)) }); else if (tn.state === "queued") Object.assign(st, { state: "waiting", text: "queued" }); }
-    q.old = (st.state === "done" || st.state === "failed") && (st.ago ?? 0) > AGENT_DONE; list.push(q);
-    const votes = {}; let k = 0; for (const c of (X.callsOf.get(s.id) || []).slice(-24).reverse()) { if (c.start > t || !c.z) continue; votes[c.z] = (votes[c.z] || 0) + 1; if (++k >= 6) break; } q.zone = hubZone(votes, q.zone) || q.zone; }
-  const live = list.filter((q) => !q.old), old = list.filter((q) => q.old), gap = Math.min(.5, 2 * Math.PI / Math.max(1, live.length)); live.sort((a, b) => a.st.n - b.st.n);
-  const want = live.map((q) => q.zone ? W.at[ZONE_IX[q.zone]].c : q.a ?? q.st.n * 2.399963), at = spreadAngles(want, gap); live.forEach((q, i) => { q.ta = at[i]; q.tr = .68; });
-  if (live.length > 9) live.slice().sort((a, b) => a.ta - b.ta).forEach((q, i) => { q.tr = i % 2 ? .8 : .56; });
-  old.forEach((q, i) => { q.ta = q.a ?? i; q.tr = .36; }); const oa = spreadAngles(old.map((q) => q.ta), 2 * Math.PI / Math.max(12, old.length)); old.forEach((q, i) => { q.ta = oa[i]; });
-  const k = 1 - Math.exp(-dt / .8); for (const q of list) { if (q.a == null) { q.a = q.ta; q.r = .3; } const d = wrapA(q.ta - q.a) * k, m = 1.1 * dt; q.a += Math.max(-m, Math.min(m, d)); q.r += (q.tr - q.r) * k; }
+    q.old = (st.state === "done" || st.state === "failed") && (st.ago ?? 0) > AGENT_DONE; list.push(q); }
   X.ags = list;
 }
 // how busy a zone is at a moment: calls running now, and a glow that fades over a few seconds after the last one
@@ -2622,192 +2586,147 @@ function zoneNow(S, X, i, t) {
 }
 
 // ---- drawing ----
-// lines are gathered by colour and brightness and stroked together: hundreds of faint threads cost a few strokes
+// synapses are curves that leave and arrive level; they are gathered by colour and brightness and stroked together, so hundreds of faint ones cost a few strokes
 const webLines = new Map();
-function wline(p, q, col, a, w = .7) { if (a < .004) return; const b = Math.min(63, Math.max(1, Math.round(a * 100))), k = w * 1000 + b * 8 + (col === INK ? 0 : col === LAYER_COL.claude ? 1 : col === LAYER_COL.tools ? 2 : col === LAYER_COL.files ? 3 : 4); let g = webLines.get(k); if (!g) webLines.set(k, g = { col, a: b / 100, w, d: [] }); g.d.push(p[0], p[1], q[0], q[1]); }
-function wflush() { for (const g of webLines.values()) { const d = g.d; if (!d.length) continue; ctx.strokeStyle = rgba(g.col, g.a); ctx.lineWidth = g.w; ctx.beginPath(); for (let i = 0; i < d.length; i += 4) { ctx.moveTo(d[i], d[i + 1]); ctx.lineTo(d[i + 2], d[i + 3]); } ctx.stroke(); d.length = 0; } if (webLines.size > 300) webLines.clear(); }
-// a node is one small picture per layer colour (disc, ring or glow), drawn as bright as it should be
+const wctl = (p, q) => { const d = q[0] - p[0]; if (Math.abs(d) < 26) { const b = Math.min(70, 16 + Math.abs(q[1] - p[1]) * .35) * (p[0] < 60 ? -.6 : 1); return [p[0] - b, p[1], q[0] - b, q[1]]; } const k = d * .5; return [p[0] + k, p[1], q[0] - k, q[1]]; };   // two of the same layer: a bow to the left
+const wbez = (p, q, c, u) => { const v = 1 - u, a = v * v * v, b = 3 * v * v * u, d = 3 * v * u * u, e = u * u * u; return [a * p[0] + b * c[0] + d * c[2] + e * q[0], a * p[1] + b * c[1] + d * c[3] + e * q[1]]; };
+function wline(p, q, col, a, w = .7, c = null) { if (a < .004) return; const b = Math.min(63, Math.max(1, Math.round(a * 100))), k = Math.round(w * 10) * 1000 + b * 8 + (col === INK ? 0 : col === LAYER_COL.claude ? 1 : col === LAYER_COL.tools ? 2 : col === LAYER_COL.files ? 3 : 4); let g = webLines.get(k); if (!g) webLines.set(k, g = { col, a: b / 100, w, d: [] }); g.d.push(p[0], p[1], q[0], q[1], c); }
+const wcurve = (p, q, col, a, w) => { if (p.axon && q[0] > p.axon) { wline(p, [p.axon, p[1]], col, a, w); p = [p.axon, p[1]]; } wline(p, q, col, a, w, wctl(p, q)); };   // a subagent's axon runs level past its label before it branches
+// a point on the way from p to q, u from 0 to 1
+const wat = (p, q, u) => { if (!(p.axon && q[0] > p.axon)) return wbez(p, q, wctl(p, q), u); const l = p.axon - p[0], b = [p.axon, p[1]], k = l / (l + Math.hypot(q[0] - b[0], q[1] - b[1])); return u < k ? [p[0] + l * u / k, p[1]] : wbez(b, q, wctl(b, q), (u - k) / (1 - k)); };
+function wflush() { for (const g of webLines.values()) { const d = g.d; if (!d.length) continue; ctx.strokeStyle = rgba(g.col, g.a); ctx.lineWidth = g.w; ctx.beginPath(); for (let i = 0; i < d.length; i += 5) { const c = d[i + 4]; ctx.moveTo(d[i], d[i + 1]); if (c) ctx.bezierCurveTo(c[0], c[1], c[2], c[3], d[i + 2], d[i + 3]); else ctx.lineTo(d[i + 2], d[i + 3]); } ctx.stroke(); d.length = 0; } if (webLines.size > 300) webLines.clear(); }
+// a neuron is one small picture per layer colour (a cell with a lighter heart, a ring, or a glow), drawn as bright as it should be
 const webSprites = new Map();
 function wsprite(kind, col) {
-  const k = kind + col.join(); let c = webSprites.get(k); if (c) return c; c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), f = `rgb(${col})`;
-  if (kind === "glow") { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, rgba(col, .75)); r.addColorStop(.35, rgba(col, .28)); r.addColorStop(1, rgba(col, 0)); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }
-  else { g.fillStyle = `rgb(${WEB_BG})`; g.beginPath(); g.arc(32, 32, 31, 0, 7); g.fill(); if (kind === "disc") { g.fillStyle = f; g.beginPath(); g.arc(32, 32, 24, 0, 7); g.fill(); } else { g.strokeStyle = f; g.lineWidth = 9; g.beginPath(); g.arc(32, 32, 20, 0, 7); g.stroke(); } }   // the dark edge keeps touching nodes apart
+  const k = kind + col.join(); let c = webSprites.get(k); if (c) return c; c = document.createElement("canvas"); c.width = c.height = 96; const g = c.getContext("2d"), f = `rgb(${col})`, to = (v, m) => col.map((x, i) => Math.round(x + (v[i] - x) * m));
+  if (kind === "glow") { const r = g.createRadialGradient(48, 48, 0, 48, 48, 48); r.addColorStop(0, rgba(col, .6)); r.addColorStop(.25, rgba(col, .26)); r.addColorStop(.6, rgba(col, .06)); r.addColorStop(1, rgba(col, 0)); g.fillStyle = r; g.fillRect(0, 0, 96, 96); }
+  else { g.fillStyle = `rgb(${WEB_BG})`; g.beginPath(); g.arc(48, 48, 46, 0, 7); g.fill(); if (kind === "disc") { const r = g.createRadialGradient(42, 40, 2, 48, 48, 36); r.addColorStop(0, `rgb(${to([255, 255, 255], .45)})`); r.addColorStop(.45, f); r.addColorStop(1, `rgb(${to(WEB_BG, .42)})`); g.fillStyle = r; g.beginPath(); g.arc(48, 48, 36, 0, 7); g.fill(); } else { g.fillStyle = `rgb(${to(WEB_BG, .84)})`; g.strokeStyle = f; g.lineWidth = 8; g.beginPath(); g.arc(48, 48, 32, 0, 7); g.fill(); g.stroke(); } }   // the dark edge ends the synapses just short of the cell
   webSprites.set(k, c); return c;
 }
-const wdraw = (kind, col, x, y, r, a) => { if (a < .01) return; const q = kind === "glow" ? r : r * 32 / 24; ctx.globalAlpha = Math.min(1, a); ctx.drawImage(wsprite(kind, col), x - q, y - q, 2 * q, 2 * q); ctx.globalAlpha = 1; };
+const wdraw = (kind, col, x, y, r, a) => { if (a < .01) return; const q = kind === "glow" ? r : r * 48 / 36; ctx.globalAlpha = Math.min(1, a); ctx.drawImage(wsprite(kind, col), x - q, y - q, 2 * q, 2 * q); ctx.globalAlpha = 1; };
 const wring = (x, y, r, col, a, w = 1) => { ctx.strokeStyle = rgba(col, a); ctx.lineWidth = w; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); };
 const wcross = (x, y, r, col, a, w = 1.4) => { ctx.strokeStyle = rgba(col, a); ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke(); };
-// a route as this look draws it: a folder in another zone than its file is not on the way
-const webRoute = (S, pl) => pl._wx === webIndex(S) ? pl._wr : (pl._wx = webIndex(S), pl._wr = ((ns) => ns.filter((r, k) => { if (!k || k === ns.length - 1 || r[0] !== "n" || r[1] !== 1) return true; const n = S.layers.sets[1].nodes[r[2]]; if (!n || n.kind !== "d") return true; const z = ns[k + 1], f = z[0] === "n" ? S.layers.sets[z[1]].nodes[z[2]] : null, b = ns[k - 1], g = b[0] === "n" ? S.layers.sets[b[1]].nodes[b[2]] : null; return ![f, g].some((m) => m && m.kind === "f" && m.zone !== n.zone); }))(routeOf(pl)));
-// what a node was last used for, without repeating its own name
-const nodeWhat = (n) => { const nm = n.label.replace(/^\$ /, ""), w = String(n.what); return (w.startsWith(nm + " ") ? w.slice(nm.length + 1) : w.endsWith(" " + nm) ? w.slice(0, -nm.length - 1) : w === nm ? "" : w).trim(); };
-const LABEL_FADE = .25; let webTagEnd = [0, 0], webLab = new Map(), webCols = new Map(), webLast = 0, zoneHits = [], rosterH = 0;
+// a route as this look draws it: the neurons the action really went through, without the spires of the classic look
+const webRoute = (S, pl) => pl._wx === webIndex(S) ? pl._wr : (pl._wx = webIndex(S), pl._wr = routeOf(pl).filter((r, i, a) => r[0] !== "p" && !(r[0] === "u" && a.length > 2 && a.some((q) => q[0] === "y"))));
+const nodeWhat = (n) => { const nm = n.label.replace(/^\$ /, ""), w = String(n.what); return (w.startsWith(nm + " ") ? w.slice(nm.length + 1) : w.endsWith(" " + nm) ? w.slice(0, -nm.length - 1) : w === nm ? "" : w).trim(); };   // what it was last used for, without repeating its own name
+const FAN = .5; let zoneHits = [], rosterH = 0;
 const fontOf = (px, bold) => `${bold ? 600 : 400} ${px}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
 const cwMemo = new Map(), charW = (px) => { let w = cwMemo.get(px); if (!w) { ctx.font = fontOf(px, false); w = ctx.measureText("0000000000").width / 10; if (!(w > 0)) w = px * .6; cwMemo.set(px, w); } return w; };
 const fit = (s, n) => { s = String(s); return s.length > n ? s.slice(0, Math.max(1, n - 1)) + "…" : s; };
+const AG_MARK = { working: "▸", thinking: "…", waiting: "○", failed: "✕", done: "✓" };
+const netZoom = (z) => z < 1.35 ? 1 : z < 1.9 ? 1.5 : z < 2.7 ? 2 : z < 3.8 ? 3 : z < 5.5 ? 4 : z < 7.5 ? 6 : 8;   // how much more of each layer fits, in steps
 
 function drawWeb(S, R, o) {
-  const t = curT = o.t ?? Date.now() / 1000 - LAG, L = S.layers, W0 = R.w, H0 = R.h, compact = !!o.compact, small = W0 < 520, lit = o.lit ?? 1, now = performance.now() / 1000, fdt = Math.min(.25, Math.max(0, now - webLast)); if (!compact) webLast = now;
-  const X = S.phys ? webIndex(S) : null, W = X && S.phys.web, calm = calmMotion.matches, beat = calm ? .5 : .5 + .5 * Math.sin(now * 2.6), V = compact ? { z: 1, x: 0, y: 0 } : view;
-  const ags = (X && X.ags) || [], live = ags.filter((q) => !q.old).sort((a, b) => a.st.n - b.st.n);
-  // the stage: room at the sides for the zones' names, and on a phone a few lines at the top for the subagents
-  const wantRoster = !compact && small && live.length ? Math.ceil(live.length / 2) * 14 + 6 : 0; if (!compact) rosterH += (wantRoster - rosterH) * Math.min(1, fdt * 4);
-  const side = compact ? 4 : small ? 54 : Math.min(190, Math.max(96, W0 * .15)), top = compact ? 0 : small ? 10 + rosterH : 16, bot = compact ? 0 : small ? 4 : 10, s = Math.max(20, Math.min((W0 - 2 * side) / 2.06, (H0 - top - bot) / 2.62)), cx = R.x + W0 / 2, cy = R.y + top + (H0 - top - bot) / 2 - s * .07;
-  const ca = Math.cos(o.angle), sa = Math.sin(o.angle), tilt = Math.max(.06, Math.min(1.5, WEB_TILT + (compact ? 0 : dragT))), ts = Math.sin(tilt), tc = Math.cos(tilt);
-  if (!compact) webBox = { cx, cy, hw: s, hh: s * 1.2 };
-  const P = (x, y, z) => { const X1 = x * ca + z * sa, Z1 = -x * sa + z * ca, y1 = y * tc + Z1 * ts, z2 = -y * ts + Z1 * tc, k = 6 / (6 + z2) * s * V.z; return [cx + X1 * k + V.x, cy - y1 * k + V.y, Math.max(0, Math.min(1, (1.2 - z2) / 2.4))]; };
-  const zq = Math.pow(V.z, .42), base = (compact ? 1.5 : small ? 2.5 : 3.5) * zq, kl = .45 + .55 * lit, inView = (p, m = 20) => p[0] > R.x - m && p[0] < R.x + W0 + m && p[1] > R.y - m && p[1] < R.y + H0 + m;   // nodes grow less than the distances, so zooming in pulls them apart
-  const cen = P(0, WY.c, 0), you = P(0, WY.y, 0), C = LAYER_COL.claude, Y = LAYER_COL.you;
-  if (!compact) { nodeHits = []; zoneHits = []; if (S !== EMPTY && !o.replay) signalDOM(S.sig, t); }
-  const g0 = S.sig || {}, eAge = t - (g0.errorAt ?? -9), flash = !compact && eAge >= 0 && eAge < 1 ? (1 - eAge) * (calm ? .5 : Math.floor(now * 14) % 2 ? .35 : .8) : 0, cAge = t - (g0.compactAt ?? -9), cFlash = !compact && cAge >= 0 && cAge < 1.6 ? (1 - cAge / 1.6) * .6 : 0;
-  // the prism itself: a thin quiet frame (it brightens for a moment on a failure or a compaction)
-  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, b = (i + 1) * Math.PI / 3, ax = Math.cos(a), az = Math.sin(a), bx = Math.cos(b), bz = Math.sin(b);
-    for (const y of [WY.c, WY.y]) { const p = P(ax, y, az), q = P(bx, y, bz); wline(p, q, INK, (.05 + .1 * (p[2] + q[2]) / 2 + .5 * flash + .4 * cFlash) * kl, .8); }
-    const p = P(ax, WY.c, az), q = P(ax, WY.y, az); wline(p, q, INK, (.03 + .07 * p[2] + .5 * flash + .4 * cFlash) * kl, .8); }
-  // zones: a slice each, through both middle planes; the ones being worked in are brighter
-  const zs = []; if (W && W.at) ZONES.forEach(([id, name], i) => { const z = W.at[i]; if (z.w < .06) return; const nw = zoneNow(S, X, i, t), sel = !compact && selZone === id, act = nw.act; zs.push({ i, id, name, z, nw, sel });
-    const a0 = z.c - z.w / 2 + Z_GAP * .5, a1 = z.c + z.w / 2 - Z_GAP * .5, cuts = [a0]; for (let k = Math.ceil(a0 / (Math.PI / 3)); k * Math.PI / 3 < a1; k++) if (k * Math.PI / 3 > a0) cuts.push(k * Math.PI / 3); cuts.push(a1);
-    const rim = (y) => cuts.map((a) => { const r = hexR(a); return P(r * Math.cos(a), y, r * Math.sin(a)); }), inner = (y) => { const out = []; for (let k = 4; k >= 0; k--) { const a = a0 + (a1 - a0) * k / 4; out.push(P(.17 * Math.cos(a), y, .17 * Math.sin(a))); } return out; };
-    const rf = rim(WY.f), rt = rim(WY.t), nf = inner(WY.f), nt = inner(WY.t), fill = (pts, a) => { ctx.fillStyle = rgba(INK, a); ctx.beginPath(); pts.forEach((p, k) => k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); }, path = (pts, a, w) => { for (let k = 1; k < pts.length; k++) wline(pts[k - 1], pts[k], INK, a * kl, w); };
-    fill([...rf, ...nf], (.022 + .055 * act + (sel ? .03 : 0)) * kl); fill([...rt, ...nt], (.01 + .035 * act) * kl);
-    path(rf, .16 + .42 * act + (sel ? .25 : 0), 1); path([rf[rf.length - 1], ...nf, rf[0]], .05 + .1 * act, .7); path(rt, .08 + .26 * act, .8); path([rt[rt.length - 1], ...nt, rt[0]], .025 + .07 * act, .7);
-    if (act > .04) { wline(rf[0], rt[0], INK, .2 * act * kl); wline(rf[rf.length - 1], rt[rt.length - 1], INK, .2 * act * kl); } });
-  wflush();
-  // where everything is on screen this frame
-  if (X) { for (const n of X.mid) { const p = n.wp; if (!p) { n.sp = null; continue; } n.wy = (isFileNode(n.key) ? WY.f : WY.t) + p.h + (calm ? 0 : idleBob(n.key)); n.sp = P(p.x, n.wy, p.z); }
-    for (const l of [2, 3]) { const a = L.sets[l].nodes; for (let i = 0; i < a.length; i++) { const n = a[i], b = calm ? 0 : idleBob(n.key); if (n.pos) n.sp = P(n.pos.x, WY.y + hOff(n.key) * .4 + b, n.pos.z); else { const q = slotPos(l, i); n.sp = P(q[0], WY.y + hOff(n.key) * .5 + b, q[2]); } } }
-    if (!compact) for (const q of X.sats) { const p = q.n.wp; if (!p) { q.sp = null; continue; } const oa = Math.atan2(p.z, p.x), cxw = p.x + .11 * q.g * Math.cos(oa), czw = p.z + .11 * q.g * Math.sin(oa), a = q.a + (calm ? 0 : t % 1e5 * SAT_SPIN * q.spin), r = Math.min(q.x.kind === "pt" ? .06 : .046, p.sep * .52); q.sp = P(cxw + r * Math.cos(a), q.n.wy, czw + r * Math.sin(a)); q.hx = cxw; q.hz = czw; }
-    for (const q of ags) q.sp = P(q.r * Math.cos(q.a), WY.c, q.r * Math.sin(q.a)); }
-  const agAt = new Map(ags.map((q) => [q.id, q])), upt = (i) => { const p = userPos(i); return P(p[0], p[1] - layerY(2) + WY.y, p[2]); }, up = [0, 1, 2, 3, 4, 5].map(upt), spire = [0, 1, 2, 3].map((i) => { const p = spirePos(i); return P(p[0] * .62, WY.c, p[2] * .62); }), coord = P(0, WY.c + .24, 0);
-  const at = (r) => { switch (r[0]) { case "c": return cen; case "y": return you; case "p": return spire[r[1] % 4]; case "u": return up[r[1] % 6]; case "o": return coord; case "s": return agAt.get(r[1])?.sp || cen;
-    case "t": { const q = X && X.satBy.get(r[1]); return q ? (!compact && q.sp) || q.n.sp || cen : (X && X.by.get(r[1].split("|")[0])?.sp) || cen; } case "m": return P(0, r[1] === 1 ? WY.t : WY.y, 0); default: { const n = L.sets[r[1]]?.nodes[r[2]]; return (n && n.sp) || cen; } } };
-  const ageA = (n) => .4 + .6 * Math.pow(.5, Math.max(0, t - n.lastTs) / 40);
-  // ---- the web at rest: threads at the edge of what can be seen, so the nodes read first ----
-  if (X && !compact) {
-    for (const n of X.recent) if (n.sp) wline(n.via[0] === "s" && agAt.has(n.via[1]) ? agAt.get(n.via[1]).sp : cen, n.sp, INK, .02 * ageA(n) * kl, .6);
-    for (const h of X.hubs) if (h.sp) for (const k of h.members || []) { const m = X.by.get(k); if (m && m.sp) wline(h.sp, m.sp, INK, (m.zone === h.zone ? .045 : .014) * kl, .6); }
-    for (const [a, b, k] of X.links) if (a.sp && b.sp) wline(a.sp, b.sp, INK, .028 * linkStrength(k, t) * kl, .6);
-    for (const q of X.sats) if (q.sp) wline(q.g ? P(q.hx, q.n.wy, q.hz) : q.n.sp, q.sp, INK, .05 * kl, .6);
-    for (let k = 1; k < X.trail.length; k++) if (X.trail[k].sp && X.trail[k - 1].sp) wline(X.trail[k - 1].sp, X.trail[k].sp, INK, .035 * kl, .6);
-    for (const n of X.mid) if (n.kind === "bo" && n.cmd && n.sp) { const m = X.by.get(n.cmd); if (m && m.sp) wline(m.sp, n.sp, INK, .035 * boFade(n, t) * kl, .6); }
-    for (const n of L.sets[3].nodes) if (n.kind === "prompt") wline(n.sp, you, INK, .03 * kl, .6);
-    for (const [a, b, k] of X.traces) { const st = traceStrength(k, t); if (a.sp && b.sp && st > .02) wline(a.sp, b.sp, INK, (k.kind === "fix" ? .12 : .07) * st * kl, .7); }   // where a change came from: a file read just before, or the failed command it fixes
+  const t = curT = o.t ?? Date.now() / 1000 - LAG, L = S.layers, W = R.w, H = R.h, mini = !!o.compact, small = W < 560, lit = o.lit ?? 1, now = performance.now() / 1000, calm = calmMotion.matches, beat = calm ? .5 : .5 + .5 * Math.sin(now * 2.6), V = mini ? { z: 1, x: 0, y: 0 } : view, kl = .45 + .55 * lit, C = LAYER_COL.claude, Y = LAYER_COL.you, TO = LAYER_COL.tools, FI = LAYER_COL.files;
+  const X = S.phys ? webIndex(S) : null, N = X ? netState(S, mini) : null, ags = (X && X.ags) || [], live = ags.filter((q) => !q.old).sort((a, b) => a.st.n - b.st.n), old = ags.filter((q) => q.old), dt = N ? LIMIT(now - N.t, 0, .25) : 0;
+  // the stage: a line for the layers' names above, the key below, and on a phone a few lines at the top for the subagents
+  const wantRoster = !mini && small && live.length ? Math.ceil(live.length / 2) * 15 + 8 : 0; if (!mini) rosterH += (wantRoster - rosterH) * Math.min(1, dt * 4 || 1);
+  const top = mini ? 2 : small ? 10 + rosterH : 34, bot = mini ? 2 : small ? 14 : 34, SH = Math.max(40, H - top - bot), cx = R.x + W / 2, cy = R.y + top + SH / 2; if (!mini) webBox = { cx, cy, hw: W * .46, hh: SH * .5 };
+  const P = (ux, uy) => [cx + (ux - .5) * W * V.z + V.x, cy + (uy - .5) * SH * V.z + V.y], zq = Math.pow(V.z, .3), inView = (p, m = 30) => p[0] > R.x - m && p[0] < R.x + W + m && p[1] > R.y - m && p[1] < R.y + H + m;
+  if (!mini) { nodeHits = []; zoneHits = []; if (S !== EMPTY && !o.replay) signalDOM(S.sig, t); }
+  if (N) {
+    const zc = mini ? 1 : netZoom(V.z), sig = [zc, Math.round(W / 8), Math.round(SH / 8), live.map((q) => q.id).join(), mini ? "" : [selNode && selNode.key, selZone, ringKeys && ringKeys.size].join()].join("|");
+    if (N.X !== X || N.sig !== sig) { N.X = X; N.sig = sig; netLayout(S, X, N, t, { H: SH, zc, small, mini, live }); }
+    const k = calm || !N.t ? 1 : 1 - Math.exp(-dt * 5), kf = calm || !N.t ? 1 : 1 - Math.exp(-dt * 7); N.t = now; for (const [id, q] of N.at) { q.x += (q.tx - q.x) * k; q.y += (q.ty - q.y) * k; q.a += (q.ta - q.a) * kf; if (!q.ta && q.a < .02) N.at.delete(id); else q.p = null; }
   }
-  up.forEach((p, i) => { wline(p, up[(i + 1) % 6], INK, .05 * kl, .6); }); for (const p of spire) wline(cen, p, INK, .05 * kl, .6);
-  // ---- signals: straight, one after another through the nodes the action used, in the colour of the layer they come from ----
+  // where a neuron is on the screen this frame: it sways a little, each in its own time
+  const FIX = { "@y": [(mini ? NET_X.mini : small ? NET_X.small : NET_X.wide).you, .5], "@c": [(mini ? NET_X.mini : small ? NET_X.small : NET_X.wide).c, .5] }, sway = (id, p) => { if (calm || mini) return p; const ph = idlePh(id); p[0] += 1.1 * Math.sin(now * .43 + ph[0]); p[1] += 1.5 * Math.sin(now * .57 + ph[1]); return p; };
+  const base = mini ? LIMIT(SH / 420, .42, .9) : small ? .86 : 1, cR = 13 * base * zq, cen = sway("@c", P(...FIX["@c"])), oldAt = new Map(); { const n = Math.max(9, old.length); old.forEach((q, i) => { const a = 2.1 + i * 2 * Math.PI / n, r = cR * (2.5 + .5 * unit(fnv(q.id), 3)); oldAt.set(q.id, [cen[0] + r * Math.cos(a), cen[1] + r * Math.sin(a)]); }); }
+  const pos = (id) => { if (id === "@c") return cen; const q = N && N.at.get(id); if (!q) return id === "@y" ? P(...FIX["@y"]) : id && id.startsWith("@s:") ? oldAt.get(id.slice(3)) || null : null; if (q.p) return q.p; q.p = sway(id, P(q.x, q.y)); if (!mini && !small && id.startsWith("@s:")) q.p.axon = q.p[0] + (P(FAN, 0)[0] - P(NET_X.wide.s, 0)[0]); return q.p; };
+  const idOf = (r) => { switch (r[0]) { case "c": case "p": return "@c"; case "m": return null; case "y": case "u": return "@y"; case "o": return "@o"; case "s": return "@s:" + r[1]; case "t": return X && netId(X, N, r[1].split("|")[0]); default: { const n = L.sets[r[1]]?.nodes[r[2]]; return n && X ? r[1] === 1 ? netId(X, N, n.key) : N.on.has(n.key) ? n.key : "@y" : null; } } };
+  const colOf = (id) => !id || id === "@c" || id === "@o" || id.startsWith("@s:") ? C : id === "@y" ? Y : id.startsWith("@z") ? TO : id.startsWith("g:") || isFileNode(id) ? FI : X && X.you.has(id) ? Y : TO;
+  // what is picked shows its own synapses; everything else steps back
+  const pick = mini || !N ? null : selNode ? selNode.key : selAgent ? "@s:" + selAgent : null, near = pick || (!mini && selZone) ? new Set() : null; if (near) { if (pick) { near.add(pick); const reach = (id, dir) => { for (const e of N.syn) if (e[dir] === id) { const z = e[dir === "a" ? "b" : "a"]; if (!near.has(z)) { near.add(z); if (z.startsWith("d:") || z.startsWith("g:") || dir === "b") reach(z, dir); } } }; reach(pick, "b"); reach(pick, "a"); } else { near.add("@z:" + selZone); for (const k of N.at.keys()) if (X.by.get(k)?.zone === selZone || N.groups.get(k)?.zone === selZone) near.add(k); } }
+  const dimOf = (id) => near && !near.has(id) && id !== "@c" && id !== "@y" ? .3 : 1;
+  const g0 = S.sig || {}, eAge = t - (g0.errorAt ?? -9), flash = !mini && eAge >= 0 && eAge < 1 ? (1 - eAge) * .5 : 0, cAge = t - (g0.compactAt ?? -9), cFlash = !mini && cAge >= 0 && cAge < 1.6 ? (1 - cAge / 1.6) * .6 : 0;
+  // ---- the network at rest: a quiet weave, a little brighter where it was used lately and often ----
+  if (N) for (const e of N.syn) { const p = pos(e.a), q = pos(e.b); if (!p || !q) continue; const w = Math.min(1, Math.log2(1 + e.n) / 6), rec = Math.pow(.5, Math.max(0, t - e.ts) / 150), a = Math.min(N.at.get(e.a)?.a ?? 1, N.at.get(e.b)?.a ?? 1), on = near ? (near.has(e.a) && near.has(e.b) ? 3.4 : .3) : 1; wcurve(p, q, colOf(e.a), ((e.b === "@y" || e.a === "@y" ? .2 : .022) + .05 * w + .07 * rec + .25 * flash + .2 * cFlash) * on * a * kl * (mini ? 1.7 : 1), mini ? .5 : .6 + .7 * w); }
+  if (N && !mini) for (const [a, b, k] of X.traces.slice(-6)) { const st = traceStrength(k, t); if (!N.on.has(a.key) || !N.on.has(b.key)) continue; const p = pos(a.key), q = pos(b.key); if (p && q && st > .02) wcurve(p, q, INK, (k.kind === "fix" ? .3 : .16) * st * kl, .8); }   // where a change came from: a file read just before, or the failed command it fixes
+  const ultra = S.ultra && (S.stoppedAt == null || live.some((q) => q.st.state !== "done" && q.st.state !== "failed"));
+  // ---- signals: one after another through the neurons the action used, in the colour of the layer they come from ----
   const T = S.talk || { packets: [], waves: [], gateAt: null, snapAt: null, waitSince: null }, pulses = [...L.pulses, ...T.packets.map((k) => k._w || (k._w = { from: ["u", k.node], via: [["y"]], to: ["c"], start: k.start, seq: k.seq, tag: "" })), ...(T.waves || [])];
-  const hot = new Map(), tags = [], edges = new Map(); let youLand = 0;
+  const hot = new Map(), edges = new Map(), heads = []; let youLand = 0;
+  // the way from one neuron to the next, by the folder that holds the file
+  const way = (a, b) => { const via = (f, z) => { const n = X && X.by.get(f), d = n && isFileNode(f) && n.kind !== "d" ? dirKeyOf(n) : null; return d && d !== z && N.on.has(d) && N.on.has(f) ? d : null; }, m = via(b, a) || via(a, b); return m ? [a, m, b] : [a, b]; };
   for (const pl of pulses) {
-    const age = t - pl.start; if (age < 0) continue; const ns = X ? webRoute(S, pl) : routeOf(pl), hops = ns.length - 1, step = !pl.laser && hops > 1, secs = step ? hops * HOP : pl.dur || 1.1; if (age > secs + BLINK + FADE) continue; const col = refCol(ns[0], S);
-    for (let k = 0; k < hops; k++) { const g = edgeGlow(age - (step ? k * HOP : 0)); if (g < .03) continue; const ka = ns[k].join(":"), kz = ns[k + 1].join(":"), key = ka < kz ? ka + ">" + kz : kz + ">" + ka, was = edges.get(key); if (!was || was[0] < g) edges.set(key, [g, ns[k], ns[k + 1], col]); }
-    if (step) for (let k = 1; k <= hops; k++) { const ar = age - (k - 1 + TRAVEL) * HOP; if (ar >= 0 && ar < 4 && ns[k][0] === "n") { const n = L.sets[ns[k][1]]?.nodes[ns[k][2]], v = .7 * Math.pow(.5, ar / .9); if (n && v > (hot.get(n) || 0)) hot.set(n, v); } }
+    const age = t - pl.start; if (age < 0 || age > 30) continue; const ns = X ? webRoute(S, pl) : routeOf(pl), hops = ns.length - 1, step = !pl.laser && hops > 1, secs = step ? hops * HOP : pl.dur || 1.1; if (age > secs + BLINK + FADE) continue; const ids = ns.map(idOf), col = refCol(ns[0], S);
+    for (let k = 0; k < hops; k++) { const g = edgeGlow(age - (step ? k * HOP : 0)); if (g < .03 || !ids[k] || !ids[k + 1] || ids[k] === ids[k + 1]) continue; const w = way(ids[k], ids[k + 1]); for (let j = 1; j < w.length; j++) { const key = w[j - 1] < w[j] ? w[j - 1] + ">" + w[j] : w[j] + ">" + w[j - 1], was = edges.get(key); if (!was || was[0] < g) edges.set(key, [g, w[j - 1], w[j], col]); } }
+    for (let k = 1; k <= hops; k++) { const ar = age - (step ? (k - 1 + TRAVEL) * HOP : secs); if (ar >= 0 && ar < 4 && ids[k]) { const v = .85 * Math.pow(.5, ar / .9); if (v > (hot.get(ids[k]) || 0)) hot.set(ids[k], v); } }
     if (pl.to[0] === "y" && age >= .3 && age < 1) youLand = Math.max(youLand, 1 - (age - .3) / .7);
-    if (age > secs || calm) continue;
-    if (pl.laser) { const a = at(ns[hops - 1]), z = at(ns[hops]), f = age < .07 ? 1 : Math.exp(-(age - .07) / .3), h = Math.min(1, age / .07); wline(a, [a[0] + (z[0] - a[0]) * h, a[1] + (z[1] - a[1]) * h], col, (.25 + .4 * f) * kl, 1); if (pl.tag && age < .8 && !compact) tags.push([z, pl.tag, 1 - age / .8]); continue; }
-    const hop = step ? Math.min(hops - 1, Math.floor(age / HOP)) : 0, u = step ? Math.min(1, (age / HOP - hop) / TRAVEL) : age / secs, a = at(ns[hop]), z = at(ns[hop + 1]), q = (w) => [a[0] + (z[0] - a[0]) * w, a[1] + (z[1] - a[1]) * w], tail = u < 1 ? .3 : 0, tip = q(u);
-    for (let k = 0; k < 4 && tail; k++) { const w0 = Math.max(0, u - tail * (1 - k / 4)), w1 = Math.max(0, u - tail * (1 - (k + 1) / 4)); if (w1 > w0) wline(q(w0), q(w1), col, (.12 + .16 * k) * kl, 1.1); }
-    wdraw("disc", col, tip[0], tip[1], (compact ? 1 : 1.7) * Math.sqrt(zq), .95 * kl); if (pl.tag && !compact && u < .95 && ns[0][0] !== "c") tags.push([tip, pl.tag, 1 - u]);
+    if (age > secs || calm) continue; const hop = step ? Math.min(hops - 1, Math.floor(age / HOP)) : 0, u = step ? Math.min(1, (age / HOP - hop) / TRAVEL) : age / secs, a = ids[hop], z = ids[hop + 1]; if (!a || !z || a === z || u >= 1) continue;
+    const w = way(a, z), sg = Math.min(w.length - 2, Math.floor(u * (w.length - 1))), p = pos(w[sg]), q = pos(w[sg + 1]); if (p && q) heads.push([p, q, u * (w.length - 1) - sg, col]);
   }
-  for (const [g, a, z, col] of edges.values()) wline(at(a), at(z), col, (compact ? .3 : .34) * Math.pow(g, 1.6) * kl, g > .95 ? 1.1 : .8);
+  for (const [g, a, z, col] of edges.values()) { const p = pos(a), q = pos(z); if (!p || !q) continue; const e = Math.pow(g, 1.5) * kl * Math.min(dimOf(a) + .3, 1); if (!mini) wcurve(p, q, col, .13 * e, 4); wcurve(p, q, col, (mini ? .45 : .6) * e, mini ? .8 : 1.2); }
   // the interrupt: the line between you and Claude snaps
-  const snap = T.snapAt != null && t >= T.snapAt ? Math.max(0, 1 - (t - T.snapAt) / 1.4) : 0; if (snap > 0) { const m = (u) => [cen[0] + (you[0] - cen[0]) * u, cen[1] + (you[1] - cen[1]) * u], gp = .04 + .1 * (1 - snap); wline(cen, m(.5 - gp), INK, .8 * snap, 1.1); wline(m(.5 + gp), you, INK, .8 * snap, 1.1); const c = m(.5); wcross(c[0], c[1], 5, INK, snap); }
+  const youP = pos("@y"), snap = T.snapAt != null && t >= T.snapAt ? Math.max(0, 1 - (t - T.snapAt) / 1.4) : 0; if (snap > 0) { const m = (u) => [cen[0] + (youP[0] - cen[0]) * u, cen[1] + (youP[1] - cen[1]) * u], gp = .06 + .14 * (1 - snap), c = m(.5); wline(cen, m(.5 - gp), INK, .8 * snap, 1.2); wline(m(.5 + gp), youP, INK, .8 * snap, 1.2); wcross(c[0], c[1], 5, INK, snap); }
+  // what each agent works on right now: small sparks run along its synapses for as long as the call lasts
+  const sparks = [], work = (call, from) => { if (!call || !call.keys || !N) return; const over = call.end != null && call.end <= t, al = over ? Math.max(0, 1 - (t - call.end) / AGENT_HOLD) * .5 : .8; if (al < .02) return; let at = from, m = 0; const seen = new Set(); for (const [, key] of call.keys) { if (m++ > 4) break; const id = netId(X, N, key); if (!id || seen.has(id) || id === at) continue; seen.add(id); const w = way(isFileNode(key) ? at : from, id); for (let j = 1; j < w.length; j++) { const p = pos(w[j - 1]), q = pos(w[j]); if (!p || !q) continue; wcurve(p, q, C, .42 * al * kl, 1.1); if (!calm && !mini && !over) for (let i = 0; i < 2; i++) sparks.push([p, q, (now * .45 + i / 2 + (idlePh(from)[0] % 1)) % 1, al]); } hot.set(id, Math.max(hot.get(id) || 0, over ? .3 : .6 + .3 * beat)); if (!isFileNode(id)) at = id; } };
+  const mainSt = X ? (X.mainAt === t ? X.mainSt : (X.mainAt = t, X.mainSt = agentState(S, "main", t, X.callsOf.get("main") || []))) : null; if (X) { for (const q of live) work(q.st.call, "@s:" + q.id); work(mainSt.call, "@c"); }
+  // Claude's cell: dendrites that reach out as it thinks; the finished subagents are the tips of them
+  const mi = S.clusters.findIndex((c) => c.agent === "main"), mc = S.clusters[mi], thinking = !!(S.thinking && t - S.thinking < 600), act = mc ? Math.max(Math.min(1, S.act(mc, t)), thinking ? .35 + .4 * beat : 0) : 0, depth = depthOf(S, t);
+  { const tips = old.map((q) => oldAt.get(q.id)); for (let i = tips.length; i < 9; i++) { const a = 2.1 + i * 2 * Math.PI / 9, r = cR * (2 + .55 * unit(fnv("dendrite" + i), 3)); tips.push([cen[0] + r * Math.cos(a), cen[1] + r * Math.sin(a)]); }
+    tips.forEach((p, i) => { const dx = p[0] - cen[0], dy = p[1] - cen[1], bend = (i % 2 ? 1 : -1) * .16 + (calm ? 0 : .05 * Math.sin(now * .7 + i)), c = [cen[0] + dx * .35 - dy * bend, cen[1] + dy * .35 + dx * bend, cen[0] + dx * .7 + dy * bend, cen[1] + dy * .7 - dx * bend], al = (.32 + .4 * act) * kl; wline(cen, p, C, al, mini ? .5 : 1.1, c); if (!mini && i >= old.length) { const m = wbez(cen, p, c, .62), tw = [m[0] + dx * .2 - dy * .24 * (i % 2 ? 1 : -1), m[1] + dy * .2 + dx * .24 * (i % 2 ? 1 : -1)]; wline(m, tw, C, al * .75, .8); } }); }
+  if (N && ultra) { const p = pos("@o"); wline(cen, p, C, .4 * kl, 1); }
   wflush();
-  // what each agent works on right now: a line from its own node to it, for as long as the call runs
-  const work = (call, from) => { if (!call || !call.keys) return; const over = call.end != null && call.end <= t, al = over ? Math.max(0, 1 - (t - call.end) / AGENT_HOLD) * .4 : .62; if (al < .02) return; let m = 0;
-    for (const [l, key] of call.keys) { if (m++ > 3) break; const n = X.by.get(key); if (!n || !n.sp) continue; ctx.strokeStyle = rgba(C, al * kl); ctx.lineWidth = compact ? .8 : 1.15; ctx.setLineDash([5, 4]); ctx.lineDashOffset = calm ? 0 : -(now * 16) % 9; ctx.beginPath(); ctx.moveTo(from[0], from[1]); ctx.lineTo(n.sp[0], n.sp[1]); ctx.stroke(); ctx.setLineDash([]); hot.set(n, Math.max(hot.get(n) || 0, over ? .3 : .55 + .25 * beat)); } };
-  const mainSt = X ? (X.mainAt === t ? X.mainSt : (X.mainAt = t, X.mainSt = agentState(S, "main", t, X.callsOf.get("main") || []))) : null; if (X) { for (const q of live) work(q.st.call, q.sp); work(mainSt.call, cen); }
+  if (!mini) wdraw("glow", C, cen[0], cen[1], cR * (4.6 + 2.6 * depth + act), (.34 + .3 * depth + .3 * act) * kl); else wdraw("glow", C, cen[0], cen[1], cR * 4, (.3 + .4 * act) * kl);
+  for (const [p, q, u, col] of heads) { const tip = wat(p, q, u); ctx.lineCap = "round"; for (let k = 0; k < 7; k++) { const u0 = Math.max(0, u - .26 * (1 - k / 7)), u1 = Math.max(0, u - .26 * (1 - (k + 1) / 7)); if (u1 <= u0) continue; const a = wat(p, q, u0), b = wat(p, q, u1); ctx.strokeStyle = rgba(col, (.08 + .11 * k) * kl); ctx.lineWidth = (.5 + .27 * k) * (mini ? .5 : 1); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); } ctx.lineCap = "butt"; if (!mini) wdraw("glow", col, tip[0], tip[1], 10, .8 * kl); wdraw("disc", col, tip[0], tip[1], mini ? 1 : 2, kl); }
+  for (const [p, q, u, al] of sparks) { const m = wat(p, q, u); wdraw("disc", C, m[0], m[1], 1.5, al * Math.sin(Math.PI * u) * kl); }
   // the permission gate: rings spread from "you" while Claude waits for you
-  if (T.gateAt != null && t >= T.gateAt) for (const ph of calm ? [.4] : [0, .5]) { const u = ((t - T.gateAt) * .9 + ph) % 1, r = .1 + .34 * u; ctx.strokeStyle = rgba(Y, (1 - u) * .9 * kl); ctx.lineWidth = 1.1; ctx.beginPath(); for (let i = 0; i <= 24; i++) { const p = P(r * Math.cos(i * Math.PI / 12), WY.y, r * Math.sin(i * Math.PI / 12)); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); } ctx.stroke(); }
-  // ---- nodes ----
-  const labels = [], bloom = bloomOn && !compact, bdif = bloom ? difficultyOf(S, t) : 0, glow = (n, p, col, a, r) => { const b = Math.max(a * .55, bloom ? .1 + .12 * bdif : 0); if (b > .03) wdraw("glow", col, p[0], p[1], r * (3 + 2.2 * a + (bloom ? 1.5 * bdif : 0)), b * kl); };
-  const busy = X ? X.busy || (X.busy = X.mid.map((n) => n.count).sort((a, b) => b - a)[small ? 3 : 8] || 0) : 0;
-  const node = (l, n) => {
-    const p = n.sp; if (!p || !inView(p)) return; const col = layerColOf(l, n.key), dead = l === 1 && n.deleted != null && t >= n.deleted ? t - n.deleted : -1; if (dead > 3) return; const bof = n.kind === "bo" ? Math.max(.25, boFade(n, t)) : 1;
-    const bg = n.bg && !(n.bg.end != null && t > n.bg.end) ? 1 : 0, a = Math.max(nodeAct(n, t) * .8, hot.get(n) || 0, bg ? .25 + .3 * beat : 0, calm ? 0 : idleTw(n.key, t)), g = nodeGlow(n, t), r = Math.min(base * (.72 + .5 * p[2]), l === 1 && n.wp ? n.wp.sep * s * V.z * .4 : 99) * (1 + .28 * a), k = nodeAlpha(g, a, p[2], lit, stale(n, t)) * bof;
-    if (dead >= 0) { const u = Math.min(1, dead / .9), ax = unit(fnv(n.key), 5) * Math.PI, f = dead < .9 ? 1 : Math.max(0, 1 - (dead - .9) / 2.1); ctx.fillStyle = rgba(col, k * f); for (const sg of [-1, 1]) { ctx.beginPath(); ctx.arc(p[0] + sg * Math.cos(ax + 1.57) * u * 5, p[1] + sg * Math.sin(ax + 1.57) * u * 5, r, ax + (sg > 0 ? 0 : Math.PI), ax + (sg > 0 ? Math.PI : 2 * Math.PI)); ctx.fill(); } return; }
-    if (a > .06 || bloom) glow(n, p, col, a, r);
-    const wait = n.state === "waiting" || n.state === "open" || n.state === "pending"; wdraw(n.kind === "d" || n.state === "pending" ? "ring" : "disc", col, p[0], p[1], r * (n.kind === "d" ? 1.12 : 1), k);
-    if (compact) return;
-    if (n.state === "waiting" || n.state === "open" || n.state === "active") wring(p[0], p[1], r + 3 + (n.state === "waiting" ? beat * 1.5 : 0), col, .85 * kl);
-    if (n.state === "denied" || n.state === "closed") wcross(p[0], p[1], r + 1.5, col, .9 * kl); else if (n.state === "merged") { wring(p[0], p[1], r + 2.5, col, .7 * kl); wring(p[0], p[1], r + 4.5, col, .4 * kl); }
-    if (bg) wring(p[0], p[1], r + 2.5 + 2 * beat, col, .5 * kl);
-    if (n.wr && l === 1 && n.kind === "f") { ctx.strokeStyle = rgba(col, k); ctx.lineWidth = Math.max(1, r * .38); ctx.beginPath(); ctx.moveTo(p[0] - r, p[1] + r + 2.2); ctx.lineTo(p[0] + r, p[1] + r + 2.2); ctx.stroke(); }   // an underline: this file was edited
+  if (T.gateAt != null && t >= T.gateAt) for (const ph of calm ? [.4] : [0, .5]) { const u = ((t - T.gateAt) * .8 + ph) % 1; wring(youP[0], youP[1], (12 + 34 * u) * base, Y, (1 - u) * .8 * kl, 1.2); }
+  // ---- neurons ----
+  const words = [], bloom = bloomOn && !mini, bdif = bloom ? difficultyOf(S, t) : 0;
+  const cell = (l, n, id = n.key) => {
+    const q = N.at.get(id), p = pos(id); if (!q || !p || !inView(p)) return; const col = layerColOf(l, id), dead = n.deleted != null && t >= n.deleted ? t - n.deleted : -1; if (dead > 3) return; n.sp = p;
+    const bg = n.bg && !(n.bg.end != null && t > n.bg.end), a = Math.max(nodeAct(n, t) * .8, hot.get(id) || 0, bg ? .3 + .3 * beat : 0), fresh = Math.pow(.5, Math.max(0, t - n.lastTs) / 240), dir = n.kind === "d", k = ((l > 1 ? .72 : .42 + .33 * fresh) + .25 * Math.min(1, a * 1.4)) * q.a * kl * dimOf(id), r = (dir ? 4.4 : l === 1 ? 3.1 : 3.4) * base * zq * (1 + (l > 1 ? 0 : Math.min(.75, .13 * Math.log2(1 + n.count)))) * (1 + .22 * a);
+    if (dead >= 0) { const u = Math.min(1, dead / .9), f = dead < .9 ? 1 : Math.max(0, 1 - (dead - .9) / 2.1), ax = unit(fnv(n.key), 5) * Math.PI; ctx.fillStyle = rgba(col, k * f); for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(p[0] + s * Math.cos(ax + 1.57) * u * 5, p[1] + s * Math.sin(ax + 1.57) * u * 5, r, ax + (s > 0 ? 0 : Math.PI), ax + (s > 0 ? Math.PI : 2 * Math.PI)); ctx.fill(); } return; }   // deleted: it cracks apart
+    if (a > .05 || bloom) wdraw("glow", col, p[0], p[1], r * (3.2 + 2 * a + 1.5 * bdif), Math.max(a * .75, bloom ? .14 + .14 * bdif : 0) * kl * q.a);
+    const hollow = dir || (l === 1 && n.kind === "f" && !n.wr) || n.state === "pending"; wdraw(hollow ? "ring" : "disc", col, p[0], p[1], r, k); if (mini) return;   // hollow: a folder, or a file that was only read
+    if (openYou(n)) wring(p[0], p[1], r + 3.5 + (n.state === "waiting" ? beat * 1.5 : 0), col, .85 * kl); if (n.state === "denied" || n.state === "closed") wcross(p[0], p[1], r + 1.5, col, .9 * kl); else if (n.state === "merged") wring(p[0], p[1], r + 3, col, .7 * kl);
+    if (bg) wring(p[0], p[1], r + 3 + 2 * beat, col, .5 * kl);
     if (n.modeT != null && !calm) { const m = t - n.modeT; if (m >= 0 && m < .8) { const u = m / .8; wring(p[0], p[1], r + (n.mode === "w" ? 1 + 10 * u : 11 - 10 * u), col, (1 - u) * .8 * kl); } }   // written: a ring runs out; read: a ring closes in
-    const sc = l === 1 ? scarLevel(n, t) : 0; if (sc > 0) wcross(p[0] + r + 1.5, p[1] - r - 1.5, (small ? 1.8 : 2.3) * Math.sqrt(zq), INK, (.22 + .75 * Math.pow(sc, 6)) * kl, 1.2);   // a cross: its last use failed
-    nodeHits.push([p[0], p[1], l, n, Math.max(20, r + 8)]);
-    const picked = selNode && selNode.l === l && selNode.key === n.key; if (picked) wring(p[0], p[1], r + 5, INK, .9, 1.2);
+    const picked = selNode && selNode.key === n.key; if (picked) wring(p[0], p[1], r + 5, INK, .9, 1.2);
     if (ringKeys && ringKeys.has(n.key)) { const ra = (performance.now() - ringAt) / 1000; if (ra < RING_SECS) wring(p[0], p[1], r + 3 + 3 * ra, INK, .9 * (1 - ra / RING_SECS)); }
-    if (picked || a > .3 || l === 2 || (l === 1 && n.count >= busy && n.count > 2) || V.z > 1.6 || (l === 3 && wait)) labels.push([picked ? 100 : a * 5 + (l === 2 ? .8 : 0) + g + p[2] * .5 + Math.log1p(n.count) * .15, p, r, n.key, fit(n.label, V.z > 2.2 ? 28 : 18) + (n.count > 1 ? " ×" + n.count : ""), (a > .3 || picked) && n.what && l === 1 && n.kind !== "d" && !(small && a < .55) ? fit(nodeWhat(n), small ? 18 : 30) : "", picked ? 1 : Math.max(.62, a)]);
+    if (!dir || X.by.has(id)) nodeHits.push([p[0], p[1], l, n, Math.max(14, r + 8)]); words.push([l, n, id, p, r, a, q.a * dimOf(id), picked, fresh]);
   };
-  for (const n of L.sets[2].nodes) if (n.sp) node(2, n); for (const n of L.sets[3].nodes) if (n.sp) node(3, n);
-  if (X) { for (const n of X.mid) if (isFileNode(n.key)) node(1, n);
-    if (!compact) { for (const [n, g] of X.groups) if (n.wp) { const p = n.wp, oa = Math.atan2(p.z, p.x), q = P(p.x + .11 * g * Math.cos(oa), n.wy, p.z + .11 * g * Math.sin(oa)); if (inView(q)) wdraw("ring", layerColOf(1, n.key), q[0], q[1], base * .62, .6 * kl); }
-      for (const q of X.sats) { const p = q.sp; if (!p || !inView(p)) continue; const x = q.x, a = Math.max(satAct(x, t), (hot.get(q.n) || 0) * .6), col = layerColOf(1, x.tool), r = ((x.kind === "cm" ? 1.7 : 1.25) + .5 * a) * (small ? .85 : 1) * zq; if (x.state === "fail") wcross(p[0], p[1], r + .8, col, .95 * kl, 1.2); else wdraw("disc", col, p[0], p[1], r, (.5 + .5 * a) * (.7 + .3 * p[2]) * kl);
-        if (a > .5 || V.z > 3 || (selNode && selNode.key === x.tool)) labels.push([a * 2.5 + (selNode && selNode.key === x.tool ? 6 : 0), p, r, "~" + x.key, (x.kind === "tc" && x.state ? (x.state === "pass" ? "✓ " : "✕ ") : "") + x.label, "", Math.max(.6, a)]); } }
-    for (const n of X.mid) if (!isFileNode(n.key)) node(1, n); }
-  // you: the middle and its small ring
-  const sentAt = [0, 0, 0, 0, 0, 0]; for (const k of T.packets) { const a = t - k.start; if (a >= 0 && a < .5) sentAt[k.node % 6] = 1 - a / .5; }
-  up.forEach((p, i) => wdraw("disc", Y, p[0], p[1], base * .55 * (1 + .5 * sentAt[i]), (.55 + .45 * sentAt[i]) * kl)); if (youLand > .05) wdraw("glow", Y, you[0], you[1], base * 6, youLand * .7); wdraw("disc", Y, you[0], you[1], base * 1.25, kl); wring(you[0], you[1], base * 2.3, Y, (.55 + (T.gateAt != null ? .45 * beat : 0)) * kl);
-  // Claude: its cluster, a glow that deepens with thinking tokens, and the subagents over the zones they work in
-  const mi = S.clusters.findIndex((c) => c.agent === "main"), mc = S.clusters[mi], thinking = !!(S.thinking && t - S.thinking < 600), act = mc ? Math.max(Math.min(1, S.act(mc, t)), thinking ? .3 + .45 * beat : 0) : 0, depth = depthOf(S, t);
-  wdraw("glow", C, cen[0], cen[1], base * (6 + 5 * depth + (bloom ? 4 * bdif : 0)), (.16 + .4 * depth + .25 * act) * kl);
-  if (mc) { const nd = mc.nodes.map((q) => P(q[0], q[1] - .7 + WY.c, q[2])); for (const p of nd) wline(cen, p, C, (.18 + .4 * act) * kl, .8); for (const f of S.flashes) { if (f.a[0] !== "c" || f.b[0] !== "c" || f.a[1] !== mi || f.b[1] !== mi) continue; const lv = flashLevel(t - f.start); if (lv > .03) wline(nd[f.a[2]], nd[f.b[2]], C, .7 * lv * kl, 1); } wflush(); for (const p of nd) wdraw("disc", C, p[0], p[1], base * .6, (.55 + .45 * act) * kl); }
-  for (const p of spire) wdraw("disc", C, p[0], p[1], base * .5, .5 * kl); wdraw("disc", C, cen[0], cen[1], base * 1.5, kl);
-  if (!compact) nodeHits.push([cen[0], cen[1], 0, null, 24, "main"]);
-  const ultra = S.ultra && (S.stoppedAt == null || live.some((q) => q.st.state !== "done" && q.st.state !== "failed")); if (ultra) { wline(cen, coord, C, .3 * kl); wflush(); wdraw("disc", C, coord[0], coord[1], base * 1.1, .9 * kl); wring(coord[0], coord[1], base * 2.2, C, (.35 + .3 * beat) * kl); }
-  const nr = compact ? base * 1.3 : (small ? 6.5 : 7.5) * Math.sqrt(zq);
-  for (const q of ags) { const p = q.sp, st = q.st, run = st.state !== "done" && st.state !== "failed", sel = selAgent === q.id; if (q.old) { wdraw("disc", C, p[0], p[1], base * .8, .45 * kl); if (st.state === "failed") wcross(p[0], p[1], base, INK, .7 * kl); if (!compact) nodeHits.push([p[0], p[1], 0, null, 14, q.id]); continue; }
-    if (run) wdraw("glow", C, p[0], p[1], nr * 2.6, (.25 + (st.state === "working" ? .3 : .12) * beat) * kl); wdraw(run ? "disc" : "ring", C, p[0], p[1], nr * .85, (run ? 1 : .6) * kl); if (sel) wring(p[0], p[1], nr + 4, INK, .9, 1.2);
-    if (st.state === "waiting") wring(p[0], p[1], nr + 2.5, C, (.5 + .5 * beat) * kl); if (st.state === "failed") wcross(p[0], p[1], nr * .7, INK, .95 * kl);
-    if (!compact) { if (st.state !== "failed") { ctx.font = fontOf(Math.round(nr * 1.35), true); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = run ? `rgb(${WEB_BG})` : rgba(INK, .85); ctx.fillText(String(st.n), p[0], p[1] + .5); ctx.textAlign = "left"; } nodeHits.push([p[0], p[1], 0, null, 22, q.id]); } }
-  if (compact) return;
-  // ---- words, in neutral ink on a dark plate; the most important first, never over each other ----
-  const px = small ? 10 : 11, cw = charW(px), boxes = [], hitBox = (x, y, w, h) => boxes.some((b) => x < b[0] + b[2] && x + w > b[0] && y < b[1] + b[3] && y + h > b[1]), smooth = (key, v, rate = 7) => { const w = webCols.get(key), n = w == null ? v : w + (v - w) * Math.min(1, fdt * rate); webCols.set(key, n); return n; };
-  const text = (str, x, y, al, bold, col = INK, plate = true, size = px) => { if (al < .02) return; if (plate) { ctx.fillStyle = rgba(WEB_BG, .78 * Math.min(1, al * 1.4)); ctx.fillRect(x - 2, y - size * .62, str.length * charW(size) + 4, size * 1.24); } ctx.font = fontOf(size, bold); ctx.textBaseline = "middle"; ctx.fillStyle = rgba(col, al); ctx.fillText(str, x, y); };
-  boxes.push(small ? [R.x + W0 - 126, R.y + H0 - 48, 126, 48] : [R.x + W0 - 130, R.y + H0 - 52, 130, 52]); if (!small) boxes.push([R.x, R.y + H0 - 30, 400, 30]);   // the zoom buttons and the key
-  webAgentTags(S, live, { R, small, px, cw, top, s, cx, cy, V, boxes, text, smooth, beat, kl, hot: null });
-  webZoneTags(zs, X, { R, small, px, cw, s, cx, cy, V, P, boxes, text, smooth, kl, S, t });
-  // the layers' names, on a scale at the left edge (they do not turn with the graph)
-  if (!small) for (const [y, name, col] of [[WY.c, "CLAUDE", C], [WY.t, "TOOLS", LAYER_COL.tools], [WY.f, "FILES", LAYER_COL.files], [WY.y, "YOU", Y]]) { const yy = P(0, y, 0)[1]; if (yy < R.y + 10 || yy > R.y + H0 - 8 || hitBox(R.x + 14, yy - 7, 58, 14)) continue; ctx.fillStyle = rgba(col, .9 * kl); ctx.fillRect(R.x + 14, yy - 4, 3, 8); text(name, R.x + 22, yy, .78 * kl, true, col, false, 10); }
+  if (N) {
+    for (const [l, n] of youNodes(S)) if (N.at.has(n.key)) cell(l, n);
+    for (const n of X.mid) if (N.at.has(n.key)) cell(1, n); for (const g of N.groups.values()) if (!g.node) cell(1, { key: g.key, kind: "d", count: g.list.length, lastTs: Math.max(...g.list.map((n) => n.lastTs)), level: 0, lt: 0, label: g.key.slice(2), hist: [] }, g.key);
+    // the parts of what is being used: a command's flags, a search's patterns, a file's functions and tests, a branch's commits
+    if (!mini) for (const q of X.sats) { const x = q.x, sel = selNode && selNode.key === x.tool, a = Math.max(satAct(x, t), sel ? .5 : 0); if (a < .06 || !N.on.has(x.tool) || q.g > 1) continue; const p = pos(x.tool), n = 10, an = (x.slot % n) * 2 * Math.PI / n + (calm ? 0 : now * .12 * q.spin), r = (13 + 6 * q.g) * zq, m = [p[0] + r * Math.cos(an), p[1] + r * Math.sin(an)], col = colOf(x.tool), al = Math.min(1, a * 1.6) * kl; if (x.state === "fail") wcross(m[0], m[1], 2.2, col, al, 1.2); else wdraw("disc", col, m[0], m[1], 1.5, al); }
+  }
+  wdraw("disc", Y, youP[0], youP[1], 7.5 * base * zq, kl); wring(youP[0], youP[1], 12 * base * zq, Y, (.4 + (T.gateAt != null ? .5 * beat : 0)) * kl); if (youLand > .05) wdraw("glow", Y, youP[0], youP[1], 30 * base, youLand * .8);
+  for (const q of old) { const p = oldAt.get(q.id), bad = q.st.state === "failed"; wdraw(bad ? "ring" : "disc", C, p[0], p[1], 2.6 * base * zq, .75 * kl); if (!mini) nodeHits.push([p[0], p[1], 0, null, 9, q.id]); }
+  wdraw("disc", C, cen[0], cen[1], cR, kl); if (!mini) nodeHits.push([cen[0], cen[1], 0, null, 22, "main"]);
+  if (N && ultra) { const p = pos("@o"); wdraw("disc", C, p[0], p[1], 5.5 * base * zq, kl); wring(p[0], p[1], 9 * base * zq, C, (.35 + .3 * beat) * kl); }
+  const nr = 8.6 * base * Math.sqrt(zq);
+  for (const q of live) { const p = pos("@s:" + q.id); if (!p) continue; const st = q.st, run = st.state !== "done" && st.state !== "failed", k = (N.at.get("@s:" + q.id)?.a ?? 1) * kl * dimOf("@s:" + q.id); if (run) wdraw("glow", C, p[0], p[1], nr * 2.7, (.3 + (st.state === "working" ? .35 : .1) * beat) * k); wdraw(run ? "disc" : "ring", C, p[0], p[1], nr, k); if (selAgent === q.id) wring(p[0], p[1], nr + 4, INK, .9, 1.2);
+    if (st.state === "waiting") wring(p[0], p[1], nr + 3, C, (.4 + .5 * beat) * k); if (st.state === "failed") wcross(p[0], p[1], nr * .4, INK, .95 * k);
+    if (!mini) { if (st.state !== "failed") { ctx.font = fontOf(Math.round(nr * 1.25), true); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = run ? `rgba(${WEB_BG},${k})` : rgba(INK, .85 * k); ctx.fillText(String(st.n), p[0], p[1] + .5); ctx.textAlign = "left"; } nodeHits.push([p[0], p[1], 0, null, 22, q.id]); } }
+  if (mini) return;
+  // ---- words, in neutral ink: a name sits on the synapse that leaves its neuron, a file's name behind it ----
+  const px = small ? 10 : 11, cw = charW(px), boxes = [], hitBox = (x, y, w, h) => boxes.some((b) => x < b[0] + b[2] && x + w > b[0] && y < b[1] + b[3] && y + h > b[1]);
+  const text = (str, x, y, al, bold, col = INK, plate = true, size = px) => { if (al < .02) return; if (plate) { ctx.fillStyle = rgba(WEB_BG, .8 * Math.min(1, al * 1.3)); ctx.fillRect(x - 2, y - size * .6, str.length * charW(size) + 4, size * 1.2); } ctx.font = fontOf(size, bold); ctx.textBaseline = "middle"; ctx.fillStyle = rgba(col, al); ctx.fillText(str, x, y); };
+  const col = (k) => P((small ? NET_X.small : NET_X.wide)[k], .5)[0], right = R.x + W - 8;
+  if (!small) for (const [k, name, c] of [["in", "you", Y], ["c", "Claude", C], ...(live.length ? [["s", "subagents", C]] : []), ["t", "tools", TO], ["d", "folders", FI], ["f", "files", FI]]) { const w = name.length * cw, x = k === "in" ? Math.max(R.x + 14, col(k) - 4) : k === "f" ? col(k) - 4 : col(k) - w / 2; if (x < R.x || x + w > right) continue; text(name, x, R.y + 15, .85 * kl, true, c); boxes.push([x - 4, R.y + 7, w + 8, 16]); }
+  boxes.push(small ? [R.x + W - 126, R.y + H - 46, 126, 46] : [R.x + W - 130, R.y + H - 52, 130, 52]); if (!small) boxes.push([R.x, R.y + H - 26, 400, 26]);   // the zoom buttons and the key
+  // the subagents: on a phone in short lines at the top, else on their own axon
+  const act2 = (st) => st.state === "done" || st.state === "failed" ? st.text : `${st.text} · ${clockStr(st.secs)}`;
+  if (small) { const colW = W / 2, n = Math.ceil(live.length / 2); live.forEach((q, i) => { const c = Math.floor(i / n), x = R.x + 8 + c * colW, y = R.y + 11 + (i % n) * 15, st = q.st, al = (st.state === "done" ? .6 : 1) * kl; text(String(st.n).padStart(2), x, y, al, true, C, false); text(AG_MARK[st.state] + " " + fit(act2(st), Math.floor((colW - 22) / cw) - 4), x + 2.6 * cw, y, al, false, INK, false); boxes.push([x, y - 7, colW - 4, 14]); zoneHits.push([x, y - 12, colW - 4, 24, "agent", q.id]); }); }
+  else for (const q of live) { const p = pos("@s:" + q.id); if (!p || !inView(p)) continue; const st = q.st, al = (st.state === "done" ? .8 : 1) * kl * dimOf("@s:" + q.id), x = p[0] + nr + 5, room = Math.max(10, Math.floor((p.axon - 4 - x) / cw)), l1 = st.task || st.kind, two = live.length <= 11; if (two) text(fit(l1, room), x, p[1] - 11, al, false, INK_DIM); text(AG_MARK[st.state] + " " + fit(act2(st), room - 2), x, p[1] + (two ? 11 : -10), al, st.state === "working", INK); boxes.push([x, p[1] - 18, room * cw, 36]); zoneHits.push([x - 4, p[1] - 19, Math.max(60, Math.min(room, act2(st).length + 2) * cw), 38, "agent", q.id]); }
   // Claude and you
-  const fixed = (p, dy, str, al, bold) => { const w = str.length * cw, x = Math.max(R.x + 3, Math.min(R.x + W0 - w - 3, p[0] - w / 2)), y = p[1] + dy; if (hitBox(x, y - 7, w, 14) || y < R.y + 6 || y > R.y + H0 - 6) return; boxes.push([x, y - 7, w, 14]); text(str, x, y, al, bold); };
-  { const since = thinking ? Math.max(0, t - S.thinking) : 0, dy = -(base * 5 + 8), m = mainSt; fixed(ultra ? coord : cen, dy, thinking ? `${thinkVerb(S.thinking, t)}… ${mmss(since)}` : m && m.state === "working" ? `${m.text} · ${clockStr(m.secs)}` : m && m.state === "waiting" ? `${m.text} · ${clockStr(m.secs)}` : "Claude", 1, true); if (ultra) fixed(coord, dy - 14, `ultracode · ${live.filter((q) => q.st.state !== "done" && q.st.state !== "failed").length} running`, .8, false); }
-  { const yd = base * 3.4 + 8, wOn = warnNow && warnNow.sid === current && S !== EMPTY && Date.now() / 1000 - warnNow.at < 12; if (T.gateAt != null && t >= T.gateAt) fixed(you, yd, "waiting on you: approve? " + mmss(t - T.gateAt), .7 + .3 * beat, true); else if (T.waitSince != null && t >= T.waitSince) fixed(you, yd, "your turn · " + sinceStr(t - T.waitSince), .8, false); else fixed(you, yd, "you", .8, true); if (wOn) fixed([you[0], you[1] + 15], yd, "! " + warnNow.text, .9, true); if (snap > 0) fixed([(cen[0] + you[0]) / 2, (cen[1] + you[1]) / 2], 12, "interrupted", snap, true); }
-  labels.sort((a, b) => b[0] - a[0]); const max = Math.round((small ? 6 : 18) * Math.min(4, Math.max(1, V.z))), seen = new Set(); let shown = 0;
-  for (const [, p, r, key, str, extra, al] of labels) { if (shown >= max) break; if (!inView(p, -6)) continue; let m = webLab.get(key); if (!m) webLab.set(key, m = { a: 0, side: 0 });
-    const full = extra ? str + " " + extra : str, w = full.length * cw, h = px + 3, g = r + 5, spots = [[p[0] + g, p[1]], [p[0] - g - w, p[1]], [p[0] - w / 2, p[1] - g - 6], [p[0] - w / 2, p[1] + g + 7]]; let ok = -1;
-    let least = 1e9; for (const i of [m.side, 0, 1, 2, 3]) { const [x, y] = spots[i]; if (x < R.x + 2 || x + w > R.x + W0 - 2 || y < R.y + 7 || y > R.y + H0 - 7 || hitBox(x, y - h / 2, w, h)) continue;
-      let over = i === m.side ? -.5 : 0; if (nodeHits.length < 900) for (const q of nodeHits) if (q[0] > x - 3 && q[0] < x + w + 3 && Math.abs(q[1] - y) < h / 2 + 3) over++; if (over < least) { least = over; ok = i; } if (over < .5) break; }   // the spot that hides the fewest nodes
-    if (ok < 0 || (least > 1.6 && al <= .8)) continue; m.side = ok; const [x, y] = spots[ok]; boxes.push([x, y - h / 2, w, h]); seen.add(key); m.a = Math.min(1, m.a + fdt / LABEL_FADE); m.at = [x - p[0], y - p[1], str, extra, al]; shown++; text(str, x, y, al * m.a * kl, al > .8); if (extra) { text(extra, x + (str.length + 1) * cw, y, .95 * m.a * kl, false, INK_DIM); } }
-  for (const k of webLab.keys()) if (!seen.has(k)) webLab.delete(k);
-  for (const [p, tag, f] of tags.slice(small ? -3 : -6)) { const w = tag.length * cw, x = p[0] + 6, y = p[1] - 9; if (hitBox(x, y - 6, w, 12) || x + w > R.x + W0) continue; boxes.push([x, y - 6, w, 12]); text(tag, x, y, (.35 + .5 * f) * kl, false, INK_DIM); }
-  if (webCols.size > 200) webCols.clear();
-}
-// subagents' tags: number, kind and task, and what it is doing now. On a wide screen in two columns beside the prism, each tied to its node; on a phone two short rows of lines at the top
-const AG_MARK = { working: "▸", thinking: "…", waiting: "○", failed: "✕", done: "✓" };
-function webAgentTags(S, live, o) {
-  const { R, small, px, cw, boxes, text, smooth, s, cx, cy, V, beat, kl } = o; webTagEnd = [0, 0]; if (!live.length) return;
-  const act = (st) => st.state === "done" || st.state === "failed" ? st.text : `${st.text} · ${clockStr(st.secs)}`, al = (st) => (st.state === "done" ? .6 : 1) * kl, chip = (st, x, y) => { const w = Math.max(2, String(st.n).length) * cw + 4; ctx.fillStyle = rgba(LAYER_COL.claude, (st.state === "done" || st.state === "failed" ? .45 : .95) * kl); ctx.fillRect(x, y - px * .62, w, px * 1.24); ctx.font = fontOf(px, true); ctx.textBaseline = "middle"; ctx.fillStyle = `rgb(${WEB_BG})`; ctx.fillText(String(st.n), x + 2 + (String(st.n).length < 2 ? cw / 2 : 0), y); return w; };
-  if (small) { const colW = R.w / 2, n = Math.ceil(live.length / 2); live.forEach((q, i) => { const c = Math.floor(i / n), x = R.x + 4 + c * colW, y = R.y + 9 + (i % n) * 14, st = q.st, w = chip(st, x, y), room = Math.floor((colW - w - 12) / cw) - 2; text(AG_MARK[st.state] + " " + fit(act(st), room), x + w + 4, y, al(st), false, INK, false); boxes.push([x, y - 7, colW - 4, 14]); zoneHits.push([x, y - 12, colW - 4, 24, "agent", q.id]); }); webTagEnd = [R.y + n * 14 + 6, R.y + n * 14 + 6]; return; }
-  const wide = live.length <= 6, lh = wide ? 52 : 17, edge = Math.min(s * Math.max(1, V.z) * 1.02 + 16, R.w / 2 - 150), cols = [live.filter((q) => (q.side ?? (q.side = q.sp[0] < cx ? 0 : 1)) === 0), live.filter((q) => q.side === 1)];
-  for (const q of live) if (Math.abs(q.sp[0] - cx) > s * .12) q.side = q.sp[0] < cx ? 0 : 1;
-  cols.forEach((list, side) => { list.sort((a, b) => a.sp[1] - b.sp[1] || a.st.n - b.st.n); const maxW = R.w / 2 - edge - 12, room = Math.max(12, Math.floor(maxW / cw) - 6); let y = R.y + 18; webTagEnd[side] = list.length ? y + (list.length - 1) * lh + (wide ? 36 : 8) : 0;
-    list.forEach((q) => { const st = q.st, l1 = wide ? fit(st.task || st.kind, room) : "", l2 = AG_MARK[st.state] + " " + fit(act(st), room), w = (Math.max(l1.length, l2.length) + 4) * cw, yy = smooth("ag:" + q.id, y), x = side ? cx + edge : cx - edge - w, n = q.sp; y += lh;
-      const w0 = chip(st, x, yy); if (wide) { text(l1, x + w0 + 5, yy, al(st), true, INK, false); text(l2, x + w0 + 5, yy + 14, al(st), false, INK, false); if (st.task) text(fit(st.kind, room), x + w0 + 5, yy + 28, .85 * kl, false, INK_DIM, false); } else text(l2, x + w0 + 5, yy, al(st), false, INK, false);
-      const jx = side ? x - 5 : x + w + 3; ctx.strokeStyle = rgba(LAYER_COL.claude, .22 * kl); ctx.lineWidth = .8; ctx.beginPath(); ctx.moveTo(jx, yy); ctx.lineTo(n[0] + (side ? 9 : -9), n[1]); ctx.stroke();
-      boxes.push([x - 2, yy - 8, w + 4, wide ? 44 : 16]); zoneHits.push([x - 4, yy - (wide ? 10 : 8), w + 8, wide ? 48 : 17, "agent", q.id]); }); });
-}
-// a zone's name stands outside the prism, level with its slice and tied to its edge, so it stays readable while the prism turns and covers no node
-function webZoneTags(zs, X, o) {
-  const { R, small, px, cw, s, cx, V, P, boxes, text, smooth, kl, S, t } = o; if (!zs.length) return; const edge = Math.min(s * V.z * 1.02 + (small ? 4 : 18), R.w / 2 - (small ? 50 : 96)), lh = small ? 30 : 36, cols = [[], []], near = V.z > 1.25 || Math.hypot(V.x, V.y) > s * .3;   // zoomed in, a name sits on its own slice instead, kept inside the view
-  for (const z of zs) { const r = hexR(z.z.c), a = P(r * Math.cos(z.z.c), WY.f, r * Math.sin(z.z.c)), k = "zs:" + z.id; let sd = webCols.get(k); if (sd == null || Math.abs(a[0] - cx) > s * .14) { sd = a[0] < cx ? 0 : 1; webCols.set(k, sd); } z.a = a; z.side = sd; if (near) z.at = P(r * .98 * Math.cos(z.z.c), WY.f, r * .98 * Math.sin(z.z.c)); cols[sd].push(z); }
-  cols.forEach((list, side) => { list.sort((a, b) => a.a[1] - b.a[1]); const lo = Math.max(R.y + 14, (webTagEnd[side] || 0) + 14), hi = R.y + R.h - (small ? (side ? 82 : 24) : 72), ys = list.map((z) => Math.max(lo, Math.min(hi, z.a[1])));
-    for (let i = 1; i < ys.length; i++) ys[i] = Math.max(ys[i], ys[i - 1] + lh); if (ys.length && ys[ys.length - 1] > hi) { ys[ys.length - 1] = hi; for (let i = ys.length - 2; i >= 0; i--) ys[i] = Math.min(ys[i], ys[i + 1] - lh); }
-    list.forEach((z, i) => { if (near && (z.at[0] < R.x - s * .9 || z.at[0] > R.x + R.w + s * .9 || z.at[1] < R.y - s * .9 || z.at[1] > R.y + R.h + s * .9)) return; const c = X.zones[z.i], n = c.files + c.tools, act = z.nw.act, name = (small && z.id === "run" ? "Run" : z.name).toUpperCase(), l2 = z.nw.run ? `${z.nw.run} ${small ? "now" : "running"}` : act > .3 ? "just now" : small ? String(n) : `${n} node${n === 1 ? "" : "s"}`, w = Math.max(name.length, l2.length) * cw, on = Math.max(act, z.sel ? 1 : 0); let ty = ys[i], tx = side ? cx + edge : cx - edge - w; if (near) { tx = Math.max(R.x + (small ? 6 : 84), Math.min(R.x + R.w - w - 12, z.at[0] - w / 2)); ty = Math.max(R.y + 14, Math.min(hi, z.at[1])); for (let k = 0; k < 5 && boxes.some((b) => tx < b[0] + b[2] && tx + w > b[0] && ty - 8 < b[1] + b[3] && ty + 22 > b[1]); k++) ty = ty + 34 > hi ? R.y + 14 : ty + 34; }
-      const yy = smooth("zy:" + z.id, ty, near ? 12 : 5), x = smooth("zx:" + z.id, tx, near ? 12 : 6);
-      if (!near) { ctx.strokeStyle = rgba(INK, (.13 + .4 * on) * kl); ctx.lineWidth = .8; ctx.beginPath(); ctx.moveTo(side ? x - 4 : x + w + 4, yy); ctx.lineTo(z.a[0], z.a[1]); ctx.stroke(); ctx.fillStyle = rgba(INK, (.3 + .6 * on) * kl); ctx.fillRect(z.a[0] - 1.5, z.a[1] - 1.5, 3, 3); }
-      text(name, side ? x : x + w - name.length * cw, yy, (.66 + .34 * on) * kl, true); text(l2, side ? x : x + w - l2.length * cw, yy + 13, (z.nw.run ? 1 : .8) * kl, z.nw.run > 0, z.nw.run ? INK : INK_DIM);
-      boxes.push([x - 3, yy - 8, w + 6, 30]); const hw = Math.max(w + 12, 44); zoneHits.push([side ? x - 6 : x + w + 6 - hw, yy - 13, hw, 38, "zone", z.id]); }); });
+  const fixed = (p, dy, str, al, bold, c = INK) => { const w = str.length * cw, x = LIMIT(p[0] - w / 2, R.x + 6, right - w), y = p[1] + dy; if (hitBox(x, y - 7, w, 14) || y < R.y + 6 || y > R.y + H - 6) return; boxes.push([x, y - 7, w, 14]); text(str, x, y, al, bold, c); };
+  { const m = mainSt, say = thinking ? `${thinkVerb(S.thinking, t)}… ${mmss(Math.max(0, t - S.thinking))}` : m && (m.state === "working" || m.state === "waiting") ? `${m.text} · ${clockStr(m.secs)}` : "Claude", dy = -(cR * 3.3 + 6); fixed(cen, dy, fit(say, small ? 20 : live.length ? 22 : 34), 1, true); if (ultra) fixed(cen, dy - 15, `ultracode · ${live.filter((q) => q.st.state !== "done" && q.st.state !== "failed").length} running`, .8, false); if (old.length) fixed(cen, cR * 3.3 + 6, `${old.length} done`, .6, false, INK_DIM); }
+  { const yd = 12 * base * zq + 12, wOn = warnNow && warnNow.sid === current && S !== EMPTY && Date.now() / 1000 - warnNow.at < 12; if (T.gateAt != null && t >= T.gateAt) fixed(youP, yd, "waiting on you: approve? " + mmss(t - T.gateAt), .7 + .3 * beat, true); else if (T.waitSince != null && t >= T.waitSince) fixed(youP, yd, "your turn · " + sinceStr(t - T.waitSince), .85, false); else fixed(youP, yd, "you", .85, true); if (wOn) fixed([youP[0], youP[1] + 16], yd, "! " + warnNow.text, .95, true); if (snap > 0) fixed([(cen[0] + youP[0]) / 2, (cen[1] + youP[1]) / 2], 14, "interrupted", snap, true); }
+  // the zones, over the tools that belong to them
+  if (N) for (const z of N.zones) { const id = "@z:" + z.id, p = pos(id), q = N.at.get(id); if (!p || !inView(p)) continue; const nw = zoneNow(S, X, z.i, t), name = small && z.id === "run" ? "Run" : ZONES[z.i][1], extra = nw.run ? ` ${nw.run} running` : "", on = Math.max(nw.act, selZone === z.id ? 1 : 0), x = p[0] - 4, y = p[1] + 4, w = (name.length + (small ? 0 : extra.length)) * cw; text(name, x, y, (.6 + .4 * on) * kl * q.a * dimOf(id), true, INK); if (extra && !small) text(extra, x + name.length * cw, y, .9 * kl * q.a, false, INK, false); boxes.push([x - 2, y - 7, w + 4, 14]); zoneHits.push([x - 6, y - 11, Math.max(w + 12, 44), 22, "zone", z.id]); }
+  words.sort((a, b) => (b[7] ? 9 : b[5]) - (a[7] ? 9 : a[5]));
+  for (const [l, n, id, p, r, a, qa, picked, fresh] of words) {
+    const dir = n.kind === "d", file = l === 1 && isFileNode(id) && !dir, al = (picked ? 1 : Math.min(1, .5 + .28 * fresh + a * .6)) * qa * kl, bad = l === 1 && n.scar && t - n.scar[0] < 90 && n.scar[0] >= n.lastTs - 30, name = (bad ? "✕ " : "") + (l > 1 ? n.label : dir ? N.names.get(id) || n.label : n.label.replace(/^\$ /, ""));
+    if (file) { const x = p[0] + r + 7, room = Math.floor((right - x) / cw); if (room < 4) continue; const s = fit(name, room); if (hitBox(x, p[1] - 6, s.length * cw, 12)) continue; text(s, x, p[1], al, a > .5 || picked, INK, false); const ex = a > .3 || picked ? nodeWhat(n) : n.count > 1 ? "×" + n.count : ""; if (ex && room - s.length > 3) text(fit(ex, room - s.length - 1), x + (s.length + 1) * cw, p[1], .8 * al, false, INK_DIM, false); boxes.push([x, p[1] - 6, s.length * cw, 12]); continue; }
+    if (l > 1 && !((small ? n.state === "waiting" || n.state === "open" : openYou(n)) || a > .25 || picked || V.z > 1.5)) continue; if (small && dir && a < .3 && !picked && V.z < 1.5) continue;
+    const room = l > 1 ? (small ? 14 : 20) : dir ? Math.max(6, Math.floor((col("f") - p[0] - 14) / cw)) : Math.max(small ? 5 : 8, Math.floor((col("d") - p[0] - (small ? 14 : 32)) / cw)), s = dir && name.length > room ? ((e) => e.length + 1 < room ? "…" + name.slice(1 - room) : fit(e, room))(name.split("/").slice(-2).join("/")) : fit(name, room), ex = !dir && l === 1 && a > .4 && !small ? nodeWhat(n) : "", x = dir ? p[0] - s.length * cw / 2 : p[0] + r + 5, w = s.length * cw, y = dir ? p[1] - r - 9 + (hitBox(x, p[1] - r - 15, w, 12) ? 2 * r + 18 : 0) : p[1]; if (hitBox(x, y - 6, w, 12)) continue; boxes.push([x, y - 6, w, 12]); text(s, x, y, al, a > .5 || picked); if (ex && room - s.length > 5) text(fit(ex, room - s.length - 1), x + w + cw, y, .8 * al, false, INK_DIM);
+  }
+  if (N && near === null) for (const [n, q, x] of [[N.hidF, N.last, "f"], [N.hidT, N.lastT, "t"]]) if (n > 0 && q) { const p = P(q[0], q[1]), s = `${n} more`; hitBox(p[0] + 10, p[1] + 18, s.length * cw, 12) || text(s, p[0] + 10, p[1] + 24, .7 * kl, false, INK_DIM); }   // said, not hidden: the quieter ones come out when you zoom in, search or pick their folder
 }
 // which look is on: the zones (default) or classic
 const stepAny = (S, t) => webOn ? stepZones(S, t) : stepNodes(S, t), drawAny = (S, R, o) => webOn ? drawWeb(S, R, o) : drawPrism(S, R, o);
@@ -2944,7 +2863,7 @@ function frame() {
   $("thought").hidden = fleetOn;
   if (fleetOn) { signalDOM(BLANK_SIG, 0); nodeCard(); return drawFleet(W, H, wall); }
   $("rp").hidden = fleetOn || diffOn;
-  const S = state, t = Date.now() / 1000 - LAG, angle = (webOn ? (calmMotion.matches ? 0 : wall / 1000 * WEB_SPIN) : wall / 1000 * .175) + dragA, aspect = W / H;
+  const S = state, t = Date.now() / 1000 - LAG, angle = wall / 1000 * .175 + dragA, aspect = W / H;
   { const sess = rp && !diffOn ? sessions.get(current) : null;
     if (sess) {   // replaying the past: the prism is built from the events up to that moment
       if (rp.sid !== current) { rp.sid = current; rp.phys = new Map(); rp.built = -1; }
@@ -3344,11 +3263,11 @@ function start() {
   cv.style.touchAction = "none";
   cv.addEventListener("pointerdown", (e) => { fingers.set(e.pointerId, [e.clientX, e.clientY]);
     if (fingers.size === 2 && !fleetOn) { const [a, b] = [...fingers.values()]; drag = null; viewTo = null; pinch = { d: Math.max(10, Math.hypot(a[0] - b[0], a[1] - b[1])), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, v: view }; return; }
-    if (fingers.size === 1) drag = { x: e.clientX, y: e.clientY, a: dragA, t: dragT, moved: false, pan: (e.shiftKey || e.button === 1) && !fleetOn ? view : null }; });
+    if (fingers.size === 1) drag = { x: e.clientX, y: e.clientY, a: dragA, t: dragT, moved: false, pan: (webOn || e.shiftKey || e.button === 1) && !fleetOn ? view : null }; });
   addEventListener("pointermove", (e) => { if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
     if (pinch && fingers.size >= 2) { const [a, b] = [...fingers.values()], r = cv.getBoundingClientRect(), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, B = webBox, v = zoomAt(pinch.v, B.cx, B.cy, pinch.x - r.left, pinch.y - r.top, Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d, B.hw, B.hh); view = zoomClamp({ z: v.z, x: v.x + mx - pinch.x, y: v.y + my - pinch.y }, B.hw, B.hh); return; }
     if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true; if (!drag.moved) return;
-    if (drag.pan) { viewTo = null; view = zoomClamp({ z: view.z, x: drag.pan.x + dx, y: drag.pan.y + dy }, webBox.hw, webBox.hh); } else { dragA = drag.a + dx * .008; dragT = drag.t - dy * .008; if (webOn) dragT = Math.max(.06 - WEB_TILT, Math.min(1.5 - WEB_TILT, dragT)); } });
+    if (drag.pan) { viewTo = null; view = zoomClamp({ z: view.z, x: drag.pan.x + dx, y: drag.pan.y + dy }, webBox.hw, webBox.hh); } else { dragA = drag.a + dx * .008; dragT = drag.t - dy * .008; } });
   const lift = (e) => { fingers.delete(e.pointerId); if (pinch) { dragEnd = Date.now(); if (fingers.size < 2) pinch = null; } if (drag && drag.moved) dragEnd = Date.now(); drag = null; };
   addEventListener("pointerup", lift); addEventListener("pointercancel", lift);
   // zoom: wheel and trackpad around the pointer (in the classic look only with ctrl or a pinch, so the page still scrolls), buttons, keys, double tap
