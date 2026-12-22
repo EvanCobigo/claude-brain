@@ -27,13 +27,13 @@ const jobs = (s) => s.men.reduce((k, w) => k + w.q.length + !!w.job, 0);
 
 test("rooms open and close by id, and Claude's hall still opens on its own", () => {
   show("s"); run(2); assert.equal(C.roomOpen(), null); assert.equal(C.openRoom("nowhere"), false);
-  for (const id of IDS) { assert.equal(C.openRoom(id), true); assert.equal(C.roomOpen(), id); run(60); assert.equal(C.inside, 1); const d = C.DIST[id], [x, y] = C.proj(d.u, d.v); assert.ok(Math.abs(x - C.P.bx) < 2 && Math.abs(y - C.P.by) < C.P.ah * .2, "in the middle"); }
+  for (const id of IDS) { assert.equal(C.openRoom(id), true); assert.equal(C.roomOpen(), id); run(60); assert.equal(C.inside, 1); const d = C.ROOMS.get(id), [x, y] = C.proj(d.u, d.v); assert.ok(Math.abs(x - C.P.bx) < 2 && Math.abs(y - C.P.by) < C.P.ah * .2, "in the middle"); }
   C.goInside(true); run(60); assert.equal(C.roomOpen(), null); assert.equal(C.room, null); assert.equal(C.inside, 1);
   C.openRoom(IDS[0]); run(60); C.closeRoom(); assert.equal(C.roomOpen(), null); run(120); assert.equal(C.inside, 0); assert.equal(C.room, null); assert.ok(Math.abs(C.cam.px) < 1 && Math.abs(C.cam.zoom - 1) < .01);
 });
-test("zooming in on a district opens its room, zooming out leaves it; the chip still opens the hall; empty board stops the zoom", () => {
+test("zooming in on a room opens it, zooming out leaves it; the chip still opens the hall; empty board stops the zoom", () => {
   for (const id of IDS) {
-    C.goInside(false); run(120); const d = C.DIST[id]; for (let i = 0; i < 40 && !C.roomOpen(); i++) { C.zoomAt(1.2, ...C.proj(d.u, d.v)); run(6); } assert.equal(C.roomOpen(), id);
+    C.goInside(false); run(120); const d = C.ROOMS.get(id); for (let i = 0; i < 40 && !C.roomOpen(); i++) { C.zoomAt(1.2, ...C.proj(d.u, d.v)); run(6); } assert.equal(C.roomOpen(), id);
     for (let i = 0; i < 30; i++) { C.zoomAt(.85); run(3); } run(60); assert.equal(C.roomOpen(), null); assert.equal(C.room, null);
   }
   C.goInside(false); run(120); for (let i = 0; i < 15; i++) C.zoomAt(1.2); run(60); assert.equal(C.room, null); assert.equal(C.inside, 1); C.goInside(false); run(120);
@@ -53,8 +53,9 @@ test("jobs come from events only, and queues stay short however fast events come
   show("s"); for (const id of IDS) { C.openRoom(id); run(20); for (let i = 0; i < 150; i++) WORK[id](i)({}); const s = C.M.ext.rooms[id]; run(1); for (const w of s.men) assert.ok(w.q.length <= 3, id); assert.ok(s.calls.length <= 40); assert.ok(s.lane.length <= 10 && s.bits.length <= 90); }
   assert.ok(C.M.ext.rooms.open.size <= 80); assert.deepEqual(errors, []);
 });
-test("a closed room does nothing but note its calls", () => {
-  C.goInside(false); run(120); show("closed"); WORK.shell(0); run(20); const s = C.M.ext.rooms.shell; assert.equal(s.men, null); assert.equal(s.calls.length, 1); assert.equal(s.calls[0].done, 0);
+test("a room that nobody can see does nothing but note its calls; its model on the board works", () => {
+  C.goInside(false); run(120); show("closed"); C.openRoom("web"); run(60); show("closed2"); WORK.shell(0); run(20); const s = C.M.ext.rooms.shell; assert.equal(s.men, null); assert.equal(s.calls.length, 1); assert.equal(s.calls[0].done, 0);
+  C.goInside(false); run(200); assert.ok(s.men?.length, "at work on the board");
 });
 test("switching the session while a room is open shows the other session's room", () => {
   C.openRoom("shell"); run(60); const a = C.M.ext.rooms.shell; ev({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "make" }, tool_use_id: "q" }, "other"); assert.equal(a.calls.length, 1);

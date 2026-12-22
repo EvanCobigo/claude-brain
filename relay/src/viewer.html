@@ -449,12 +449,13 @@ const IS_PHONE = (() => { const f = globalThis.__CB_PHONE; if (f !== undefined) 
 const HOP_DELAY = .1;        // seconds a light waits at every node on its way (the one tunable for the pause)
 const HOP_TRAVEL = .5;       // seconds a light takes to cross one hop
 const MAX_SATS = 40;          // satellites one parent shows; the rest are counted as "+N"
-const CAP_KIND = IS_PHONE ? 1200 : 3000;   // no "+N" nodes and no cap in practice: this is only a ceiling so the physics stays smooth
+const DETAIL = (() => { try { return ["low", "medium", "high"].indexOf(localStorage.getItem("cbDetail")); } catch { return -1; } })(); // the detail level chosen on this device in the chip view's settings; -1: automatic, the ceilings as they always were
+const CAP_KIND = DETAIL < 0 ? (IS_PHONE ? 1200 : 3000) : (IS_PHONE ? [250, 600, 1200] : [500, 1500, 3000])[DETAIL];   // no "+N" nodes and no cap in practice: this is only a ceiling so the physics stays smooth
 //   // tools and files each hold this many nodes before folding into "+N"
 const YOU_CAPS = { todo: 30, prompt: 20, appr: 20, ask: 10, pr: 10 };
 const youCap = () => 1000;
 const isFileNode = (k) => /^(f|d|pk|u|bo):/.test(String(k));   // everything on the files plane: files, folder hubs, packages, web pages, build outputs
-const CAP_AUX = 3000;   // folder hubs, packages, web pages and build outputs each hold this many before folding into "+N"
+const CAP_AUX = CAP_KIND < 1200 ? CAP_KIND : 3000;   // folder hubs, packages, web pages and build outputs each hold this many before folding into "+N"
 const PKG_RGB = [190, 150, 255], PAGE_RGB = [130, 175, 215], BUILD_RGB = [190, 165, 130];   // packages violet squares, web pages blue-grey rings (flash cyan), build outputs faint tan
 const TOOL_RGB = [255, 176, 60], FILE_RGB = [178, 128, 255];   // tools: warm, files: cool (the legend uses the same)
 const HUB_RGB = [212, 180, 255];   // a folder hub: the same size as every node, a paler blue; its files surround it, slightly below
@@ -2133,7 +2134,7 @@ const difficultyOf = (S, t) => { const th = S.thinking && t - S.thinking < 600 ?
 let bloomOn = localStorage.getItem("cbBloom") === "1";
 // bloom: a soft glow drawn from a small cached sprite per colour (no gradient built per node per frame), and only for the
 // brightest BLOOM_MAX nodes of a frame, so it stays smooth on a phone
-const BLOOM_MAX = IS_PHONE ? 28 : 120, bloomSprites = new Map();
+const BLOOM_MAX = (IS_PHONE ? [10, 20, 28, 28] : [30, 80, 120, 120])[DETAIL < 0 ? 3 : DETAIL], bloomSprites = new Map();
 function bloomSprite(col) {
   const q = col.map((x) => Math.min(255, Math.round(x / 16) * 16)), k = q.join(","); let c = bloomSprites.get(k); if (c) return c;
   c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
