@@ -2669,8 +2669,8 @@ let openAgentRoom = () => false; // (agent id) -> true when its room opened; the
 // stand-in until the rooms slot is merged: delete this one block then (it does nothing once ROOMS exists)
 if (typeof ROOMS === "undefined") {
   let at = null, last = null, k = 0; const g = globalThis; g.ROOMS = new Map();
-  g.roomOpen = () => at; g.closeRoom = () => { at = null; card(null); }; g.openRoom = (id) => { if (!g.ROOMS.has(id)) return false; card(null); at = last = id; return true; };
-  MODS.push({ id: "rooms-stand-in", over: (dt, wall) => { k = clamp(k + (at ? dt : -dt) * (calm ? 99 : 2.5), 0, 1); const r = g.ROOMS.get(last); if (!r || k <= 0) return; r.step(dt, wall); r.draw(k, dt, wall); } });
+  g.roomOpen = () => at; g.closeRoom = () => { at = null; $("cam").style.display = ""; card(null); }; g.openRoom = (id) => { if (!g.ROOMS.has(id)) return false; card(null); $("cam").style.display = "none"; at = last = id; return true; };
+  MODS.push({ id: "rooms-stand-in", over: (dt, wall) => { k = clamp(k + (at ? dt : -dt) * (calm ? 99 : 2.5), 0, 1); const r = g.ROOMS.get(last); if (!r || k <= 0) return; r.step(dt, wall); r.draw(k, dt, wall); tags = []; } });
   cv.addEventListener("pointerup", (ev) => { if (!at || moved) return; ev.stopImmediatePropagation(); letGo(ev); card(g.ROOMS.get(at)?.pick(ev.clientX, ev.clientY), ev.clientX, ev.clientY); }, true);
   addEventListener("keydown", (ev) => { if (at && ev.key === "Escape") { ev.stopImmediatePropagation(); picked ? card(null) : g.closeRoom(); } }, true);
 }
@@ -2678,20 +2678,20 @@ if (typeof ROOMS === "undefined") {
 { // A small workshop inside every subagent's chip, drawn from what that agent's own events say and nothing else. The bookkeeping (event) runs for
   // every agent and is a few counters; the worker, the machines and the wall only exist for the one room that is open (vu).
   // Room coordinates: a from -1 (left) to 1, b from -D (the wall with the writing) to D (the open front), c the height.
-  const D = .62, STRIP = .53, TILTS = [.6, .52, .44, .36, .28], STEPS = 8, KEEP = 60, WAITS = "#ffd071", PASS = "#7dff9a", BODY = "#1c3468", STEEL = "#27437f", INK = "#040a1a", MONO = "ui-monospace,monospace";
+  const D = .62, STRIP = .53, TILTS = [.6, .52, .44, .36, .28], STEPS = 8, KEEP = 60, WAITS = "#ffd071", PASS = "#7dff9a", BODY = "#1c3468", STEEL = "#27437f", MONO = "ui-monospace,monospace";
   // stations: the middle, where the worker stands, what it looks at, how it works there, colour, and the words for it
   const ST = {
     term: { at: [-.74, -.5], spot: [-.74, -.3], look: [0, -1], pose: "lever", col: COL.shell, name: "TERMINAL", h: "terminal", back: true },
-    board: { at: [-.34, -.6], spot: [-.34, -.4], look: [0, -1], pose: "write", col: GLOW, name: "THINKING", h: "thinking board", back: true },
+    board: { at: [-.34, -.6], spot: [-.34, -.4], look: [0, -1], pose: "reach", col: GLOW, name: "THINKING", h: "thinking board", back: true },
     search: { at: [.06, -.53], spot: [.06, -.34], look: [0, -1], pose: "look", col: COL.search, name: "SEARCH", h: "search shelf", back: true },
     door: { at: [.56, -.62], spot: [.3, -.36], look: [1, -.6], pose: "idle", col: COL.agent, name: "ITS AGENTS", h: "door to its own agents", back: true },
-    read: { at: [-.36, .4], spot: [-.36, .23], look: [0, 1], pose: "read", col: COL.read, name: "READING", h: "reading desk" },
-    edit: { at: [.06, .4], spot: [.06, .23], look: [0, 1], pose: "hammer", col: COL.write, name: "EDITING", h: "editing bench" },
-    test: { at: [.46, .4], spot: [.46, .23], look: [0, 1], pose: "type", col: PASS, name: "TESTS", h: "test bench" },
-    web: { at: [.84, .34], spot: [.7, .14], look: [.6, .8], pose: "type", col: COL.web, name: "WEB", h: "web dish" },
-    rack: { at: [-.92, .4], spot: [-.74, .4], look: [-1, 0], pose: "plug", col: COL.mcp, name: "TOOLS", h: "tool rack" },
+    read: { at: [-.36, .35], spot: [-.36, .19], look: [0, 1], pose: "read", col: COL.read, name: "READING", h: "reading desk" },
+    edit: { at: [.06, .35], spot: [.06, .19], look: [0, 1], pose: "hammer", col: COL.write, name: "EDITING", h: "editing bench" },
+    test: { at: [.46, .35], spot: [.46, .19], look: [0, 1], pose: "type", col: PASS, name: "TESTS", h: "test bench" },
+    web: { at: [.86, .32], spot: [.72, .14], look: [.6, .8], pose: "type", col: COL.web, name: "WEB", h: "web dish" },
+    rack: { at: [-.92, .3], spot: [-.74, .3], look: [-1, 0], pose: "plug", col: COL.mcp, name: "TOOLS", h: "tool rack" },
   };
-  const SIGN = [.2, -.06], WAITAT = [.04, -.06], TUBE = [-.94, 0], TUBEAT = [-.8, 0], STOOL = [-.62, -.02], LAMP = [.92, -.42];
+  const SIGN = [-.04, -.05], WAITAT = [.2, -.06], TUBE = [-.94, 0], TUBEAT = [-.8, 0], STOOL = [-.62, -.02], LAMP = [.92, -.42];
 
   // ---------- what the events say, kept per session
   const state = () => ({ ag: new Map(), spawn: new Map(), seen: new Set(), early: new Map(), n: 0, ver: 0 });
@@ -2700,10 +2700,10 @@ if (typeof ROOMS === "undefined") {
   function tell(e, root) {
     const t = String(e.tool_name || "tool"), i = e.tool_input || {}, list = targets(e, root), files = list.filter((x) => x.d === "files").map((x) => x.key), r = (st, doing, did, what, path) => ({ st, doing, did, what: oneLine(what, 160), path: !!path, files });
     if (FILE_TOOLS[t]) { const p = rel(root, i.file_path || i.notebook_path || "") || "a file"; return FILE_TOOLS[t] === "read" ? r("read", "reading", "read", p, true) : t === "Write" ? r("edit", "writing", "wrote", p, true) : r("edit", "editing", "edited", p, true); }
-    if (t === "Bash") { const c = oneLine(i.command, 160) || "a command"; return TESTCMD.test(String(i.command || "")) ? r("test", "testing", "tested", c) : GREP_CMD.test(String(i.command || "")) ? r("search", "searching", "searched", c) : r("term", "running", "ran", c); }
+    if (t === "Bash") { const c = oneLine(i.command, 160) || "a command"; return TESTCMD.test(String(i.command || "")) ? r("test", "running tests", "ran", c) : GREP_CMD.test(String(i.command || "")) ? r("search", "searching", "searched", c) : r("term", "running", "ran", c); }
     if (/^(Grep|Glob|LS|ToolSearch)$/.test(t)) return r("search", "searching for", "searched for", i.pattern || i.query || i.path || t);
     if (t === "WebFetch") return r("web", "fetching", "fetched", list[0]?.label || "a page"); if (t === "WebSearch") return r("web", "searching the web for", "searched the web for", i.query || "something");
-    if (t === "Task" || t === "Agent") return r("door", "waiting for its agent", "sent out an agent", i.description || i.subagent_type || "agent");
+    if (t === "Task" || t === "Agent") return r("door", "waiting for its agent", "sent out:", i.description || i.subagent_type || "agent");
     if (YOU_TOOLS.has(t)) return t === "AskUserQuestion" ? r("board", "asking you", "asked you", "a question") : r("board", "planning", "planned", /Plan/.test(t) ? "its plan" : "its to-do list");
     if (t === "Skill") return r("rack", "using skill", "used skill", i.skill || i.command || ""); if (t.startsWith("mcp__")) { const [, srv, fn] = t.split("__"); return r("rack", "using", "used", `${srv} · ${fn || ""}`); }
     if (/^(BashOutput|KillShell|KillBash|TaskOutput|TaskStop|Monitor)$/.test(t)) return r("term", "checking", "checked", "a background command");
@@ -2724,7 +2724,7 @@ if (typeof ROOMS === "undefined") {
     return a;
   }
   const finish = (a, how, ts, err) => { a.end = how; a.ended = a.ended ?? ts; a.think = null; a.wait = null; if (err) a.err = err; for (const c of a.open.values()) c.end = ts; a.open.clear(); };
-  const plainErr = (e) => { const s = String(e.error || (typeof e.tool_response === "string" ? e.tool_response : e.tool_response?.error || e.tool_response?.stderr) || "").replace(/<[^>]+>/g, "").trim(); return oneLine(s.split("\n").find((l) => l.trim()) || "", 90); };
+  const plainErr = (e) => { const s = String(e.error || (typeof e.tool_response === "string" ? e.tool_response : e.tool_response?.error || e.tool_response?.stderr) || "").replace(/<[^>]+>/g, "").trim(); const l = s.split("\n").filter((x) => x.trim()); return oneLine((/^(Error: )?Exit code \d+$/i.test(l[0] || "") && l[1]) || l[0], 90); };
   function event(e, ts, live, cx) {
     const S = M.ext.agentrooms, k = e.hook_event_name; if (!S) return; const id = cx?.sub ? String(cx.ag) : null, spawns = e.tool_name === "Agent" || e.tool_name === "Task";
     if (k === "Usage") { // the same sum and price table as the page's own counter
@@ -2782,7 +2782,7 @@ if (typeof ROOMS === "undefined") {
   const timer = (s) => (s = Math.max(0, Math.floor(s)), s < 3600 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}m`);
 
   // ---------- the writing on the wall: a list of text boxes that never overlap, for a wall of W x H pixels
-  const wide1 = (ch) => (ch.codePointAt(0) > 0x10ff ? 2 : 1), len = (s) => { let n = 0; for (const ch of s) n += wide1(ch); return n; }; // Asian letters and pictures are two columns wide
+  const wide1 = (ch) => { const c = ch.codePointAt(0); return c > 0x2e7f || (c > 0x10ff && c < 0x1200) ? 2 : 1; }, len = (s) => { let n = 0; for (const ch of s) n += wide1(ch); return n; }; // Asian letters and pictures are two columns wide
   function clip(s, n, left) { if (len(s) <= n) return s; const c = left ? [...s].reverse() : [...s]; let w = 1, o = []; for (const ch of c) { if (w + wide1(ch) > n) break; w += wide1(ch); o.push(ch); } return n < 1 ? "" : left ? "…" + o.reverse().join("") : o.join("").trimEnd() + "…"; }
   function wrap(s, n, lines, path) { // words onto lines; a longer word is cut; what doesn't fit ends in …
     s = String(s || "").replace(/\s+/g, " ").trim(); if (n < 2 || lines < 1) return []; if (path && len(s) > n * lines) s = clip(s, n * lines, true); const out = []; let cur = "";
@@ -2792,26 +2792,26 @@ if (typeof ROOMS === "undefined") {
   const fontOf = (W) => clamp(W / (W >= 560 ? 54 : 29), 10.5, 16), LH = 1.34;
   function plan(S, a, W, H, wall, cw = .602) {
     const F = fontOf(W), lh = F * LH, pad = F * .8, two = W >= 560, now1 = nowOf(S, a, wall), out = [], hot = "#e8f3ff", dim = "#7f9fd0", faint = "#5877a8";
-    const t = (x, y, s, col, f = F, right = 0, b = 0) => { if (!s) return 0; const w = len(s) * f * cw; out.push({ k: "t", x: right ? x - w : x, y, w, h: f * 1.12, s, col, f, b }); return w; }, r = (x, y, w, h, fill, edge) => out.push({ k: "r", x, y, w, h, fill, edge }), cols = (w, f = F) => Math.floor(w / (f * cw) + 1e-6);
+    const t = (x, y, s, col, f = F, b = 0) => { if (!s) return 0; const w = len(s) * f * cw; out.push({ k: "t", x, y, w, h: f * 1.12, s, col, f, b }); return w; }, r = (x, y, w, h, fill, edge) => out.push({ k: "r", x, y, w, h, fill, edge }), cols = (w, f = F) => Math.floor(w / (f * cw) + 1e-6);
     const cw1 = two ? W * .5 - pad * 1.5 : W - pad * 2, x = pad; let y = pad * .75; const bottom = H - pad * .6;
     // its number and kind, and who sent it
-    const big = F * 1.3, from = `from ${nameOf(S, a.by)}`, fw = len(from) * F * cw, head = clip(`#${a.no} ${a.kind}`, cols(cw1 - fw - F, big)); t(x, y, head, COL.agent, big, 0, 1); t(x + cw1, y + big - F, from, dim, F, 1); y += big * 1.45;
+    const big = F * 1.3, by = `from ${nameOf(S, a.by)}`, from = cols(cw1 - len(by) * F * cw - F * 2, big) < 14 ? "" : by, fw = len(from) * F * cw, head = clip(`#${a.no} ${a.kind}`, cols(cw1 - fw - F * 2, big)); t(x, y, head, COL.agent, big, 1); t(x + len(head) * big * cw + F, y + (big - F) * .9, from, dim); y += big * 1.45;
     // how much fits: the state and the counters always, then the task, then the steps
     const left = bottom - y, cell = lh * 1.95, nowMin = lh * 2.35, want = (n) => nowMin + (n ? n * lh + lh * .35 : 0) + cell; let tl = two ? 3 : 2; while (tl > 0 && want(tl) > left) tl--; const nl = want(tl) + lh <= left ? 2 : 1, counters = nowMin + cell <= left;
     if (tl) { const task = wrap(a.desc || "no task description seen", cols(cw1), tl); task.forEach((s, i) => t(x, y + i * lh, s, a.desc ? hot : faint)); y += task.length * lh + lh * .35; }
     // what it does now, with its timer
     const text = wrap(now1.text, cols(cw1 - F), nl, now1.path), nh = lh * (1.45 + Math.max(1, text.length)), tm = now1.since != null ? timer(wall - now1.since) : a.ended ? "took " + dur(a.ended - a.started).replace(/\.\ds$/, "s") : "", more = now1.more > 0 ? ` +${now1.more} more` : "";
-    r(x, y, cw1, nh, rgba(now1.col, .1), rgba(now1.col, .55)); const tw = len(tm) * F * cw; t(x + F * .5, y + lh * .25, clip(now1.word + more, cols(cw1 - tw - F * 2)), now1.col, F, 0, 1); t(x + cw1 - F * .5, y + lh * .25, tm, hot, F, 1); text.forEach((s, i) => t(x + F * .5, y + lh * (1.2 + i), s, hot)); y += nh + lh * .3;
+    r(x, y, cw1, nh, rgba(now1.col, .1), rgba(now1.col, .55)); const ww = t(x + F * .5, y + lh * .25, clip(now1.word + more, cols(cw1 - len(tm) * F * cw - F * 2)), now1.col, F, 1); t(x + F * 1.4 + ww, y + lh * .25, tm, hot); text.forEach((s, i) => t(x + F * .5, y + lh * (1.2 + i), s, hot)); y += nh + lh * .3;
     if (counters) { // the counters
       const c = [["calls", String(a.calls)], ["files", String(a.files.size)], ["failed", String(a.fails), a.fails ? COL.fail : null], ["tokens", a.tokens ? toks(a.tokens) : "–"], ["cost", a.cost ? (a.cost < .01 ? "<1¢" : money(a.cost)) : "–"], ["time", dur((a.ended ?? wall) - a.started).replace(/\.\ds$/, "s").split(" ")[0]]], w = cw1 / c.length, small = Math.max(9, F * .8);
-      c.forEach(([n, v, col], i) => { t(x + i * w, y, clip(v, cols(w - 3)), col || hot, F, 0, 1); t(x + i * w, y + F * 1.2, clip(n, cols(w - 3, small)), dim, small); }); y += cell;
+      c.forEach(([n, v, col], i) => { t(x + i * w, y, clip(v, cols(w - 3)), col || hot, F, 1); t(x + i * w, y + F * 1.2, clip(n, cols(w - 3, small)), dim, small); }); y += cell;
     }
     // the slate: its last steps, newest first
     const sx = two ? W * .5 + pad * .5 : x, sw = two ? W * .5 - pad * 1.5 : cw1; let sy = two ? pad * .75 : y + lh * .15; const rows = Math.min(STEPS, Math.floor((bottom - sy - lh * 1.5) / lh)), list = [...a.steps].reverse();
     if (rows >= 1) { r(sx, sy, sw, lh * (rows + 1.45), "rgba(4,12,30,.75)", "rgba(110,150,220,.35)"); t(sx + F * .5, sy + lh * .15, "LAST STEPS", faint, Math.max(9, F * .8)); sy += lh * 1.15;
       if (!list.length) t(sx + F * .5, sy, "none yet", faint);
-      list.slice(0, rows).forEach((c, i) => { const run = c.end == null, mark = run ? "›" : c.ok === false ? "✗" : c.ok ? "✓" : "·", d = run ? "" : dur(c.end - c.ts), dw = (len(d) + (d ? 1 : 0)) * F * cw, room = cols(sw - F - dw) - 2, note = c.note ? (c.ok === false ? ": " : " · ") + c.note : "", col = c.ok === false ? COL.fail : run ? hot : "#b9cff2", yy = sy + i * lh;
-        t(sx + F * .5, yy, mark, c.ok === false ? COL.fail : run ? now1.col : PASS); let s = `${c.did} `; const spare = room - len(s), whatN = note && spare > 16 ? Math.max(8, spare - Math.min(len(note), Math.floor(spare * .5))) : spare; s += clip(c.what, whatN, c.path); if (note) s = clip(s + note, room); t(sx + F * .5 + 2 * F * cw, yy, s, col); t(sx + sw - F * .5, yy, d, faint, F, 1); }); }
+      list.slice(0, rows).forEach((c, i) => { const run = c.end == null, mark = run ? "›" : c.ok === false ? "✗" : c.ok ? "✓" : "·", d = clip(dur((c.end ?? wall) - c.ts).split(" ")[0], 5), room = cols(sw - F) - 8, note = c.note ? (c.ok === false ? ": " : " · ") + c.note : "", col = c.ok === false ? COL.fail : run ? hot : "#b9cff2", yy = sy + i * lh;
+        t(sx + F * .5, yy, mark, c.ok === false ? COL.fail : run ? now1.col : PASS); let s = `${c.did} `; const spare = room - len(s), whatN = note && spare > 16 ? Math.max(8, spare - Math.min(len(note), Math.floor(spare * (c.ok === false ? .62 : .5)))) : spare; s += clip(c.what, whatN, c.path); if (note) s = clip(s + note, room); t(sx + F * .5 + (7 - len(d)) * F * cw, yy, d, faint); t(sx + F * .5 + 8 * F * cw, yy, s, col); }); }
     return out;
   }
 
@@ -2824,100 +2824,55 @@ if (typeof ROOMS === "undefined") {
   }
   function look(k, room) {
     const top = TOP + (P.narrow ? 40 : 44), ah = (P.ah || H - TOP) - (top - TOP) - (P.narrow ? 4 : 50), f = fit(Math.round(P.aw || W), Math.round(Math.max(120, ah))); if (k < 1 || !vu || vu.yaw == null) { if (vu) { vu.yaw = cam.yaw; vu.tilt = cam.tilt; } }
-    const th = .24 + (vu ? .15 * Math.sin(cam.yaw - vu.yaw) : 0), ct = Math.cos(th), st = Math.sin(th), tall = S1(f, ct, st) + f.H * f.z * f.S;
+    const th = .19 + (vu ? .13 * Math.sin(cam.yaw - vu.yaw) : 0), ct = Math.cos(th), st = Math.sin(th), tall = S1(f, ct, st) + f.H * f.z * f.S;
     V = { ...f, ct, st, ox: (P.aw || W) / 2, oy: top + Math.max(0, (ah - tall) / 2) + f.H * f.z * f.S + (st + D * ct) * f.ty * f.S, k };
     if (k < 1) { const e = ease(k), [x, y] = proj(room.u, room.v, .03), s = Math.max(.02, e); V.zoom = [s, lerp(x, V.ox, e) - V.ox * s, lerp(y, V.oy, e) - V.oy * s]; }
   }
   const S1 = (f, ct, st) => 2 * (st + D * ct) * f.ty * f.S;
   const pt = (a, b, c = 0) => [V.ox + (a * V.ct - b * V.st) * V.S, V.oy + (a * V.st + b * V.ct) * V.S * V.ty - c * V.S * V.z], px = (x) => x * V.S, near = (a, b) => a * V.st + b * V.ct;
 
-  // ---------- drawing helpers (the factory's, on this room's own coordinates)
-  const tones = new Map(), mix = (hex, f) => { const n = parseInt(hex.slice(1), 16); return `rgb(${Math.round((n >> 16) * f)},${Math.round((n >> 8 & 255) * f)},${Math.round((n & 255) * f)})`; }, tone = (hex) => { let t = tones.get(hex); if (!t) { t = [hex, mix(hex, .5), mix(hex, .7)]; tones.set(hex, t); } return t; };
-  function quad(p, q, r, s, fill) { g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.lineTo(r[0], r[1]); g.lineTo(s[0], s[1]); g.closePath(); if (fill) { g.fillStyle = fill; g.fill(); } }
-  const edge = (col, al, w = 1) => { g.strokeStyle = rgba(col, al); g.lineWidth = w; g.stroke(); };
-  function bx(a, b, sa, sb, c, h, hex, col, al = .4) { // a box: right side, front, top
-    const t = tone(hex), d = c + h, x = a + sa, y = b + sb; quad(pt(x, b - sb, c), pt(x, y, c), pt(x, y, d), pt(x, b - sb, d), t[1]); quad(pt(a - sa, y, c), pt(x, y, c), pt(x, y, d), pt(a - sa, y, d), t[2]); quad(pt(a - sa, b - sb, d), pt(x, b - sb, d), pt(x, y, d), pt(a - sa, y, d), t[0]); if (col) edge(col, al);
-  }
-  const vq = (y, a0, a1, c0, c1, fill) => quad(pt(a0, y, c0), pt(a1, y, c0), pt(a1, y, c1), pt(a0, y, c1), fill), lq = (x, b0, b1, c0, c1, fill) => quad(pt(x, b0, c0), pt(x, b1, c0), pt(x, b1, c1), pt(x, b0, c1), fill), fq = (a0, b0, a1, b1, c, fill) => quad(pt(a0, b0, c), pt(a1, b0, c), pt(a1, b1, c), pt(a0, b1, c), fill);
-  function cyl(a, b, r, c, h, hex, col, al = .4) {
-    const t = tone(hex), [x, y] = pt(a, b, c), y1 = pt(a, b, c + h)[1], rx = px(r), ry = rx * V.ty; g.fillStyle = t[2]; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI); g.lineTo(x - rx, y1); g.ellipse(x, y1, rx, ry, 0, Math.PI, 0, true); g.closePath(); g.fill();
-    g.fillStyle = t[1]; g.beginPath(); g.moveTo(x + rx * .25, y + ry * .97); g.ellipse(x, y, rx, ry, 0, 1.32, 0, true); g.lineTo(x + rx, y1); g.ellipse(x, y1, rx, ry, 0, 0, 1.32); g.closePath(); g.fill(); g.fillStyle = t[0]; g.beginPath(); g.ellipse(x, y1, rx, ry, 0, 0, 7); g.fill(); if (col) edge(col, al);
-  }
-  const glows = new Map(), glowOf = (col) => { let c = glows.get(col); if (!c) { c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), r = x.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, rgba(col, .9)); r.addColorStop(.35, rgba(col, .32)); r.addColorStop(1, rgba(col, 0)); x.fillStyle = r; x.fillRect(0, 0, 64, 64); glows.set(col, c); } return c; };
-  function glow(a, b, c, r, col, al, flat) { if (al < .02) return; const [x, y] = pt(a, b, c), rx = px(r), ry = flat ? rx * V.ty : rx; g.globalCompositeOperation = "lighter"; g.globalAlpha = Math.min(1, al); g.drawImage(glowOf(col), x - rx, y - ry, rx * 2, ry * 2); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; }
-  const line = (pts, col, w = 1) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); pts.forEach((p, i) => { const q = pt(p[0], p[1], p[2]); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.stroke(); }, dot = (a, b, c, r, col) => { const [x, y] = pt(a, b, c); g.fillStyle = col; g.beginPath(); g.arc(x, y, Math.max(1.2, px(r)), 0, 7); g.fill(); };
+  // ---------- drawing: the factory's own tools (KIT) and people. They ask P where things stand, so P is swapped for this room's camera while they draw
+  const lend = {}, borrow = (c, fn) => { const own = P, t = now; Object.assign(lend, own, { sx: V.S / 1.4142, sy: V.S * V.ty / 1.4142, sz: V.S * V.z, c: (V.ct + V.st) / 1.4142, s: (V.st - V.ct) / 1.4142, cx: V.ox, cy: V.oy, fu: 1, fv: 1, aw: W }); P = lend; g = c; if (calm) now = 0; try { KIT.on(c, 0, 0, 1, 0); fn(); } finally { P = own; now = t; } };
+  const { bx, fq, cyl, line, glow } = KIT, vq = (y, a0, a1, c0, c1, fill) => KIT.vq(1, y, a0, a1, c0, c1, fill), lq = (x, b0, b1, c0, c1, fill) => KIT.vq(0, x, b0, b1, c0, c1, fill);
+  const edge = (col, al, w = 1) => { g.strokeStyle = rgba(col, al); g.lineWidth = w; g.stroke(); }, dot = (a, b, c, r, col) => { const [x, y] = pt(a, b, c); KIT.dot(x, y, Math.max(1.2, px(r)), col); };
   const tag = (a, b, c, s, col, f, max) => { const [x, y] = pt(a, b, c); f = Math.max(8, Math.min(f, max ? px(max) / (s.length * .602) : f)); g.font = `${f}px ${MONO}`; g.textAlign = "center"; g.fillStyle = col; g.fillText(s, x, y); };
 
-  // ---------- the room itself, painted once while nobody turns it; the writing is part of it and is repainted when a word or a second changes
-  const hall = document.createElement("canvas"); let hallKey = "";
-  function shell(items, a, st) {
-    g.fillStyle = "#01040b"; g.fillRect(0, 0, W, H); const [cx, cy] = pt(0, 0), rg = g.createRadialGradient(cx, cy, 0, cx, cy, V.S * 1.9); rg.addColorStop(0, "rgba(30,90,90,.35)"); rg.addColorStop(1, "rgba(1,4,11,0)"); g.fillStyle = rg; g.fillRect(0, 0, W, H);
-    fq(-1.05, -D - .05, 1.05, D + .05, -.05, "#061224"); edge(COL.agent, .35); for (let i = -6; i <= 6; i++) line([[i * .15, D + .05, -.05], [i * .15, D + .1, -.05]], rgba(GOLD, .45), Math.max(1, px(.012))); quad(pt(-1, D, 0), pt(1, D, 0), pt(1, D, -.05), pt(-1, D, -.05), "#0a1c38"); quad(pt(1, -D, 0), pt(1, D, 0), pt(1, D, -.05), pt(1, -D, -.05), "#071429"); // the chip's body and its gold feet
+  // ---------- the room itself, painted once while nobody turns it; when only a word or a second changes, just the writing is painted again
+  const hall = document.createElement("canvas"); let hallKey = "", wordKey = "";
+  function shell() {
+    g.fillStyle = "#01040b"; g.fillRect(0, 0, W, H); const [cx, cy] = pt(0, 0), rg = g.createRadialGradient(cx, cy, 0, cx, cy, V.S * 1.5); rg.addColorStop(0, "rgba(30,90,90,.35)"); rg.addColorStop(1, "rgba(1,4,11,0)"); g.fillStyle = rg; g.fillRect(cx - V.S * 1.5, cy - V.S * 1.5, V.S * 3, V.S * 3);
+    fq(-1.05, -D - .05, 1.05, D + .05, -.05, "#061224"); edge(COL.agent, .35); for (let i = -6; i <= 6; i++) line([[i * .15, D + .05, -.05], [i * .15, D + .1, -.05]], rgba(GOLD, .45), Math.max(1, px(.012))); vq(D, -1, 1, -.05, 0, "#0a1c38"); lq(1, -D, D, -.05, 0, "#071429"); // the chip's body and its gold feet
     const fg = g.createRadialGradient(cx, cy, 0, cx, cy, V.S * 1.2); fg.addColorStop(0, "#1c3a78"); fg.addColorStop(.6, "#122650"); fg.addColorStop(1, "#0a1636"); fq(-1, -D, 1, D, 0, fg);
     for (let i = 0; i < 10; i++) for (let j = 0; j < 6; j++) if ((i + j) % 2) fq(-1 + i * .2, -D + j * D / 3, -.8 + i * .2, -D + (j + 1) * D / 3, 0, "rgba(120,170,255,.04)");
     for (const s of Object.values(ST)) { const [x, y] = s.spot, w = s.back ? .15 : .1; fq(x - w, y - .07, x + w, y + .07, .001, rgba(s.col, .07)); edge(s.col, .22); line([[x, y], [x, -.06], [0, -.06]], rgba(s.col, .1), Math.max(1, px(.012))); }
     // the two walls
     lq(-1, -D, D, 0, V.H, "#10214a"); edge(GLOW, .45); vq(-D, -1, 1, 0, V.H, "#152a5c"); edge(GLOW, .55); line([[-1, -D, STRIP], [1, -D, STRIP]], rgba(BLUE, .4)); line([[-1, -D, .02], [1, -D, .02]], rgba(BLUE, .45), Math.max(1, px(.014))); line([[-.998, -D, .02], [-.998, D, .02]], rgba(BLUE, .4), Math.max(1, px(.014)));
     for (const [c, col] of [[.035, GOLD], [.06, BLUE]]) line([[-.998, D, V.H - c], [-.998, -D, V.H - c]], rgba(col, .35), Math.max(1, px(.01)));
-    // the writing, straight on the back wall
-    g.save(); const o = pt(-1, -D, V.H); g.transform(V.ct, V.st * V.ty, 0, 1, o[0], o[1]); g.fillStyle = "rgba(3,10,26,.72)"; g.fillRect(3, 3, 2 * V.S - 6, V.TH - 4); g.strokeStyle = rgba(COL.agent, .3); g.lineWidth = 1; g.strokeRect(3, 3, 2 * V.S - 6, V.TH - 4); g.textAlign = "left"; g.textBaseline = "alphabetic";
+    for (const id in ST) if (id !== "door") nameTag(id, false); if (V.S >= 120) tag(TUBE[0] + .03, TUBE[1] + .16, 0, "OUT", rgba(COL.agent, .75), clamp(px(.052), 8.5, 13));
+  }
+  function nameTag(id, on) { // a station's name: on the wall over it, or on the floor before it; in a very small room only the one in use has one
+    const s = ST[id]; if (!on && V.S < 120) return; const f = clamp(px(.052), 8.5, 13), col = on ? "#ffffff" : rgba(s.col, .75); if (s.back) tag(s.at[0], -D, STRIP - .062, s.name, col, f, .38); else tag(s.at[0], D - .035, 0, s.name, col, f, .38);
+  }
+  function writing(items) { // straight on the back wall
+    g.save(); const o = pt(-1, -D, V.H); g.transform(V.ct, V.st * V.ty, 0, 1, o[0], o[1]); g.fillStyle = "#081329"; g.fillRect(3, 3, 2 * V.S - 6, V.TH - 4); g.strokeStyle = rgba(COL.agent, .3); g.lineWidth = 1; g.strokeRect(3, 3, 2 * V.S - 6, V.TH - 4); g.textAlign = "left"; g.textBaseline = "alphabetic";
     for (const i of items) if (i.k === "r") { g.fillStyle = i.fill; g.fillRect(i.x, i.y, i.w, i.h); if (i.edge) { g.strokeStyle = i.edge; g.strokeRect(i.x + .5, i.y + .5, i.w - 1, i.h - 1); } } else { g.font = `${i.b ? "bold " : ""}${i.f}px ${MONO}`; g.fillStyle = i.col; g.fillText(i.s, i.x, i.y + i.f * .86, i.w + 1); }
     g.restore();
-    const f = clamp(px(.052), 8.5, 13); for (const [id, s] of Object.entries(ST)) { const on = id === st, col = rgba(on ? "#ffffff" : s.col, on ? 1 : .75); if (s.back) { if (id !== "door") tag(s.at[0], -D, STRIP - .062, s.name, col, f, .38); } else tag(s.at[0], D - .035, 0, s.name, col, f, .38); }
-    tag(TUBE[0] + .03, TUBE[1] + .16, 0, "OUT", rgba(COL.agent, .75), f);
-    g.globalAlpha = 1;
   }
 
-  // ---------- the worker: the factory's people, one step larger
-  const person = (col, ph, skin) => ({ a: 0, b: 0, fa: 0, fb: 1, pose: "idle", path: null, walk: 0, carry: null, col, ph, skin, sc: 1 }), SKIN = ["#ffd9b8", "#e8b48c", "#b97f57", "#8a5a3c"], T = () => (calm ? 0 : now);
-  function draw1(w, size = 1) {
-    if (w.sc <= .02) return; const seat = w.pose === "sit" || w.pose === "sleep", U = V.S * .026 * w.sc * size, [X, Y] = pt(w.a, w.b), q = pt(w.a + w.fa * .1, w.b + w.fb * .1), fl = Math.hypot(q[0] - X, (q[1] - Y) / V.ty) || 1, fx = (q[0] - X) / fl, fy = (q[1] - Y) / V.ty / fl, front = fy > -.2; w.sx = X; w.sy = Y - 5 * U;
-    const walking = !!w.path, tt = T(), ph = w.walk * 22, bob = walking ? Math.abs(Math.sin(ph)) * .5 * U : Math.sin(tt * 2 + w.ph) * .08 * U, lift = seat ? 1.4 * U : 0, y = Y - bob - lift, x = X, t = tt * 7 + w.ph, suit = "#3d7a68", dark = "#234a42";
-    g.fillStyle = "rgba(0,3,12,.5)"; g.beginPath(); g.ellipse(X, Y, 2.5 * U, 2.5 * U * V.ty, 0, 0, 7); g.fill(); g.lineCap = "round"; g.lineJoin = "round";
-    const limb = (x0, y0, x1, y1, x2, y2, col, lw) => { g.strokeStyle = INK; g.lineWidth = lw + .7 * U; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.lineTo(x2, y2); g.stroke(); g.strokeStyle = col; g.lineWidth = lw; g.stroke(); };
-    for (const z of [-1, 1]) { const sw = walking ? Math.sin(ph + (z > 0 ? 3.14 : 0)) : 0, hx = x + z * .75 * U * (Math.abs(fy) * .6 + .5), hy = y - 3 * U; if (seat) limb(hx, hy, hx + fx * 2 * U, hy + (fy * .6 + .5) * U, hx + fx * 2.1 * U, hy + (fy * .6 + 2.6) * U, dark, 1.2 * U); else { const ex = hx + fx * sw * 1.5 * U, ey = Y - .3 * U + fy * sw * .8 * U - Math.max(0, walking ? Math.cos(ph + (z > 0 ? 3.14 : 0)) : 0) * .9 * U; limb(hx, hy, (hx + ex) / 2 + fx * .3 * U, (hy + ey) / 2, ex, ey, dark, 1.25 * U); } }
-    const arms = () => {
-      const sh = y - 6.1 * U, two = (dx, dy, spread = 1.1) => [-1, 1].map((z) => [x + fx * dx * U + z * spread * U * (Math.abs(fy) + .15), sh + dy * U + fy * .5 * U]), hit = Math.sin(tt * 2.6 * 6.283 + w.ph * 6.283); let h;
-      if (w.carry && (walking || w.pose === "idle")) h = two(2.2, 1.4);
-      else if (walking) h = [-1, 1].map((z) => [x + z * 1.7 * U * Math.abs(fy) + fx * Math.sin(ph + (z > 0 ? 0 : 3.14)) * 1.6 * U, sh + 2.4 * U]);
-      else if (w.pose === "reach" || w.pose === "look") h = two(2, -1.1 + Math.sin(t * .8) * .5, .9);
-      else if (w.pose === "write") { h = two(1.6, 1.8, 1.2); h[1] = [x + (1.6 + Math.sin(t * .9)) * U, sh - (1.6 + Math.sin(t * 1.9) * .5) * U]; }
-      else if (w.pose === "hammer") { h = two(1.9, 1.4, .8); h[1] = [x + fx * 2 * U + 1.2 * U, sh - .4 * U + hit * 1.8 * U]; }
-      else if (w.pose === "lever") { h = two(2, .3 + Math.sin(t * .7) * 1.3, 1); h[0][1] = sh + (.3 - Math.sin(t * .7) * 1.3) * U; }
-      else if (w.pose === "type") h = two(2, 1.2, 1).map(([p, r], i) => [p, r + Math.sin(t * 2.4 + i * 3) * .55 * U]);
-      else if (w.pose === "plug") { h = two(2, .6, 1.2); h[Math.floor(tt * 2) % 2][1] -= 1.8 * U; }
-      else if (w.pose === "read") h = two(1.6, .9, 1.1);
-      else if (w.pose === "wave") { h = two(.6, 2.2, 1.7); h[1] = [x + 2.4 * U + Math.sin(t) * .9 * U, sh - 2.7 * U]; }
-      else if (w.pose === "oops") h = [-1, 1].map((z) => [x + z * 1.5 * U, sh - 1.9 * U]);
-      else h = [-1, 1].map((z) => [x + z * 1.6 * U + (seat ? fx * 1.1 * U : 0), sh + (seat ? 2.3 : 2.6) * U]);
-      h.forEach((p, i) => { const z = i ? 1 : -1, sx = x + z * 1.5 * U * (Math.abs(fy) * .7 + .3); limb(sx, sh, (sx + p[0]) / 2 + z * .25 * U, (sh + p[1]) / 2 + .35 * U, p[0], p[1], suit, 1.05 * U); g.fillStyle = w.skin; g.beginPath(); g.arc(p[0], p[1], .62 * U, 0, 7); g.fill(); });
-      const mx = (h[0][0] + h[1][0]) / 2, my = (h[0][1] + h[1][1]) / 2, sheet = w.carry || (w.pose === "read" ? "#e8fbff" : null);
-      if (sheet) { g.fillStyle = sheet; g.strokeStyle = INK; g.lineWidth = .3 * U; g.beginPath(); g.rect(mx - 1.4 * U, my - 2.2 * U, 2.8 * U, 2.7 * U); g.fill(); g.stroke(); g.fillStyle = "rgba(10,30,70,.45)"; for (let k = 0; k < 3; k++) g.fillRect(mx - U, my - (1.6 - k * .7) * U, (k === 2 ? 1.2 : 2) * U, .28 * U); }
-      if (w.pose === "hammer") { const [hx, hy] = h[1]; g.strokeStyle = "#c8a070"; g.lineWidth = .5 * U; g.beginPath(); g.moveTo(hx, hy); g.lineTo(hx + U, hy - 1.6 * U + hit * .4 * U); g.stroke(); g.fillStyle = "#d5dff5"; g.fillRect(hx + .1 * U, hy - 2.4 * U, 1.8 * U, 1.1 * U); }
-      if (w.pose === "look") { const [hx, hy] = h[1]; g.globalCompositeOperation = "lighter"; g.globalAlpha = .7; g.drawImage(glowOf(COL.search), hx - 5 * U, hy - 5 * U, 10 * U, 10 * U); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.fillStyle = "#eafff8"; g.fillRect(hx - .5 * U, hy - .9 * U, U, 1.3 * U); }
-    };
-    if (!front) arms();
-    g.beginPath(); g.moveTo(x - 1.5 * U, y - 2.8 * U); g.lineTo(x - 1.75 * U, y - 5.8 * U); g.quadraticCurveTo(x - 1.6 * U, y - 6.9 * U, x, y - 6.9 * U); g.quadraticCurveTo(x + 1.6 * U, y - 6.9 * U, x + 1.75 * U, y - 5.8 * U); g.lineTo(x + 1.5 * U, y - 2.8 * U); g.quadraticCurveTo(x, y - 2.2 * U, x - 1.5 * U, y - 2.8 * U); g.closePath(); g.strokeStyle = INK; g.lineWidth = .7 * U; g.stroke(); g.fillStyle = suit; g.fill();
-    g.fillStyle = w.col; g.globalAlpha = .92; g.fillRect(x - 1.62 * U, y - 5.1 * U, 3.24 * U, .75 * U); if (front) { g.fillRect(x - 1.15 * U, y - 6.7 * U, .55 * U, 1.8 * U); g.fillRect(x + .6 * U, y - 6.7 * U, .55 * U, 1.8 * U); } g.globalAlpha = 1; g.fillStyle = "rgba(2,8,28,.28)"; g.fillRect(x + .5 * U, y - 6.3 * U, 1.1 * U, 3.7 * U);
-    const nod = w.pose === "sleep" ? .5 * U + Math.sin(tt * 1.4 + w.ph) * .15 * U : w.pose === "oops" ? .3 * U : 0, hx = x + fx * (.25 * U + nod), hy = y - 8.3 * U + nod, r = 1.85 * U;
-    g.beginPath(); g.arc(hx, hy, r, 0, 7); g.strokeStyle = INK; g.lineWidth = .7 * U; g.stroke(); g.fillStyle = front ? w.skin : mix(w.skin, .72); g.fill();
-    if (front) { g.fillStyle = "#101a33"; const shut = w.pose === "sleep" || (!calm && (now * .31 + w.ph) % 1 < .03); for (const z of [-1, 1]) if (shut) g.fillRect(hx + fx * .7 * U + z * .65 * U - .3 * U, hy + .45 * U, .6 * U, .2 * U); else { g.beginPath(); g.arc(hx + fx * .75 * U + z * .62 * U * (1 - Math.abs(fx) * .35), hy + .45 * U, .27 * U, 0, 7); g.fill(); } }
-    g.beginPath(); g.arc(hx, hy - .1 * U, r * 1.08, Math.PI * 1.02, Math.PI * 1.98); g.closePath(); g.strokeStyle = INK; g.lineWidth = .6 * U; g.stroke(); g.fillStyle = w.col; g.fill(); const by = hy + (front ? 0 : -.2) * U; g.strokeStyle = w.col; g.beginPath(); g.moveTo(hx - r * 1.1 + fx * .7 * U, by); g.lineTo(hx + r * 1.1 + fx * .7 * U, by); g.stroke(); g.fillStyle = "rgba(255,255,255,.5)"; g.beginPath(); g.arc(hx - .7 * U, hy - 1.15 * U, .42 * U, 0, 7); g.fill();
-    if (front) arms(); g.lineCap = "butt"; g.lineJoin = "miter";
-    if (w.pose === "sleep" && !calm) for (let k = 0; k < 2; k++) { const z = (now * .35 + w.ph + k * .5) % 1; g.fillStyle = `rgba(170,205,255,${Math.sin(z * 3.14) * .8})`; g.font = `${(1.8 + z * 1.4) * U}px ${MONO}`; g.textAlign = "center"; g.fillText("z", x + (2 + z * 1.6) * U, y - (9.6 + z * 2.4) * U); }
-  }
+  const person = (id) => Object.assign(KIT.man("agent", id, COL.agent, 0, [0, 0, 0, 1]), { agent: true }), T = () => (calm ? 0 : now);
+  function draw1(m, k = 1) { m.sc = k * .026 * V.S / (Math.max(V.S * V.z, V.S * .389) * (P.narrow ? .0155 : .0125)); m.carry = m.has ? { k: m.has } : m.path ? null : m.pose === "read" ? { k: "folder" } : m.pose === "look" ? { k: "lamp" } : null; KIT.draw1(m); } // one step larger than in the hall
 
   // ---------- the open room: one worker who goes where the calls are
   let vu = null;
-  const goalOf = (st) => (st === "wait" ? { at: WAITAT, look: [.3, 1], pose: "wave" } : st === "rest" ? { at: STOOL, look: [.3, 1], pose: "sleep" } : { at: ST[st].spot, look: ST[st].look, pose: ST[st].pose });
+  const goalOf = (st) => (st === "wait" ? { at: WAITAT, look: [-.2, 1], pose: "wave" } : st === "rest" ? { at: STOOL, look: [.3, 1], pose: "sleep" } : { at: ST[st].spot, look: ST[st].look, pose: ST[st].pose });
   function wake(S, a, wall) { // looking in: the worker is already where its last event put it. An agent that just started comes in from the right
-    const st = nowOf(S, a, wall).st, m = person(COL.agent, hash(a.id) * 6, SKIN[Math.floor(hash(a.id + "s") * 4)]), n = goalOf(st); m.a = n.at[0]; m.b = n.at[1]; m.fa = n.look[0]; m.fb = n.look[1]; if (!a.end && !a.calls && wall - a.started < 3) { m.a = 1.02; m.b = -.06; m.fa = -1; m.fb = 0; }
+    const st = nowOf(S, a, wall).st, m = person(a.id), n = goalOf(st); m.a = n.at[0]; m.b = n.at[1]; m.fa = n.look[0]; m.fb = n.look[1]; if (!a.end && !a.calls && wall - a.started < 3) { m.a = 1.02; m.b = -.06; m.fa = -1; m.fb = 0; }
     return { S, id: a.id, m, q: [], job: null, t: 0, at: null, sent: a.end !== null, cap: null, bits: [], on: {}, dim: a.end ? 1 : 0, red: 0, kid: new Map(), yaw: null, tilt: 0 };
   }
   function walkTo(m, to, dt, v) { // over the free lane in the middle of the room, never through a machine; true when there
     if (Math.hypot(m.a - to[0], m.b - to[1]) < 1e-3) { m.path = null; return true; } if (calm) { [m.a, m.b] = to; m.path = null; return true; }
     if (!m.path || m.goal !== to) { m.goal = to; const L = -.06; m.path = Math.abs(m.a - to[0]) < .12 && Math.sign(m.b - L) * Math.sign(to[1] - L) >= 0 ? [to] : [...(Math.abs(m.b - L) > .02 ? [[m.a, L]] : []), ...(Math.abs(to[1] - L) > .02 ? [[to[0], L]] : []), to]; }
-    let left = v * dt; m.pose = "walk"; m.walk += left;
+    let left = v * dt; m.pose = "walk"; m.walk += left * .5;
     while (m.path.length && left > 0) { const [x, y] = m.path[0], d = Math.hypot(x - m.a, y - m.b); if (d > 1e-4) face(m, x - m.a, y - m.b, dt, 14); if (d <= left) { m.a = x; m.b = y; left -= d; m.path.shift(); } else { m.a += (x - m.a) / d * left; m.b += (y - m.b) / d * left; left = 0; } }
     if (m.path.length) return false; m.path = null; return true;
   }
@@ -2927,10 +2882,10 @@ if (typeof ROOMS === "undefined") {
     const v = vu, m = v.m, n = nowOf(S, a, wall), rate = 1 + v.q.length * .8 + (a.end ? .5 : 0);
     if (!a.end && v.sent) { v.sent = false; v.cap = null; } // sent out again: the lights come back on
     if (!v.job && v.q.length) { const r = v.q.shift(); v.job = { st: r.st, rec: r }; v.t = 0; }
-    if (!v.job && a.end && !v.sent) { v.sent = true; if (a.end === "done") { v.job = { st: "tube" }; v.t = 0; m.carry = "#dfffe6"; } }
+    if (!v.job && a.end && !v.sent) { v.sent = true; if (a.end === "done") { v.job = { st: "tube" }; v.t = 0; m.has = "report"; } }
     let where = null;
     if (v.job) { const j = v.job, s = j.st === "tube" ? { spot: TUBEAT, look: [-1, 0], pose: "reach" } : ST[j.st]; where = j.st;
-      if (walkTo(m, s.spot, dt, 1 * rate)) { v.t += dt * rate; face(m, ...s.look, dt); m.pose = j.rec?.ok === false && v.t > .5 ? "oops" : s.pose; if (j.st === "tube" && v.t > .35 && m.carry) { m.carry = null; v.cap = 0; } if (v.t > (j.rec?.ok === false ? 1.5 : j.st === "tube" ? .9 : .75)) v.job = null; }
+      if (walkTo(m, s.spot, dt, 1 * rate)) { v.t += dt * rate; face(m, ...s.look, dt); m.pose = j.rec?.ok === false && v.t > .5 ? "idle" : s.pose; if (j.st === "tube" && v.t > .35 && m.has) { m.has = null; v.cap = 0; } if (v.t > (j.rec?.ok === false ? 1.5 : j.st === "tube" ? .9 : .75)) v.job = null; }
     } else { const o = goalOf(n.st); where = n.st; if (walkTo(m, o.at, dt, 1 * rate)) { face(m, ...o.look, dt); m.pose = n.st === "wait" && !calm && (now * .25 + m.ph) % 1 > .35 ? "idle" : o.pose; } }
     v.at = m.path ? null : where; if (v.cap != null) { v.cap += dt * (calm ? 9 : .7); if (v.cap > 1.3) v.cap = null; }
     const ez = (o, k, to, s) => { o[k] = calm ? to : (o[k] || 0) + (to - (o[k] || 0)) * Math.min(1, dt * s); };
@@ -2953,15 +2908,15 @@ if (typeof ROOMS === "undefined") {
       const [x, y] = TUBE; cyl(x, y, .06, 0, .1, STEEL, COL.agent, .7); const [X, y0] = pt(x, y, .1), y1 = pt(x, y, V.H - .02)[1], r = px(.034); g.fillStyle = "rgba(90,190,150,.14)"; g.fillRect(X - r, y1, r * 2, y0 - y1); g.strokeStyle = rgba(COL.agent, .5); g.lineWidth = 1; g.strokeRect(X - r, y1, r * 2, y0 - y1); g.fillStyle = "rgba(255,255,255,.2)"; g.fillRect(X - r * .6, y1, Math.max(1, r * .3), y0 - y1);
       for (let c = .35; c < V.H - .1; c += .32) { const yy = pt(x, y, c)[1]; g.fillStyle = "#35589a"; g.fillRect(X - r * 1.25, yy, r * 2.5, Math.max(2, px(.025))); }
       if (v.cap != null) { const c = lerp(.14, V.H, clamp(v.cap, 0, 1)), yy = pt(x, y, c)[1]; if (v.cap < 1) { g.fillStyle = "#dfffe6"; g.fillRect(X - r * .75, yy - px(.09), r * 1.5, px(.09)); g.fillStyle = COL.agent; g.fillRect(X - r * .75, yy - px(.055), r * 1.5, px(.02)); glow(x, y, c + .05, .22, COL.agent, .9); } } }],
-    [-.92, .36, (v, a, on) => { const [x, y] = ST.rack.at; lq(-.995, y - .19, y + .17, .12, .46, "#1a1640"); edge(COL.mcp, .6); bx(x, y, .05, .16, 0, .1, STEEL, COL.mcp, .5); // hooks with tools; the lit one is only a sign of work
+    [-.92, .3, (v, a, on) => { const [x, y] = ST.rack.at; lq(-.995, y - .19, y + .17, .12, .46, "#1a1640"); edge(COL.mcp, .6); bx(x, y, .05, .13, 0, .1, STEEL, COL.mcp, .5); // hooks with tools; the lit one is only a sign of work
       for (let k = 0; k < 4; k++) { const b = y - .14 + k * .088, lit = on > .3 && Math.floor(T() * 2) % 4 === k, col = rgba(COL.mcp, lit ? 1 : .55), w = Math.max(1.5, px(.014)); line([[-.99, b, .38], [-.99, b, .24]], col, w); if (k % 2) { line([[-.99, b - .02, .24], [-.99, b + .02, .24]], col, w); line([[-.99, b - .02, .2], [-.99, b - .02, .24]], col, w); line([[-.99, b + .02, .2], [-.99, b + .02, .24]], col, w); } else dot(-.99, b, .22, .02, col); } glow(-.9, y, .3, .26, COL.mcp, on * .5); }],
-    [ST.read.at[0], ST.read.at[1], (v, a, on) => { const [x, y] = ST.read.at; bx(x, y, .16, .08, 0, .15, STEEL, COL.read, .55); const n = Math.min(7, a.at.read?.n || 0); for (let k = 0; k < n; k++) bx(x - .1, y, .035, .045, .15 + k * .014, .012, k % 2 ? "#2f86a8" : "#52b7d6"); paper(x + .02, y, .152, .045, on > .3 ? "#e8fbff" : "#8fb4c8"); line([[x + .125, y - .04, .15], [x + .125, y - .04, .27], [x + .07, y - .01, .29]], "#8fa8d8", Math.max(1.3, px(.012))); glow(x + .06, y, .24, .14 + on * .06, COL.read, .3 + on * .6); }],
-    [ST.edit.at[0], ST.edit.at[1], (v, a, on) => { const [x, y] = ST.edit.at; bx(x, y, .16, .08, 0, .13, STEEL, COL.write, .55); bx(x, y, .075, .035, .13, .05, "#5a6b94", "#ffffff", .4); paper(x, y, .183, .05, on > .3 ? "#ffcf80" : "#8a6a3a"); const n = Math.min(4, a.at.edit?.n || 0); for (let k = 0; k < n; k++) bx(x + .118, y, .03, .045, .13 + k * .014, .012, k % 2 ? "#c98a2c" : "#e6a94a"); glow(x, y, .2, .2 + (calm ? 0 : .04 * Math.sin(now * 16)), COL.write, on * .8); }],
-    [ST.test.at[0], ST.test.at[1], (v, a, on) => { const [x, y] = ST.test.at, r = a.tests, busy = [...a.open.values()].some((c) => c.st === "test"), col = busy ? WAITS : r ? (r.ok ? PASS : COL.fail) : "#3a5690"; bx(x, y, .15, .08, 0, .12, STEEL, PASS, .5); bx(x, y - .03, .12, .025, .12, .15, BODY, PASS, .5); // lamps: amber while the tests run, then what they said
-      for (let k = 0; k < 3; k++) { const lit = !busy || calm || Math.floor(now * 4) % 3 === k; dot(x - .075 + k * .075, y - .004, .205, .024, lit ? col : "#22335c"); if (lit && (busy || r)) glow(x - .075 + k * .075, y, .205, .08, col, .6); } glow(x, y, .2, .2, PASS, on * .25); }],
-    [ST.web.at[0], ST.web.at[1], (v, a, on) => { const [x, y] = ST.web.at, t = 1.1 + Math.sin(T() * .5) * .5 * on, f = .6, n = [Math.cos(t) * Math.cos(f), Math.sin(t) * Math.cos(f), Math.sin(f)], e1 = [-Math.sin(t), Math.cos(t), 0], e2 = [-Math.cos(t) * Math.sin(f), -Math.sin(t) * Math.sin(f), Math.cos(f)], C = [x, y, .24];
-      cyl(x, y, .085, 0, .06, BODY, COL.web, .6); cyl(x, y, .02, .06, .15, STEEL); const ring = (r, d) => { g.beginPath(); for (let k = 0; k <= 22; k++) { const q = k / 22 * 6.2832, z = pt(...[0, 1, 2].map((i) => C[i] + n[i] * d + (e1[i] * Math.cos(q) + e2[i] * Math.sin(q)) * r)); k ? g.lineTo(...z) : g.moveTo(...z); } };
-      ring(.12, .03); g.fillStyle = "#2f4f92"; g.fill(); edge(COL.web, .85, Math.max(1, px(.01))); ring(.07, .012); g.fillStyle = "#1c3368"; g.fill(); const tip = C.map((c, i) => c + n[i] * .12); line([C, tip], "#b9cdf2", Math.max(1, px(.01))); glow(...tip, .06, COL.web, .4 + on * .6); if (on > .1 && !calm) for (let k = 0; k < 3; k++) { const z = (now * .8 + k / 3) % 1; ring(.04 + z * .1, .14 + z * .22); edge(COL.web, (1 - z) * .7 * on, Math.max(1, px(.01))); } }],
+    [ST.read.at[0], ST.read.at[1], (v, a, on) => { const [x, y] = ST.read.at; bx(x, y, .16, .07, 0, .15, STEEL, COL.read, .55); const n = Math.min(7, a.at.read?.n || 0); for (let k = 0; k < n; k++) bx(x - .1, y, .035, .045, .15 + k * .014, .012, k % 2 ? "#2f86a8" : "#52b7d6"); paper(x + .02, y, .152, .045, on > .3 ? "#e8fbff" : "#8fb4c8"); line([[x + .125, y - .04, .15], [x + .125, y - .04, .27], [x + .07, y - .01, .29]], "#8fa8d8", Math.max(1.3, px(.012))); glow(x + .06, y, .24, .14 + on * .06, COL.read, .3 + on * .6); }],
+    [ST.edit.at[0], ST.edit.at[1], (v, a, on) => { const [x, y] = ST.edit.at; bx(x, y, .16, .07, 0, .13, STEEL, COL.write, .55); bx(x, y, .075, .035, .13, .05, "#5a6b94", "#ffffff", .4); paper(x, y, .183, .05, on > .3 ? "#ffcf80" : "#8a6a3a"); const n = Math.min(4, a.at.edit?.n || 0); for (let k = 0; k < n; k++) bx(x + .118, y, .03, .045, .13 + k * .014, .012, k % 2 ? "#c98a2c" : "#e6a94a"); glow(x, y, .2, .2 + (calm ? 0 : .04 * Math.sin(now * 16)), COL.write, on * .8); }],
+    [ST.test.at[0], ST.test.at[1], (v, a, on) => { const [x, y] = ST.test.at, r = a.tests, busy = [...a.open.values()].some((c) => c.st === "test"), col = busy ? WAITS : r ? (r.ok ? PASS : COL.fail) : "#3a5690"; bx(x, y, .15, .07, 0, .12, STEEL, PASS, .5); bx(x, y - .03, .12, .025, .12, .1, BODY, PASS, .5); // lamps: amber while the tests run, then what they said
+      for (let k = 0; k < 3; k++) { const lit = !busy || calm || Math.floor(now * 4) % 3 === k; dot(x - .075 + k * .075, y - .004, .17, .024, lit ? col : "#22335c"); if (lit && (busy || r)) glow(x - .075 + k * .075, y, .17, .08, col, .6); } glow(x, y, .2, .2, PASS, on * .25); }],
+    [ST.web.at[0], ST.web.at[1], (v, a, on) => { const [x, y] = ST.web.at, t = 1.1 + Math.sin(T() * .5) * .5 * on, f = .6, n = [Math.cos(t) * Math.cos(f), Math.sin(t) * Math.cos(f), Math.sin(f)], e1 = [-Math.sin(t), Math.cos(t), 0], e2 = [-Math.cos(t) * Math.sin(f), -Math.sin(t) * Math.sin(f), Math.cos(f)], C = [x, y, .2];
+      cyl(x, y, .06, 0, .06, BODY, COL.web, .6); cyl(x, y, .016, .06, .12, STEEL); const ring = (r, d) => { g.beginPath(); for (let k = 0; k <= 22; k++) { const q = k / 22 * 6.2832, z = pt(...[0, 1, 2].map((i) => C[i] + n[i] * d + (e1[i] * Math.cos(q) + e2[i] * Math.sin(q)) * r)); k ? g.lineTo(...z) : g.moveTo(...z); } };
+      ring(.085, .02); g.fillStyle = "#2f4f92"; g.fill(); edge(COL.web, .85, Math.max(1, px(.01))); ring(.05, .008); g.fillStyle = "#1c3368"; g.fill(); const tip = C.map((c, i) => c + n[i] * .09); line([C, tip], "#b9cdf2", Math.max(1, px(.01))); glow(...tip, .06, COL.web, .4 + on * .6); if (on > .1 && !calm) for (let k = 0; k < 3; k++) { const z = (now * .8 + k / 3) % 1; ring(.03 + z * .08, .1 + z * .18); edge(COL.web, (1 - z) * .7 * on, Math.max(1, px(.01))); } }],
     [...STOOL, () => cyl(STOOL[0], STOOL[1] - .004, .035, 0, .05, "#36549a", GLOW, .35)],
     [...LAMP, (v) => { const [x, y] = LAMP, r = v.red, t = calm ? 1 : Math.sin(now * 9); line([[x, y, 0], [x, y, .34]], "#3a5690", Math.max(1.5, px(.014))); bx(x, y, .03, .03, 0, .02, STEEL); cyl(x, y, .032, .34, .05, r > .3 ? (t > -.3 ? "#ff5546" : "#a3322a") : "#33224a", COL.fail, .3 + r * .6); if (r > .05) { glow(x, y, .37, .34, COL.fail, r * .9); glow(x, y, 0, .5, COL.fail, r * (.35 + t * .12), true); } }],
     [...SIGN, (v, a, on, n) => { if (!n.sign) return; const [x, y] = SIGN, w = .15; line([[x, y, 0], [x, y, .2]], "#7a6a3a", Math.max(2, px(.02))); bx(x, y, .05, .035, 0, .015, STEEL); vq(y, x - w, x + w, .17, .33, "#241c06"); edge(WAITS, .95, Math.max(1.2, px(.012))); const [X, Y] = pt(x, y + .001, .215); g.save(); g.transform(V.ct, V.st * V.ty, 0, 1, X, Y); const f = Math.max(8.5, Math.min(px(2 * w * .88) / (n.sign.length * .602), px(.075))); g.font = `bold ${f}px ${MONO}`; g.textAlign = "center"; g.fillStyle = WAITS; g.fillText(n.sign, 0, 0); g.restore(); glow(x, y, .25, .3, WAITS, .3 + (calm ? 0 : .12 * Math.sin(now * 4))); }],
@@ -2969,10 +2924,10 @@ if (typeof ROOMS === "undefined") {
 
   function door(v, S, a, wall) { // the way to the agents it started itself: shut when it has none, else you see them at work, smaller
     const [x] = ST.door.at, y = -D + .008, w = .22, h = .42, kids = kidsOf(S, a.id), show = kids.filter((c) => !c.end || wall - c.ended < 30).slice(-3), f = clamp(px(.052), 8.5, 13);
-    vq(y, x - w, x + w, 0, h, kids.length ? "#071326" : "#101f45"); if (!kids.length) { edge(COL.agent, .25); line([[x, y, 0], [x, y, h]], rgba(COL.agent, .25)); for (const z of [-.03, .03]) dot(x + z, y, h * .48, .01, rgba(COL.agent, .4)); tag(x, -D, STRIP - .062, "NO AGENTS", rgba(COL.agent, .45), f, .44); v.kid.clear(); return; }
+    vq(y, x - w, x + w, 0, h, kids.length ? "#071326" : "#101f45"); if (!kids.length) { edge(COL.agent, .25); line([[x, y, 0], [x, y, h]], rgba(COL.agent, .25)); for (const z of [-.03, .03]) dot(x + z, y, h * .48, .01, rgba(COL.agent, .4)); if (V.S >= 120) tag(x, -D, STRIP - .062, "NO AGENTS", rgba(COL.agent, .45), f, .44); v.kid.clear(); return; }
     tag(x, -D, STRIP - .062, kids.length > 1 ? `ITS ${kids.length} AGENTS` : "ITS AGENT", rgba(COL.agent, .9), f, .44);
     g.save(); vq(y, x - w, x + w, 0, h); g.clip(); const p0 = pt(x, y, 0), rg = g.createRadialGradient(p0[0], p0[1], 0, p0[0], p0[1], px(.4)); rg.addColorStop(0, "#23497f"); rg.addColorStop(1, "#071326"); g.fillStyle = rg; g.fillRect(p0[0] - px(.4), p0[1] - px(.6), px(.8), px(.8)); vq(y, x - w, x + w, .17, h, "rgba(4,12,28,.55)");
-    show.forEach((c, i) => { const n = nowOf(S, c, wall); let m = v.kid.get(c.id); if (!m) { m = person(COL.agent, hash(c.id) * 6, SKIN[Math.floor(hash(c.id + "s") * 4)]); v.kid.set(c.id, m); } m.a = x + (i - (show.length - 1) / 2) * .145; m.b = y; m.fa = .15; m.fb = 1; m.pose = c.end ? "idle" : n.st === "board" ? "write" : n.st === "wait" || n.st === "door" ? "idle" : ST[n.st].pose; m.carry = null; m.sc = 1; const [X, Y] = pt(m.a, y, .05); g.save(); g.translate(X, Y); g.scale(.56, .56); g.translate(-pt(m.a, m.b)[0], -pt(m.a, m.b)[1]); if (c.end) g.globalAlpha = .5; draw1(m); g.restore(); m.sx = X; m.sy = Y - px(.09);
+    show.forEach((c, i) => { const n = nowOf(S, c, wall); let m = v.kid.get(c.id); if (!m) { m = person(c.id); v.kid.set(c.id, m); } m.a = x + (i - (show.length - 1) / 2) * .145; m.b = y; m.fa = .15; m.fb = 1; m.pose = c.end ? "idle" : n.st === "board" ? "reach" : n.st === "wait" || n.st === "door" ? "idle" : ST[n.st].pose; const [X, Y] = pt(m.a, y, .05); g.save(); g.translate(0, -px(.05) * V.z); if (c.end) g.globalAlpha = .5; draw1(m, .56); g.restore(); m.sx = X; m.sy = Y - px(.09);
       vq(y, m.a - .055, m.a + .055, 0, .07, "#2b4d8e"); edge(n.col, .8); dot(m.a, y, .035, .014, n.col); tag(m.a, y, .335, "#" + c.no, c.end ? "#8fa6cc" : "#e8f3ff", f, .14); });
     g.restore(); for (const k of v.kid.keys()) if (!show.some((c) => c.id === k)) v.kid.delete(k); vq(y, x - w, x + w, 0, h); edge(COL.agent, .85, Math.max(1.2, px(.014)));
   }
@@ -2982,16 +2937,16 @@ if (typeof ROOMS === "undefined") {
   function draw(id, k, dt, wall) {
     const S = M.ext.agentrooms, a = S?.ag.get(id); if (!a || k <= 0) return; if (!vu || vu.S !== S || vu.id !== id) step(id, 0, wall); const v = vu; if (!v) return; v.seen = now; look(k, ROOMS.get("agent:" + id) || { u: 0, v: 0 });
     if (!cwNow) { ctx.save(); ctx.font = `100px ${MONO}`; const w = +ctx.measureText("0").width / 100; ctx.restore(); cwNow = w > .3 && w < 1 ? w : .602; } // the real width of this device's letters
-    const n = nowOf(S, a, wall), items = plan(S, a, 2 * V.S, V.TH, wall, cwNow), key = [W, H, DPR, V.S, V.TH, V.ox, V.oy, V.st, n.st, ...items.map((i) => i.s || (i.edge || "") + i.h)].join("|");
+    const n = nowOf(S, a, wall), items = plan(S, a, 2 * V.S, V.TH, wall, cwNow), key = [W, H, DPR, V.S, V.TH, V.ox, V.oy, V.st].join("|"), words = items.map((i) => i.s ? i.s + i.col : i.edge + i.y + "," + i.h).join("|");
     if (hall.width !== cv.width || hall.height !== cv.height) { hall.width = cv.width; hall.height = cv.height; hallKey = ""; }
-    if (key !== hallKey) { hallKey = key; g = hall.getContext("2d"); g.setTransform(DPR, 0, 0, DPR, 0, 0); shell(items, a, n.st); }
-    g = ctx; g.save(); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; if (k < 1) { g.fillStyle = `rgba(1,4,11,${ease(k) * .95})`; g.fillRect(0, 0, W, H); const [s, x, y] = V.zoom; g.transform(s, 0, 0, s, x, y); const o = pt(-1.05, -D, V.H); g.beginPath(); g.rect(o[0] - 20, o[1] - 6, V.S * 2.5, V.H * V.z * V.S + S1(V, V.ct, V.st) + 30); g.clip(); }
-    g.drawImage(hall, 0, 0, W, H); door(v, S, a, wall);
+    if (key !== hallKey || words !== wordKey) { const h = hall.getContext("2d"), all = key !== hallKey; hallKey = key; wordKey = words; h.setTransform(DPR, 0, 0, DPR, 0, 0); borrow(h, () => { if (all) shell(); writing(items); }); }
+    borrow(ctx, () => { g.save(); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; if (k < 1) { g.fillStyle = `rgba(1,4,11,${ease(k) * .95})`; g.fillRect(0, 0, W, H); const [s, x, y] = V.zoom; g.transform(s, 0, 0, s, x, y); const o = pt(-1.05, -D, V.H); g.beginPath(); g.rect(o[0] - 20, o[1] - 6, V.S * 2.5, V.H * V.z * V.S + S1(V, V.ct, V.st) + 30); g.clip(); }
+    g.drawImage(hall, 0, 0, W, H); door(v, S, a, wall); if (ST[n.st] && n.st !== "door") nameTag(n.st, true);
     if (v.at && ST[v.at]) glow(v.m.a, v.m.b, 0, .32, ST[v.at].col, .28, true); if (a.bad?.st && v.red > .05 && !a.end) { const s = ST[a.bad.st].at; glow(s[0], s[1], .1, .34, COL.fail, v.red * .55); }
-    const list = MACH.map((p) => [near(p.a, p.b), () => p.draw(v, a, v.on[p.st] || 0, n)]); list.push([near(v.m.a, v.m.b) + .004, () => draw1(v.m)]); list.sort((x, y) => x[0] - y[0]); for (const [, f] of list) f();
+    const list = MACH.map((p) => [near(p.a, p.b), () => p.draw(v, a, v.on[p.st] || 0, n)]); list.push([near(v.m.a, v.m.b) + .004, () => draw1(v.m)]); list.sort((x, y) => x[0] - y[0]); for (const [, f] of list) f(); KIT.shine();
     g.globalCompositeOperation = "lighter"; for (const p of v.bits) { const [x, y] = pt(p.a, p.b, p.c); g.fillStyle = rgba(COL.write, 1 - p.t / .5); g.beginPath(); g.arc(x, y, Math.max(.8, px(.006)), 0, 7); g.fill(); } g.globalCompositeOperation = "source-over";
-    if (v.dim > .02) { const c = pt(-1, -D, STRIP); g.beginPath(); for (const p of [[-1, D, V.H], [-1, -D, V.H], [-1, -D, STRIP], [1, -D, STRIP], [1, -D, 0], [1, D, 0], [-1, D, 0]]) g.lineTo(...pt(...p)); g.closePath(); g.fillStyle = `rgba(1,4,14,${v.dim * .58})`; g.fill(); if (v.red > .05) { glow(...LAMP, .37, .3, COL.fail, v.red); glow(...LAMP, 0, .5, COL.fail, v.red * .35, true); } } // the lights go down; the wall stays readable
-    g.restore();
+    if (v.dim > .02) { g.beginPath(); for (const p of [[-1, D, V.H], [-1, -D, V.H], [-1, -D, STRIP], [1, -D, STRIP], [1, -D, 0], [1, D, 0], [-1, D, 0]]) g.lineTo(...pt(...p)); g.closePath(); g.fillStyle = `rgba(1,4,14,${v.dim * .58})`; g.fill(); if (v.red > .05) { glow(...LAMP, .37, .3, COL.fail, v.red); glow(...LAMP, 0, .5, COL.fail, v.red * .35, true); KIT.shine(); } } // the lights go down; the wall stays readable
+    g.restore(); });
   }
 
   // ---------- tap: the worker, the door, else a station
@@ -3010,12 +2965,12 @@ if (typeof ROOMS === "undefined") {
   const has = (S, a) => M.subs.has(a.id) || !a.end;
   function sync() {
     const S = M.ext.agentrooms; if (!S || (S === synced && S.ver === sVer && M.subs.size === sSubs && now - sAt < 1)) return; synced = S; sVer = S.ver; sSubs = M.subs.size; sAt = now;
-    for (const [k, r] of ROOMS) if (r.agent && (r.S !== S || !S.ag.has(r.agent) || !has(S, S.ag.get(r.agent)))) { if (roomOpen() === k) closeRoom(); ROOMS.delete(k); }
+    for (const [k, r] of ROOMS) if (r.agent && (r.S !== S || !S.ag.has(r.agent) || !has(S, S.ag.get(r.agent)))) { const open = roomOpen() === k, back = S.ag.get(r.agent); if (open && back && has(S, back)) { ROOMS.set(k, roomFor(S, back)); continue; } if (open && r.sid === M.sid && job) { sAt = -9; continue; } if (open) closeRoom(); ROOMS.delete(k); } // while a replay reads the session again its agents are missing for a moment: the open room waits
     for (const a of S.ag.values()) if (!ROOMS.has("agent:" + a.id) && has(S, a)) ROOMS.set("agent:" + a.id, roomFor(S, a)); if (vu && vu.S !== S) vu = null;
   }
   function roomFor(S, a) {
     const id = a.id, spot = { u: Math.cos(a.no) * .29, v: Math.sin(a.no) * .29 }, at = () => { const s = M.subs.get(id); if (s) { spot.u = s.u; spot.v = s.v; } return spot; };
-    return { agent: id, S, get title() { return `#${a.no} ${oneLine(a.kind, 40)}`; }, get u() { return at().u; }, get v() { return at().v; }, // where its chip is now
+    return { agent: id, S, sid: M.sid, get title() { return `#${a.no} ${oneLine(a.kind, 40)}`; }, get u() { return at().u; }, get v() { return at().v; }, // where its chip is now
       step(dt, wall) { if (roomOpen() === "agent:" + id || (vu?.id === id && now - (vu.seen || 0) < .5)) step(id, dt, wall); }, draw(k, dt, wall) { draw(id, k, dt, wall); }, pick(x, y) { return pick(id, x, y); } };
   }
   openAgentRoom = (id) => { sync(); return ROOMS.has("agent:" + id) ? openRoom("agent:" + id) !== false : false; };
