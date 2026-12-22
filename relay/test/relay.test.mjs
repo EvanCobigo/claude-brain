@@ -168,3 +168,9 @@ test("dev relay: the same pages and events as the worker", async (t) => {
   const get = (q) => fetch(base + "/events" + q).then((r) => r.json()), all = await get("?since=0"); assert.deepEqual(all.events.map((e) => [e.seq, e.event.n]), [[1, 1], [2, 2], [3, 3]]); assert.equal(all.events[1].ts, 5); assert.equal(all.events[1].event.text, "漢🧠".repeat(5000));
   const two = await get("?since=1&limit=1"); assert.deepEqual([two.events[0].seq, two.next, two.more], [2, 2, true]); assert.deepEqual(await get("?since=9"), { events: [], next: 9, more: false }); assert.equal((await get("?session=a")).events.length, 2);
 });
+
+test("one design on every page: the viewer and the chip pages share their colours, their view switch and their tokens", () => {
+  const V = fs.readFileSync(new URL("../src/viewer.html", import.meta.url), "utf8"), C = fs.readFileSync(new URL("../src/chip.html", import.meta.url), "utf8"), token = (s, k) => (s.match(new RegExp(`--${k}:(#[0-9a-f]+|\\d+px)`)) || [])[1];
+  for (const [a, b] of [["bg", "mask"], ["panel", "panel"], ["raise", "raise"], ["line", "line"], ["hot", "silk"], ["text", "text"], ["dim", "dim"], ["red", "red"], ["c", "green"], ["y", "wait"], ["side", "side"]]) { assert.ok(token(V, a), a); assert.equal(token(C, b), token(V, a), `--${a}`); }
+  const nav = (s) => [...s.match(/<nav id="views"[^>]*>(.*?)<\/nav>/s)[1].matchAll(/>([a-z]+)<\/(?:a|button)>/g)].map((m) => m[1]); assert.deepEqual(nav(V), ["web", "prism", "brain", "board", "factory", "rooms", "walk"]); assert.deepEqual(nav(C), nav(V));
+});

@@ -80,8 +80,8 @@ test("search: matched files come out as drawers, their number stays bounded, a s
   show("find"); C.openRoom("search"); run(20); const s = C.M.ext.rooms.search, names = (i, k) => Array.from({ length: k }, (_, j) => `/r/a${i}/f${j}.rs`); call("Grep", { pattern: "none" })({ numFiles: 0, filenames: [] }); run(20); assert.equal(s.dr.length, 0);
   call("Grep", { pattern: "x" })({ numFiles: 3, filenames: names(0, 3) }); run(60); assert.equal(s.dr.filter((d) => d.on).length, 3); for (let i = 1; i < 12; i++) call("Glob", { pattern: "q" + i })({ numFiles: 9, filenames: names(i, 9) }); run(60); assert.ok(s.dr.filter((d) => d.on).length <= 22); assert.deepEqual(errors, []);
 });
-test("files: the shredder only runs for deleted files, and the racks hold at most six folders", { skip: !C.ROOMS.has("files") }, () => {
-  show("rec"); C.openRoom("files"); for (let i = 0; i < 40; i++) WORK.files(i)({}); run(60); const s = C.M.ext.rooms.files; assert.equal(s.gone || 0, 0); assert.ok(!s.men.find((w) => w.r === "shred").job); assert.equal(s.racks.filter(Boolean).length, 6); assert.ok(s.more > 0);
+test("files: the shredder only runs for deleted files, and six racks hold every folder", { skip: !C.ROOMS.has("files") }, () => {
+  show("rec"); C.openRoom("files"); for (let i = 0; i < 40; i++) WORK.files(i)({}); run(60); const s = C.M.ext.rooms.files; assert.equal(s.gone || 0, 0); assert.ok(!s.men.find((w) => w.r === "shred").job); assert.equal(s.racks.filter(Boolean).length, 6); assert.equal(s.racks.reduce((n, o) => n + o.list.length, 0), 40, "the sixth holds all other folders");
   call("Bash", { command: "rm /r/dir1/f1.rs" })({}); run(2); assert.equal(s.gone, 1); assert.ok(s.men.find((w) => w.r === "shred").job); assert.deepEqual(errors, []);
 });
 test("you: prompts count as envelopes, a question rings until it is answered, and no words of yours show anywhere", { skip: !C.ROOMS.has("you") }, () => {

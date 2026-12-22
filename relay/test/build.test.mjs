@@ -11,15 +11,15 @@ const paths = (S) => { for (const p of [...S.layers.pulses, ...S.talk.waves]) us
 // the same events reach two sessions in polls of up to `size`; one is always built from scratch, the other goes on
 // what the drawing leaves on nodes, pulses and the session's own store; compared once both have been drawn
 const drawn = (k) => /^(wp|vx|st|tree|_wr|_wx)$/.test(k), memo = (k) => k === "tree" || k === "_wx";
-function steps(seed, evs, size, { trim = 0, phone = false, classic = false } = {}) {
-  const V = phone || classic ? load({ phone }) : D, step = V.get("stepAny"), web = V.get("(S) => { for (const p of [...S.layers.pulses, ...S.talk.waves]) webRoute(S, p); }"); V.get("webOn = " + !classic); V.ctx.Date = class extends Date { static now() { return clock; } }; let clock = 1.8e12;
+function steps(seed, evs, size, { trim = 0, phone = false, look = "web", deep = false } = {}) {
+  const V = phone || look !== "web" || deep ? load({ phone }) : D, step = V.get("stepAny"), web = V.get("(S) => { for (const p of [...S.layers.pulses, ...S.talk.waves]) webRoute(S, p); }"); V.get(`look = "${look}", deep = ${deep}`); V.ctx.Date = class extends Date { static now() { return clock; } }; let clock = 1.8e12;
   const r = rng(seed), a = V.api.newSession("s1"), b = V.api.newSession("s1"), advance = V.get("advance"), kept = { going: 0, back: 0, again: 0 };
   for (let i = 0; i < evs.length;) {
     const m = 1 + Math.floor(r() * size), I = b.inc, was = I && I.b; for (const s of [a, b]) { s.events.push(...evs.slice(i, i + m)); if (trim && s.events.length > trim) s.events.splice(0, trim >> 2); } i += m;
     const full = V.api.build(a), S = advance(b); kept[b.inc !== I ? "again" : b.inc.b !== was ? "back" : "going"]++;
     clock += 700; for (const n of full.layers.sets[1].nodes) if (n.kind === "d") delete n.zone; for (const n of S.layers.sets[1].nodes) if (n.kind === "d") delete n.zone;   // a folder's zone is worked out when it is placed
     paths(full); paths(S); assert.equal(diff(full, S, drawn), "", `seed ${seed}, after event ${i}`);
-    step(full, S.last + 1); step(S, S.last + 1); if (!classic) { web(full); web(S); } assert.equal(diff(full, S, memo), "", `drawn, seed ${seed}, after event ${i}`);
+    step(full, S.last + 1); step(S, S.last + 1); if (look !== "prism") { web(full); web(S); } assert.equal(diff(full, S, memo), "", `drawn, seed ${seed}, after event ${i}`);
     const now = S.last + 1, read = (X) => [use.costSplit(X), use.timeline(X, now), use.reportOf(X, now), use.latencyOf(X, now), use.attentionOf(X, now), use.searchHits(X, "f1"), use.summaryMd(X, "x", now), use.stallOf(X, now), use.delegation(X, now)];
     assert.equal(diff(read(full), read(S)), "", `panels, seed ${seed}, after event ${i}`);   // reading it changes nothing: the next steps would differ
   }
@@ -33,7 +33,7 @@ test("the same when events arrive late (it goes back to a saved copy), and with 
   steps(3, genSession(3, 500, { files: 30, late: .05, odd: true }), 20);
 });
 test("the same when the history is trimmed, and on a phone", () => { steps(4, genSession(4, 900, { files: 50, late: .02 }), 40, { trim: 400, phone: true }); });
-test("the same in the classic look", () => { steps(9, genSession(9, 900, { files: 50, late: .03 }), 30, { classic: true }); });
+for (const [i, o] of [{ look: "prism" }, { look: "brain" }, { deep: true }].entries()) test("the same in the other views: " + JSON.stringify(o), () => { steps(9 + i, genSession(9 + i, 700, { files: 50, late: .03 }), 30, o); });
 test("the project's folder known only after the first events: earlier paths are read again with it", () => {
   const e = (ts, o) => ({ ts, event: { session_id: "s1", hook_event_name: "PreToolUse", tool_name: "Read", tool_use_id: "u" + ts, ...o } });
   steps(5, [e(1, { tool_input: { file_path: "/r/a.rs" } }), e(2, { cwd: "/r", tool_input: { file_path: "/r/b.rs" } }), e(3, { tool_input: { file_path: "/r/a.rs" } }), e(4, { tool_input: { file_path: "/r/c.rs" } })], 1);

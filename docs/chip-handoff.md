@@ -21,7 +21,7 @@ The user picked sketch **E · chip** from the five factory prototypes in `relay/
   - TodoWrite, AskUserQuestion and plan mode: a green streak to you.
   - Failures: a red streak back from the block, which burns red and fades over 10 s.
   - Ambient: faint gold and blue streaks wander the decorative traces, more often while Claude is busy.
-- **Subagents:** each one gets a numbered green chip around Claude (18 places) with a sign saying what it does now. Its signals go from its chip to the block and back (`tubeWay()` keeps them off Claude's chip); only the task and the answer travel between it and whoever started it. `stuck(S, now)` flags the ones that look stuck.
+- **Subagents:** each one gets a numbered green chip around Claude with a sign saying what it does now. Its signals go from its chip to the block and back (`tubeWay()` keeps them off Claude's chip); only the task and the answer travel between it and whoever started it. `stuck(S, now)` flags the ones that look stuck.
 - **Panels:**
   - Top bar:
     - session picker (follows the newest active session until you pick one)
