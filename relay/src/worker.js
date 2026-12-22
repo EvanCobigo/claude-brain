@@ -5,6 +5,8 @@
 //   POST_KEY  sessions must send it as "Authorization: Bearer <POST_KEY>"
 //   READ_KEY  viewers must send it as "Authorization: Bearer <READ_KEY>"
 //
+// Optional variable: PUSH_SUBJECT, a contact (https: or mailto:) the push services see with every alert (see alerts.mjs).
+//
 // Events live in one SQLite-backed Durable Object and are kept for 7 days.
 
 import { DurableObject } from "cloudflare:workers";
@@ -13,6 +15,8 @@ import chip from "./chip.html";
 import { cspFor } from "./csp.mjs";
 import { answer, pageOf } from "./page.mjs";
 import * as db from "./store.mjs";
+import { ACTIONS, Alerts, MAX_BODY } from "./alerts.mjs";
+import { appFile } from "./sw.mjs";
 
 const MAX_BODY_BYTES = 1_000_000;
 
@@ -21,9 +25,12 @@ export class Store extends DurableObject {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     db.init(this.sql);
+    this.alerts = new Alerts({ kv: db.sqlKv(this.sql), subject: env.PUSH_SUBJECT, setAlarm: (ms) => { Promise.resolve(ctx.storage.setAlarm(ms)).catch(() => {}); } });
   }
 
-  append(rows) { return db.append(this.sql, rows); }
+  append(rows) { const n = db.append(this.sql, rows); this.alerts.append(rows); return n; }   // alerts never throw, and only the alarm sends
+  async alarm() { try { await this.alerts.run(); } catch (err) { console.error("alarm:", err?.name); } }
+  push(action, text) { return this.alerts.request(action, text); }
   read(since, limit, session) { return db.read(this.sql, since, limit, session); }   // the answer's JSON text
   sessions() { return db.sessions(this.sql); }
 }
@@ -96,6 +103,18 @@ export default {
       const { since, limit } = db.pageArgs(url.searchParams);
       return jsonText(await store.read(since, limit, url.searchParams.get("session") || ""));
     }
+
+    if (url.pathname.startsWith("/push/")) { // alerts on a phone or a desktop, set up from the chip view
+      if (!env.READ_KEY || !same(bearer(request), env.READ_KEY)) return json({ error: "unauthorized" }, 401);
+      const action = url.pathname.slice(6); if (!Object.hasOwn(ACTIONS, action) || request.method !== ACTIONS[action]) return json({ error: "not found" }, 404);
+      if (+request.headers.get("Content-Length") > MAX_BODY) return json({ error: "too large" }, 413);
+      const bytes = request.method === "POST" ? await request.arrayBuffer() : new ArrayBuffer(0); if (bytes.byteLength > MAX_BODY) return json({ error: "too large" }, 413);
+      const { status, data } = await store.push(action, new TextDecoder().decode(bytes));
+      return json(data, status);
+    }
+
+    const file = request.method === "GET" && appFile(url.pathname);   // the chip view's manifest, service worker and icons
+    if (file) return new Response(file.body, { headers: file.headers });
 
     return json({ error: "not found" }, 404);
   },

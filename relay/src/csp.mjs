@@ -29,5 +29,6 @@ export async function cspFor(html) {
     "form-action 'none'",
     "frame-ancestors 'none'",
     "object-src 'none'",
+    ...(html.includes("serviceWorker.register(") ? ["worker-src 'self'"] : []),   // only for a page that has one (the chip's alerts); its manifest falls under default-src
   ].join("; ");
 }
