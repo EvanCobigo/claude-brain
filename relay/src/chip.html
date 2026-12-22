@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>claude-brain · chip</title>
+<title>claude-brain · chip</title><link rel="manifest" href="/chip.webmanifest"><link rel="apple-touch-icon" href="/chip-icon-180.png"><meta name="theme-color" content="#0b111b">
 <style>
   /* The chrome is monochrome, silkscreen white on dark solder mask: a colour anywhere on the page is data. Cut corners (.cut) follow the 45° of the traces. */
   :root { --mask:#070b12; --panel:#0b111b; --raise:#151e2b; --line:#2a3647; --silk:#eef2f6; --text:#c6d0db; --dim:#8f9dad; --amber:#ffb03a; --red:#ff6a5c; --wait:#ffd071; --green:#9effb0; --pink:#ff8cc6; --blue:#7db1ff; --side:340px; --sl:env(safe-area-inset-left); --sr:env(safe-area-inset-right); --sb:env(safe-area-inset-bottom); }
@@ -74,6 +74,12 @@
   /* end css: compare */
 
   /* css: alerts */
+  .al p { margin:0 0 10px; } .al h4 { margin:0 0 8px; color:var(--silk); font-size:13px; font-weight:normal; } .al ol { margin:0 0 12px; padding-left:22px; } .al li { margin:5px 0; color:var(--silk); } .al .k { font-size:12px; }
+  .al button { min-height:38px; padding:0 14px; } .al .go { background:var(--silk); color:var(--mask); border-color:var(--silk); } .al button:disabled { opacity:.5; }
+  .al .sw { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:44px; padding:0; border:0; border-top:1px solid var(--line); background:none; text-align:left; } .al .sw:last-of-type { border-bottom:1px solid var(--line); }
+  .al .sw i { flex:none; position:relative; width:38px; height:20px; box-sizing:border-box; border:1px solid var(--dim); } .al .sw i::before { content:""; position:absolute; left:3px; top:3px; width:12px; height:12px; background:var(--dim); } .al .sw[aria-checked="true"] i { background:var(--silk); border-color:var(--silk); } .al .sw[aria-checked="true"] i::before { left:21px; background:var(--mask); }
+  .al .row { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; } .al input { flex:1; min-width:0; box-sizing:border-box; height:38px; padding:0 10px; font-size:16px; color:var(--silk); background:var(--mask); }
+  #alkey { position:fixed; left:50%; top:calc(var(--top,48px) + 14px); transform:translateX(-50%); z-index:7; width:min(360px, calc(100vw - 24px)); box-sizing:border-box; padding:16px; }
   /* end css: alerts */
 
   /* css: rooms */
@@ -2325,7 +2331,81 @@ MODS.push({
 // ---------- end of slot: compare
 
 // ---------- slot: alerts
-{ /* push notifications and the read key */ }
+// push notifications from the relay, also with this page closed: the panel that sets them up, and the read key in an app that has none yet.
+// The relay decides when to send (alerts.mjs) and the service worker shows it (sw.mjs). The key goes nowhere but into this browser's storage and the Authorization header.
+{
+  const ROWS = [["wait", "Claude waits for you", "a permission or a question"], ["fails", "Three failures in a row", "tool calls of one agent"], ["limit", "Usage limit reached", ""], ["done", "Turn finished", "each time Claude stops"]];
+  const nav = typeof navigator === "undefined" ? {} : navigator, A = { st: "look", want: {}, msg: "", busy: false, key: null, sub: null, reg: null }; let box = null, keyBox = null;
+  const apple = () => /iPhone|iPad|iPod/.test(nav.userAgent) || (nav.platform === "MacIntel" && nav.maxTouchPoints > 1), app = () => nav.standalone === true || matchMedia("(display-mode: standalone)").matches;
+  const can = () => "serviceWorker" in nav && typeof PushManager !== "undefined" && typeof Notification !== "undefined";
+  const call = async (action, body) => { const r = await fetch("/push/" + action, { method: body ? "POST" : "GET", cache: "no-store", headers: { Authorization: "Bearer " + key }, ...(body ? { body: JSON.stringify(body) } : {}) }), j = await r.json().catch(() => ({})); return { ok: r.ok, code: r.status, ...j }; };
+  const bytes = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)), same = (buf, s) => { if (!buf) return true; const a = new Uint8Array(buf), b = bytes(s); return a.length === b.length && a.every((x, i) => x === b[i]); };
+  // what is true now: off, on, home (iPhone: install it first), nokey, badkey, blocked, lost (the relay dropped this device), none (not supported)
+  async function look() {
+    try {
+      if (!can()) { A.st = apple() && !app() ? "home" : "none"; return draw(); }
+      if (!key) { A.st = "nokey"; return draw(); }
+      const k = await call("key"); if (k.code === 401) { A.st = "badkey"; return draw(); } if (!k.key) throw 0;
+      A.key = k.key; A.reg = await nav.serviceWorker.register("/chip-sw.js", { scope: "/chip" });
+      A.sub = await A.reg.pushManager.getSubscription();
+      if (Notification.permission === "denied") A.st = "blocked";
+      else if (!A.sub || Notification.permission !== "granted") A.st = "off";
+      else if (!same(A.sub.options?.applicationServerKey, A.key)) A.st = "lost";   // the relay was set up anew
+      else { const r = await call("want", { endpoint: A.sub.endpoint }); if (r.ok) { A.st = "on"; A.want = r.want; } else if (r.code === 404) A.st = "lost"; else throw 0; }
+    } catch { A.st = "error"; }
+    draw();
+  }
+  async function turnOn() { // called by a tap, and asks first thing: a browser only allows the question right then
+    const may = await Notification.requestPermission(); if (may !== "granted") { A.st = may === "denied" ? "blocked" : "off"; return; }
+    const reg = await nav.serviceWorker.ready.then(() => A.reg);
+    if (A.sub && (A.st === "lost" || !same(A.sub.options?.applicationServerKey, A.key))) { await A.sub.unsubscribe(); A.sub = null; }
+    A.sub = A.sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(A.key) });
+    const { endpoint, keys } = A.sub.toJSON(), r = await call("subscribe", { endpoint, keys }); if (!r.ok) throw new Error(r.error === "not a known push service" ? "The relay doesn't know this browser's push service." : "The relay said no (" + r.code + ").");
+    A.want = r.want; A.st = "on";
+  }
+  async function turnOff() { const r = await call("unsubscribe", { endpoint: A.sub.endpoint }); if (!r.ok) throw new Error("The relay could not be reached. Alerts are still on."); await A.sub.unsubscribe(); A.sub = null; A.st = "off"; }
+  async function test() { const r = await call("test", { endpoint: A.sub.endpoint }); A.msg = r.code === 429 ? "Wait a few seconds, then try again." : r.ok && r.status ? "Sent. It should arrive within a few seconds." : r.status === 404 || r.status === 410 ? "This device is no longer known. Turn alerts on again." : `Not sent: the push service answered ${r.status || "nothing"}${r.reason ? " (" + r.reason + ")" : ""}.`; if (r.status === 404 || r.status === 410) A.st = "lost"; }
+  async function flip(k) { const r = await call("want", { endpoint: A.sub.endpoint, want: { [k]: !A.want[k] } }); if (r.code === 404) A.st = "lost"; else if (!r.ok) throw new Error("Not saved: the relay could not be reached."); else A.want = r.want; }
+  async function useKey(input) { // checked before it is kept
+    const old = key, v = input.value.trim(); if (!v) return; key = v; let r; try { r = /^[\x21-\x7e]+$/.test(v) ? await call("key") : { code: 401 }; } catch { r = {}; } key = old;
+    if (!r.ok) throw new Error(r.code === 401 ? "That is not the read key." : "The relay could not be reached.");
+    try { localStorage.setItem("cbKey", v); } catch { throw new Error("This browser keeps no data for the page, so the key can't be saved."); } location.reload();
+  }
+  const run = async (fn) => { if (A.busy) return; A.busy = true; A.msg = ""; draw(); try { await fn(); } catch (err) { A.msg = err instanceof Error && err.name === "Error" ? err.message : "That did not work. " + (err?.name === "AbortError" ? "The browser's push service could not be reached." : "Try again."); } A.busy = false; draw(); };
+  const keyRow = `<div class="row"><input type="password" aria-label="read key" placeholder="read key" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="go" data-do="key">save</button></div>`;
+  const STEPS = `<ol><li>Tap Share in Safari.</li><li>Choose Add to Home Screen.</li><li>Open claude-brain from the Home Screen.</li><li>Enter the read key there once: the app doesn't share Safari's storage.</li><li>Open panels, then alerts, and turn them on.</li></ol>`;
+  const VIEW = {
+    look: () => `<p>Checking…</p>`,
+    home: () => `<h4>Add to Home Screen first</h4><p>An iPhone only allows alerts for an app on its Home Screen (iOS 16.4 or later).</p>${STEPS}`,
+    none: () => `<h4>Not supported here</h4><p>${typeof isSecureContext !== "undefined" && !isSecureContext ? "Alerts need a page opened over https." : "This browser can't receive push notifications."}</p>`,
+    nokey: () => `<h4>Read key needed</h4><p>${app() ? "This app has its own storage, separate from the browser, so enter the read key once." : "This is the demo. Enter the read key to connect to your relay."}</p>${keyRow}`,
+    badkey: () => `<h4>Wrong read key</h4><p>The relay did not accept the saved key.</p>${keyRow}`,
+    blocked: () => `<h4>Blocked</h4><p>Notifications are blocked for claude-brain. Allow them in ${apple() ? "Settings, Notifications, claude-brain" : "the browser's site settings"}, then open this page again.</p>`,
+    error: () => `<h4>No answer</h4><p>The relay could not be reached.</p><div class="row"><button data-do="look">try again</button></div>`,
+    lost: () => `<h4>Off: turn on again</h4><p>The relay no longer has this device.</p><div class="row"><button class="go" data-do="on">turn on alerts</button></div>`,
+    off: () => `<h4>Alerts are off</h4><p>The relay can notify this device when Claude needs you, also when this page is closed. An alert never holds your prompts, code or file names.</p><div class="row"><button class="go" data-do="on">turn on alerts</button></div>`,
+    on: () => `<h4>Alerts are on for this device</h4>${ROWS.map(([k, a, b]) => `<button class="sw" role="switch" aria-checked="${!!A.want[k]}" data-do="flip" data-k="${k}"><span>${a}${b ? `<br><span class="k">${b}</span>` : ""}</span><i></i></button>`).join("")}<div class="row"><button data-do="test">send a test</button><button data-do="off">turn off</button></div><p class="k">Nothing is sent when you answer within a few seconds, and at most 5 alerts per session in 10 minutes.</p>`,
+  };
+  const html = () => `<div class="al">${VIEW[A.st]()}<p role="status">${esc(A.busy ? "One moment…" : A.msg)}</p></div>`;
+  const fill = (el, h) => { if (el.said === h) return; el.said = h; const old = el.querySelector("input"), v = old?.value, on = old && document.activeElement === old; el.innerHTML = h; const i = el.querySelector("input"); if (i && v) i.value = v; if (i && on) i.focus(); };
+  function draw() { // only what changed: redrawing would take away a half typed key or the button under a finger
+    if (box) fill(box, html()); if (keyBox) if (["look", "nokey"].includes(A.st)) fill(keyBox, html()); else { keyBox.remove(); keyBox = null; }
+  }
+  const DO = { key: (b) => run(() => useKey(b.closest(".al").querySelector("input"))), look: () => run(look), on: () => run(turnOn), off: () => run(turnOff), test: () => run(test), flip: (b) => run(() => flip(b.dataset.k)) };
+  const wire = (el) => { el.addEventListener("click", (ev) => { const b = ev.target.closest("[data-do]"); if (b) DO[b.dataset.do](b); }); el.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.tagName === "INPUT") DO.key(ev.target); }); };
+  // the app's first start on a Home Screen: it has no key and would only show the demo, so it asks
+  const askKey = () => { keyBox = document.createElement("div"); keyBox.id = "alkey"; keyBox.className = "cut edge"; document.body.append(keyBox); wire(keyBox); look(); };
+  // a tapped alert: go to its session, once its events are here
+  let wantSes = ""; const goSes = (id) => { if (!/^[\w.:-]{1,100}$/.test(id || "")) return; wantSes = id; const t0 = Date.now(), tick = () => { if (wantSes !== id) return; if (sessions.has(id) && live) { wantSes = ""; pinned = true; if (cur !== id || RP) show(id); } else if (Date.now() - t0 < 60000) setTimeout(tick, 200); }; tick(); };
+  setTimeout(() => { // after the start below has read the key
+    const q = new URLSearchParams(location.search), id = q.get("session"); if (id) { q.delete("session"); history.replaceState(null, "", location.pathname + (q.size ? "?" + q : "")); if (key) goSes(id); }
+    if ("serviceWorker" in nav) nav.serviceWorker.onmessage = (ev) => goSes(ev.data?.session);
+    if (!key && app()) askKey();
+  }, 0);
+  MODS.push({ id: "alerts", panel: { id: "alerts", title: "alerts", render(el) { // draws by itself from here on
+    if (box) return; box = el; wire(el); draw(); look(); document.addEventListener("visibilitychange", () => { if (!document.hidden && !A.busy && !/key$/.test(A.st)) look(); }); // back from the settings, perhaps
+  } } });
+}
 // ---------- end of slot: alerts
 
 // ---------- slot: rooms

@@ -41,7 +41,7 @@ export function step(st, x, { ts, event: e }, now) {
   const k = e.hook_event_name, ag = typeof e.agent_id === "string" && e.agent_id ? e.agent_id.slice(0, 80) : "main", tool = String(e.tool_name || "").slice(0, 100), id = typeof e.tool_use_id === "string" ? e.tool_use_id.slice(0, 100) : "";
   const isNew = now - ts <= FRESH, end = (which) => { st.w = st.w.filter((w) => !(ts >= w.t && which(w))); };
   const open = (s, i, q, delay) => { // the same wait is only opened once
-    if (!isNew || st.w.some((w) => w.a === ag && w.s === s) || x.ended.some((c) => c.t >= ts && (c.turn ? ag === "main" : c.a === ag && ((s && c.s === s) || (i && c.i === i))))) return;
+    if (!isNew || st.w.some((w) => w.a === ag && w.s === s) || x.ended.some((c) => (c.turn ? ag === "main" && c.t > ts : c.t >= ts && c.a === ag && ((s && c.s === s) || (i && c.i === i))))) return;
     push(st.w, { a: ag, s, i, q: q ? 1 : 0, t: ts, d: delay ? now + delay : 0, o: 0 }, 20);
   };
   const limit = () => { if (st.l && ts - st.l < 6 * 3600) return; st.l = ts; st.e = null; if (now - ts <= LIMIT_FRESH) st.p.push("limit"); };   // the same limit is told once
@@ -178,10 +178,11 @@ export class Alerts {
     return this.making ??= newVapid().then((v) => { const first = this.kv.get("vapid"); if (!first) this.kv.put("vapid", v); return first || v; }).finally(() => { this.making = null; });
   }
   async token(aud) { // Apple wants a token used for at least an hour, so it is stored; it holds for 12 hours and is replaced after 11
-    const now = this.now(), v = await this.vapid(), old = this.tokens.get(aud) || this.kv.get("jwt:" + aud);
-    if (old && old.exp > now + 3600 && old.sub === this.subject) { this.tokens.set(aud, old); return old.t; }
-    const exp = now + 12 * 3600, made = { t: await vapidToken(v.jwk, aud, this.subject, exp), exp, sub: this.subject };
-    this.kv.put("jwt:" + aud, made); this.tokens.set(aud, made); return made.t;
+    const now = this.now(), good = (t) => t && t.exp > now + 3600 && t.sub === this.subject, stored = this.kv.get("jwt:" + aud); if (good(stored)) return stored.t;
+    if (!this.tokens.has(aud)) this.tokens.set(aud, (async () => { // several devices of one service share the token being made
+      const exp = now + 12 * 3600, t = await vapidToken((await this.vapid()).jwk, aud, this.subject, exp); this.kv.put("jwt:" + aud, { t, exp, sub: this.subject }); return t;
+    })().finally(() => this.tokens.delete(aud)));
+    return this.tokens.get(aud);
   }
   async send(sub, kind, session, tries = 1) {
     try {
