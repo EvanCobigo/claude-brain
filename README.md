@@ -42,6 +42,19 @@ cd relay && npm test                                      # tests of the viewer'
 - **5-hour gauge and limit warning**: estimates, by the same method as the prism, sharing its learned limit.
 - **Alerts**: push notifications on an iPhone or a desktop, sent by the relay even when no page is open, when Claude waits for you, three tool calls fail in a row, a usage limit is hit or, if you turn it on, a turn ends. A push holds only a fixed sentence and the session id. On an iPhone (iOS 16.4 or later): open `/chip` in Safari, Share, *Add to Home Screen*, open it from there, enter the read key once, then *panels*, *alerts*, *turn on alerts*. Permission alerts need the `Notification`, `PermissionRequest` and `PermissionDenied` hooks: run `claude-brain install-cloud` again in repos set up before. The optional worker variable `PUSH_SUBJECT` sets the contact address that push services see (by default a neutral one).
 
+## iPhone widget (`widget/claude-brain.js`)
+
+A Home and Lock Screen widget, run by the free [Scriptable](https://scriptable.app) app. It shows the session that needs you first, else the newest running one: its state (Working, Needs you, Finished, Limit hit and so on), folder, context bar, cost and tokens. The large size lists up to four other sessions. Numbers are per session and use the viewer's price table and context rule.
+
+1. Install Scriptable, tap `+`, paste the whole of `widget/claude-brain.js` and name the script `claude-brain`.
+2. Run it once in the app. Enter the relay's address and your read key, or paste the whole `https://…/#key=…` link into the first field. The first run reads up to 7 days of events and can take a few minutes; later runs read only what is new.
+3. Hold the Home Screen, Edit, Add Widget, Scriptable, choose a size. Then hold the widget, Edit Widget, and choose the script `claude-brain`. On the Lock Screen, add a Scriptable widget in the same way.
+
+- **It is not live.** iOS decides when a widget refreshes: the script asks for 5 minutes while something runs and 15 otherwise, and it can take longer. "As of" is the time the numbers were read. For an alert at the moment Claude needs you, use the chip view's push alerts.
+- **"Needs you" can be wrong for a while**: no hook says that you allowed a permission, so an allowed call that runs long still reads as waiting until its result comes.
+- **Privacy.** The read key stays in the iPhone's Keychain and goes only to your relay. The phone keeps numbers, folder names and session ids, never the words of prompts or replies. The folder name and cost show on a locked iPhone if you use the Lock Screen widget.
+- A tap opens the session in the chip view in Safari, which needs the key once (open `https://…/chip#key=…` there).
+
 ## Factory prototypes (experimental, `relay/src/factory/`)
 
 Five small, deliberately limited sketches of a different picture: instead of the node web, Claude's work runs a little factory that builds a computer. They share one feed (`feed.js`: a built-in demo session, or the relay's live events with `#key=…`) and the same colours (cyan read, amber write, blue prompts, pink replies). They don't touch `viewer.html`.

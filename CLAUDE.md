@@ -96,3 +96,8 @@ Paths (a light only passes through nodes the action really went through; never i
 - Workers (`draw1`, used by the factory and every room) look like real people, not cartoons: adult proportions, jointed tapering limbs, light from the upper left, thin outlines, a vest and hard hat in the role's colour and gear for the job (`GEAR`). No big heads, dot eyes, "z"s or bouncing. Fine parts are drawn only when the worker is large enough on screen (`fine`).
 - Compare uses the same counting code as the board, calls neither session better, and shows unknown values as "—".
 - The factory inside the chip: every job a worker does comes from a real event, idle workers rest, and queues are bounded so it never lags behind the session. Prompt and reply words are never shown there.
+
+## The iPhone widget
+- `widget/claude-brain.js` is one file for the Scriptable app; README "iPhone widget" has its setup. It only reads the relay (`/events`, from one saved place on, never `/sessions`, which scans the whole table) and shows numbers, states and folder names, never message text.
+- The read key lives in the Keychain only: never in the file, the cache, a widget's URL or a log. A saved key is never sent to a new address.
+- Same price table and context rule as `viewer.html` (`test/widget.test.mjs` compares the table). A widget has little memory and about 10 s: keep pages small and save after each one.
