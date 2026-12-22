@@ -128,6 +128,64 @@ test("a module that throws never stops the event stream", () => {
   C.M = C.newModel("s"); C.apply(pre("Read", { file_path: "/r/a.rs" }), false); console.error = err; C.MODS.splice(C.MODS.indexOf(bad), 1);
   assert.equal(C.M.blocks.size, 1);
 });
+// ---- the page: sessions, replay, the 5-hour estimate, what waits, names
+function page(store = {}) { // the whole script again, with a storage and a clock of its own
+  const src = fs.readFileSync(new URL("../src/chip.html", import.meta.url), "utf8").match(/<script>([\s\S]*)<\/script>/)[1];
+  const stub = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === "offsetHeight" ? 40 : stub()), apply: () => stub(), set: () => true });
+  const ctx = vm.createContext({ document: { getElementById: stub, createElement: stub, body: stub(), documentElement: stub(), activeElement: null, title: "" }, location: { hash: "", search: "", pathname: "/chip" }, localStorage: { getItem: (k) => (k === "cbKey" ? "x" : store[k] ?? null), setItem: (k, v) => { store[k] = v; } }, history: { replaceState() {} },
+    innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1, addEventListener() {}, setTimeout() {}, setInterval() {}, requestAnimationFrame() {}, performance: { now: () => 0 }, URLSearchParams, URL, Date, Math, console, fetch: () => new Promise(() => {}) });
+  return vm.runInContext(src.replace('const ctx = cv.getContext', 'let ctx = cv.getContext') + `\n;({ addRow, show, sessions, newModel, apply, fork, replayTo, replayStep, goLive, play, speed, after, windowAt, ceiling, learnCeiling, waiting, tag, drawTags, record: () => { const out = []; let box; ctx = { fillRect: (x, y, w, h) => (box = { x, y, w, h }), fillText: (text) => out.push({ ...box, text }) }; return out; }, clock: () => clock(), get RP() { return RP; }, get job() { return job; }, get said() { return said; }, set live(x) { live = x; }, get M() { return M; }, set M(m) { M = m; }, EV_CAP, EV_SPARE, CKPT, })`, ctx);
+}
+const T0 = 1e6, work = (n, sid = "s") => { const out = []; for (let i = 0; i < n; i++) { const ts = T0 + i * 2 + (i > n / 2 ? 5000 : 0), id = "t" + i, e = (o, d = 0) => out.push({ ts: ts + d, event: { session_id: sid, cwd: "/r", ...o } }), tool = i % 3 ? ["Edit", { file_path: `/r/src/f${i % 80}.rs`, old_string: "a", new_string: `fn g${i % 5}() {}` }] : ["Bash", { command: i % 30 ? "cargo test --quiet" : "git add . && git commit -m x" }];
+  if (i % 25 === 0) e({ hook_event_name: "UserPromptSubmit", prompt: "a secret wish " + i }); if (i % 40 === 0) e({ hook_event_name: "SubagentStart", agent_id: "a" + i, agent_type: "Explore" });
+  e({ hook_event_name: "PreToolUse", tool_name: tool[0], tool_input: tool[1], tool_use_id: id }); e({ hook_event_name: i % 17 === 4 ? "PostToolUseFailure" : "PostToolUse", tool_name: tool[0], tool_input: tool[1], tool_use_id: id, error: "x", tool_response: tool[0] === "Bash" ? { stdout: i % 30 ? "test a ... ok" : `[main ${(0x1000000 + i).toString(16)}] c${i}` } : {} }, .5);
+  e({ hook_event_name: "Usage", message_id: "m" + i, model: "claude-opus-5-5", input: 10, output: 100, cache_read: i % 50 * 3000 }, .6); } return out; };
+const sum = (M) => plain({ tokens: M.tokens, cost: +M.cost.toFixed(9), ctx: M.ctx, prompts: M.prompts, log: M.log.length, acts: M.acts.map((a) => [a.n, a.tool, a.text, a.st, a.ts, a.end]), cells: M.cells, last: M.lastTs, think: M.think,
+  blocks: [...M.blocks.values()].map((b) => [b.key, b.uses, b.reads, b.writes, b.hits, b.last, b.burn, b.hist, [...b.pads.keys()], [...b.flags]]), subs: [...M.subs.values()].map((s) => [s.id, s.done, s.hist]), links: [...M.links.keys()],
+  life: [M.ext.life.fails, M.ext.life.compacts, [...M.ext.life.branches.values()].map((b) => [b.name, b.total, b.commits.map((c) => [c.hash, c.nfiles])])] });
+test("replay: the board at a time equals a model built from the events up to that time, backward, forward, from a saved model and while playing", () => {
+  const V = page(), rows = work(1500); for (const r of rows) V.addRow(r, false); V.show("s"); const s = V.sessions.get("s"), full = sum(V.M); assert.ok(s.ck.length >= 1, "models were saved on the way");
+  const at = (w) => { const n = V.after(s.sq, w), X = page(); X.M = X.newModel("s"); for (const r of rows.slice(0, n)) X.apply(r, false); return sum(X.M); };
+  for (const w of [2900, 700.3, 720, 2000, 10]) { V.replayTo(w); assert.equal(V.job, null); assert.deepEqual(sum(V.M), at(w)); }
+  V.addRow({ ts: T0 + 1e4, event: { session_id: "s", hook_event_name: "Usage", message_id: "new", model: "claude-opus-5-5", input: 5, output: 5 } }, true); assert.deepEqual(sum(V.M), at(10), "new events are kept, not applied");
+  V.replayTo(100); V.play(true); V.speed(16); for (let i = 0; i < 40; i++) V.replayStep(.1); assert.ok(Math.abs(V.RP.w - 164) < 1e-6); assert.deepEqual(sum(V.M), at(V.RP.w));
+  V.goLive(); assert.equal(V.RP, null); assert.equal(V.M.tokens, full.tokens + 10); assert.ok(Math.abs(V.clock() - Date.now() / 1000) < 5, "the real clock is back");
+});
+test("replay: long pauses are shortened, the clock jumps over them", () => {
+  const V = page(); for (const ts of [1000, 1010, 9000, 9010]) V.addRow({ ts, event: { session_id: "s", hook_event_name: "Notification" } }, false); V.show("s");
+  assert.deepEqual(plain(V.sessions.get("s").sq), [0, 10, 130, 140]); V.replayTo(12); assert.equal(V.clock(), 1012); V.replayTo(131); assert.equal(V.clock(), 9001);
+});
+test("a copied model shares nothing that changes, and what pointed to the same thing still does", () => {
+  const V = page(); V.M = V.newModel("s"); for (const r of work(40)) V.apply(r, false); const before = sum(V.M), copy = V.fork(V.M); assert.deepEqual(sum(copy), before);
+  for (const c of copy.byUse.values()) if (c.act && copy.acts.some((a) => a.n === c.act.n)) assert.ok(copy.acts.includes(c.act)); for (const r of work(60).slice(120)) V.apply(r, false); assert.deepEqual(sum(copy), before);
+});
+test("old events are dropped in batches and the numbers of the rest stay true", () => {
+  const V = page(); for (let i = 0; i < V.EV_CAP + V.EV_SPARE + 10; i++) V.addRow({ ts: 1000 + i, event: { session_id: "s", hook_event_name: "Notification", n: i } }, false);
+  const s = V.sessions.get("s"); assert.equal(s.events.length, V.EV_CAP + 10); assert.equal(s.off, V.EV_SPARE); assert.equal(s.events[0].event.n, s.off); assert.equal(s.at.length, s.events.length); assert.equal(s.sq.length, s.events.length);
+});
+test("the 5-hour limit is learned across sessions, once per hit, in the viewer's storage; a big ask only warns", () => {
+  const store = {}, V = page(store), now = Date.now() / 1000, use = (sid, id, n, ts) => ({ ts, event: { session_id: sid, hook_event_name: "Usage", message_id: id, model: "claude-opus-5-5", input: n } });
+  V.addRow(use("a", "1", 600, now - 900), false); V.addRow(use("b", "2", 400, now - 800), false); V.addRow(use("b", "2", 400, now - 799), false); V.addRow(use("a", "old", 5000, now - 19000), false); V.addRow({ ts: now - 700, event: { session_id: "a", hook_event_name: "Limit" } }, false);
+  V.learnCeiling(); V.learnCeiling(); assert.deepEqual(JSON.parse(store.cbCeil).map((h) => h[1]), [1000]); assert.equal(V.ceiling(), 1000); assert.equal(V.windowAt(now), 1000);
+  V.live = true; V.addRow({ ts: now - 60, event: { session_id: "a", hook_event_name: "UserPromptSubmit", prompt: "x" } }, false); V.addRow(use("a", "3", 200, now - 50), false); assert.equal(V.said.warn, undefined);
+  V.addRow({ ts: now, event: { session_id: "a", hook_event_name: "UserPromptSubmit", prompt: "fix everything" } }, true); assert.match(V.said.warn, /may hit the 5-hour limit \(est\. 120% → 150%\)/);
+});
+test("a session waits for you from the permission request or the question until the answer, whichever session is viewed", () => {
+  const V = page(), now = Date.now() / 1000, ev = (sid, k, o = {}) => V.addRow({ ts: now, event: { session_id: sid, hook_event_name: k, ...o } }, false), who = () => plain(V.waiting().map((s) => s.id));
+  ev("a", "PreToolUse", { tool_name: "Bash", tool_use_id: "1", tool_input: {} }); ev("a", "PermissionRequest", { tool_name: "Bash", tool_input: {} }); ev("b", "PreToolUse", { tool_name: "AskUserQuestion", tool_use_id: "2", tool_input: {} }); assert.deepEqual(who(), ["a", "b"]);
+  ev("a", "PostToolUse", { tool_name: "Read", tool_use_id: "9" }); assert.deepEqual(who(), ["a", "b"], "another tool's result is no answer"); ev("a", "PostToolUse", { tool_name: "Bash", tool_use_id: "1" }); assert.deepEqual(who(), ["b"]); ev("b", "Stop"); assert.deepEqual(who(), []);
+  ev("a", "PermissionRequest", { tool_name: "Bash" }); ev("a", "SessionEnd"); assert.deepEqual(who(), []);
+});
+test("no name on the board covers another; the important one comes first", () => {
+  const V = page(), put = V.record(); for (let i = 0; i < 40; i++) V.tag(.1 + (i % 7) * .02, .4 + (i % 5) * .02, 0, "file" + i + ".rs", "#4fe3ff", 1, i, -8); V.drawTags();
+  assert.equal(put[0].text, "file39.rs"); assert.ok(put.length > 3 && put.length < 40);
+  put.forEach((a, i) => put.slice(i + 1).forEach((b) => assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${a.text} over ${b.text}`)));
+});
+test("the activity list says what happened, never the words of a prompt or a reply", () => {
+  const V = page(); V.M = V.newModel("s"); for (const r of work(30)) V.apply(r, false); V.apply({ ts: T0, event: { hook_event_name: "Typed", text: "another secret" } }, false);
+  assert.ok(!JSON.stringify(V.M.acts).includes("secret")); assert.ok(!JSON.stringify(V.M.youHist).includes("secret")); assert.deepEqual(plain(V.M.acts.slice(-1).map((a) => [a.tool, a.text])), [["reply", "2 words"]]); assert.equal(V.M.acts.find((a) => a.tool === "Edit" && a.st === "fail").text, "src/f4.rs");
+});
+
 // ---- module: life
 // ---------- life module: tests, git, deletions, background commands, machines, weather
 {
@@ -335,4 +393,47 @@ test("life leaves what it read from a result on the shared context for the modul
     assert.equal(run("c", "git push", "abc1234..1111111  main -> main").pushed, 1); assert.equal(run("d", "git push", "Everything up-to-date").pushed, 0);
     assert.equal(run("f", "rm a.rs", "").gone, 1); assert.equal(seen.at(-1).bg, 0);
   } finally { C.MODS.splice(C.MODS.indexOf(spy), 1); }
+});
+// ---------- the factory: freight line, test lab, couriers, bell, fans, shredder, shift report
+const facRun = (tool_name, tool_input, tool_response, x = {}, live = false, ts = 1000) => { const tool_use_id = "fr" + facRun.n++, o = { tool_name, tool_input, tool_use_id, session_id: "s", cwd: "/r", ...x };
+  C.apply({ ts, event: { hook_event_name: "PreToolUse", ...o } }, live); C.apply({ ts: ts + 1, event: { hook_event_name: "PostToolUse", ...o, tool_response } }, live); }; facRun.n = 0;
+const factory = () => C.MODS.find((m) => m.id === "factory"), fresh = () => { C.M = C.newModel("s"); return C.M.ext.factory; };
+const tests = (n, bad = () => false) => ({ stdout: Array.from({ length: n }, (_, i) => `test t${i} ... ${bad(i) ? "FAILED" : "ok"}`).join("\n") + `\ntest result: ok. ${Array.from({ length: n }, (_, i) => i).filter((i) => !bad(i)).length} passed; ${Array.from({ length: n }, (_, i) => i).filter(bad).length} failed;` });
+const steps = (n, dt = .05) => { for (let i = 0; i < n; i++) factory().ground(dt, 1010 + i * dt); };
+
+test("factory: no station, resting place or cat spot is inside a machine, and a way between any two at most brushes a corner", () => {
+  const { ST, CREW, SOLID, CATS, POSTS, NEARCORE, way } = factory()._, BENCH = [.49, .86], // the one solid thing workers sit on
+    hit = (a, b, slack = 1e-6) => SOLID.find((s) => (s[0] !== BENCH[0] || s[1] !== BENCH[1]) && Math.abs(a - s[0]) < s[2] - slack && Math.abs(b - s[1]) < s[3] - slack);
+  const spots = [...Object.values(ST).flatMap((s) => [s.spot, s.fix]), ...CREW.flatMap((c) => c.slice(3)), ...Object.values(CATS), ...POSTS, ...NEARCORE].filter(Boolean).map((p) => [p[0], p[1]]);
+  assert.ok(spots.length > 40); for (const p of spots) assert.equal(hit(...p), undefined, "free: " + p);
+  for (const p of spots) for (const q of spots) { let [a, b] = p; const path = way(a, b, q[0], q[1]); assert.ok(Array.isArray(path), `${p} to ${q}`);
+    for (const [x, y] of path) { for (let i = 1; i < 20; i++) assert.equal(hit(a + (x - a) * i / 20, b + (y - b) * i / 20, .01), undefined, `${p} to ${q}`); a = x; b = y; } assert.ok(Math.hypot(a - q[0], b - q[1]) < .02, `${p} arrives at ${q}`); }
+});
+test("factory: commits stand on the train until a push, also when they come from history", () => {
+  const s = fresh(); for (const h of ["1111111", "2222222"]) { facRun("Edit", { file_path: "/r/a.rs", old_string: "a", new_string: "b" }, {}); facRun("Bash", { command: "git commit -am x" }, { stdout: `[main ${h}] x` }); }
+  assert.equal(s.cargo.length, 2); assert.ok(s.cargo.every((x) => x.on === 2 && !x.c.pushed)); assert.equal(s.log.ship.n, 2);
+  facRun("Bash", { command: "git push" }, { stdout: "abc1234..2222222  main -> main" }); assert.ok(s.cargo.every((x) => x.c.pushed)); steps(5); assert.equal(s.cargo.filter((x) => !x.c.pushed).length, 0);
+  for (let i = 0; i < 90; i++) facRun("Bash", { command: "git commit -am x" }, { stdout: `[main ${(0x3000000 + i).toString(16)}] x` }); assert.ok(s.cargo.length <= 60);
+});
+test("factory: the lab has one lamp per test, bounded, with the failures always among them", () => {
+  const s = fresh(); facRun("Bash", { command: "cargo test" }, tests(6, (i) => i === 2)); assert.deepEqual(plain(s.test.ok), [true, true, false, true, true, true]); assert.equal(s.test.pass, 5);
+  facRun("Bash", { command: "cargo test" }, tests(300, (i) => i > 296)); assert.ok(s.test.ok.length <= 40); assert.equal(s.test.ok.filter((x) => !x).length, 3); assert.equal(s.test.pass + s.test.fail, 300);
+});
+test("factory: background commands get a fan until they end, a deleted file is shredded, junk is not", () => {
+  const s = fresh(); facRun("Bash", { command: "npm run dev", run_in_background: true }, { backgroundTaskId: "b1" }); facRun("Bash", { command: "ls" }, {}); assert.deepEqual([...s.bgSeen.keys()].length, 1);
+  facRun("KillShell", { shell_id: "b1" }, {}); facRun("Bash", { command: "ls" }, {}); assert.equal(s.bgSeen.size, 0);
+  assert.equal(s.shred.n, 0); facRun("Read", { file_path: "/r/old.rs" }, {}); facRun("Bash", { command: "rm old.rs" }, {}); assert.equal(s.log.shred?.n, 1);
+});
+test("factory: the shift report counts one turn, helpers included, and keeps the turn before", () => {
+  const s = fresh(); C.apply({ ts: 1, event: { hook_event_name: "UserPromptSubmit", prompt: "go now" } }, false);
+  facRun("Read", { file_path: "/r/a.rs" }, {}); facRun("Read", { file_path: "/r/a.rs" }, {}); facRun("Read", { file_path: "/r/b.rs" }, {}, { agent_id: "a1" }); facRun("Edit", { file_path: "/r/a.rs", old_string: "a", new_string: "b\nc" }, {}); facRun("Bash", { command: "cargo test" }, tests(3));
+  const t = s.turnNow; assert.deepEqual([t.read, t.edits, t.add, t.del, t.cmds, t.pass, t.fails], [2, 1, 2, 1, 1, 3, 0]);
+  C.apply({ ts: 2000, event: { hook_event_name: "Stop" } }, false); assert.equal(t.to, 2000); C.apply({ ts: 2100, event: { hook_event_name: "UserPromptSubmit", prompt: "and again" } }, false); assert.equal(s.turnWas, t); assert.equal(s.turnNow.read, 0);
+});
+test("factory: thousands of steps with live work, 30 helpers and a waiting permission stay bounded and never throw", () => {
+  const s = fresh(); steps(2);
+  for (let i = 0; i < 30; i++) { C.apply(facEv("SubagentStart", { agent_id: "h" + i, agent_type: "Explore" }), true); C.apply({ ts: 1000, event: { hook_event_name: "PreToolUse", tool_name: i % 2 ? "Read" : "WebFetch", tool_input: { file_path: "/r/x.rs", url: "https://a.dev/b" }, tool_use_id: "hc" + i, agent_id: "h" + i } }, true); }
+  C.apply({ ts: 1000, event: { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "npm publish" }, tool_use_id: "pp" } }, true); C.apply(facEv("PermissionRequest", { tool_name: "Bash", tool_input: { command: "npm publish" } }), true);
+  for (let i = 0; i < 20; i++) { facRun("Bash", { command: "cargo test" }, tests(50, (k) => k === i), {}, true); facRun("Bash", { command: "git commit -am x" }, { stdout: `[main ${(0x4000000 + i).toString(16)}] x` }, {}, true); facRun("Bash", { command: "rm x.rs" }, {}, {}, true); steps(100); }
+  assert.ok(s.wait.length >= 1); assert.ok(s.fleet.size <= 40 && s.cargo.length <= 60 && s.belt.length <= 60 && s.bits.length <= 400); for (const w of s.men) { assert.ok(w.q.length <= 12, w.name); assert.ok(Number.isFinite(w.a) && Number.isFinite(w.b), w.name); }
 });

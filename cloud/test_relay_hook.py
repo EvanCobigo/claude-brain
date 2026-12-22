@@ -1,0 +1,452 @@
+"""Tests of the cloud hook against a local fake relay: python3 cloud/test_relay_hook.py"""
+
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from collections import Counter
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "claude_brain_relay.py")
+KEY = "very-secret-key"
+SLOW = 14.0  # the hooks' timeout is 15 s
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_POST(self):
+        relay = self.server.relay
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        items = json.loads(body)
+        with relay.lock:
+            relay.posts.append((time.time(), len(body), len(items)))
+        code, store, delay, head = relay.answer(items, body)
+        if store:
+            with relay.lock:
+                relay.stored += [it for it in items if len(json.dumps(it)) <= 64_000]
+        time.sleep(delay)
+        try:
+            self.send_response(code)
+            for k, v in head.items():
+                self.send_header(k, v)
+            out = json.dumps({"stored": len(items)} if code == 200 else {"error": code}).encode()
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+        except OSError:
+            pass  # the hook gave up on it
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 64
+
+
+class FakeRelay:
+    """answer(items, body) -> (status, store them?, seconds to wait, headers)"""
+
+    def __init__(self, port=0):
+        self.lock, self.posts, self.stored = threading.Lock(), [], []
+        self.up()
+        self.server = Server(("127.0.0.1", port), Handler)
+        self.server.relay = self
+        self.port = self.server.server_address[1]
+        self.url = "http://127.0.0.1:%d" % self.port
+        threading.Thread(target=self.server.serve_forever, args=(0.05,), daemon=True).start()
+
+    def up(self):
+        self.answer = lambda items, body: (413, False, 0, {}) if len(body) > 1_000_000 or len(items) > 5000 else (200, True, 0, {})
+
+    def says(self, code, store=False, delay=0, **head):
+        self.answer = lambda items, body: (code, store, delay, {k.replace("_", "-"): v for k, v in head.items()})
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+    def names(self):
+        return [it["event"].get("n") for it in self.stored]
+
+
+class HookTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="hooktest-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        for d in ("t", "home", "work"):
+            os.mkdir(os.path.join(self.tmp, d))
+        self.temp = os.path.join(self.tmp, "t")
+        self.relay = FakeRelay()
+        self.addCleanup(lambda: self.relay.close())
+        self.env = {k: v for k, v in os.environ.items() if "proxy" not in k.lower() and not k.startswith("CLAUDE")}
+        self.env.update(CLAUDE_CODE_REMOTE="true", CLAUDE_BRAIN_KEY=KEY, TMPDIR=self.temp, HOME=os.path.join(self.tmp, "home"))
+
+    def start(self, n=None, kind="PreToolUse", script=HOOK, **more):
+        ev = dict({"hook_event_name": kind, "session_id": "s1", "n": n}, **more)
+        p = subprocess.Popen([sys.executable, script, self.relay.url], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env, cwd=os.path.join(self.tmp, "work"))
+        p.stdin.write(json.dumps(ev).encode())
+        p.stdin.close()
+        p.stdin = None
+        return p
+
+    def finish(self, p):
+        out, err = p.communicate(timeout=30)
+        self.assertEqual((p.returncode, out, err), (0, b"", b""))
+
+    def hook(self, n=None, **k):
+        t = time.monotonic()
+        self.finish(self.start(n, **k))
+        took = time.monotonic() - t
+        self.assertLess(took, SLOW)
+        return took
+
+    def folder(self):
+        root = os.path.join(self.temp, "claude-brain-%d" % os.getuid())
+        return os.path.join(root, os.listdir(root)[0])
+
+    def spooled(self):
+        return sorted(f for f in os.listdir(self.folder()) if f.endswith(".jsonl"))
+
+    def state(self):
+        with open(os.path.join(self.folder(), "state.json")) as f:
+            return json.load(f)
+
+    def skip_wait(self):
+        """As if the pause after a failure is over."""
+        st = dict(self.state(), next=0)
+        with open(os.path.join(self.folder(), "state.json"), "w") as f:
+            json.dump(st, f)
+
+    def transcript(self, lines, name="s.jsonl"):
+        path = os.path.join(self.tmp, name)
+        with open(path, "w") as f:
+            for x in lines:
+                f.write((x if isinstance(x, str) else json.dumps(x)) + "\n")
+        return path
+
+
+def said(i, text="x", ago=0):
+    at = datetime.fromtimestamp(time.time() - ago, timezone.utc).isoformat().replace("+00:00", "Z")
+    return {"type": "assistant", "uuid": "u%d" % i, "timestamp": at, "message": {"id": "m%d" % i, "model": "m", "usage": {"input_tokens": 1, "output_tokens": 2}, "content": [{"type": "text", "text": text}]}}
+
+
+class Sending(HookTest):
+    def test_one_event_is_one_post(self):
+        self.hook(1)
+        self.assertEqual(self.relay.names(), [1])
+        self.assertEqual(len(self.relay.posts), 1)
+        self.assertEqual(self.spooled(), [])
+
+    def test_down_then_up_keeps_order_and_timestamps(self):
+        port = self.relay.port
+        self.relay.close()
+        before = []
+        for n in range(4):
+            before.append(time.time())
+            self.hook(n)
+        self.assertEqual(len(self.spooled()), 4)
+        self.relay = FakeRelay(port)
+        self.skip_wait()
+        after = time.time()
+        self.hook(4)
+        self.assertEqual(self.relay.names(), [0, 1, 2, 3, 4])
+        ts = [it["ts"] for it in self.relay.stored]
+        self.assertEqual(ts, sorted(ts))
+        for n in range(4):
+            self.assertTrue(before[n] <= ts[n] <= (before + [after])[n + 1])
+        self.assertEqual(self.spooled(), [])
+        self.assertFalse(os.path.exists(os.path.join(self.folder(), "state.json")))
+
+    def test_pause_after_failure_and_a_turn_end_tries_anyway(self):
+        self.relay.says(500)
+        self.hook(1)
+        self.assertEqual(len(self.relay.posts), 3)  # the first try, then an empty POST twice
+        self.hook(2)
+        self.assertEqual(len(self.relay.posts), 3)
+        self.relay.up()
+        self.hook(3, kind="Stop")
+        self.assertEqual(self.relay.names(), [1, 2, 3])
+
+    def test_a_hiccup_is_sat_out(self):
+        left = [500]
+        self.relay.answer = lambda items, body: (left.pop(), False, 0, {}) if left else (200, True, 0, {})
+        self.hook(1)
+        self.assertEqual(self.relay.names(), [1])
+
+    def test_refused_and_busy(self):
+        for code, least, most, head in ((401, 50, 61, {}), (403, 50, 61, {}), (404, 50, 61, {}), (302, 50, 61, {"Location": "/x"}), (429, 90, 101, {"Retry_After": "100"})):
+            with self.subTest(code=code):
+                shutil.rmtree(self.folder()) if os.listdir(self.temp) else None
+                self.relay.posts.clear()
+                self.relay.stored.clear()
+                self.relay.says(code, **head)
+                self.hook(1)
+                self.hook(2, kind="Stop")  # not even at the end of a turn
+                self.assertEqual(len(self.relay.posts), 1)
+                self.assertEqual(len(self.spooled()), 2)
+                self.assertTrue(least < self.state()["next"] - time.time() < most)
+                self.relay.up()
+                self.skip_wait()
+                self.hook(3)
+                self.assertEqual(self.relay.names(), [1, 2, 3])
+
+    def test_400_is_not_tried_again(self):
+        self.relay.says(400)
+        self.hook(1)
+        self.assertEqual((len(self.relay.posts), self.spooled()), (1, []))
+
+    def test_413_halves(self):
+        self.relay.answer = lambda items, body: (413, False, 0, {}) if len(body) > 20_000 else (200, True, 0, {})
+        path = self.transcript([said(i, "word " * 100) for i in range(300)])
+        self.hook(1, transcript_path=path)
+        self.assertEqual(self.relay.names()[0], 1)
+        self.assertEqual([it["event"]["message_id"] for it in self.relay.stored if "message_id" in it["event"]], ["m%d" % i for i in range(300)])
+        self.assertEqual(self.spooled(), [])
+
+    def test_answer_lost_after_storing_doubles_once_at_most(self):
+        self.relay.says(200, store=True, delay=20)
+        self.assertGreater(self.hook(1), 7)
+        for n in (2, 3):  # still hanging: only empty POSTs
+            self.skip_wait()
+            self.hook(n)
+        self.assertEqual(self.relay.names(), [1])
+        self.relay.up()
+        self.skip_wait()
+        self.hook(4)
+        self.assertEqual(self.relay.names(), [1, 1, 2, 3, 4])
+        self.assertEqual(self.relay.stored[0]["id"], self.relay.stored[1]["id"])
+
+    def test_an_event_that_never_gets_through_is_dropped(self):
+        self.relay.answer = lambda items, body: (500, False, 0, {}) if any(it["event"].get("n") == 1 for it in items) else (200, True, 0, {})
+        self.hook(1)
+        for n in range(2, 9):
+            if os.path.exists(os.path.join(self.folder(), "state.json")):
+                self.skip_wait()
+            self.hook(n)
+        self.assertEqual(self.relay.names(), list(range(2, 9)))
+
+    def test_time_budget(self):
+        self.relay.answer = lambda items, body: (200, True, 2.5, {})  # slow, with more to send than fits in the time
+        path = self.transcript([said(i, "w " * 1500) for i in range(12000)])
+        took = self.hook(1, kind="Stop", transcript_path=path)
+        self.assertGreater(took, 5)
+        self.assertLess(took, 13.5)
+
+    def test_answer_that_trickles_in(self):
+        import socket
+
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        s.listen(8)
+        self.addCleanup(s.close)
+
+        def serve():
+            c, _ = s.accept()
+            try:
+                c.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n")
+                while True:
+                    c.sendall(b" ")
+                    time.sleep(0.2)
+            except OSError:
+                c.close()
+
+        threading.Thread(target=serve, daemon=True).start()
+        self.relay.url = "http://127.0.0.1:%d" % s.getsockname()[1]
+        self.assertLess(self.hook(1), 13.5)
+        self.assertEqual(len(self.spooled()), 1)
+        self.assertEqual(self.state()["fails"], 1)
+
+
+class Parallel(HookTest):
+    def run20(self, script=HOOK):
+        path = self.transcript([said(i) for i in range(500)])
+        ps = [self.start(n, script=script, transcript_path=path) for n in range(20)]
+        for p in ps:
+            self.finish(p)
+
+    def check(self, usage=500):
+        self.assertEqual(sorted(n for n in self.relay.names() if n is not None), list(range(20)))
+        ids = Counter(it["event"]["message_id"] for it in self.relay.stored if "message_id" in it["event"])
+        self.assertEqual(len(ids), usage)
+        return ids
+
+    def test_20_hooks(self):
+        self.run20()
+        self.assertEqual(set(self.check().values()), {1})
+        self.assertEqual(self.spooled(), [])
+
+    def test_20_hooks_while_down(self):
+        self.relay.says(503)
+        self.run20()
+        self.assertEqual(self.relay.stored, [])
+        self.assertLess(len(self.relay.posts), 8)
+        self.relay.up()
+        self.skip_wait()
+        self.hook()
+        self.assertEqual(set(self.check().values()), {1})
+        ts = [it["ts"] for it in self.relay.stored if it["event"].get("n") is not None]
+        self.assertEqual(ts, sorted(ts))
+
+    def test_without_fcntl(self):
+        script = os.path.join(self.tmp, "hook.py")
+        with open(HOOK) as f, open(script, "w") as g:
+            g.write("import sys\nsys.modules['fcntl'] = None\n" + f.read())
+        self.run20(script)
+        self.check()  # each event once; usage lines may come twice, which the pages see by their message_id
+
+
+class Content(HookTest):
+    def test_huge_first_transcript(self):
+        path = self.transcript(["not json", "[1]"] + [said(i, "old", ago=9000) for i in range(30_000)] + [said(30_000, "new")])
+        for n in range(6):
+            self.hook(n, transcript_path=path)
+        ids = [it["event"]["message_id"] for it in self.relay.stored if "message_id" in it["event"]]
+        self.assertEqual(ids, ["m%d" % i for i in range(30_001)])
+        self.assertEqual([it["event"]["text"] for it in self.relay.stored if it["event"]["hook_event_name"] == "Typed"], ["new"])
+        self.assertLess(max(p[1] for p in self.relay.posts), 1_000_000)
+        self.assertLessEqual(max(p[2] for p in self.relay.posts), 5000)
+        with open(path, "a") as f:
+            f.write(json.dumps(said(30_001)) + "\n" + '{"half')
+        self.hook(9, transcript_path=path)
+        self.assertEqual(self.relay.stored[-2]["event"]["message_id"], "m30001")
+
+    def test_oversized_event(self):
+        big = {"file_path": "/a/b.py", "content": "é" * 9000, "edits": [{"new_string": "y" * 1900} for _ in range(150)]}
+        self.hook(1, tool_name="Write", tool_input=big, transcript_path=self.transcript([said(1)]))
+        first = self.relay.stored[0]["event"]
+        self.assertEqual((first["n"], first["tool_name"], first["tool_input"]["file_path"]), (1, "Write", "/a/b.py"))
+        many = {"k%d" % i: "z" * 400 for i in range(3000)}
+        self.hook(2, tool_input=dict(many, file_path="/a/b.py"))
+        self.assertEqual(self.relay.stored[-1]["event"]["n"], 2)
+        self.hook(3, tool_input={"x": float("nan"), "s": "\ud800"})
+        self.assertIsNone(self.relay.stored[-1]["event"]["tool_input"]["x"])
+
+    def test_corrupt_spool(self):
+        self.relay.says(401)
+        self.hook(1)
+        name = os.path.join(self.folder(), self.spooled()[0])
+        with open(name, "ab") as f:
+            f.write(b'\xff\x00{"event": 3}\n[]\n{"ts": 1, "ev')
+        for i, junk in enumerate((b"", b"\x00" * 5000, b"{}")):
+            with open(os.path.join(self.folder(), "%019d-1-0.jsonl" % (i + 1 + int(1e9 * (time.time() - 60)))), "wb") as f:
+                f.write(junk)
+        os.mkdir(os.path.join(self.folder(), "%019d-1-1.jsonl" % time.time_ns()))
+        self.relay.up()
+        for f in ("state.json", "offsets.json", "git.json"):
+            with open(os.path.join(self.folder(), f), "w") as g:
+                g.write('{"fails": "x", "next": [')
+        self.hook(2)
+        self.assertEqual(self.relay.names(), [1, 2])
+
+    def test_planted_links(self):
+        target = os.path.join(self.tmp, "target")
+        os.mkdir(target)
+        os.symlink(target, os.path.join(self.temp, "claude-brain-%d" % os.getuid()))
+        self.relay.says(401)
+        self.hook(1)
+        self.assertEqual(os.listdir(target), [])
+        self.assertEqual(len(os.listdir(os.path.join(self.tmp, "home", ".claude-brain-hook"))), 1)
+        os.unlink(os.path.join(self.temp, "claude-brain-%d" % os.getuid()))
+        self.hook(2)  # now in the temp directory; links to files are neither read nor written through
+        victim = os.path.join(self.tmp, "victim")
+        with open(victim, "w") as f:
+            f.write('{"ts": 1, "event": {"n": 99}}\n')
+        os.unlink(os.path.join(self.folder(), "state.json"))
+        for f in ("state.json", "offsets.json", "%019d-1-0.jsonl" % time.time_ns()):
+            os.symlink(victim, os.path.join(self.folder(), f))
+        self.hook(3, transcript_path=self.transcript([said(1)]))
+        self.relay.up()
+        self.skip_wait()
+        self.hook(4)
+        self.assertEqual([n for n in self.relay.names() if n], [2, 3, 4])
+        with open(victim) as f:
+            self.assertEqual(f.read(), '{"ts": 1, "event": {"n": 99}}\n')
+
+    def test_private_without_the_key(self):
+        self.relay.says(401)
+        self.hook(1, transcript_path=self.transcript([said(1)]))
+        for root, dirs, files in os.walk(self.temp):
+            for d in dirs:
+                self.assertEqual(stat.S_IMODE(os.stat(os.path.join(root, d)).st_mode), 0o700)
+            for f in files:
+                self.assertEqual(stat.S_IMODE(os.stat(os.path.join(root, f)).st_mode), 0o600)
+                with open(os.path.join(root, f), "rb") as g:
+                    self.assertNotIn(KEY.encode(), g.read())
+
+    def test_bounds(self):
+        self.relay.says(401)
+        self.hook(0)
+        now = time.time_ns()
+        old = "%019d-1-0.jsonl" % (now - 4 * 86400 * 10**9)
+        files = [(old, 1)] + [("%019d-1-%d.jsonl" % (now - 10**12 + i, i), i) for i in range(12)]
+        for name, i in files:
+            with open(os.path.join(self.folder(), name), "w") as f:
+                f.write(json.dumps({"ts": 1, "event": {"n": i, "x": "x" * 1_000_000}}) + "\n")
+        self.hook(1)
+        kept = self.spooled()
+        self.assertLessEqual(sum(os.path.getsize(os.path.join(self.folder(), f)) for f in kept), 8_000_000)
+        self.assertEqual(len(kept), 9)  # the 7 newest of the big ones and both small ones
+        self.assertEqual(kept[0], files[6][0])
+
+    def test_no_folder_still_sends(self):
+        for p in (os.path.join(self.temp, "claude-brain-%d" % os.getuid()), os.path.join(self.tmp, "home", ".claude-brain-hook")):
+            open(p, "w").close()
+        self.hook(1, transcript_path=self.transcript([said(1)]))
+        self.assertEqual(self.relay.names(), [1])
+
+    def test_carries_on_from_the_old_versions_place(self):
+        path = self.transcript([said(i) for i in range(10)])
+        with open(os.path.join(self.temp, "claude-brain-relay-s1.json"), "w") as f:
+            json.dump({path: os.path.getsize(path)}, f)
+        self.hook(1, transcript_path=path)
+        self.assertEqual(self.relay.names(), [1])
+
+    def test_only_in_cloud_sessions(self):
+        del self.env["CLAUDE_CODE_REMOTE"]
+        self.hook(1)
+        self.assertEqual((self.relay.posts, os.listdir(self.temp)), ([], []))
+
+
+@unittest.skipUnless(shutil.which("node"), "needs node")
+class DevRelay(HookTest):
+    def test_everything_arrives_once(self):
+        import socket
+        import urllib.request
+
+        with socket.socket() as s:  # a free port
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        js = os.path.join(os.path.dirname(HOOK), "..", "relay", "dev-relay.mjs")
+        node = subprocess.Popen(["node", js, str(port)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.addCleanup(node.stdout.close)
+        self.addCleanup(node.wait)
+        self.addCleanup(node.kill)
+        self.assertTrue(re.match(rb"dev relay", node.stdout.readline()))
+        self.relay.url = "http://127.0.0.1:%d" % port
+        path = self.transcript([said(i, "hello there") for i in range(6000)])
+        for p in [self.start(n, transcript_path=path) for n in range(10)]:
+            self.finish(p)
+        for n in range(10, 15):
+            self.hook(n, kind="Stop" if n == 14 else "PostToolUse", transcript_path=path)
+        rows, since, more = [], 0, True
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        while more:
+            page = json.load(opener.open("http://127.0.0.1:%d/events?limit=2000&since=%d" % (port, since)))
+            rows, since, more = rows + [r["event"] for r in page["events"]], page["next"], page["more"]
+        self.assertEqual(sorted(e["n"] for e in rows if "n" in e), list(range(15)))
+        self.assertEqual([e["message_id"] for e in rows if e["hook_event_name"] == "Usage"], ["m%d" % i for i in range(6000)])
+        self.assertEqual(len([e for e in rows if e["hook_event_name"] == "Typed"]), 6000)
+        self.assertEqual(len(rows), 12015)
+
+
+if __name__ == "__main__":
+    unittest.main()
