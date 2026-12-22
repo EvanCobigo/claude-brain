@@ -2565,14 +2565,14 @@ MODS.push({
     else if (c.k === "tool") { g.strokeStyle = "#dfe8fb"; g.lineWidth = .7 * U; g.beginPath(); g.moveTo(x - fx * .6 * U, y + .8 * U); g.lineTo(x + fx * 1.2 * U + .3 * U, y - 1.7 * U); g.stroke(); g.beginPath(); g.arc(x + fx * 1.4 * U + .4 * U, y - 2.3 * U, .8 * U, -.6, 3.9); g.stroke(); }
   }
 
-  // a resting worker is a small picture, drawn anew eight times a second; only while the camera rests
-  let resting = false;
+  // a resting worker is a small picture, drawn anew eight times a second, and when the zoom changes or the camera has come round
   function person(w, s) {
-    if (w.away || w.sc <= .02) return; w.rank = stripes(s, w); if (!resting || w.path || w.job || w.carry || w.sc < 1 || !["sit", "sleep", "idle"].includes(w.pose)) { w.pic = 0; draw1(w); return; }
-    const U = Math.max(zc, kx * .55) * (P.narrow ? .0155 : .0125), hw = Math.ceil(6 * U), up = Math.ceil(15 * U), dn = Math.ceil(3 * U), x = X(w.a, w.b), y = Y(w.a, w.b, 0), x0 = Math.floor((x - hw) * DPR) / DPR, y0 = Math.floor((y - up) * DPR) / DPR; if (x < -40 || x > W + 40 || y < -40 || y > H + 60) { w.sx = null; return; }
-    if (!w.pic || w.picView !== view || w.picPose !== w.pose || now > w.pic) {
-      const im = w.im || (w.im = document.createElement("canvas")), cw = Math.ceil((hw * 2 + 1) * DPR), ch = Math.ceil((up + dn) * DPR), old = g; if (im.width !== cw || im.height !== ch) { im.width = cw; im.height = ch; } g = im.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch); g.setTransform(DPR, 0, 0, DPR, -x0 * DPR, -y0 * DPR); draw1(w); g = old; w.pic = now + .125 + (w.ph % 1) * .03; w.picView = view; w.picPose = w.pose; fresh();
+    if (w.away || w.sc <= .02) return; w.rank = stripes(s, w); if (opened < 1 || w.path || w.job || w.carry || w.sc < 1 || !["sit", "sleep", "idle"].includes(w.pose)) { w.pic = 0; draw1(w); return; }
+    const U = Math.max(zc, kx * .55) * (P.narrow ? .0155 : .0125), hw = Math.ceil(6 * U), up = Math.ceil(15 * U), dn = Math.ceil(3 * U), x = X(w.a, w.b), y = Y(w.a, w.b, 0), x0 = Math.floor((x - hw) * DPR) / DPR, y0 = Math.floor((y - up) * DPR) / DPR, turn = Math.round(Math.atan2(X(w.fa, w.fb) - ox, Y(w.fa, w.fb, 0) - oy) * 10); if (x < -40 || x > W + 40 || y < -40 || y > H + 60) { w.sx = null; return; }
+    if (!w.pic || w.picU !== U || w.picTurn !== turn || w.picPose !== w.pose || now > w.pic) {
+      const im = w.im || (w.im = document.createElement("canvas")), cw = Math.ceil((hw * 2 + 1) * DPR), ch = Math.ceil((up + dn) * DPR), old = g; if (im.width !== cw || im.height !== ch) { im.width = cw; im.height = ch; } g = im.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch); g.setTransform(DPR, 0, 0, DPR, -x0 * DPR, -y0 * DPR); draw1(w); g = old; w.pic = now + .125 + (w.ph % 1) * .03; w.picU = U; w.picTurn = turn; w.picPose = w.pose; w.picUp = w.sy - y; fresh();
     }
+    w.sx = x; w.sy = y + w.picUp; // where a tap finds the worker
     g.drawImage(w.im, x0, y0, w.im.width / DPR, w.im.height / DPR); see(x0, y0); see(x0 + hw * 2 + 1, y0 + up + dn);
   }
   function drawDrone(f) { // a helper's courier: four rotors, a lamp, a light on the thing it works on
@@ -2593,8 +2593,20 @@ MODS.push({
   }
 
   // ---------- one frame of the inside. The painted hall lies underneath; everything that moves is drawn over it in order of depth, and whatever stands
-  // in front of something that moved is put back over it, inside that thing's box only. While the camera moves the hall is painted straight to the page
+  // in front of something that moved is put back over it, inside that thing's box only. On a small screen a moving camera has the hall painted a little less sharp on its own canvas (`soft`)
+  // and used again for the next frames as long as shifting it to the new view is off by less than half a pixel
   const hall = document.createElement("canvas"); let hallKey = "", view = 0; const seen = Array(12).fill(0), acts = []; let nActs = 0;
+  const soft = document.createElement("canvas"), RIM = 24, was = { n: 0, sig: "" }; // RIM: painted beyond the screen's edge, so that a small pan uncovers nothing
+  function softHall(s, wall) { // the hall under a moving camera
+    const K = DPR * (P.narrow ? .75 : .7), w = Math.ceil((W + RIM * 2) * K), h = Math.ceil((H + RIM * 2) * K), sig = s.sig + wh, d = was.xa * was.yb - was.xb * was.ya; let a = 1, b = 0, c = 0, e = 1, x = 0, y = 0, ok = was.n > 0 && was.sig === sig && was.w === w && was.h === h && Math.abs(d) > 1e-6;
+    if (ok) { // half a wall up it fits exactly; what the floor and the top of the wall are off by, each its own way, decides whether that will do
+      a = (xa * was.yb - xb * was.ya) / d; c = (xb * was.xa - xa * was.xb) / d; b = (ya * was.yb - yb * was.ya) / d; e = (yb * was.xa - ya * was.xb) / d; x = ox - a * was.ox - c * was.oy; const p = c * was.zc * HIGH / 2, q = (e * was.zc - zc) * HIGH / 2; x += p; y = oy - b * was.ox - e * was.oy + q;
+      ok = Math.hypot(p, q) < .5; for (let i = 0; ok && i < 4; i++) { const X1 = (i & 1 ? W : 0) - x, Y1 = (i & 2 ? H : 0) - y, q = a * e - b * c, u = (e * X1 - c * Y1) / q, v = (a * Y1 - b * X1) / q; ok = u >= -RIM && u <= W + RIM && v >= -RIM && v <= H + RIM; }
+    }
+    if (ok) was.n--;
+    else { if (soft.width !== w || soft.height !== h) { soft.width = w; soft.height = h; } g = soft.getContext("2d", { alpha: false }); g.setTransform(K, 0, 0, K, RIM * K, RIM * K); g.fillStyle = "#01040b"; g.fillRect(-RIM, -RIM, W + RIM * 2, H + RIM * 2); paintHall(s, wall); Object.assign(was, { n: 3, sig, w, h, xa, xb, ya, yb, zc, ox, oy }); a = e = 1; b = c = x = y = 0; }
+    g = ctx; g.save(); g.transform(a, b, c, e, x, y); g.drawImage(soft, -RIM, -RIM, w / K, h / K); g.restore();
+  }
   const act = (d, f, o) => { const x = acts[nActs] || (acts[nActs] = {}); nActs++; x.d = d; x.f = f; x.o = o; };
   const away = (a, b) => a * (P.c + P.s) + b * (P.c - P.s); // larger is nearer
   const zone = (a, b) => (a * P.fu > .95 || b * P.fv > .95 ? 100 : -a * P.fu > .95 || -b * P.fv > .95 ? -100 : 0); // outside the near walls, behind the far ones, or inside
@@ -2619,11 +2631,12 @@ MODS.push({
     const s = step(dt, wall); if (!s) return; axes(); if (!s.sig) census(s, wall);
     const far = [P.fu > 0 ? 1 : 0, P.fu > 0 ? 0 : 1, P.fv > 0 ? 1 : 0, P.fv > 0 ? 0 : 1]; for (let i = 0; i < 4; i++) { wh[i] += (far[i] - wh[i]) * Math.min(1, dt * 7); if (Math.abs(far[i] - wh[i]) < .01) wh[i] = far[i]; }
     const at = [cam.yaw, cam.tilt, cam.zoom, cam.px, cam.py, W, H, wh[0], wh[1], wh[2], wh[3], P.bx]; let moved = false; for (let i = 0; i < 12; i++) if (Math.abs(at[i] - seen[i]) > 1e-5) { seen[i] = at[i]; moved = true; } if (moved) view++;
-    const open = k < 1; opened = open ? ease(clamp(k * 1.3 - .2, 0, 1)) : 1; resting = !open && !moved; 
+    const open = k < 1; opened = open ? ease(clamp(k * 1.3 - .2, 0, 1)) : 1;
     if (hall.width !== cv.width || hall.height !== cv.height) { hall.width = cv.width; hall.height = cv.height; hallKey = ""; }
     const hc = hall.getContext("2d"); hc.setTransform(DPR, 0, 0, DPR, 0, 0);
     if (open) { hallKey = ""; g = hc; g.clearRect(0, 0, W, H); paintHall(s, wall); } // while it opens, the whole hall is one picture that fades in
-    else if (moved) { g = ctx; g.fillStyle = "#01040b"; g.fillRect(0, 0, W, H); paintHall(s, wall); }
+    else if (moved && W * H * DPR * DPR < 3e6) softHall(s, wall);
+    else if (moved) { g = ctx; g.fillStyle = "#01040b"; g.fillRect(0, 0, W, H); paintHall(s, wall); } // on a large screen shifting the picture costs more than painting it
     else { const key = view + s.sig; if (key !== hallKey) { hallKey = key; g = hc; g.fillStyle = "#01040b"; g.fillRect(0, 0, W, H); paintHall(s, wall); } g = ctx; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "copy"; g.drawImage(hall, 0, 0); g.restore(); }
     // what moves
     nActs = nDirty = 0; act(-49, signs, null);
@@ -2676,7 +2689,7 @@ MODS.push({
     if (at === "bell") { const n = waiting().length; return { h: st.h, m: n ? `${n} waiting for you` : "quiet: nothing is waiting for you", rows: stones([...(y.perm || []), ...(y.ask || [])]) }; }
     if (at === "prs") return { h: st.h, m: (y.pr || []).length ? "pennants: green open, purple merged, red closed" : "none this session", rows: stones(y.pr || []) };
     if (at === "bg") { const n = ofLife().bg?.size || 0; return { h: st.h, m: n ? `${n} running` : "none running", rows: s.log.bg?.rows || [] }; }
-    if (at === "pile") { const L = [...(ofLife().edited || [])]; return { h: st.h, m: `${plural(L.length, "file")}, a crate each`, rows: L.slice(-5).map((k) => [M.blocks.get(k)?.last || M.lastTs, rel(M.root, k.slice(2))]) }; }
+    if (at === "pile") { const L = [...(ofLife().edited || [])]; return { h: st.h, m: L.length ? `${plural(L.length, "file")}, a crate each` : "every edit is committed, or nothing was edited", rows: L.slice(-5).map((k) => [M.blocks.get(k)?.last || M.lastTs, rel(M.root, k.slice(2))]) }; }
     if (at === "ship") { const n = s.cargo.filter((x) => !x.c.pushed).length; return cardOf(s, "ship", st.h, s.train?.go ? "the train is out with a push" : n ? `${plural(n, "commit")} on board, not pushed` : "no commit is waiting"); }
     if (at === "lab") { const t = s.test, n = t ? t.pass + t.fail : 0; return cardOf(s, "test", st.h, t ? `${t.pass} passed, ${t.fail} failed${n > t.ok.length ? ` (${t.ok.length} lamps for ${n} tests)` : ""}${t.bad.length ? " · failed: " + t.bad.join(", ") : ""}` : "no test run yet"); }
     const c = cardOf(s, st.role, st.h, s.fail[at] ? "broken down, repair is on its way" : (s.on[at] || 0) > .4 ? `working${s.lab[at] ? ": " + s.lab[at] : ""}` : "quiet"); if (at === "plan" && s.agents.size) c.m = `${s.agents.size} out: ${[...s.agents.values()].slice(-4).map((a) => oneLine(a.kind, 18)).join(", ")} · ` + c.m; return c;
@@ -2697,7 +2710,7 @@ MODS.push({
   let who = null, box = null; // whom the camera follows, and the panel's own elements
   function followOne(r) {
     const s = M.ext.factory, w = s?.men && (s.men.filter((w) => w.r === r).sort((x, y) => !!y.job - !!x.job)[0]); if (!w || who === r) { who = null; track = null; return; }
-    goInside(true); aim.zoom = P.narrow ? 13 : 16; who = r; track = () => { if (M.ext.factory !== s || !s.men.includes(w) || aim.zoom <= OPEN) { who = null; return null; } return [w.a * F, w.b * F, .06 * F]; };
+    goInside(true); aim.zoom = clamp((P.narrow ? 2200 : 4400) / P.base, 13, 30); who = r; track = () => { if (M.ext.factory !== s || !s.men.includes(w) || aim.zoom <= OPEN) { who = null; return null; } return [w.a * F, w.b * F, .06 * F]; };
   }
   function render(el, wall) { // the elements are made once and then only filled, so a press never lands on something just replaced
     const s = M.ext.factory; if (!s) return; if (!track) who = null;
