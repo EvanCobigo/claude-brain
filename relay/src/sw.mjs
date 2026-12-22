@@ -2,7 +2,7 @@
 // All of it is public like the page itself, so nothing here may hold a key or anything about the user. Used by the worker and the dev relay.
 import { ICONS } from "./icons.mjs";
 
-export const MANIFEST = { id: "/chip", name: "claude-brain", short_name: "claude-brain", start_url: "/chip", scope: "/", display: "standalone", background_color: "#070b12", theme_color: "#0b111b",
+export const MANIFEST = { id: "/chip", name: "claude-brain", short_name: "claude-brain", start_url: "/chip", scope: "/", display: "standalone", background_color: "#060907", theme_color: "#0a100c",
   icons: [192, 512].map((n) => ({ src: `/chip-icon-${n}.png`, sizes: `${n}x${n}`, type: "image/png" })) };
 
 // The service worker: it shows an alert and opens the page. No fetch handler, so it never sees or keeps a page, an event or the read key.

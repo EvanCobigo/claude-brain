@@ -80,12 +80,29 @@ test("search: matched files come out as drawers, their number stays bounded, a s
   show("find"); C.openRoom("search"); run(20); const s = C.M.ext.rooms.search, names = (i, k) => Array.from({ length: k }, (_, j) => `/r/a${i}/f${j}.rs`); call("Grep", { pattern: "none" })({ numFiles: 0, filenames: [] }); run(20); assert.equal(s.dr.length, 0);
   call("Grep", { pattern: "x" })({ numFiles: 3, filenames: names(0, 3) }); run(60); assert.equal(s.dr.filter((d) => d.on).length, 3); for (let i = 1; i < 12; i++) call("Glob", { pattern: "q" + i })({ numFiles: 9, filenames: names(i, 9) }); run(60); assert.ok(s.dr.filter((d) => d.on).length <= 22); assert.deepEqual(errors, []);
 });
-test("files: the shredder only runs for deleted files, and the racks hold at most six folders", { skip: !C.ROOMS.has("files") }, () => {
-  show("rec"); C.openRoom("files"); for (let i = 0; i < 40; i++) WORK.files(i)({}); run(60); const s = C.M.ext.rooms.files; assert.equal(s.gone || 0, 0); assert.ok(!s.men.find((w) => w.r === "shred").job); assert.equal(s.racks.filter(Boolean).length, 6); assert.ok(s.more > 0);
+test("files: the shredder only runs for deleted files, and six racks hold every folder", { skip: !C.ROOMS.has("files") }, () => {
+  show("rec"); C.openRoom("files"); for (let i = 0; i < 40; i++) WORK.files(i)({}); run(60); const s = C.M.ext.rooms.files; assert.equal(s.gone || 0, 0); assert.ok(!s.men.find((w) => w.r === "shred").job); assert.equal(s.racks.filter(Boolean).length, 6); assert.equal(s.racks.reduce((n, o) => n + o.list.length, 0), 40, "the sixth holds all other folders");
   call("Bash", { command: "rm /r/dir1/f1.rs" })({}); run(2); assert.equal(s.gone, 1); assert.ok(s.men.find((w) => w.r === "shred").job); assert.deepEqual(errors, []);
 });
 test("you: prompts count as envelopes, a question rings until it is answered, and no words of yours show anywhere", { skip: !C.ROOMS.has("you") }, () => {
   show("me"); C.openRoom("you"); run(20); const r = C.ROOMS.get("you"), s = C.M.ext.rooms.you, answer = WORK.you(1); run(5); assert.ok(s.inbox > 0); const desk = s.men.find((w) => w.r === "desk"); assert.match(desk.job.text, /ringing/); run(200); assert.ok(desk.job, "still ringing");
   const seen = () => { const out = [JSON.stringify(s.calls), ...s.men.map((w) => w.job?.text)]; for (let x = 0; x < 1200; x += 60) for (let y = 60; y < 760; y += 40) { const o = r.pick(x, y); if (o) out.push(JSON.stringify(o.card())); } return out.join(" "); };
   assert.doesNotMatch(seen(), /SECRETWORD/); answer({ answers: { SECRETWORD: "SECRETWORD" } }); run(400); assert.ok(!desk.job || !/ringing/.test(desk.job.text)); assert.doesNotMatch(seen(), /SECRETWORD/); assert.deepEqual(errors, []);
+});
+
+test("nobody sits about: without a call everyone does a chore, which is no job and is never counted", () => {
+  C.goInside(false); run(120); show("chores"); for (const id of [...IDS, "coins"]) { C.openRoom(id); run(60); const s = C.ROOMS.get(id).get(), seen = new Set(); for (let i = 0; i < 40; i++) { run(15); for (const w of s.men) { assert.ok(!["sit", "sleep"].includes(w.pose), `${id}: ${w.name} ${w.pose}`); if (!w.keep && !w.job) run(3); /* a picture lies between two chores */ assert.ok(w.keep || w.job?.keep, `${id}: ${w.name} stands about`); if (w.keep?.text) seen.add(w.keep.text); } } assert.ok(seen.size > 1, id + ": " + [...seen].join()); assert.ok(s.men.every((w) => !w.job || w.job.keep)); }
+  assert.deepEqual(errors, []);
+});
+test("a gnome puts every ball into the tube and takes it out: a call's ball is carried first", () => {
+  show("orbs"); C.openRoom("shell"); run(80); const s = C.ROOMS.get("shell").get(), hand = s.men.find((w) => w.r === "tube"); assert.ok(hand); let carried = 0, was = false; const look = () => { const c = hand.carry?.k === "orb"; if (c && !was) carried++; was = c; }; const end = WORK.shell(0); for (let i = 0; i < 200; i++) { run(1); look(); } const inn = carried; end(); for (let i = 0; i < 400; i++) { run(1); look(); } assert.ok(inn >= 1, "taken out of the tube"); assert.ok(carried > inn, "and the answer put into it"); assert.deepEqual(errors, []);
+});
+test("the bank: tokens are minted, weighed, bagged and taken into the vault behind its door; not one is lost on the way", () => {
+  show("bank"); C.openRoom("coins"); run(80); const s = C.ROOMS.get("coins").get(), v = s.v, way = () => v.mint.reduce((n, o) => n + o.tok, 0) + v.tray + v.hand + v.bags.reduce((n, o) => n + o.tok, 0); assert.equal(v.door, 0); ev({ hook_event_name: "Usage", message_id: "b1", model: "claude-opus-5-5", input: 41000, output: 900 }); assert.equal(way(), C.M.tokens);
+  let open = 0, held = false, shut = true, inside = false; const g = s.men.find((w) => w.r === "guard"); for (let i = 0; i < 1500; i++) { run(1); open = Math.max(open, v.door); held ||= g.carry?.k === "door"; if (g.a > -.6 && g.a < -.21 && g.b < -.26) { inside = true; shut &&= v.door > 1.3; } assert.ok([0, C.M.tokens].includes(way()), "nothing lost: " + way()); }
+  assert.equal(way(), 0, "all of it is in the vault"); assert.ok(open > 1.4 && held, "the guard pulled the door open"); assert.ok(inside && shut, "and went in through the open door"); assert.equal(v.door, 0, "shut again"); assert.deepEqual(errors, []);
+});
+test("Claude's hall: two tube hands carry a call's ball to the tube, and its answer out of it", () => {
+  show("hallorbs"); C.goInside(true); run(80); const s = C.M.ext.factory, hands = s.men.filter((w) => w.r === "tube"), was = new Set(); assert.equal(hands.length, 2); let carried = 0; const look = (n) => { for (let i = 0; i < n; i++) { run(1); for (const w of hands) { const c = w.carry?.k === "orb"; if (c && !was.has(w)) carried++; c ? was.add(w) : was.delete(w); } } };
+  const end = WORK.shell(0); look(300); assert.equal(carried, 1, "out"); assert.equal(s.orbs.length, 0); end(); look(400); assert.equal(carried, 2, "and in"); assert.equal(s.sock.length, 0); assert.deepEqual(errors, []);
 });

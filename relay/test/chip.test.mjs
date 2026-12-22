@@ -11,7 +11,7 @@ function load() {
   const ctx = vm.createContext({ document: { getElementById: stub, createElement: stub, body: stub(), documentElement: stub(), activeElement: null }, location: { hash: "", search: "", pathname: "/chip" }, localStorage: { getItem: () => null, setItem() {} }, history: { replaceState() {} },
     innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1, addEventListener() {}, setTimeout() {}, setInterval() {}, requestAnimationFrame() {}, performance: { now: () => 0 },
     URLSearchParams, URL, Date, Math, console, fetch: async () => ({}) });
-  const api = vm.runInContext(src + "\n;({ targets, route, packets, apply, newModel, price, DIST, CHIP, MODS, hitFiles, zoomAt, goInside, proj, depth, moveCam, cam, aim, setP, get inside() { return inside; }, get P() { return P; }, now: () => now, get M() { return M; }, set M(m) { M = m; } })", ctx);
+  const api = vm.runInContext(src + "\n;({ FAIL: COL.fail, targets, route, packets, apply, newModel, price, DIST, CHIP, MODS, hitFiles, zoomAt, goInside, proj, depth, moveCam, cam, aim, setP, get inside() { return inside; }, get P() { return P; }, now: () => now, get M() { return M; }, set M(m) { M = m; } })", ctx);
   return api;
 }
 const plain = (x) => JSON.parse(JSON.stringify(x));
@@ -75,12 +75,12 @@ test("subagents get their own small chip; prompts and replies go to the transcri
   C.apply({ ts: 4, event: { hook_event_name: "Typed", text: "hello back" } }, false);
   assert.deepEqual(plain(C.M.log.map((m) => m.who)), ["you", "cl"]);
 });
-test("a district past its cap drops its least recently used block", () => {
-  C.M = C.newModel("s");
-  const cap = C.DIST.mcp.cells.length;
-  for (let i = 0; i <= cap; i++) C.apply({ ts: 10 + i, event: { hook_event_name: "PreToolUse", tool_name: "mcp__x__t" + i, tool_input: {} } }, false);
-  const mcp = [...C.M.blocks.values()].filter((b) => b.d.id === "mcp");
-  assert.equal(mcp.length, C.DIST.mcp.cells.length); assert.ok(!C.M.blocks.has("t:mcp:mcp__x__t0"));
+test("a full district divides its ground more finely: every block stays, each on a place of its own", () => {
+  C.M = C.newModel("s"); const cap = C.DIST.mcp.cells.length, n = cap * 9;
+  for (let i = 0; i < n; i++) C.apply({ ts: 10 + i, event: { hook_event_name: "PreToolUse", tool_name: "mcp__x__t" + i, tool_input: {} } }, false);
+  const mcp = [...C.M.blocks.values()].filter((b) => b.d.id === "mcp"), at = new Set(mcp.map((b) => b.u.toFixed(4) + "," + b.v.toFixed(4)));
+  assert.equal(mcp.length, n); assert.equal(at.size, n); assert.ok(C.M.blocks.has("t:mcp:mcp__x__t0")); assert.ok(mcp.every((b) => b.k === mcp[0].k && b.k < 1));
+  const far = (L, d) => Math.max(...L.map(([u, v]) => Math.hypot(u - d.u, v - d.v))); assert.ok(far(mcp.map((b) => [b.u, b.v]), C.DIST.mcp) <= far(C.DIST.mcp.cells, C.DIST.mcp) + .03, "on the same ground");
 });
 const post = (tool_name, tool_input, tool_response, extra = {}) => ({ ts: 1001, event: { hook_event_name: "PostToolUse", tool_name, tool_input, tool_response, session_id: "s", cwd: "/r", ...extra } });
 test("a search's matched files are read from every shape of result", () => {
@@ -110,7 +110,7 @@ test("search hits never push out a file block that is in use", () => {
   C.M = C.newModel("s"); const cap = C.DIST.files.cells.length;
   for (let i = 0; i < cap - 2; i++) C.apply(pre("Read", { file_path: `/r/f${i}.rs` }), false);
   C.apply(post("Grep", { pattern: "x" }, { filenames: Array.from({ length: 30 }, (_, i) => `/r/n${i}.rs`) }), false);
-  assert.equal([...C.M.blocks.values()].filter((b) => b.d.id === "files").length, cap);
+  assert.equal([...C.M.blocks.values()].filter((b) => b.d.id === "files").length, cap - 2 + 8, "a few new ones for each search");
   for (let i = 0; i < cap - 2; i++) assert.ok(C.M.blocks.has(`f:/r/f${i}.rs`));
 });
 test("turning keeps the nearest block in front; the point under the fingers stays put while zooming; the chip opens", () => {
@@ -210,7 +210,7 @@ test("the activity list says what happened, never the words of a prompt or a rep
     assert.deepEqual([...file("src/a.rs").pads.keys()].sort(), ["old", "renamed"]);
     bash("cargo test", "Running tests/p.rs (x)\ntest good ... ok\ntest result: ok. 1 passed; 0 failed");
     call("Bash", { command: "cargo test" }, null, { error: "Exit code 101\nRunning tests/p.rs (x)\ntest good ... FAILED" });
-    const pads = file("tests/p.rs").pads; assert.equal(pads.size, 1); assert.equal(pads.get("good").kind, "test"); assert.equal(pads.get("good").fcol, "#ff5546");
+    const pads = file("tests/p.rs").pads; assert.equal(pads.size, 1); assert.equal(pads.get("good").kind, "test"); assert.equal(pads.get("good").fcol, C.FAIL);
   });
   test("life: a unit test is only placed on a file that has a block, never on a guess", () => {
     fresh(); call("Read", { file_path: "/r/src/usage.rs" }, {});
@@ -436,4 +436,7 @@ test("factory: thousands of steps with live work, 30 helpers and a waiting permi
   C.apply({ ts: 1000, event: { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "npm publish" }, tool_use_id: "pp" } }, true); C.apply(facEv("PermissionRequest", { tool_name: "Bash", tool_input: { command: "npm publish" } }), true);
   for (let i = 0; i < 20; i++) { facRun("Bash", { command: "cargo test" }, tests(50, (k) => k === i), {}, true); facRun("Bash", { command: "git commit -am x" }, { stdout: `[main ${(0x4000000 + i).toString(16)}] x` }, {}, true); facRun("Bash", { command: "rm x.rs" }, {}, {}, true); steps(100); }
   assert.ok(s.wait.length >= 1); assert.ok(s.fleet.size <= 40 && s.cargo.length <= 60 && s.belt.length <= 60 && s.bits.length <= 400); for (const w of s.men) { assert.ok(w.q.length <= 12, w.name); assert.ok(Number.isFinite(w.a) && Number.isFinite(w.b), w.name); }
+});
+test("factory: while Claude thinks everybody works, and it is no job", () => {
+  const s = fresh(); C.apply(facEv("UserPromptSubmit", { prompt: "go" }), false); assert.notEqual(C.M.think, null); steps(200); let idle = 0; for (let i = 0; i < 60; i++) { steps(10); for (const w of s.men) if (!w.away && !w.job) { if (!w.keep?.think) idle++; assert.ok(!["sit", "sleep"].includes(w.pose), w.name); } } assert.ok(idle < s.men.length * 60 * .05, "idle: " + idle); assert.equal(Object.values(s.log).reduce((n, l) => n + l.n, 0), 1, "only the prompt was a job, thinking is none");
 });
