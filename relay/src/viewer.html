@@ -1535,16 +1535,16 @@ function agentNo(S, id) {   // the same count as `no` in delegation(), without b
 }
 // what one agent is doing at a moment: its state, the words for it, how long it has, and its number and calls so far
 const AGENT_HOLD = 1.2;   // a call that ended this recently is still shown, so quick calls can be read
-function agentState(S, id, t) {
+function agentState(S, id, t, list = S.calls) {   // list: the agent's own calls, when they are at hand
   const a = S.agents.get(id), out = { id, n: agentNo(S, id), kind: a ? a.kind : "agent", task: a ? a.task || "" : "", state: "thinking", text: "thinking", secs: 0, calls: 0, call: null }; if (!a) return out;
-  out.calls = [...a.tools.values()].reduce((x, y) => x + y, 0); let open = null, last = null; for (let i = S.calls.length - 1, k = 0; i >= 0 && k < 1500; i--, k++) { const c = S.calls[i]; if (c.ag !== id || c.start > t) continue; if (!last) last = c; if (c.end == null || c.end > t) { open = c; break; } if (t - c.start > 900) break; }
+  out.calls = [...a.tools.values()].reduce((x, y) => x + y, 0); let open = null, last = null; for (let i = list.length - 1, k = 0; i >= 0 && k < 1500; i--, k++) { const c = list[i]; if (c.ag !== id || c.start > t) continue; if (!last) last = c; if (c.end == null || c.end > t) { open = c; break; } if (t - c.start > 900) break; }
   const over = a.ended != null && a.ended <= t && (a.status === "done" || a.status === "failed");
   if (over) { out.state = a.status === "failed" ? "failed" : "done"; out.secs = a.ended - (a.started || a.ended); out.text = `${out.state} · ${out.calls} call${out.calls === 1 ? "" : "s"}`; out.ago = t - a.ended; return out; }
   if (a.status === "failed") { out.state = "failed"; out.text = "failed"; return out; }
   const wait = S.waits.find((w) => w.start <= t && (w.end == null || w.end > t) && (w.ag || "main") === id);
   if (wait) { out.state = "waiting"; out.text = "waiting on you"; out.secs = t - wait.start; out.call = open; return out; }
   const c = open || (last && t - last.end < AGENT_HOLD ? last : null);
-  if (c) { const own = c.tool === "Agent" || c.tool === "Task"; out.state = own ? "waiting" : "working"; out.text = callText(c); if (own) { const k = S.calls.filter((x) => x.ag === id && (x.tool === "Agent" || x.tool === "Task") && x.start <= t && (x.end == null || x.end > t)).length; out.text = `waiting for ${Math.max(1, k)} subagent${k > 1 ? "s" : ""}`; } out.secs = (open ? t : c.end) - c.start; out.call = c; out.open = !!open; return out; }
+  if (c) { const own = c.tool === "Agent" || c.tool === "Task"; out.state = own ? "waiting" : "working"; out.text = callText(c); if (own) { const k = list.filter((x) => x.ag === id && (x.tool === "Agent" || x.tool === "Task") && x.start <= t && (x.end == null || x.end > t)).length; out.text = `waiting for ${Math.max(1, k)} subagent${k > 1 ? "s" : ""}`; } out.secs = (open ? t : c.end) - c.start; out.call = c; out.open = !!open; return out; }
   out.secs = Math.max(0, t - Math.max(a.started || t, last ? last.end ?? last.start : 0)); return out;
 }
 const clockStr = (s) => s < 60 ? Math.floor(s) + "s" : mmss(s);
@@ -2518,7 +2518,10 @@ function stepZones(S, t) {
 }
 const AGENT_DONE = 20;   // seconds a finished subagent keeps its place and its tag before it steps back to the small inner ring
 function stepAgents(S, X, W, t, dt) {
+  // who was stopped, cut off or still waits to start: from the scene's own tree, so both say the same (worked out at most twice a second)
+  if (S.layers.subs.length && (!W.tree || W.tree.S !== S || W.t - W.tree.at > 1) && !(W.tree && W.t - W.tree.at < .5)) W.tree = { S, at: W.t, at2: delegation(S, t).at };
   const list = []; for (const s of S.layers.subs) { const a = S.agents.get(s.id); if (!a || s.started > t + .5) continue; const st = agentState(S, s.id, t, X.callsOf.get(s.id) || []); let q = W.ag.get(s.id); if (!q) W.ag.set(s.id, q = { zone: null, votes: {}, a: null, r: .5 }); q.st = st; q.id = s.id;
+    const tn = W.tree && W.tree.at2.get(s.id); if (tn) { if (tn.state === "stopped" || tn.state === "cut") Object.assign(st, { state: "done", text: `${tn.state === "cut" ? "cut off" : "stopped"} · ${st.calls} call${st.calls === 1 ? "" : "s"}`, call: null, ago: Math.max(0, t - (tn.ended ?? t)) }); else if (tn.state === "failed" && st.state !== "failed") Object.assign(st, { state: "failed", text: `failed · ${st.calls} call${st.calls === 1 ? "" : "s"}`, call: null, ago: Math.max(0, t - (tn.ended ?? t)) }); else if (tn.state === "queued") Object.assign(st, { state: "waiting", text: "queued" }); }
     q.old = (st.state === "done" || st.state === "failed") && (st.ago ?? 0) > AGENT_DONE; list.push(q);
     const votes = {}; let k = 0; for (const c of (X.callsOf.get(s.id) || []).slice(-24).reverse()) { if (c.start > t || !c.z) continue; votes[c.z] = (votes[c.z] || 0) + 1; if (++k >= 6) break; } q.zone = hubZone(votes, q.zone) || q.zone; }
   const live = list.filter((q) => !q.old), old = list.filter((q) => q.old), gap = Math.min(.5, 2 * Math.PI / Math.max(1, live.length)); live.sort((a, b) => a.st.n - b.st.n);
