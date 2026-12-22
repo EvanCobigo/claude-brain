@@ -92,3 +92,11 @@ test("the panel writes only what changed, and text goes in as text", () => {
   fresh(); prompt(); spawn(null, "a", "Explore", "<img src=x> task"); call("a", "Grep", { pattern: "q" }, {}); C.doc.createElement = (x) => new El(x); const el = new El("div"); A.panel.render(el, t); const first = el.textContent; assert.match(first, /1 working/); assert.match(first, /#1 Explore/); assert.match(first, /<img src=x> task/);
   const rows = [...el.kids[1].kids]; writes = 0; A.panel.render(el, t); assert.equal(writes, 0); A.panel.render(el, t + 1); assert.ok(writes > 0 && writes <= 4, "timers and bars only: " + writes); assert.deepEqual(el.kids[1].kids, rows);
 });
+
+test("the live hexagon: Claude first, who waits for you next, then everyone who runs, each with the room of the call", () => {
+  fresh(); assert.deepEqual(plain(A.whoDoes(S(), t)).map((r) => [r.who, r.st]), [["Claude", "rest"]]); prompt(); spawn(null, "a", "Explore", "Find it"); spawn(null, "b", "general-purpose", "Move it"); const r = pre("a", "Grep", { pattern: "x" }); const c = { command: "git push" }; pre("b", "Bash", c); ev("PermissionRequest", "b", { tool_name: "Bash", tool_input: c });
+  let L = plain(A.whoDoes(S(), t + 3)); assert.deepEqual(L.map((x) => [x.who, x.st, x.room]), [["Claude", "run", ""], ["#2", "wait", "you"], ["#1", "run", "search"]]); assert.deepEqual(L[0].to, [1, 2]); assert.equal(L[2].t, "3s"); assert.ok(!JSON.stringify(L).includes("SECRET"));
+  post("a", "Grep", {}, r); ev("SubagentStop", "a"); L = plain(A.whoDoes(S(), t + 1)); assert.deepEqual(L.at(-1).st, "done"); assert.equal(A.whoDoes(S(), t + 60).length, 2, "who is done soon leaves it");
+});
+test("tokens heard before their agent are kept for it", () => { fresh(); prompt(); ev("Usage", "late", { message_id: "m1", model: "claude-opus-5-5", input: 1000, output: 0 }); if (!get("late")) { ev("SubagentStart", "late", { agent_type: "x" }); } assert.equal(get("late").tok, 1000); });
+test("the thinking time starts with the prompt, also when the end of the turn before was missed, and is the same everywhere", () => { fresh(); prompt(); call(null, "Read", { file_path: "/r/a" }, {}); t += 800; prompt(); assert.equal(C.M.think, t); ev("Usage", null, { message_id: "q", model: "claude-opus-5-5", input: 10, output: 1 }, t + 5); assert.equal(A.whoDoes(S(), t + 4)[0].t, "9s"); });

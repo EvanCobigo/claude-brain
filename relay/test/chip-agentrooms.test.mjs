@@ -66,8 +66,8 @@ test("eighteen rooms at once, opened by agent id; they go with the session", () 
   const r = C.ROOMS.get("agent:g3"); fresh(); spawn(null, "g3", "Explore", "again"); C.openAgentRoom("g3"); assert.equal(C.ROOMS.get("agent:g3"), r, "the same room when the session is read again"); assert.equal(r.title, "#1 Explore");
   C.closeRoom(); fresh(); C.openAgentRoom("x"); assert.equal([...C.ROOMS.keys()].filter((k) => k.startsWith("agent:")).length, 0);
 });
-test("the worker walks to the call, brings the answer to the tube, and rests with the lights down", () => {
+test("the worker walks to the call, brings the answer to the tube, and tidies up with the lights down", () => {
   fresh(); spawn(null, "a", "x", "Do it"); C.openAgentRoom("a"); const r = C.ROOMS.get("agent:a"), run = (s) => { for (let i = 0; i < s * 30; i++) { C.tick(1 / 30); r.step(1 / 30, t); } }; run(4); assert.equal(R.view().at, "board");
   const u = pre("a", "Edit", { file_path: "/r/a.rs" }); run(4); assert.equal(R.view().at, "edit"); assert.ok(R.view().bits.length <= 40); post("a", u, "Edit"); for (let i = 0; i < 40; i++) post("a", pre("a", "Read", { file_path: "/r/b" + i }), "Read"); assert.ok(R.view().q.length <= 3); run(9); assert.equal(R.view().at, "board");
-  ev("SubagentStop", { agent_id: "a" }); let tube = false; for (let i = 0; i < 60; i++) { run(.1); tube = tube || R.view().cap != null; } assert.ok(tube); run(4); assert.ok(R.view().dim > .95 && R.view().m.pose === "sleep"); C.closeRoom();
+  ev("SubagentStop", { agent_id: "a" }); let tube = false; for (let i = 0; i < 60; i++) { run(.1); tube = tube || R.view().cap != null; } assert.ok(tube); run(4); assert.ok(R.view().dim > .95 && R.view().m.keep && !R.view().job && !["sleep", "sit"].includes(R.view().m.pose), "nobody sleeps: with no call it looks after its workshop"); C.closeRoom();
 });

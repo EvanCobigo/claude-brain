@@ -437,3 +437,6 @@ test("factory: thousands of steps with live work, 30 helpers and a waiting permi
   for (let i = 0; i < 20; i++) { facRun("Bash", { command: "cargo test" }, tests(50, (k) => k === i), {}, true); facRun("Bash", { command: "git commit -am x" }, { stdout: `[main ${(0x4000000 + i).toString(16)}] x` }, {}, true); facRun("Bash", { command: "rm x.rs" }, {}, {}, true); steps(100); }
   assert.ok(s.wait.length >= 1); assert.ok(s.fleet.size <= 40 && s.cargo.length <= 60 && s.belt.length <= 60 && s.bits.length <= 400); for (const w of s.men) { assert.ok(w.q.length <= 12, w.name); assert.ok(Number.isFinite(w.a) && Number.isFinite(w.b), w.name); }
 });
+test("factory: while Claude thinks everybody works, and it is no job", () => {
+  const s = fresh(); C.apply(facEv("UserPromptSubmit", { prompt: "go" }), false); assert.notEqual(C.M.think, null); steps(200); let idle = 0; for (let i = 0; i < 60; i++) { steps(10); for (const w of s.men) if (!w.away && !w.job) { if (!w.keep?.think) idle++; assert.ok(!["sit", "sleep"].includes(w.pose), w.name); } } assert.ok(idle < s.men.length * 60 * .05, "idle: " + idle); assert.equal(Object.values(s.log).reduce((n, l) => n + l.n, 0), 1, "only the prompt was a job, thinking is none");
+});
