@@ -90,7 +90,7 @@ test("18 at once all keep a chip; a copied model keeps its own state", () => { f
 test("command names are short and leave out folders, variables and flags", () => { for (const [a, b] of [["cd x && FOO=1 npm test -- --grep y", "npm test"], ["S=/tmp/a; git commit -m 'x'", "git commit"], ["sudo /usr/bin/python3 -I a.py", "python3"], ["", "command"], ["curl -H 'Authorization: Bearer k' https://x", "curl"]]) assert.equal(A.command(a), b); });
 test("the panel writes only what changed, and text goes in as text", () => {
   fresh(); prompt(); spawn(null, "a", "Explore", "<img src=x> task"); call("a", "Grep", { pattern: "q" }, {}); C.doc.createElement = (x) => new El(x); const el = new El("div"); A.panel.render(el, t); const first = el.textContent; assert.match(first, /1 working/); assert.match(first, /#1 Explore/); assert.match(first, /<img src=x> task/);
-  const rows = [...el.kids[1].kids]; writes = 0; A.panel.render(el, t); assert.equal(writes, 0); A.panel.render(el, t + 1); assert.ok(writes > 0 && writes <= 4, "timers and bars only: " + writes); assert.deepEqual(el.kids[1].kids, rows);
+  const box = el.kids.find((k) => k.className === "agbox"), rows = [...box.kids]; writes = 0; A.panel.render(el, t); assert.equal(writes, 0); A.panel.render(el, t + 1); assert.ok(writes > 0 && writes <= 4, "timers and bars only: " + writes); assert.deepEqual(box.kids, rows);
 });
 
 test("the live hexagon: Claude first, who waits for you next, then everyone who runs, each with the room of the call", () => {

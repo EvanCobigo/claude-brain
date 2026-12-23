@@ -4,7 +4,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --test test/prism.test.mjs test/chip.test.mjs test/chip-compare.test.mjs test/relay.test.mjs test/scene.test.mjs test/chip-agents.test.mjs test/push.test.mjs test/chip-alerts.test.mjs test/chip-rooms.test.mjs test/chip-gnomes.test.mjs test/chip-walk.test.mjs test/chip-agentrooms.test.mjs test/build.test.mjs",
+    "test": "node --test test/prism.test.mjs test/chip.test.mjs test/chip-compare.test.mjs test/relay.test.mjs test/scene.test.mjs test/chip-agents.test.mjs test/push.test.mjs test/chip-alerts.test.mjs test/chip-rooms.test.mjs test/chip-gnomes.test.mjs test/chip-hall.test.mjs test/chip-walk.test.mjs test/chip-agentrooms.test.mjs test/build.test.mjs",
     "dev-relay": "node dev-relay.mjs"
   },
   "devDependencies": {
