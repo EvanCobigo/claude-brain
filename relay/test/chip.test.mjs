@@ -356,10 +356,10 @@ test("factory: a search counts its matches; a failure lights the lamp of its sta
   C.apply(facEv("PostToolUseFailure", { tool_use_id: "b8", is_interrupt: true }), false); assert.ok(!s.fail.shell);
   C.apply(facEv("PostToolUseFailure", { tool_use_id: "b7", error: "exit 1" }, 1007), false); assert.equal(s.fail.shell, 1007);
 });
-test("factory: subagents are out until they stop, prompts are counted in crates and their words are not kept", () => {
+test("factory: subagents are out until they stop, prompts are counted in packages and their words are not kept", () => {
   const s = fac([facEv("UserPromptSubmit", { prompt: "please keep this secret sentence away from the board" }), facEv("SubagentStart", { agent_id: "a", agent_type: "Explore" }), pre("Read", { file_path: "/r/a.rs" }, { agent_id: "a" }), pre("Read", { file_path: "/r/b.rs" }, { agent_id: "late" })]);
   assert.deepEqual([...s.agents.keys()], ["a", "late"]); assert.equal(s.agents.get("a").n, 1); assert.equal(s.open.size, 0);
-  assert.match(s.log.load.rows[0][1], /^prompt · \d crates$/); assert.ok(!JSON.stringify(s.log).includes("secret"));
+  assert.match(s.log.load.rows[0][1], /^prompt · \d packages$/); assert.ok(!JSON.stringify(s.log).includes("secret"));
   C.apply(facEv("SubagentStop", { agent_id: "a" }), false); assert.equal(s.agents.size, 1);
 });
 test("factory: one compaction is noted once, from the hook or from a sudden drop of the context", () => {
@@ -402,7 +402,7 @@ const tests = (n, bad = () => false) => ({ stdout: Array.from({ length: n }, (_,
 const steps = (n, dt = .05) => { for (let i = 0; i < n; i++) factory().ground(dt, 1010 + i * dt); };
 
 test("factory: no station, resting place or cat spot is inside a machine, and a way between any two at most brushes a corner", () => {
-  const { ST, CREW, SOLID, CATS, POSTS, NEARCORE, way } = factory()._, BENCH = [.49, .86], // the one solid thing workers sit on
+  const { ST, CREW, SOLID, CATS, POSTS, NEARCORE, way } = factory()._, BENCH = [.62, .86], // the one solid thing workers sit on
     hit = (a, b, slack = 1e-6) => SOLID.find((s) => (s[0] !== BENCH[0] || s[1] !== BENCH[1]) && Math.abs(a - s[0]) < s[2] - slack && Math.abs(b - s[1]) < s[3] - slack);
   const spots = [...Object.values(ST).flatMap((s) => [s.spot, s.fix]), ...CREW.flatMap((c) => c.slice(3)), ...Object.values(CATS), ...POSTS, ...NEARCORE].filter(Boolean).map((p) => [p[0], p[1]]);
   assert.ok(spots.length > 40); for (const p of spots) assert.equal(hit(...p), undefined, "free: " + p);
