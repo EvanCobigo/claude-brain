@@ -1496,7 +1496,7 @@ const hitAt = (hits, x, y, slop = 20) => { let best = null, bd = 1e9; for (const
 
 // ---------- data ----------
 const sessions = new Map();
-let state = null, current = null, since = 0, key = "", diffOn = false, pickedAt = Date.now() / 1000;
+let state = null, current = null, since = 0, key = "", diffOn = false, pickedAt = Date.now() / 1000, heldAt = 0;   // heldAt: when a hand last picked or touched what is shown
 
 // While the page is hidden the relay is asked every 10 s (for the attention badge and notifications); while it can't be reached less and less
 // often, up to every 30 s. Coming back to the page, or back online, asks at once.
@@ -1572,16 +1572,16 @@ function stateOf(s) {
   }
   return s.state;
 }
-function pick(id, fromUser) { current = id; pickedAt = Date.now() / 1000; const s = sessions.get(id); pickLive = !!s && isLive(s); if (s) s.dirty = true; if (fromUser) setFleet(false); money_.prevTok = null; money_.prevCost = null; setDiff(false); refreshSessions(); }
+function pick(id, fromUser) { current = id; pickedAt = Date.now() / 1000; const s = sessions.get(id); pickLive = !!s && isLive(s); if (s) s.dirty = true; if (fromUser) { setFleet(false); heldAt = pickedAt; } money_.prevTok = null; money_.prevCost = null; setDiff(false); refreshSessions(); }
 const press = (id, on) => { const b = $(id); b.classList.toggle("on", on); b.setAttribute?.("aria-pressed", String(on)); };   // a button that stays on: seen and read aloud
 function setFleet(on) { fleetOn = on; $("v2").classList.toggle("fleeton", on); press("fleet", on); }
 function refreshSessions() {
   const list = [...sessions.values()].sort((a, b) => (b.last || 0) - (a.last || 0));
   if (!current && list.length) { current = list[0].id; pickLive = isLive(list[0]); }
-  // Active mode follows the picked session; if it stops running, move to the most recently active one.
+  // Active mode follows the picked session; if it stops running, move to the most recently active one. A dead one gives way to a live one also when it was dead already, unless somebody has just picked it or is looking round in it.
   const cs = sessions.get(current);
   if (cs && isLive(cs)) pickLive = true;
-  else if (pickLive) { const next = list.find(isLive); if (next) { current = next.id; pickLive = true; next.dirty = true; money_.prevTok = null; money_.prevCost = null; } else pickLive = false; }
+  else if (pickLive || (!rp && Date.now() / 1000 - heldAt > 90)) { const next = list.find(isLive); if (next) { current = next.id; pickLive = true; next.dirty = true; money_.prevTok = null; money_.prevCost = null; } else pickLive = false; }
   const sel = $("session");
   const html = list.map((s) => `<option value="${esc(s.id)}" ${s.id === current ? "selected" : ""}>${isLive(s) ? "● " : "○ "}${esc(hhmm(s.last || 0))} · ${esc(oneLine(s.goalText || s.id, 48))}</option>`).join("");
   if (sel.dataset.html !== html) { sel.innerHTML = html; sel.dataset.html = html; }
@@ -2872,6 +2872,7 @@ function start() {
   $("fleet").onclick = () => setFleet(!fleetOn);
   // Tap a fleet card to open that session; tap the prism in active mode to go back to the fleet.
   cv.style.touchAction = "none";
+  for (const k of ["pointerdown", "keydown", "wheel"]) addEventListener(k, () => { heldAt = Date.now() / 1000; }, { passive: true, capture: true }); // reading a panel is looking round too
   cv.addEventListener("pointerdown", (e) => { fingers.set(e.pointerId, [e.clientX, e.clientY]);
     if (fingers.size === 2 && !fleetOn) { const [a, b] = [...fingers.values()]; drag = null; viewTo = null; pinch = { d: Math.max(10, Math.hypot(a[0] - b[0], a[1] - b[1])), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, v: view }; return; }
     if (fingers.size === 1) drag = { x: e.clientX, y: e.clientY, a: dragA, t: dragT, moved: false, pan: (viewOf() === "flat" || diffOn || e.shiftKey || e.button === 1) && !fleetOn ? view : null }; });

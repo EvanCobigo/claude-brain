@@ -59,7 +59,7 @@
   #cam { position:fixed; right:calc(var(--sidew,0px) + 12px); bottom:calc(var(--bot,46px) + 12px); z-index:3; display:flex; }
   #cam button { min-width:34px; height:34px; margin-left:-1px; background:var(--panel); font-size:14px; } #cam button.on { background:var(--silk); }
   #note { position:fixed; left:calc((100vw - var(--sidew,0px)) / 2); top:calc(var(--top,48px) + 12px); transform:translateX(-50%); z-index:3; display:flex; flex-direction:column; align-items:center; gap:8px; pointer-events:none; white-space:nowrap; }
-  #replay { padding:5px 14px; background:var(--silk); color:var(--mask); font-size:14px; } #idle { color:var(--dim); } #warn { padding:7px 14px; background:var(--wait); color:#fff; white-space:normal; max-width:80vw; }
+  #replay { padding:5px 14px; background:var(--silk); color:var(--mask); font-size:14px; } #idle { color:var(--dim); } #moved { position:fixed; z-index:3; left:calc((100vw - var(--sidew,0px)) / 2); bottom:calc(var(--bot,96px) + 62px); transform:translateX(-50%); width:max-content; box-sizing:border-box; display:flex; align-items:center; gap:12px; padding:5px 5px 5px 12px; color:var(--silk); white-space:normal; max-width:min(560px, 88vw); pointer-events:auto; } #moved[hidden] { display:none; } #moved button { min-height:30px; flex:none; } @media (max-width:700px) { #moved { bottom:auto; top:calc(var(--top,48px) + 116px); } } #warn { padding:7px 14px; background:var(--wait); color:#fff; white-space:normal; max-width:80vw; }
 
   #tl { position:fixed; left:0; right:var(--sidew,0px); bottom:0; z-index:3; box-sizing:border-box; height:46px; display:flex; align-items:center; gap:8px; padding:0 12px 0 max(12px, var(--sl)); background:var(--panel); border-top:1px solid var(--line); }
   #tl button { flex:none; height:30px; min-width:34px; padding:0 8px; } #tspeed { display:flex; } #tspeed button + button { margin-left:-1px; }
@@ -67,7 +67,7 @@
   #tcur { position:absolute; top:0; bottom:0; left:-1px; width:2px; background:var(--silk); pointer-events:none; } #tcur::before { content:""; position:absolute; top:0; left:-4px; border:5px solid transparent; border-top-color:var(--silk); }
 
   /* css: agents */
-  .agsum { margin:0 0 10px; color:var(--silk); }
+  .agsum { margin:0 0 10px; color:var(--silk); } #panels .aglanes, .aglanes { margin:0 0 12px; } .aglanes canvas { position:static; display:block; touch-action:auto; cursor:pointer; } .aggroup { margin:12px 0 6px; font-size:12px; font-weight:normal; color:var(--dim); } .agrow.pick { border-color:var(--silk); background:var(--raise); }
   .agrow { display:block; width:100%; box-sizing:border-box; margin:0 0 8px; padding:8px 10px; text-align:left; background:none; min-height:38px; } .agrow[style] { width:auto; min-width:calc(100% - 56px); } .agrow:active { background:var(--raise); }
   .agrow > span { display:block; overflow-wrap:anywhere; } .agrow > span:not(.agbar):empty { display:none; }
   .agh { color:var(--silk); font-size:13px; } .agt, .agk, .aga { color:var(--dim); font-size:11px; } .agn { margin:3px 0; color:var(--green); } .agw { color:var(--silk); }
@@ -126,7 +126,8 @@
   #rgrid { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; } #rgrid button { display:block; padding:0 0 8px; text-align:left; background:var(--mask); overflow:hidden; } #rgrid button:active { background:var(--raise); }
   #rgrid canvas { position:static; display:block; width:100%; height:112px; touch-action:auto; } #rgrid b { display:block; padding:0 10px; font-weight:normal; color:var(--silk); } #rgrid span { display:block; padding:1px 10px 0; font-size:11px; line-height:1.35; color:var(--dim); } #rgrid em { display:block; padding:1px 10px 0; font-size:11px; font-style:normal; color:var(--text); }
   #roombar { position:fixed; z-index:3; left:12px; top:calc(var(--top,48px) + 12px); display:flex; } #roombar button { height:38px; min-width:40px; margin-left:-1px; background:var(--panel); } #rname { min-width:150px !important; color:var(--silk); }
-  #nowbox { position:fixed; z-index:2; right:calc(var(--sidew,0px) + 12px); top:calc(var(--top,48px) + 12px); display:flex; align-items:center; gap:8px; width:428px; box-sizing:border-box; padding:6px 8px; background:rgba(8,12,11,.82); border:1px solid var(--line); pointer-events:none; } #nowbox[hidden] { display:none; } #nowbox.slim { width:auto; } #nowbox.slim div { display:none; } #nowbox canvas { position:static; flex:none; touch-action:auto; } #nowbox div { flex:1; min-width:0; max-height:144px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; pointer-events:auto; }
+  #nowbox { position:fixed; z-index:2; right:calc(var(--sidew,0px) + 12px); top:calc(var(--top,48px) + 12px); display:flex; align-items:center; gap:10px; width:480px; box-sizing:border-box; padding:6px 8px; background:rgba(8,12,11,.82); border:1px solid var(--line); pointer-events:none; } #nowbox[hidden] { display:none; } #nowbox.slim { width:auto; } #nowbox.slim .nb { display:none; } #nowbox canvas { position:static; flex:none; touch-action:auto; pointer-events:auto; cursor:pointer; } #nowbox .nb { flex:1; min-width:0; } #nowbox .nbl { max-height:104px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; pointer-events:auto; }
+  #nowbox .nbt { margin:0 0 4px; padding:0 4px 4px 6px; border-bottom:1px solid var(--line); } #nowbox p { display:flex; gap:7px; margin:0; font-size:12px; line-height:17px; color:var(--silk); } #nowbox p b { flex:none; width:52px; color:var(--dim); } #nowbox button.nbf { color:var(--silk); background:var(--raise); }
   #nowbox button { pointer-events:auto; display:flex; align-items:center; gap:7px; width:100%; min-width:0; height:20px; padding:0 4px; margin:0; border:0; border-left:2px solid transparent; background:none; font-size:12px; text-align:left; color:var(--text); } #nowbox button[hidden] { display:none; } #nowbox button:hover { background:rgba(255,255,255,.07); } #nowbox button.here { border-left-color:var(--silk); } #nowbox .off { opacity:.6; } #nowbox i { flex:none; width:7px; height:7px; } #nowbox b { flex:none; min-width:20px; font-weight:normal; color:var(--silk); } #nowbox span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #nowbox em { flex:none; font-style:normal; color:var(--dim); font-variant-numeric:tabular-nums; white-space:nowrap; }
   #coinbox { left:12px; bottom:calc(var(--bot,46px) + 12px); width:328px; padding:12px 13px; z-index:3; } .cn-h b { display:block; font-size:26px; line-height:1.1; font-weight:normal; color:#ffd24a; font-variant-numeric:tabular-nums; } .cn-h span { color:var(--text); } .cn canvas, #coins canvas, .cn-h + canvas { position:static; margin:10px 0 0; touch-action:auto; } .cn-s { margin:6px 0 8px !important; color:var(--silk) !important; }
   .cn-l { display:grid; grid-template-columns:1fr 1fr; gap:2px 14px; } .cn-l div { display:flex; align-items:center; gap:6px; font-size:11px; min-width:0; } .cn-l i { flex:none; width:9px; height:9px; } .cn-l span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .cn-l u { text-decoration:none; color:var(--silk); } .cn-l em { font-style:normal; color:var(--dim); min-width:3ch; text-align:right; } .cn-l + p { margin:8px 0 0; font-size:11px; }
@@ -135,7 +136,7 @@
   @media (pointer:coarse), (max-width:700px) { #whint { display:none; } #walkpad { display:block; left:max(16px, var(--sl,0px)); bottom:calc(var(--bot,96px) + 18px); width:116px; height:116px; border-radius:50%; border:1px solid var(--silk); background:rgba(12,21,19,.55); touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; } #wknob { position:absolute; left:50%; top:50%; width:50px; height:50px; margin:-25px; border-radius:50%; background:rgba(240,247,243,.85); }
     #tubelist { bottom:calc(var(--bot,96px) + 174px); } #walkbar { left:auto; transform:none; right:62px; bottom:calc(var(--bot,96px) + 18px); flex-direction:column; align-items:stretch; width:164px; } #walkbar button { height:48px; border-width:1px 0 0; } #wact { min-width:0; } #walkbar button { width:100%; box-sizing:border-box; flex:none; overflow:hidden; text-overflow:ellipsis; } }
   .kball { flex:none; width:11px; height:11px; border-radius:50%; box-shadow:inset 2px 2px 3px rgba(255,255,255,.75), inset -2px -2px 3px rgba(0,0,0,.4); } .ktruck { flex:none; width:16px; height:9px; margin:0 1px; border-right:5px solid #f1f5f3; box-sizing:border-box; }
-  @media (max-width:700px) { #nowbox { left:8px; right:8px; width:auto; top:calc(var(--top,48px) + 8px); padding:3px 6px; } #nowbox div { max-height:74px; } #nowbox.in div { max-height:50px; } #nowbox.in { top:auto; right:58px; bottom:calc(var(--bot,96px) + var(--up,0px) + 8px); } #nowbox button { height:24px; } } @media (max-width:700px) { #coinbox { left:8px; right:8px; bottom:calc(var(--bot,96px) + 8px); width:auto; } .cn-l div:nth-child(n+7), #coinbox:not(.more) .cn-l, #coinbox:not(.more) .k { display:none; } #coinbox .cn-h::after { content:"more"; position:absolute; right:13px; top:14px; color:var(--dim); font-size:12px; } #coinbox.more .cn-h::after { content:"less"; } #coinbox:not(.more) { padding-bottom:6px; } #coinbox:not(.more) .cn-s { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:0 !important; }
+  @media (max-width:700px) { #nowbox { left:8px; right:8px; width:auto; top:calc(var(--top,48px) + 8px); padding:3px 6px; } #nowbox .nbl { max-height:50px; } #nowbox.in .nbl { max-height:48px; } #nowbox p { line-height:15px; font-size:11px; } #nowbox p b { width:auto; min-width:28px; } #nowbox p:nth-child(3) { display:none; } #nowbox.in { top:auto; right:58px; bottom:calc(var(--bot,96px) + var(--up,0px) + 8px); } #nowbox button { height:24px; } } @media (max-width:700px) { #coinbox { left:8px; right:8px; bottom:calc(var(--bot,96px) + 8px); width:auto; } .cn-l div:nth-child(n+7), #coinbox:not(.more) .cn-l, #coinbox:not(.more) .k { display:none; } #coinbox .cn-h::after { content:"more"; position:absolute; right:13px; top:14px; color:var(--dim); font-size:12px; } #coinbox.more .cn-h::after { content:"less"; } #coinbox:not(.more) { padding-bottom:6px; } #coinbox:not(.more) .cn-s { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:0 !important; }
     #views > * { font-size:12px !important; } #roomlist { left:0; right:0; top:var(--top,48px); bottom:var(--bot,96px); width:auto; max-height:none; border-width:0; } #rgrid { grid-template-columns:repeat(2, minmax(0,1fr)); } #rgrid canvas { height:96px; }
     #setbar { left:12px; right:62px; width:auto; bottom:calc(var(--bot,96px) + var(--sheet,0px) + 10px); } #roombar { left:8px; right:8px; top:calc(var(--top,48px) + 8px); } #roombar button { height:42px; min-width:44px; } #rname { flex:1; min-width:0 !important; }
   }
@@ -189,6 +190,7 @@
 <div id="walkbar" hidden><span id="whint"></span><button id="wact">–</button><button id="wtube" aria-expanded="false">tubes</button><button id="wend">end walk</button></div>
 <div id="roombar" hidden><button id="rprev" aria-label="previous room" title="previous room">‹</button><button id="rname" title="all rooms"></button><button id="rnext" aria-label="next room" title="next room">›</button><button id="rback" title="back to the board">board</button></div>
 <div id="note"><div id="replay" class="cut" hidden></div><div id="warn" class="cut" role="alert" hidden></div><div id="idle" hidden></div></div>
+<div id="moved" class="cut" role="status" hidden><span id="movedt"></span><button id="movedb">back</button></div>
 <div id="tl"><button id="tplay" title="replay the last turn" aria-label="play or pause the replay">▶</button><div id="ttrack" role="slider" tabindex="0" aria-label="session timeline: drag to go back in time"><canvas id="tcv"></canvas><i id="tcur"></i></div><div id="tspeed" hidden><button data-x="1" class="on">1×</button><button data-x="4">4×</button><button data-x="16">16×</button></div><button id="tlive" hidden>live</button></div>
 <script>
 "use strict";
@@ -350,7 +352,7 @@ function hitFiles(tool, input, resp, root) {
 // ---------- the board model of one session
 function newModel(sid) {
   return { sid, blocks: new Map(), cells: Object.fromEntries(DISTRICTS.map((d) => [d.id, d.cells.map(() => null)])), fit: {}, subs: new Map(), subSlots: [],
-    tokens: 0, cost: 0, seen: new Set(), ctx: 0, peakCtx: 0, model: "", cache: [], think: null, log: [], logN: 0, acts: [], actN: 0, lastTs: 0, root: "", byUse: new Map(), youHist: [], prompts: 0, gains: [], links: new Map(), linkN: 0, ext: Object.fromEntries(MODS.map((m) => [m.id, m.state ? m.state() : {}])) };
+    tokens: 0, cost: 0, seen: new Set(), ctx: 0, peakCtx: 0, thought: 0, model: "", cache: [], think: null, log: [], logN: 0, acts: [], actN: 0, lastTs: 0, root: "", byUse: new Map(), youHist: [], prompts: 0, gains: [], links: new Map(), linkN: 0, ext: Object.fromEntries(MODS.map((m) => [m.id, m.state ? m.state() : {}])) };
 }
 let M = newModel(null);
 let serial = 0;
@@ -423,7 +425,7 @@ function core(row, live) {
     const [pi, po, pr] = price(e.model), w5 = e.cache_write_5m || 0, w1 = e.cache_write_1h || 0, rd = e.cache_read || 0;
     const cost = ((e.input || 0) * pi + (e.output || 0) * po + w5 * pi * 1.25 + w1 * pi * 2 + rd * pr) / 1e6;
     M.cost += cost; M.tokens += (e.input || 0) + (e.output || 0) + w5 + w1 + rd;
-    if (!sub) { M.ctx = (e.input || 0) + w5 + w1 + rd; M.peakCtx = Math.max(M.peakCtx, M.ctx); if (e.model) M.model = e.model; }
+    M.thought += sub ? 0 : +e.think || 0; if (!sub) { M.ctx = (e.input || 0) + w5 + w1 + rd; M.peakCtx = Math.max(M.peakCtx, M.ctx); if (e.model) M.model = e.model; }
     const tot = (e.input || 0) + w5 + w1 + rd;
     if (tot > 0) { const share = rd / tot, before = M.cache.filter((c) => c.ag === ag).slice(-3).map((c) => c.share), avg = before.length ? before.reduce((x, y) => x + y, 0) / before.length : 0;
       M.cache.push({ ts, ag, share, drop: before.length > 0 && avg >= .5 && avg - share >= .3 }); if (M.cache.length > 100) M.cache.shift(); }
@@ -531,7 +533,7 @@ function zoomAt(f, x = P.bx, y = P.by) { if (GUEST) return; // keeps the point u
   clampPan();
 }
 function clampPan() { const m = P.base * aim.zoom * (aim.zoom > OPEN ? .14 : 1); aim.px = clamp(aim.px, -m, m); aim.py = clamp(aim.py, -m, m); }
-function goInside(on, keep) { if (on) { if (!keep) fold(true); enter(null, P.narrow ? 7.2 : 7); aim.py = -P.base * aim.zoom * .012; return; } fold(false); aim.zoom = 1; [aim.px, aim.py] = room ? roomOff(room, aim) : [0, 0]; card(null); }
+function goInside(on, keep) { if (on) { if (!keep) fold(true); enter(null, P.narrow ? 7.2 : 6.7); aim.py = P.base * aim.zoom * (P.narrow ? .004 : .012); return; } fold(false); aim.zoom = 1; [aim.px, aim.py] = room ? roomOff(room, aim) : [0, 0]; card(null); }
 function setP() { // the numbers proj() uses, from the camera
   const t = clamp(P.tilt0 + cam.tilt, .16, .99); P.sx = P.base * cam.zoom; P.sy = P.sx * t; P.sz = P.sx * Math.sqrt((1 - t * t) * 2); // as a camera far away sees it
  
@@ -1190,12 +1192,15 @@ function gain(cost) { const g = $("gain"); g.textContent = "+" + money(cost); g.
 $("logbtn").onclick = () => { sideOpen = !sideOpen; layout(); tabInView(); logDirty = true; paneT = -9; if (picked) card(null); };
 $("legend").innerHTML = [
   ["balls in the glass tubes: work on its way between Claude and a room", ["kball", BALL.read, "read a file"], ["kball", BALL.write, "write or edit a file"], ["kball", BALL.shell, "shell command"], ["kball", BALL.search, "search"], ["kball", BALL.web, "web"], ["kball", BALL.mcp, "connector"], ["kball", BALL.skill, "skill"], ["kball", BALL.agent, "a subagent's task, or its answer"], ["kball", BALL.coin, "tokens counted, on their way to the coin room"], ["kball", BALL.error, "an error on its way back"]],
-  ["the hexagon: what runs right now", ["", "#9fdfca", "the square in the middle is Claude"], ["", COL.agent, "a corner is a subagent, numbered in the order they started"], ["", COL.shell, "a dot is a room, in the direction it lies; a line means: this one has a call running there, in the colour of the call"], ["", "#ffd071", "waits for you"], ["", COL.fail, "failed, or looks stuck (a guess)"], ["", INK, "beside it the same in words, with the time since it began. A tap takes you there"]],
+  ["the map in the corner: where things are headed", ["", "#9fdfca", "the square in the middle is Claude; it takes the colour of what Claude does"], ["", COL.agent, "a numbered dot is a subagent, in the order they started"], ["", COL.shell, "a small square is a room, where it stands on the board. A dashed line runs from whoever has a call there, in the colour of the call"], ["r", COL.shell, "a white dot with a tail is a ball or a truck under way; the ring shows where it will arrive"], ["", "#ffd071", "waits for you"], ["", COL.fail, "failed, or looks stuck (a guess)"], ["", INK, "a thin frame is what your window shows. A tap on the map takes you there"]],
+  ["subagents", ["", COL.agent, "the lanes in the agents panel: one line an agent on one clock, its calls as blocks in the colour of their room, a thin line from whoever started it"], ["", INK, "tap an agent to follow it: the others step back on the board, on the map and in the lanes. Tap it again for all"]],
+  ["the screens in Claude's hall", ["", COL.you, "goal: one short line of your last request, and the todo list"], ["", GLOW, "now, just did, thinking, context, this turn (beside it, dimmer: the turn before)"], ["", COL.agent, "a thought is the time from a prompt or a result to Claude's next step; thinking tokens are as the events give them"], ["", INK, "tap a screen to read it whole"]],
+  ["Claude's tube in the hall", ["kball", BALL.shell, "a call: light gathers at the foot, winds up the glass, leaves at the crown and rolls down a chute to a hand"], ["kball", BALL.read, "an answer: it is tossed into the crown, winds down and bursts at the heart"], ["kball", BALL.skill, "a skill, with three sparks round it"], ["", GLOW, "the ring of ticks round the glass is the thinking clock, a tick a second"]],
   ["trucks on the road: only between you and Claude", ["ktruck", COL.prompt, "your prompt, one truck per phrase of 2 to 5 words"], ["ktruck", COL.reply, "Claude's reply, the same way"], ["ktruck", COL.agent, "a question, a permission or a list for you, and your answer"]],
   ["waves", ["w", GLOW, "Claude's worker drops a ball into the machine at the chip: it becomes a wave into the reactor. Orders leave the other way, wave to ball"], ["w", COL.read, "a light from a room to the block it works on"], ["w", COL.fail, "that call failed"]],
   ["rooms: tap one and you are inside", ...ROOM_INFO.map(([, name, col, what]) => ["", col, `${name}: ${what}`])],
   ["the workers", ["", COL.read, "a job acts out a real call; the card says which"], ["", "#a1baad", "with no call they do chores: sweep, oil, polish. The card says so, and chores are never counted"], ["", GLOW, "while Claude thinks everybody in the hall works"], ["", "#9fdfca", "tube hands put every ball into the tube and take it out"], ["", "#ffd24a", "in the bank tokens are minted, weighed, bagged and locked into the vault"]],
-  ["tap a worker", ["", "#d8ae52", "crack the whip: they hurry for a few seconds, up to twice as fast. Only here: Claude and the session notice nothing"]],
+  ["tap a worker", ["", "#d8ae52", "crack the whip: they jump, run a round with their arms in the air, and work up to three times as fast for a while. Whoever stands near jumps too. Only here: Claude and the session notice nothing"]],
   ["blocks: one per file or name, taller with use", ["", COL.read, "file, mostly read"], ["", COL.write, "file, mostly written"], ["", COL.shell, "shell command"], ["", COL.search, "search"], ["", COL.web, "web"], ["", COL.mcp, "connector"], ["", COL.skill, "skill"], ["", COL.agent, "subagent"], ["", COL.fail, "just failed"]],
   ["crates and stones", ["", "#ffd79a", "small crate beside a block: a function changed"], ["", "#7dff9a", "a test that passed"], ["", COL.shell, "a flag of a command"], ["r", COL.shell, "runs in the background"], ["", "#e2f3ea", "commit"], ["", "#9fdfca", "artifact"], ["", "#ffd071", "waiting for you"], ["", "#b48cff", "pull request merged"]],
   ["timeline: drag it to go back in time", ["", "#5b6a64", "how much happened"], ["v", COL.prompt, "prompt"], ["v", COL.fail, "failure"], ["v", "#e2f3ea", "commit"], ["w", INK, "context compacted"]],
@@ -1325,7 +1330,7 @@ function ghLink(path) { // -> {url, note} or {note: why there is none}
 }
 const under = (x, y) => (room ? pickRoom(x, y) : mods("pick", x, y)[0]) || null; // what is there, inside the chip or a room
 function poke(o, x, y) { // a tap: a worker gets the whip as well as a card, which stands clear of both
-  const w = o?.who; if (w) KIT.whip(w); card(o, x, y); if (!w || !pin) return; const r = Math.max(24, w.sr || 0), low = H - BOT - pin.h - (GUEST && P.narrow ? 186 : 6), under1 = w.sy + r * 1.7; pin.off = [clamp(w.sx + r * 1.2, 6, Math.max(6, P.aw - pin.w - 6)), under1 <= low ? under1 : w.sy - r * 2.9 - pin.h]; pinCard();
+  const w = o?.who; if (w) KIT.whip(w, (room ? ROOMS.get(room.id)?.get?.()?.men : M.ext.factory?.men) || []); card(o, x, y); if (!w || !pin) return; const r = Math.max(24, w.sr || 0), low = H - BOT - pin.h - (GUEST && P.narrow ? 186 : 6), under1 = w.sy + r * 1.7; pin.off = [clamp(w.sx + r * 1.2, 6, Math.max(6, P.aw - pin.w - 6)), under1 <= low ? under1 : w.sy - r * 2.9 - pin.h]; pinCard();
 }
 let pin = null; // where the open card stands: beside its thing on the board, and it goes along when the board moves
 function card(o, x, y) {
@@ -1349,14 +1354,14 @@ function pinCard() {
 // ---------- sessions and the feed. Events have running numbers that stay true when old ones are dropped: event n is s.events[n - s.off]
 const sessions = new Map(); let cur = null, pinned = false, live = false, selDirty = true;
 const PAUSE = 120, EV_SPARE = 6000, CKPT = 3000; // a pause is at most this long on the timeline; old events are dropped in batches; events between two saved models
-const newSes = (id) => ({ id, events: [], off: 0, at: [], sq: [], last: 0, root: "", ck: [], marks: [], markTo: 0, seen: new Set(), use: [], limits: [], asks: [], waits: new Map(), ended: false });
+const newSes = (id) => ({ id, events: [], off: 0, at: [], sq: [], last: 0, root: "", ck: [], marks: [], markTo: 0, seen: new Set(), use: [], limits: [], asks: [], waits: new Map(), ended: false, turn: false });
 let done = 0; // the next event of the session on the board that its live model has not seen
 function addRow(row, animate) {
   const e = row.event || {}, sid = String(e.session_id || "default"), ts = row.ts || Date.now() / 1000;
   let s = sessions.get(sid); if (!s) { s = newSes(sid); sessions.set(sid, s); selDirty = true; }
   const n = s.at.length, t0 = n ? s.at[n - 1] : ts, t = Math.max(ts, t0); s.events.push(row); s.at.push(t); s.sq.push(n ? s.sq[n - 1] + Math.min(t - t0, PAUSE) : 0); // `at`: when; `sq`: the same with the pauses squeezed
   if (s.events.length >= EV_CAP + EV_SPARE) trim(s);
-  s.last = Math.max(s.last, ts); if (!s.root && e.cwd) { s.root = e.cwd; selDirty = true; } watchRow(s, e, ts);
+  s.last = Math.max(s.last, ts); if (!s.root && e.cwd) { s.root = e.cwd; selDirty = true; } watchRow(s, e, ts); if (!e.agent_id || e.agent_id === "main") { const k = e.hook_event_name; if (k === "UserPromptSubmit" || k === "PreToolUse") { s.turn = true; s.ended = false; } else if (/^(Stop|StopFailure|Interrupt|SessionEnd)$/.test(k)) s.turn = false; if (k === "SessionEnd") s.ended = true; }
   if (sid !== cur) return; tline.dirty = true; if (job || RP) return; if (animate) lastLive = now; done = s.off + s.events.length; feed(s, done - 1, animate && !document.hidden);
 }
 function trim(s) { // in one batch, up to a saved model when there is one, so that going back still starts from the right counts
@@ -1404,11 +1409,26 @@ function sessionList() {
   const t = Date.now() / 1000, html = [...sessions.values()].sort((a, b) => b.last - a.last).map((s) => `<option value="${esc(s.id)}"${s.id === cur ? " selected" : ""}>${s.waits.size && !s.ended ? "! " : ""}${esc(base(s.root) || "session")} · ${esc(s.id.slice(0, 6))} · ${ago(Math.max(0, t - s.last))} ago</option>`).join("");
   selDirty = false; if (html !== said.sess) { said.sess = html; $("sess").innerHTML = html; }
 }
-$("sess").onchange = (ev) => { pinned = true; show(ev.target.value); };
-function follow() { // without a pick, follow the session that is active now
-  if (pinned || RP || job) return; let top = null; for (const s of sessions.values()) if (!top || s.last > top.last) top = s;
-  if (top && top.id !== cur && (!cur || Date.now() / 1000 - (sessions.get(cur)?.last || 0) > 30)) show(top.id);
+$("sess").onchange = (ev) => { pinned = true; stay = null; touched = Date.now() / 1000; note1(null); show(ev.target.value); };
+// Which session is shown. A pick holds for as long as something goes on in it, or somebody is looking round in it; a session where nothing happens any more gives way to one that is at work
+const HOLD_ON = { free: 30, turn: 120, picked: 90, busy: 600, ask: 3600 }, AT_WORK = 20; // seconds without an event: nobody chose it; the same in the middle of a turn; chosen by hand; chosen, in a turn (a command may take ten minutes); it waits for you. And how fresh an active one is
+let touched = Date.now() / 1000, stay = null, jumped = null; // when a hand was last on the page; the session to stay with after "back"; {from, till} while the notice stands
+function isOver(s, t, picked) { if (!s || s.ended) return true; const quiet = t - s.last; return quiet > (s.waits.size ? HOLD_ON.ask : picked ? (s.turn ? HOLD_ON.busy : HOLD_ON.picked) : s.turn ? HOLD_ON.turn : HOLD_ON.free); }
+function nextSession(list, id, t, o = {}) { // -> the id to go to, or null to stay. Pure: the tests call it
+  const s = list.find((x) => x.id === id), others = list.filter((x) => x !== s).sort((a, b) => b.last - a.last); if (!s) return others[0]?.id ?? null;
+  if (o.stay === id || !isOver(s, t, o.pinned) || (o.pinned && t - o.touched < HOLD_ON.picked)) return null;
+  return others.find((x) => !x.ended && t - x.last < AT_WORK)?.id ?? (!o.pinned && others[0] && others[0].last > s.last ? others[0].id : null); // unpicked, the newest one is shown, also when it rests
 }
+function follow() {
+  if (RP || job || document.activeElement === $("sess")) return; const t = Date.now() / 1000, was = sessions.get(cur), to = nextSession([...sessions.values()], cur, t, { pinned, stay, touched }); if (jumped && t > jumped.till) note1(null);
+  if (!to) return; pinned = false; stay = null; show(to); if (was) { note1(was); beamIn = now; }
+}
+let beamIn = -9; // when the view jumped: the board shows it for a moment
+function note1(from) { // "now showing ...": where the view went and why, and the way back
+  jumped = from ? { from: from.id, till: Date.now() / 1000 + 15 } : null; show1("moved", !!from); if (!from) return; const s = sessions.get(cur); put("movedt", `now showing ${base(s.root) || "session"} · ${cur.slice(0, 6)}, ${!s.ended && Date.now() / 1000 - s.last < AT_WORK ? "which is at work" : "the newest one"}. ${base(from.root) || "The other"} · ${from.id.slice(0, 6)} ${from.ended ? "has ended" : "went quiet"}`);
+}
+$("movedb").onclick = () => { const id = jumped?.from; note1(null); if (id && sessions.has(id)) { pinned = true; stay = id; show(id); } };
+for (const k of ["pointerdown", "keydown", "wheel"]) addEventListener(k, () => { touched = Date.now() / 1000; }, { passive: true, capture: true });
 setInterval(() => { if (document.hidden) return flags(); if (selDirty && document.activeElement !== $("sess")) sessionList(); hud(); flags(); }, 1000);
 setInterval(() => { if (!document.hidden && document.activeElement !== $("sess")) sessionList(); }, 30000);
 
@@ -1489,7 +1509,7 @@ function demo() {
   let ctxT = 30000, n = 0, sub = 0, demoN = 0;
   const send = (e) => addRow({ seq: ++n, ts: Date.now() / 1000, event: { session_id: sid, cwd: root, ...e } }, true);
   const usage = (ag) => { const rd = ctxT, inp = 50 + Math.random() * 500, w5 = Math.random() < .3 ? 3000 : 400; ctxT = ctxT > 170000 ? 35000 : ctxT + 1500 + Math.random() * 4000; // a compaction now and then
-    send({ hook_event_name: "Usage", message_id: "m" + n, model: "claude-opus-5-5", input: inp, output: 200 + Math.random() * 1500, cache_read: rd * (Math.random() < .05 ? .1 : 1), cache_write_5m: w5, ...(ag ? { agent_id: ag } : {}) }); };
+    send({ hook_event_name: "Usage", message_id: "m" + n, model: "claude-opus-5-5", input: inp, output: 200 + Math.random() * 1500, cache_read: rd * (Math.random() < .05 ? .1 : 1), think: Math.round(Math.random() * 1200), cache_write_5m: w5, ...(ag ? { agent_id: ag } : {}) }); };
   const tool = (ag) => {
     const f = root + "/" + R(FILES), roll = Math.random(), id = "tu" + n; let e;
     if (roll < .25) e = { tool_name: "Read", tool_input: { file_path: f } };
@@ -2323,7 +2343,7 @@ MODS.push({
   // stations: where its label floats, the worker's place, what it faces, its colour
   const ST = {
     in: { h: "inbound dock", lab: "PROMPTS", col: COL.prompt, at: [.74, 0, .13], role: "load", fix: [.6, .13] },
-    core: { h: "thinking engine", lab: "", col: GLOW, at: [0, 0, .4], role: "core", fix: [.27, .05] },
+    core: { h: "thinking engine", lab: "", col: GLOW, at: [0, 0, .5], role: "core", fix: [.27, .05] },
     read: { h: "file archive", lab: "ARCHIVE", col: COL.read, at: [-.6, -.6, .33], role: "read", fix: [-.6, -.27] },
     write: { h: "workshop", lab: "WORKSHOP", col: COL.write, at: [-.4, .62, .2], spot: [-.44, .52], face: [-.44, .7], role: "write", fix: [-.34, .5] },
     shell: { h: "shell machine", lab: "SHELL", col: COL.shell, at: [.62, -.76, .33], spot: [.6, -.57], face: [.6, -.8], role: "shell", fix: [.72, -.57] },
@@ -2376,7 +2396,8 @@ MODS.push({
 
   // ---------- state, kept per session
   const state = () => ({ on: {}, lab: {}, log: {}, open: new Map(), agents: new Map(), fail: {}, last: {}, ctx: 0, compact: 0, stopped: 0, inq: 0, due: 0, belt: [], out: [], sock: [], orbs: [], rides: [], van: null, bits: [], men: null, glint: new Map(), pulse: 0, spin: 0, turn: 0, level: null, page: 0, files: null, filesAt: 0,
-    test: null, shred: { n: 0, t: -9 }, cargo: [], lift: [], train: null, bgSeen: new Map(), bgn: 0, fans: [], fleet: new Map(), lit: {}, turnNow: null, turnWas: null, night: null, alarm: 0, woke: -9, cat: null, sig: "", hour: 12 });
+    test: null, shred: { n: 0, t: -9 }, cargo: [], lift: [], train: null, bgSeen: new Map(), bgn: 0, fans: [], fleet: new Map(), lit: {}, turnNow: null, turnWas: null, night: null, alarm: 0, woke: -9, cat: null, sig: "", hour: 12,
+    goal: null, mind: { from: null, turn: 0, turnN: 0, all: 0, n: 0, longest: 0, hist: [] }, trend: [] });
   const note = (s, role, ts, text, more) => { const l = s.log[role] || (s.log[role] = { n: 0, rows: [] }); if (!more) l.n++; // `more`: a line about a job already counted
     l.rows.push([ts, text]); if (l.rows.length > 5) l.rows.shift(); };
   const isArt = (n) => n === "Artifact" || /^mcp__[^_]*artifact.*__(publish|create|edit|update)/i.test(n);
@@ -2385,7 +2406,7 @@ MODS.push({
   const windowOf = () => (/\[1m\]\s*$/i.test(M.model) || M.peakCtx > 2e5 ? 1e6 : 2e5);
 
   // the shift report: what one turn did, helpers included
-  const newTurn = (ts) => ({ from: ts, to: 0, files: new Set(), read: 0, edits: 0, add: 0, del: 0, cmds: 0, runs: 0, pass: 0, fail: 0, fails: 0, commits: 0 });
+  const newTurn = (ts) => ({ from: ts, to: 0, files: new Set(), read: 0, edits: 0, add: 0, del: 0, cmds: 0, runs: 0, pass: 0, fail: 0, fails: 0, commits: 0, usd: M?.cost || 0, tok: M?.thought || 0 });
   function report(s, e, k, ts, cx, sub) {
     if (k === "UserPromptSubmit" && !sub) { if (String(e.prompt || "").trim()) { if (s.turnNow) { s.turnNow.to = s.turnNow.to || ts; s.turnWas = s.turnNow; } s.turnNow = newTurn(ts); } return; }
     if (["Stop", "StopFailure", "SessionEnd", "Interrupt"].includes(k)) { if (!sub && s.turnNow && !s.turnNow.to) s.turnNow.to = ts; return; }
@@ -2395,6 +2416,40 @@ MODS.push({
     if (k === "PostToolUseFailure" && e.is_interrupt !== true) t.fails++;
     if (k === "PostToolUse" && FILE_TOOLS[tool] === "write") t.edits++;
     if (cx?.size) { t.add += cx.size.add; t.del += cx.size.del; } if (cx?.tests) { t.runs++; t.pass = cx.tests.pass; t.fail = cx.tests.fail; } if (cx?.commits) t.commits += cx.commits.length;
+  }
+  // ---------- what the screens tell: the goal, how long it has thought, how the context grew. Counted from the events, also while a session is read back
+  const GOON = /^((ok(ay)?|yes|yep|yeah|no|sure|please|thanks?|thank you|go( on| ahead)?|continue|proceed|next|keep going|carry on|do it|now|great|good|perfect|nice|and)[\s.,!?]*)+$/i;
+  const goalText = (t) => { t = String(t || "").replace(/<(system-reminder|task-notification|command-[a-z]+|local-command-[a-z]+|pasted_content|ide_[a-z_]+)[^>]*>[\s\S]*?<\/\1>/g, " ").replace(/<[^>]{1,80}>/g, " ").replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>]+/g, " "); return oneLine(t, 140); }; // one short line of what you asked for, as the web view's goal line
+  function minds(s, e, k, ts, sub) {
+    const m = s.mind, end = () => { const d = ts - m.from; m.from = null; if (d < .5 || d > 3600) return; m.n++; m.turnN++; m.all += d; m.turn += d; m.longest = Math.max(m.longest, d); m.hist.push([ts, d]); if (m.hist.length > 40) m.hist.shift(); };
+    if (!sub && k === "UserPromptSubmit" && String(e.prompt || "").trim()) { m.from = null; m.turn = m.turnN = 0; const g = goalText(e.prompt); if (g && !(s.goal && GOON.test(g))) s.goal = { text: g, ts }; }
+    if (m.from != null && M.think == null) end(); if (M.think != null) m.from = M.think;
+    if (k === "Usage" && !sub && M.ctx) { const L = s.trend, was = L[L.length - 1]; if (!was || was.ctx !== M.ctx) L.push({ ts, ctx: M.ctx, cut: !!was && M.ctx < was.ctx * .6 }); if (L.length > 240) s.trend = L.filter((o, i) => i % 2 || o.cut || i === L.length - 1); }
+  }
+  const mindNow = (s, wall) => { const m = s.mind, t = M.think != null ? Math.max(0, wall - M.think) : 0; return { t, on: M.think != null, turn: m.turn + t, turnN: m.turnN + (t ? 1 : 0), all: m.all + t, n: m.n + (t ? 1 : 0), longest: Math.max(m.longest, t), hist: t ? [...m.hist, [wall, t]] : m.hist }; };
+  const span = (x) => (x < 60 ? Math.round(x) + "s" : x < 3600 ? `${Math.floor(x / 60)}m${String(Math.floor(x % 60)).padStart(2, "0")}` : `${Math.floor(x / 3600)}h${String(Math.floor(x % 3600 / 60)).padStart(2, "0")}`);
+  const MARK = { ok: ["✓", PASS], fail: ["✗", COL.fail], cut: ["–", "#8aa399"], run: ["▸", GLOW], "": ["·", "#8aa399"] }, NAMES = { "in progress": "in_progress" };
+  // the six screens on the far walls, as plain data. A row is {m: [mark, its colour], l: text, r: value, d: a second, dimmer value}. Every number is counted from this session's events
+  function boards(s, wall) {
+    const ag = MODS.find((o) => o.id === "agents"), who = ag && M.ext.agents ? ag.whoDoes(M.ext.agents, wall) : [], top = who[0], out = who.filter((r) => r.no && r.st !== "done" && r.st !== "cut"), td = ofYou().todo || [], done = td.filter((t) => t.st === "completed").length, step = td.find((t) => t.st === "in_progress"), t = s.turnNow, w = s.turnWas, m = mindNow(s, wall), win = windowOf(), r = clamp(M.ctx / win, 0, 1), c = M.cache.filter((o) => o.ag === "main").slice(-1)[0], wait = waiting().length;
+    const acts = M.acts.filter((a) => a.st !== "run").slice(-6).reverse(), word = !top ? "at rest" : wait || top.st === "wait" ? "needs you" : top.st === "think" ? VERBS[Math.floor(wall / 4) % VERBS.length].toLowerCase() : top.st === "stuck" ? "looks stuck" : top.kind === "agent" ? "delegating" : top.room ? "working" : t && !t.to ? "answering" : "at rest";
+    const cmp = (l, f) => ({ l, r: t ? f(t) : "–", d: w ? f(w) : null });
+    return [
+      { id: "goal", h: "GOAL", col: COL.you, side: s.goal ? ago(Math.max(0, wall - s.goal.ts)) + " ago" : "", text: s.goal?.text || "no prompt yet", bar: td.length ? done / td.length : null, rows: td.length ? [{ m: step ? MARK.run : MARK.ok, l: step ? step.label : done === td.length ? "all steps done" : "next: " + (td.find((o) => o.st !== "completed")?.label || ""), r: `${done}/${td.length}` }] : [] },
+      { id: "now", h: "NOW", col: wait ? WAIT : GLOW, side: out.length ? plural(out.length, "helper") : "", big: word, unit: top?.t || "", rows: [...(top && top.st !== "think" && top.st !== "rest" ? [{ m: MARK.run, l: top.text, r: "" }] : []), ...out.map((o) => ({ m: [o.mark, o.st === "wait" ? WAIT : o.st === "stuck" ? COL.fail : GLOW], l: `#${o.no} ${o.text}`, r: o.t }))] },
+      { id: "did", h: "JUST DID", col: COL.write, side: plural(M.acts.length ? M.acts[M.acts.length - 1].n : 0, "step"), rows: acts.map((a) => ({ m: MARK[a.st] || MARK[""], l: `${a.tool} ${a.file ? base(a.text) : a.text}`, r: ago(Math.max(0, wall - a.end)) })) },
+      { id: "think", h: "THINKING", col: COL.agent, side: "this turn", big: span(m.turn), unit: m.on ? `now ${span(m.t)}` : plural(m.turnN, "thought"), spark: m.hist.slice(-20).map((o) => o[1]), rows: [{ l: "session " + span(m.all), r: `${m.n}×` }, { l: "longest " + span(m.longest), r: M.thought ? toks(M.thought) + " tok" : "" }] },
+      { id: "ctx", h: "CONTEXT", col: r > .85 ? COL.fail : r > .7 ? COL.write : BLUE, side: `${toks(M.ctx)} of ${toks(win)}`, big: Math.round(r * 100) + "%", unit: `${toks(Math.max(0, win - M.ctx))} left`, bar: r, area: s.trend.slice(-60).map((o) => [o.ctx / win, o.cut]), rows: [{ m: c?.drop ? MARK.fail : null, l: "from cache", r: c ? Math.round(c.share * 100) + "%" : "–" }, { l: "cost", r: money(t ? Math.max(0, M.cost - t.usd) : 0) + "/" + money(M.cost) }] },
+      { id: "turn", h: t?.to ? "LAST TURN" : "THIS TURN", col: PASS, side: t ? span(Math.max(0, (t.to || wall) - t.from)) + (w ? ` (${span(Math.max(0, w.to - w.from))})` : "") : "", rows: [cmp("read", (x) => plural(x.read, "file")), cmp("edits", (x) => x.edits + (x.add + x.del ? ` +${x.add}−${x.del}` : "")), cmp("commands", (x) => x.cmds + (x.fails ? ` ${x.fails}✗` : "")), cmp("tests", (x) => (x.runs ? `${x.pass}✓${x.fail ? x.fail + "✗" : ""}` : "–")), cmp("commits", (x) => String(x.commits))] },
+    ];
+  }
+  function boardCard(s, id) { // the same, whole, when you tap one
+    const wall = clock(), b = boards(s, wall).find((o) => o.id === id), at = (o) => [M.lastTs, `${o.m?.[0] ? o.m[0] + " " : ""}${o.l} ${o.r || ""}${o.d != null ? ` (before: ${o.d})` : ""}`.trim()];
+    if (id === "goal") return { h: "goal", m: s.goal ? s.goal.text : "no prompt yet", rows: (ofYou().todo || []).map((t) => [t.last || t.ts || s.goal?.ts || M.lastTs, `${t.st === "completed" ? "✓" : t.st === "in_progress" ? "▸" : "·"} ${t.label}`]) };
+    if (id === "did") return { h: "just did", m: `${b.side} this session`, rows: M.acts.filter((a) => a.st !== "run").slice(-12).map((a) => [a.end, `${(MARK[a.st] || MARK[""])[0]} ${a.who ? a.who + ": " : ""}${a.tool} ${a.text}`]) };
+    if (id === "think") { const m = mindNow(s, wall); return { h: "thinking", m: `${b.rows.map((o) => `${o.l} ${o.r}`).join(" · ")}. A thought is the time between a prompt or a result and Claude's next step`, rows: m.hist.slice(-10).map(([ts, d]) => [ts, `thought for ${span(d)}`]) }; }
+    if (id === "ctx") return { h: "context", m: `${b.big} full · ${b.side} tokens · ${b.unit}`, rows: [...s.trend.filter((o) => o.cut).slice(-5).map((o) => [o.ts, `compacted to ${toks(o.ctx)}`]), at(b.rows[0]), [M.lastTs, `this turn cost ${b.rows[1].r.split("/")[0]}, the session ${b.rows[1].r.split("/")[1]}`]] };
+    return { h: b.h.toLowerCase(), m: b.big ? `${b.big} ${b.unit}` : id === "turn" ? `${b.side} · in brackets: the turn before, helpers included` : b.side, rows: b.rows.map(at).reverse() };
   }
   const ofLife = () => M.ext.life || {}, ofYou = () => M.ext.yours || {};
   const waiting = () => { const y = ofYou(); return [...(y.perm || []), ...(y.ask || [])].filter((o) => o.st === "waiting"); };
@@ -2420,7 +2475,7 @@ MODS.push({
 
   function event(e, ts, liveNow, cx) {
     const s = M.ext.factory, k = e.hook_event_name, sub = cx?.sub; if (!s) return; s.filesAt = Math.min(s.filesAt, now - .8);
-    report(s, e, k, ts, cx, sub); machines(s, ts); if (cx && (k === "PostToolUse" || k === "PostToolUseFailure")) results(s, e, ts, liveNow, cx);
+    report(s, e, k, ts, cx, sub); minds(s, e, k, ts, sub); machines(s, ts); if (cx && (k === "PostToolUse" || k === "PostToolUseFailure")) results(s, e, ts, liveNow, cx);
     if (liveNow && (k === "PermissionRequest" || (k === "PreToolUse" && e.tool_name === "AskUserQuestion"))) snd("bell"); // also while the tab is in the background, where nothing is drawn
     if (k === "UserPromptSubmit" && !sub) {
       const text = String(e.prompt || "").trim(); if (!text) return; const n = packets(text).length;
@@ -2484,14 +2539,38 @@ MODS.push({
   const toCore = () => ({ to: (w) => { // the nearest place at the engine nobody else has taken
     const men = M.ext.factory.men, cost = (p) => Math.hypot(p[0] - w.a, p[1] - w.b) + (men.some((o) => o !== w && !o.away && Math.hypot((o.goal || [o.a, o.b])[0] - p[0], (o.goal || [o.a, o.b])[1] - p[1]) < .09) ? .3 : 0);
     return NEARCORE.reduce((m, p) => (cost(p) < cost(m) ? p : m)); } });
-  const handIn = (s) => ({ act: "drop", t: .55, up: 6.4, look: "core", end: (w) => { grind(s, w, ST[w.job?.st]?.col || w.col); w.carry = null; s.pulse = 1; } });
+  const handIn = (s) => ({ act: "drop", t: .55, up: 6.4, look: "core", end: (w) => { grind(s, w, ST[w.job?.st]?.col || w.col); w.carry = null; } });
   const GRIND = [[.185, .185], [-.185, .185], [-.185, -.185], [.185, -.185]]; // the wave machines: what a worker brings goes in as a ball and runs into the reactor as a wave; an order or a reply comes out the same way
-  function grind(s, w, col, out) { let i = 0, d = 9; GRIND.forEach(([a, b], k) => { const e = Math.hypot(a - w.a, b - w.b); if (e < d) { d = e; i = k; } }); (s.surge || (s.surge = [])).push({ i, t: now, col, out }); if (s.surge.length > 8) s.surge.shift(); }
-  function drawGrind(i, s) { drawFunnel(...GRIND[i], (s.surge || []).filter((o) => o.i === i), true); }
-  function drawFunnel(a, b, list, waves) { // a wave machine: a funnel on a box. A ball falls in and runs off as a wave (in the hall, into the reactor), or it comes up out of it and is taken away
+  // The reactor is Claude's own tube, and every ball goes through it. OUT: light condenses at its foot, winds up the glass, pops out at the crown and rolls down a chute into a wave machine's funnel, where it lines up until a
+  // hand takes it. IN: the piston beside the funnel tosses the ball over the engine into the crown, it winds down inside the glass and bursts into light at the heart. Both are one marble, drawn by marbleAt() from its own clock
+  const CROWNZ = .47, FOOT = .125, OUT = 1.7, INN = 1.6, MARBLE = .031, CHUTE = GRIND.map(([a, b]) => { const t1 = Math.atan2(b, a), L = []; for (let i = 0; i <= 30; i++) { const k = i / 30, t = t1 - (1 - k) * 2.6, r = lerp(.04, .2616, k ** .8); L.push([Math.cos(t) * r, Math.sin(t) * r, .135 + (CROWNZ + .02 - .135) * (1 - k) ** 1.15]); } return L; });
+  const RUN = CHUTE.map((L) => { const D = [0]; for (let i = 1; i < L.length; i++) D.push(D[i - 1] + Math.hypot(...L[i].map((x, j) => x - L[i - 1][j]))); return D; }), onChute = (i, k) => onWay3(CHUTE[i], RUN[i], RUN[i][30] * clamp(k, 0, 1)), QGAP = .064 / RUN[0][30]; // marbles wait on the chute, one behind the other
+  function grind(s, w, col, out) { let i = 0, d = 9; GRIND.forEach(([a, b], k) => { const e = Math.hypot(a - w.a, b - w.b); if (e < d) { d = e; i = k; } }); const L = s.surge || (s.surge = []), last = L.reduce((m, o) => (!!o.out === !!out && (out || o.i === i) ? Math.max(m, o.t) : m), 0), o = { i, t: Math.min(Math.max(now, last + (out ? .2 : .14)), now + 1.2), d: (out ? OUT : INN) * Math.max(.6, 1.05 - L.length * .06), col, out: !!out, hit: 0 }; L.push(o); if (L.length > 24) L.shift(); return o; }
+  const coil = (q, ph, up) => { const t = ph + q * 14.5 * (up ? 1 : -1), r = .031 * Math.min(1, Math.sin(Math.PI * clamp(q, 0, 1)) * 2.2); return [Math.cos(t) * r, Math.sin(t) * r, up ? lerp(FOOT, CROWNZ, q) : lerp(CROWNZ, FOOT, q)]; };
+  function marbleAt(o, x, end = 1) { // where it is at x (0 to 1 of its run): [a, b, c, how big, 0 in the glass or 1 outside]
+    const ph = o.i * 1.571; if (o.out) { if (x < .2) return [0, 0, FOOT, ease(x / .2) * .8, 0]; if (x < .5) return [...coil(ease((x - .2) / .3), ph, true), .8, 0]; const q = (x - .5) / .5, p = onChute(o.i, (.35 * q + .65 * q * q) * end); return [p[0], p[1], p[2] + Math.sin(Math.min(1, q * 5) * Math.PI) * .03, lerp(.8, 1, Math.min(1, q * 3)), 1]; }
+    const [a, b] = GRIND[o.i]; if (x < .12) return [a, b, lerp(.17, .135, x / .12), 1, 1]; if (x < .5) { const q = (x - .12) / .38, e = q * .85 + q * q * .15; return [a * (1 - e), b * (1 - e), lerp(.135, CROWNZ, q) + 1.05 * q * (1 - q), lerp(1, .8, q), 1]; }
+    if (x < .85) { const q = (x - .5) / .35; return [...coil(q * (.5 + q * .5), ph, false), .8, 0]; } return [0, 0, FOOT, .8 * (1 - ease((x - .85) / .15)), 0];
+  }
+  const BURST = .87, inRun = (o) => clamp((now - o.t) / o.d, 0, 1);
+  function runs(s, dt) { // the light at the heart when a marble has come down; marbles that wait move up
+    for (const o of s.surge || []) if (!o.hit && now >= o.t + o.d * (o.out ? .5 : BURST)) { o.hit = now; if (!o.out) { s.pulse = 1; s.flare = { col: o.col, t: now }; if (inside > 0) spark(s, 0, 0, .3, o.col, lvl ? 9 : 4, .5, .16, .6, 1.3); } else if (inside > 0) spark(s, 0, 0, CROWNZ + .02, o.col, lvl ? 6 : 2, .35, .2, .45, 1); }
+    if (s.surge?.length) s.surge = s.surge.filter((o) => now < o.t + o.d + .7); const n = [0, 0, 0, 0], k = 1 - Math.exp(-dt * 9); for (const o of s.orbs) { const to = n[o.i]++; o.x = o.x == null || calm ? to : lerp(o.x, to, k); } s.sock.forEach((o, i) => (o.x = o.x == null || calm ? i : lerp(o.x, i, k)));
+  }
+  const kick = (s, i) => { let k = 0; for (const o of s.surge || []) if (!o.out && o.i === i) { const x = (now - o.t) / o.d; if (x > .06 && x < .3) k = Math.max(k, x < .13 ? (x - .06) / .07 : 1 - (x - .13) / .17); } return k; }; // the piston that tosses it
+  function marble(p, col, spin, r = MARBLE) { if (p[3] < .04) return; REC.item(); REC.ball(p[0], p[1], p[2], r * p[3], col, 1); if (lvl && !calm) { const q = r * p[3] * .8, x = Math.cos(spin) * q, z = Math.sin(spin) * q; REC.ball(p[0] + x * .7, p[1] - x * .7, p[2] + z, r * p[3] * .3, lite(col), 0); } REC.glow(p[0], p[1], p[2], .085 * p[3], col, .55); if (col === BALL.skill) for (let i = 0; i < 3; i++) { const t = now * 5 + i * 2.094, R1 = .055 * p[3]; REC.glow(p[0] + Math.cos(t) * R1, p[1] + Math.sin(t) * R1, p[2] + Math.sin(t + i) * .018, .022, "#f3e6ff", .95); } } // a skill carries its own three sparks
+  function drawRun(s) { // everything that is on its way through the reactor
+    for (const o of s.surge || []) {
+      const t = now - o.t, x = t / o.d; if (t < 0) continue; const orb = o.out && s.orbs.find((q) => q.run === o); if (calm) { if (x < 1) REC.glow(0, 0, .26, .16, o.col, .8 * (1 - x)); continue; }
+      if (x < 1) { const end = o.out ? 1 - (orb?.x || 0) * QGAP : 1, jig = o.col === BALL.error ? Math.sin(now * 70 + o.i) * .004 : 0, p = marbleAt(o, x, end); p[0] += jig; marble(p, o.col, x * 26); for (let i = 1; i <= (lvl ? 6 : 3); i++) { const y = x - i * .016; if (y <= 0) break; const q = marbleAt(o, y, end); REC.glow(q[0], q[1], q[2], .05 - i * .005, o.col, .5 - i * .07); }
+        if (o.out && x < .24) for (let i = 0; i < 9; i++) { const q = clamp(x / .24, 0, 1), r = .055 * (1 - q), w = i * .698 + q * 5; REC.glow(Math.cos(w) * r, Math.sin(w) * r, FOOT + (i % 3 - 1) * .05 * (1 - q), .02, o.col, .9 * Math.sin(q * 3.14)); } } // grains of light draw together
+      if (!o.out && o.hit) { const q = (now - o.hit) / .6; if (q < 1) { const f = 1 - q; REC.glow(0, 0, FOOT + .02, .14 + q * .1, o.col, f); for (let j = 0; j < 2; j++) { const z = FOOT + (CROWNZ - FOOT) * ease(clamp(q * 1.2 - j * .2, 0, 1)), L = ROUND.map(([u, v]) => [u * .058, v * .058, z]); line(L, ink(o.col, f * .9), thin(.008, 1.3)); } } } // it bursts: rings of its colour run up the glass
+    }
+  }
+  function drawFunnel(a, b, list) { // a wave machine: a funnel on a box. A ball falls in, or it comes up out of it and is taken away
     REC.item(); bx(a, b, .032, .032, 0, .055, "#384c46", "#b2e5d4", .6); cyl(a, b, .012, .055, .012, "#8a6a30"); const x = X(a, b), y = Y(a, b, .067), r = px(.027), q = ky / kx, h = zc * .035; g.fillStyle = "#c9a45a"; g.beginPath(); g.moveTo(x - r * .4, y); g.lineTo(x - r, y - h); g.lineTo(x + r, y - h); g.lineTo(x + r * .4, y); g.fill(); g.fillStyle = "#3b2f1a"; g.beginPath(); g.ellipse(x, y - h, r, r * q, 0, 0, 7); g.fill(); g.strokeStyle = "#ffe2a0"; g.lineWidth = 1; g.stroke();
     for (const o of list || []) { const t = now - o.t; if (t < 0 || t > 1.1) continue; const fall = o.out ? 1 - clamp((t - .7) / .35, 0, 1) : clamp(t / .28, 0, 1); if (fall < 1 && !calm) { const z = .2 - fall * .09; dot(x, Y(a, b, z), thin(.017, 2.4), o.col); dot(x - thin(.005), Y(a, b, z) - thin(.006), thin(.005, 1), "#ffffff"); glow(a, b, z, .1, o.col, .9); }
-      const k = clamp((t - (o.out ? 0 : .28)) / .72, 0, 1); if (k <= 0 || k >= 1) continue; if (!waves) { glow(a, b, .05, .2, o.col, Math.sin(k * 3.14) * .8); continue; } const f = o.out ? 1 - k : k, A = Math.sin(k * 3.14); glow(a * .6, b * .6, .12, .16, o.col, A * .8); if (calm) continue; for (const [w1, al] of [[.02, .25], [.007, .95]]) { g.strokeStyle = ink(o.col, al * A); g.lineWidth = thin(w1, w1 > .01 ? 4 : 1.6); g.beginPath(); for (let j = 0; j <= 48; j++) { const u = clamp(f * 1.4 - .4 + j / 48 * .5, 0, 1), m = 1 - u * .8, zig = Math.sin(j * .4 - now * 17) * .03 * Math.sin(j / 48 * 3.14), px1 = a * m - b / .26 * zig, py1 = b * m + a / .26 * zig; j ? g.lineTo(X(px1, py1), Y(px1, py1, .08 + u * .1)) : g.moveTo(X(px1, py1), Y(px1, py1, .08 + u * .1)); } g.stroke(); } }
+      const k = clamp((t - (o.out ? 0 : .28)) / .72, 0, 1); if (k > 0 && k < 1) glow(a, b, .05, .2, o.col, Math.sin(k * 3.14) * .8); }
   }
   const ROWS = [[-.82, -.71], [-.6, -.49], [-.38, -.27]]; // racks and the aisle in front of each
   const slotOf = (key) => { const h = Math.floor(hash(key) * 180); return { row: h % 3, a: -.83 + Math.floor(h / 3) % 20 * .0242, lev: Math.floor(h / 60) }; };
@@ -2510,27 +2589,29 @@ MODS.push({
   }
   // the glass tube of the hall: from a socket between the engine and the reply belt up over the belt, through the wall and onto the ring outside. Every call leaves as a ball: a wave runs into one of the
   // two wave machines, a tube hand takes the ball that comes out and puts it into the socket; only then does it ride. An answer comes in the same way back and waits in the socket until it is taken out
-  const TUP = TUBE_Z / F, SOCK = [0, .4], PIPE = [[0, .4, .115], [0, .4, .17], [0, .43, TUP - .012], [0, .47, TUP], [0, LOOP / F, TUP]], PIPE3 = PIPE.map(([a, b, c]) => [a * F, b * F, c * F]), QUEUE = [[0, .4, .125], [0, .415, .2], [0, .52, TUP], [0, .63, TUP], [0, .74, TUP]];
+  const TUP = TUBE_Z / F, SOCK = [0, .4], PIPE = [[0, .4, .115], [0, .4, .17], [0, .43, TUP - .012], [0, .47, TUP], [0, LOOP / F, TUP]], PIPE3 = PIPE.map(([a, b, c]) => [a * F, b * F, c * F]);
+  const PIPEL = PIPE.reduce((L, p, i) => (i ? [...L, L[i - 1] + Math.hypot(...p.map((x, k) => x - PIPE[i - 1][k]))] : [0]), []), waitAt = (n) => .012 + n * .104; // what waits in it stands in line from the socket on
   const ride = (s, to, col, inn, extra) => { const way = tubeWay("claude", to).map(([u, v]) => [u, v, tubeZ(u, v)]), P3 = [...PIPE3, ...way.slice(1)]; if (inn) P3.reverse(); const L = [0]; for (let i = 1; i < P3.length; i++) L.push(L[i - 1] + Math.hypot(...P3[i].map((x, k) => x - P3[i - 1][k]))); s.rides.push({ P3, L, t0: now + (extra?.delay || 0), dur: rideTime(way) + .25, col, inn, name: extra?.name || "" }); if (s.rides.length > 24) s.rides.shift(); };
-  const callOut = (s, to, col, name) => { if (s.orbs.length > 9 || col === BALL.coin && s.orbs.some((o) => o.col === col)) return; const i = (s.hand = ((s.hand || 0) + 1) % 2); grind(s, { a: GRIND[i][0], b: GRIND[i][1] }, col, true); s.orbs.push({ to, col, name, i, t: now }); };
+  const callOut = (s, to, col, name) => { if (s.orbs.length > 9 || col === BALL.coin && s.orbs.some((o) => o.col === col)) return; const i = (s.hand = ((s.hand || 0) + 1) % 2), run = grind(s, { a: GRIND[i][0], b: GRIND[i][1] }, col, true); s.orbs.push({ to, col, name, i, t: run.t + run.d, run }); };
   function tubeWork(s) {
     if (s.backs?.length) s.backs = s.backs.filter((x) => { const out = s.orbs.some((o) => o.to === x.id) || s.men.some((w) => w.has?.some((o) => o.to === x.id && !o.inn)) || s.rides.some((o) => !o.inn && o.name === roomWord(x.id)); if (out && now - x.t < 12) return true; ride(s, x.id, x.col, true, { name: roomWord(x.id) }); return false; }); // no answer comes back before its call has left
     for (let n = s.rides.length - 1; n >= 0; n--) { const o = s.rides[n]; if (now - o.t0 < o.dur) continue; s.rides.splice(n, 1); if (o.inn) { s.sock.push(o); if (s.sock.length > 8) s.sock.shift(); } }
     for (const w of s.men) {
-      if (w.r !== "tube" || w.job || w.q.length) continue; const i = w.i, sgn = i ? -1 : 1, mine = () => s.orbs.filter((o) => o.i === i && now - o.t > .85), at = [sgn * .115, .4], mill = [sgn * .205, .29], names = (L) => [...new Set(L.map((o) => o.name))].join(", "), take = mine().slice(0, 2);
+      if (w.r !== "tube" || w.job || w.q.length) continue; const i = w.i, sgn = i ? -1 : 1, mine = () => s.orbs.filter((o) => o.i === i && now >= o.t), at = [sgn * .115, .4], mill = [sgn * .205, .29], names = (L) => [...new Set(L.map((o) => o.name))].join(", "), take = mine().slice(0, 2);
       if (take.length) w.q.push(job("tube", names(take), `sending ${names(take)} out through the tube`, [{ to: mill, fast: 1.5 }, { act: "reach", t: .45, up: 6.8, look: [-sgn * .1, -1], end: (w) => { const L = mine().slice(0, 2); s.orbs = s.orbs.filter((o) => !L.includes(o)); w.has = L; if (L.length) w.carry = { k: "orb", cols: L.map((o) => o.col) }; else w.si = 99; } }, { to: at, fast: 1.3 }, { act: "drop", t: .7, up: 6.6, look: [-sgn, 0], st: "tube", end: (w) => { w.has.forEach((o, k) => ride(s, o.to, o.col, false, { delay: k * .16, name: o.name })); w.carry = w.has = null; } }]));
-      else if (s.sock.length > (s.men.some((o) => o !== w && o.r === "tube" && o.job?.lab?.startsWith("answer") && !o.carry) ? 2 : 0)) w.q.push(job("tube", "answer from " + names(s.sock.slice(0, 2)), `taking the answer from ${names(s.sock.slice(0, 2))} out of the tube`, [{ to: at, fast: 1.5 }, { act: "reach", t: .5, up: 6.6, look: [-sgn, 0], st: "tube", end: (w) => { const L = s.sock.splice(0, 2); w.has = L; if (L.length) w.carry = { k: "orb", cols: L.map((o) => o.col) }; else w.si = 99; } }, { to: mill, fast: 1.3 }, { act: "drop", t: .6, up: 6.8, look: [-sgn * .1, -1], end: (w) => { for (const o of w.has) grind(s, { a: GRIND[i][0], b: GRIND[i][1] }, o.col); w.carry = w.has = null; s.pulse = 1; } }]));
+      else if (s.sock.length > (s.men.some((o) => o !== w && o.r === "tube" && o.job?.lab?.startsWith("answer") && !o.carry) ? 2 : 0)) w.q.push(job("tube", "answer from " + names(s.sock.slice(0, 2)), `taking the answer from ${names(s.sock.slice(0, 2))} out of the tube`, [{ to: at, fast: 1.5 }, { act: "reach", t: .5, up: 6.6, look: [-sgn, 0], st: "tube", end: (w) => { const L = s.sock.splice(0, 2); w.has = L; if (L.length) w.carry = { k: "orb", cols: L.map((o) => o.col) }; else w.si = 99; } }, { to: mill, fast: 1.3 }, { act: "drop", t: .6, up: 6.8, look: [-sgn * .1, -1], end: (w) => { for (const o of w.has) grind(s, { a: GRIND[i][0], b: GRIND[i][1] }, o.col); w.carry = w.has = null; } }]));
     }
   }
   const onWay3 = (P3, L, d) => { let i = 1; while (i < L.length - 1 && L[i] < d) i++; const t = clamp((d - L[i - 1]) / (L[i] - L[i - 1] || 1), 0, 1); return P3[i - 1].map((x, k) => lerp(x, P3[i][k], t)); };
   function drawTube(s) { // what waits at its ends, and what rides in it
-    for (const o of s.orbs) { const [a, b] = GRIND[o.i], n = s.orbs.filter((x) => x.i === o.i).indexOf(o), k = clamp((now - o.t - .5) / .35, 0, 1); if (n > 2 || k <= 0) continue; REC.item(); REC.ball(a, b, .1 + k * .035 + n * .06, .03 * k, o.col, 1); REC.glow(a, b, .135 + n * .06, .075, o.col, .3 * k); }
-    s.sock.slice(0, 5).forEach((o, i) => { REC.item(); REC.ball(...QUEUE[i], .048, o.col, 1); REC.glow(...QUEUE[i], .11, o.col, .28); });
-    REC.at(0, 0, 0, 1); for (const o of s.rides) { const k = (now - o.t0) / o.dur; if (k < 0 || k > 1) continue; const D = o.L[o.L.length - 1], p = onWay3(o.P3, o.L, calm ? D * (o.inn ? .9 : .1) : glide(k) * D); drawBall(...p, o.col); if (!calm) for (let i = 1; i <= 3; i++) { const q = onWay3(o.P3, o.L, Math.max(0, glide(k) * D - i * .014)); REC.glow(...q, .013 - i * .002, o.col, .5 - i * .13); } } axes();
+    for (const o of s.orbs) if (now >= o.t) marble([...onChute(o.i, 1 - (o.x || 0) * QGAP), 1], o.col, 26);
+    for (const o of s.sock) { const p = onWay3(PIPE, PIPEL, waitAt(o.x || 0)); marble([...p, 1], o.col, 0, .05); }
+    let ahead = s.sock.length; for (const o of s.rides) if (o.inn) { o.n = o.n == null || calm ? ahead : lerp(o.n, ahead, .15); ahead++; }
+    REC.at(0, 0, 0, 1); for (const o of s.rides) { const k = (now - o.t0) / o.dur; if (k < 0 || k > 1) continue; const D = o.L[o.L.length - 1] - (o.inn ? waitAt(o.n) * F : 0), p = onWay3(o.P3, o.L, calm ? D * (o.inn ? .9 : .1) : glide(k) * D); drawBall(...p, o.col, o.inn ? .98 : lerp(.65, .98, Math.min(1, k * 6))); if (!calm) for (let i = 1; i <= 3; i++) { const q = onWay3(o.P3, o.L, Math.max(0, glide(k) * D - i * .014)); REC.glow(...q, .013 - i * .002, o.col, .5 - i * .13); } } axes();
   }
   const roomWord = (id) => (ROOM_INFO.find((x) => x[0] === id)?.[1] || id).toLowerCase();
   const weight = (o) => (o.size ? o.size.add + o.size.del : 0); // lines an edit changed; a big one takes more hammering
-  const packJob = (s, n) => { const j = job("out", `${n}`, "packing a reply", [toCore(), { act: "reach", t: .25, look: "core", end: (w) => { grind(s, w, COL.reply, true); w.carry = { k: "sheets" }; } }, { to: (w) => [.25, w.i ? .67 : .56] }, { act: "pack", t: .9, look: [-1, 0], st: "out", on: (w) => (w.carry = null), until: () => j.left > 0, each: () => { const l = s.out[s.out.length - 1]; if (j.left > 0 && s.out.length < 40 && (!l || l.b > .56)) { s.out.push({ b: .49, k: "parcel" }); j.left--; } } }]); j.left = n; j.more = (x) => (j.left = Math.min(30, j.left + (x.left || 0))); return j; };
+  const packJob = (s, n) => { const j = job("out", `${n}`, "packing a reply", [toCore(), { act: "reach", t: OUT - .1, up: 6, look: "core", on: (w) => grind(s, w, COL.reply, true), end: (w) => (w.carry = { k: "sheets" }) }, { to: (w) => [.25, w.i ? .67 : .56] }, { act: "pack", t: .9, look: [-1, 0], st: "out", on: (w) => (w.carry = null), until: () => j.left > 0, each: () => { const l = s.out[s.out.length - 1]; if (j.left > 0 && s.out.length < 40 && (!l || l.b > .56)) { s.out.push({ b: .49, k: "parcel" }); j.left--; } } }]); j.left = n; j.more = (x) => (j.left = Math.min(30, j.left + (x.left || 0))); return j; };
   const fixJob = (s, at) => job(at, "repair", `repairing the ${ST[at].h}`, [{ run: (w) => (w.carry = { k: "tool" }) }, { to: ST[at].fix, fast: 1.5 }, { act: "wrench", t: 2, look: [ST[at].at[0] - ST[at].fix[0], ST[at].at[1] - ST[at].fix[1]], end: (w) => { w.carry = null; s.fail[at] = 0; } }]);
   function loadJob(s, w) { const y = w.i ? -.1 : .1; return job("in", "", "carrying a prompt to the engine", [{ to: [.5, y] }, { act: "reach", t: .5, up: 2.6, look: [0, -y], st: "in", end: (w) => { let n = 0; while (n < 3 && s.belt.length && s.belt[0].a < .72) { s.belt.shift(); n++; } if (n) w.carry = { k: "crate", n }; else w.si = 99; } }, toCore(), handIn(s)]); }
 
@@ -2538,7 +2619,7 @@ MODS.push({
   const N = 46, G = 2 * R / N, wallMap = new Uint8Array(N * N), ways = new Map();
   for (let i = 0; i < N * N; i++) { const a = -R + (i % N + .5) * G, b = -R + (Math.floor(i / N) + .5) * G; wallMap[i] = Math.abs(a) > .89 || Math.abs(b) > .89 || SOLID.some(([x, y, p, q]) => Math.abs(a - x) < p + .017 && Math.abs(b - y) < q + .017) ? 1 : 0; }
   for (const c of [22, 23]) wallMap[c] = 0; // the way out through the back gate
-  const cellOf = (a, b) => clamp(Math.floor((a + R) / G), 0, N - 1) + N * clamp(Math.floor((b + R) / G), 0, N - 1);
+  const cellOf = (a, b) => clamp(Math.floor((a + R) / G), 0, N - 1) + N * clamp(Math.floor((b + R) / G), 0, N - 1), isFree = (a, b) => Math.abs(a) < R && Math.abs(b) < R && !wallMap[cellOf(a, b)];
   const nearFree = (i) => { if (!wallMap[i]) return i; let m = i, d = 1e9; for (let j = 0; j < N * N; j++) if (!wallMap[j]) { const q = Math.hypot(j % N - i % N, Math.floor(j / N) - Math.floor(i / N)); if (q < d) { d = q; m = j; } } return m; };
   function way(a0, b0, a1, b1) {
     const s = nearFree(cellOf(a0, b0)), e = nearFree(cellOf(a1, b1)), key = s * 4096 + e; let mid = ways.get(key);
@@ -2568,7 +2649,7 @@ MODS.push({
     for (const a of s.agents.values()) { const w = man("agent", a.kind, COL.agent, hash(a.id), [-.19, -.5, 1, 0], 0, -1.5); w.agent = a; w.away = true; if (s.men.length < 30) s.men.push(w); }
     for (const [at, o] of Object.entries(s.last)) { if (wall - o.ts > 12 && !(o.lab && !o.done && wall - o.ts < 900)) continue; if (at === "load") s.inq = o.n; else if (at === "pack") give(s, "pack", packJob(s, o.n)); else if (at === "tube") continue; else { const j = workJob(s, o), w = s.men.find((w) => w.r === at), to = j.steps.find((x) => Array.isArray(x.to))?.to; if (w && to) { w.a = to[0]; w.b = to[1]; } give(s, at, j); } }
     for (const [at, ts] of Object.entries(s.fail)) if (wall - ts > 20) s.fail[at] = 0;
-    s.sock = []; s.orbs = []; s.rides = []; s.van = null;
+    s.sock = []; s.orbs = []; s.rides = []; s.surge = []; s.van = null;
     s.spin = M.think != null ? 1 : 0;
   }
   function go(w, to, straight) { w.goal = to; w.path = straight ? [to] : way(w.a, w.b, to[0], to[1]); }
@@ -2579,7 +2660,7 @@ MODS.push({
   }
   const turnTo = (w, a, b, dt) => { const d = Math.hypot(a, b) || 1, k = 1 - Math.exp(-dt * 10); w.fa = lerp(w.fa, a / d, k); w.fb = lerp(w.fb, b / d, k); };
   function live1(s, w, dt, thinking) { // one worker, one frame
-    dt *= hurry(w);
+    if (w.flight && flee(w, dt, go, roundOf(isFree))) { w.at = null; return; } dt *= hurry(w);
     if (!w.job && w.q.length) { w.job = w.q.shift(); w.si = 0; w.t = 0; w.path = w.keep = null; w.begun = false; w.rest = 0; }
     w.sc = w.gone ? Math.max(0, w.sc - dt * 5) : Math.min(1, w.sc + dt * 4); w.at = null;
     const rate = Math.min(3.2, 1 + (w.r === "load" ? (s.inq + s.belt.length) / 12 : w.q.length * .55));
@@ -2684,7 +2765,7 @@ MODS.push({
     if (s.inq > 0 && now > s.due && (!s.belt.length || s.belt[s.belt.length - 1].a < DOCK - .1)) { s.inq--; s.belt.push({ a: DOCK }); }
     s.moving = false; s.belt.forEach((c, i) => { const stop = i ? s.belt[i - 1].a + .072 : .515; if (c.a > stop) { c.a = Math.max(stop, c.a - dt * (c.a > 1.05 ? .85 : .3) * rush); s.moving = true; } }); // quicker outside
     if (s.moving && inside > 0) snd("belt");
-    for (let i = 0; i < s.out.length; i++) { const p = s.out[i], stop = i ? s.out[i - 1].b - .07 : DOCK; p.b = Math.max(p.b, Math.min(stop, p.b + dt * (p.b > 1.05 ? .85 : .3))); } vanWork(s, dt); tubeWork(s);
+    for (let i = 0; i < s.out.length; i++) { const p = s.out[i], stop = i ? s.out[i - 1].b - .07 : DOCK; p.b = Math.max(p.b, Math.min(stop, p.b + dt * (p.b > 1.05 ? .85 : .3))); } vanWork(s, dt); tubeWork(s); runs(s, dt);
     for (const w of s.men) { live1(s, w, dt, thinking); } for (const a of s.agents.values()) a.flash = Math.max(0, a.flash - dt); if (s.men.some((w) => w.gone && w.sc <= 0)) s.men = s.men.filter((w) => !(w.gone && w.sc <= 0));
     const wait = waiting(), boss = s.men.find((w) => w.r === "plan"); // someone has to answer: the foreman goes to the gate and waves until it is settled
     if (wait.length && boss.job?.st !== "bell" && !boss.q.some((j) => j.st === "bell")) boss.q.unshift(job("bell", "", `calling you: ${wait[0].g === "ask" ? "a question" : "a permission"} is waiting`, [{ to: ST.bell.spot, fast: 1.7 }, { act: "wave", t: .6, look: [1, 0], st: "bell", until: () => M.ext.factory === s && waiting().length > 0 }]));
@@ -2735,7 +2816,7 @@ MODS.push({
 
   // ---------- the hall: floor, track, walls, gates
   const wh = [1, 0, 1, 0]; // height of the walls at a = -R, +R, b = -R, +R; the two far ones stand, the near ones sink
-  const LOW = .035, HIGH = .4;
+  const LOW = .035, HIGH = .66;
   // trenches: real channels in the floor, under a grating one can walk on. A moat round the engine, and from it one to every station with the cable that feeds it; the small ones are drains
   const DEEP = .034, MOAT = .275, TRENCH = [[-MOAT, -MOAT, MOAT, -.235], [-MOAT, .235, MOAT, MOAT], [-MOAT, -.235, -.235, .235], [.235, -.235, MOAT, .235],
     [-.315, -.86, -.275, -.235], [-.86, -.73, -.315, -.69], [-.86, -.51, -.315, -.47], [.275, -.225, .86, -.185], [.42, -.62, .46, -.225], [.46, -.62, .82, -.58], [.04, -.7, .08, -.275], [.08, -.7, .24, -.66], [.08, -.36, .36, -.32], [-.1, -.8, -.06, -.275],
@@ -2776,8 +2857,8 @@ for (const [i, col] of PLINTH) { const [a, b, p, q] = SOLID[i], P0 = Math.min(p 
     g.strokeStyle = ink(COL.write, .5); g.lineWidth = thin(.012, 1.2); g.beginPath(); // a hazard ring around the engine
     for (let i = 0; i < 40; i++) { const t = (i + .2) / 40 * 8, at = (t) => { t %= 8; const k = Math.floor(t / 2), f = t / 2 % 1 * .6 - .3; return [[f, -.3], [.3, f], [-f, .3], [-.3, -f]][k]; }; if (Math.floor(t / 2) === Math.floor((t + .11) / 2)) run([at(t), at(t + .11)]); } g.stroke();
   }
-  const SKY = [["#0e1b45", "#0b1638"], ["#5a4674", "#6f4c6a"], ["#2b5497", "#254a88"]]; // the high windows show the hour of the session's clock: night, dawn and dusk, day
-  function wallRun(ax, side, h, hour) { // one wall in three pieces around its gate
+  const STEP3 = .6, HALF3 = .282, TALL3 = .175, MID3 = .448; // the screens on a wall: how far apart, half as wide, half as tall, how high
+  function wallRun(ax, side, h) { // one wall in three pieces around its gate
     const f = side * (R + .015), far = h > LOW + .01, hex = far ? "#1f3b33" : "#28483f";
     for (const z of [-1, 1]) { const mid = z * (.12 + R + .03) / 2, half = (R + .03 - .12) / 2; ax ? bx(mid, f, half, .015, 0, h, hex, GLOW, far ? .55 : .4) : bx(f, mid, .015, half, 0, h, hex, GLOW, far ? .55 : .4); }
     if (h > .25) ax ? bx(0, f, .12, .015, .24, h - .24, hex, GLOW, .55) : bx(f, 0, .015, .12, .24, h - .24, hex, GLOW, .55);
@@ -2785,28 +2866,42 @@ for (const [i, col] of PLINTH) { const [a, b, p, q] = SOLID[i], P0 = Math.min(p 
     if (h > .2) line(ax ? [[-.12, i, 0], [-.12, i, gh], [.12, i, gh], [.12, i, 0]] : [[i, -.12, 0], [i, -.12, gh], [i, .12, gh], [i, .12, 0]], ink(col, .85), thin(.009));
     else for (const z of [-.13, .13]) ax ? bx(z, f, .016, .02, 0, .08, hex, col, .9) : bx(f, z, .02, .016, 0, .08, hex, col, .9);
     const at1 = (m, w, d, c, t, hex, ea) => (ax ? bx(m, side * (R - d), w, d, c, t, hex, GLOW, ea) : bx(side * (R - d), m, d, w, c, t, hex, GLOW, ea)); // something on the wall that stands out by 2d
-    if (h > LOW + .01) for (const z of [-1, 1]) { at1(z * (.13 + R) / 2, (R - .13) / 2, .004, 0, Math.min(h, .03), "#2c5045", .35); if (lvl) for (const m of [.192, .34, .29, .7025, .8875]) { at1(z * m, .011, .007, 0, h, "#28493f", .4); if (h > .1) at1(z * m, .016, .01, 0, .05, "#31574c", .4); if (h > .39) at1(z * m, .016, .0095, h - .026, .026, "#31574c", .4); } } // a skirting, and pillars between the windows
-    if (h < .3) return; const sky = SKY[hour >= 8 && hour < 18 ? 2 : (hour >= 6 && hour < 8) || (hour >= 18 && hour < 20) ? 1 : 0];
-    for (const z of [-1, 1]) for (let k = 0; k < 4; k++) { const m = z * (.24 + k * .185), w = .06; vq(ax, i, m - w, m + w, .275, .345, sky[k % 2]); g.strokeStyle = ink(GLOW, .3); g.lineWidth = 1; g.stroke(); at1(m, w + .008, .0065, .265, .009, "#3b6153", .5); at1(m, w + .008, .004, .346, .006, "#3b6153", .4);
-      if (sky === SKY[0]) for (let n = 0; n < 3; n++) { const p = m - w + .02 + hash("st" + side + ax + z + k + n) * .08, c = .285 + hash("sc" + side + ax + z + k + n) * .05; dot(ax ? X(p, i) : X(i, p), ax ? Y(p, i, c) : Y(i, p, c), n ? .7 : 1.1, "#d9efe3"); } }
-    const base = (p, q, c, col, w) => (ax ? seg(p, i, c, q, i, c, col, w) : seg(i, p, c, i, q, c, col, w)); base(-R, -.13, .02, ink(BLUE, .4), thin(.01)); base(.13, R, .02, ink(BLUE, .4), thin(.01)); base(-R, R, .365, ink(BLUE, .4), thin(.006)); base(-R, R, .38, ink(GOLD, .4), thin(.006)); // pipes under the edge
+    if (h > LOW + .01) for (const z of [-1, 1]) { at1(z * (.13 + R) / 2, (R - .13) / 2, .004, 0, Math.min(h, .03), "#2c5045", .35); if (lvl) for (const m of [.302, .898]) { at1(z * m, .011, .007, 0, h, "#28493f", .4); if (h > .1) at1(z * m, .016, .01, 0, .05, "#31574c", .4); if (h > .39) at1(z * m, .016, .0095, h - .026, .026, "#31574c", .4); } } // a skirting, and pillars between the windows
+    if (h < .3) return; if (h > .6) for (const k of [-1, 0, 1]) { REC.item(); at1(k * STEP3, HALF3 + .012, .011, MID3 - TALL3 - .012, TALL3 * 2 + .024, "#2b4a40", .5); at1(k * STEP3, HALF3 - .04, .02, MID3 + TALL3 + .012, .008, "#4d7566", .5); } // three frames for the screens, each under its own lamp bar
+    const base = (p, q, c, col, w) => (ax ? seg(p, i, c, q, i, c, col, w) : seg(i, p, c, i, q, c, col, w)); base(-R, -.13, .02, ink(BLUE, .4), thin(.01)); base(.13, R, .02, ink(BLUE, .4), thin(.01)); if (h > .6) base(-R, R, .645, ink(BLUE, .4), thin(.006)); // a line of light under the edge
   }
-  function signs(s, wall) { // the two boards over the far gates: the thinking clock and the context
-    const sign = (ax, side, title, big, col, bar) => onWall(ax, side, 0, .315, () => {
-      g.fillStyle = "#07110e"; g.fillRect(-.2, -.06, .4, .115); g.strokeStyle = ink(col, .7); g.lineWidth = .004; g.strokeRect(-.2, -.06, .4, .115);
-      g.textAlign = "center"; g.scale(.01, .01); g.fillStyle = ink(col, .75); g.font = "2.4px ui-monospace,monospace"; g.fillText(title, 0, -2.6); g.fillStyle = col; g.font = `${Math.min(4.4, 60 / big.length)}px ui-monospace,monospace`; g.fillText(big, 0, 1.9);
-      if (bar != null) { g.fillStyle = ink(col, .25); g.fillRect(-17, 3.2, 34, 1); g.fillStyle = col; g.fillRect(-17, 3.2, 34 * bar, 1); }
-    });
-    const sec = M.think != null ? Math.max(0, Math.floor(wall - M.think)) : 0, r = clamp(M.ctx / windowOf(), 0, 1), out = s.agents.size, wait = s.wait?.length;
-    const doing = wait ? "needs you" : M.think != null ? `${VERBS[Math.floor(wall / 4) % VERBS.length]} ${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}` : s.open.size ? "at work" : s.night > .5 ? "night shift" : "waiting", hi = (i) => wh[i] > .97;
-    if (hi(P.fv > 0 ? 2 : 3)) sign(1, -P.fv, out ? `ENGINE · ${plural(out, "helper")} out` : "ENGINE", doing, wait ? WAIT : M.think != null ? GLOW : "#6ea390");
-    if (hi(P.fu > 0 ? 0 : 1)) sign(0, -P.fu, "CONTEXT", `${Math.round(r * 100)}%  ${toks(M.ctx)}`, r > .85 ? COL.fail : r > .7 ? COL.write : "#94dbc3", r);
+  // ---------- the screens: six on the far walls and a small one at some stations. They have a list of their own that is noted again only when what they say changes, a few times a second at most
+  const SIGNS = newList(), DIM = "#9db8ad", TXT = "#e4efe9"; let signSig = "", signAt = -9;
+  function screenOf(b, W, H, k) { // draws one; 0, 0 is its middle, W and H half its size, k how large the letters are
+    const f = .046 * k, adv = f * ATLAS.adv, pad = .016, L = -W + pad, R1 = W - pad, room1 = R1 - L, say = (t, x, y, col, size = f, al = "left") => { g.font = `${size.toFixed(4)}px x`; g.textAlign = al; g.fillStyle = col; g.fillText(t, x, y); }, fit = (t, w, size = f) => oneLine(t, Math.max(2, Math.floor(w / (size * ATLAS.adv) + .01))), wide = (t, size = f) => String(t).length * size * ATLAS.adv;
+    g.fillStyle = "#07110e"; g.fillRect(-W, -H, W * 2, H * 2); g.fillStyle = "#0d1c17"; g.fillRect(-W, -H, W * 2, f * 1.36); g.fillStyle = b.col; g.fillRect(-W, -H, W * 2, .0045);
+    let y = -H + f * 1.02; g.fillRect(L, y - f * .56, f * .5, f * .5); const sd = b.side ? fit(b.side, room1 - wide(b.h, f * .92) - f * 1.2, f * .84) : ""; say(b.h, L + f * .85, y, TXT, f * .92); if (sd) say(sd, R1, y, DIM, f * .84, "right"); y += f * .5;
+    const low = H - .012, foot = b.spark?.length || b.area?.length > 1 ? .056 : b.bar != null ? .022 : 0, end = low - foot;
+    if (b.text) { const n = Math.floor(room1 / adv), lines = []; let cur = ""; for (const w of b.text.split(" ")) { const t = cur ? cur + " " + w : w; if (t.length <= n) cur = t; else { if (cur) lines.push(cur); cur = w.length > n ? w.slice(0, n - 1) + "…" : w; } } if (cur) lines.push(cur); const max = Math.max(1, Math.floor((end - y - b.rows.length * f * 1.22) / (f * 1.2))); if (lines.length > max) { lines.length = max; lines[max - 1] = lines[max - 1].slice(0, n - 1) + "…"; } for (const t of lines) { y += f * 1.18; say(t, L, y, TXT); } y += f * .12; }
+    if (b.big) { const bf = Math.min(f * 1.75, room1 * (b.unit ? .66 : 1) / b.big.length / ATLAS.adv); y += f * 1.62; say(b.big, L, y, "#ffffff", bf); if (b.unit) say(fit(b.unit, room1 - wide(b.big, bf) - f * .5), R1, y, DIM, f, "right"); y += f * .16; }
+    for (const o of b.rows) { if (y + f * 1.17 > end + .005) break; y += f * 1.17; let x = L; if (o.m) { say(o.m[0], x, y, o.m[1]); x += adv * 1.6; } const c2 = o.d != null ? room1 * .24 : 0; if (c2) say(fit(o.d, c2), R1, y, "#7f9a8f", f, "right"); const v = String(o.r ?? ""), xr = R1 - (c2 ? c2 + adv * .4 : 0); if (v) say(v, xr, y, TXT, f, "right"); say(fit(o.l, xr - x - (v ? wide(v) + adv : 0)), x, y, o.m && !c2 ? TXT : "#b9cfc5"); }
+    if (b.spark?.length) { const n = 20, w = room1 / n, top = Math.max(...b.spark, 1); b.spark.forEach((v, i) => { const h = Math.max(.003, .046 * v / top), i1 = n - b.spark.length + i; g.fillStyle = i === b.spark.length - 1 ? "#d9fff0" : ink(b.col, .75); g.fillRect(L + i1 * w + w * .12, low - h, w * .76, h); }); g.fillStyle = ink(DIM, .4); g.fillRect(L, low, room1, .002); } // one bar a thought, the last twenty
+    else if (b.area?.length > 1) { const n = b.area.length, w = room1 / n; b.area.forEach(([v, cut], i) => { const h = .046 * clamp(v, .02, 1); g.fillStyle = ink(b.col, .5); g.fillRect(L + i * w, low - h, w + .0006, h); g.fillStyle = b.col; g.fillRect(L + i * w, low - h, w + .0006, .003); if (cut) { g.fillStyle = "#ffffff"; g.fillRect(L + i * w, low - .05, .003, .05); } }); g.fillStyle = ink(DIM, .4); g.fillRect(L, low, room1, .002); } // how full it was after each answer; a white line where it was compacted
+    else if (b.bar != null) { g.fillStyle = "#1b342c"; g.fillRect(L, low - .01, room1, .01); g.fillStyle = b.col; g.fillRect(L, low - .01, room1 * clamp(b.bar, 0, 1), .01); }
+    g.strokeStyle = ink(b.col, .5); g.lineWidth = .003; g.strokeRect(-W, -H, W * 2, H * 2);
+  }
+  // the small ones: [station, the wall it is parallel to, a, b, c, half width, half height, on a stand]
+  const SMALL = [["shell", 1, .712, -.765, .182, .092, .068], ["web", 1, .62, -.335, .2, .1, .058, 1], ["read", 1, -.52, -.155, .2, .1, .058, 1], ["write", 1, -.46, .69, .21, .1, .058, 1], ["art", 1, .6, .66, .19, .1, .058, 1], ["lab", 1, .24, -.44, .31, .115, .058, 1]];
+  const smallOf = (s, id) => { const st = ST[id], role = st.role, l = s.log[role] || { n: 0, rows: [] }, own = (a) => (id === "shell" ? a.col === COL.shell : id === "web" ? a.col === COL.web : id === "write" ? a.col === COL.write : id === "read" ? a.col === COL.read : false), L = ["shell", "web", "write", "read"].includes(id) ? M.acts.filter((a) => a.key !== "you" && own(a)).slice(-4).reverse().map((a) => ({ m: MARK[a.st] || MARK[""], l: a.file ? base(a.text) : a.text, r: "" })) : l.rows.slice(-4).reverse().map((o) => ({ l: o[1], r: "" })); return { h: st.lab, col: st.col, side: l.n ? String(l.n) : "", rows: L.length ? L : [{ l: "nothing yet", r: "" }] }; };
+  function seats() { // where the six hang: the two far walls as they stand on the page, left to right. [index, ax, side, m along the wall]
+    const A = P.fv > 0 ? -1 : 1, B = P.fu > 0 ? -1 : 1, lx = X(0, A * R), rx = X(B * R, 0), W2 = [[1, A], [0, B]]; if (lx > rx) W2.reverse(); return W2.flatMap(([ax, side], w) => { const q = ax ? (P.c - P.s >= 0 ? 1 : -1) : P.c + P.s >= 0 ? -1 : 1; return [-1, 0, 1].map((k) => [w * 3 + k + 1, ax, side, q * k * STEP3]); });
+  }
+  function drawSigns1(s, wall) {
+    const up1 = opened > .97 && [0, 1].every((i) => EYE || wh[(P.fv > 0 ? 2 : 3) * (1 - i) + (P.fu > 0 ? 0 : 1) * i] > .97), k = P.narrow && !EYE ? 1.35 : 1; if (now - signAt < .24 && signSig[0] === (up1 ? "1" : "0")) return; signAt = now; const all = boards(s, wall), small = SMALL.map((o) => smallOf(s, o[0])), sig = (up1 ? "1" : "0") + [EYE ? "eye" : quarter() + "/" + near2(P.sx), k, opened > .5].join() + JSON.stringify([all, small]); if (sig === signSig) return; signSig = sig;
+    const old = REC.into(SIGNS, { wipe: true }); if (opened > .5) for (const turned of EYE ? [0, 1] : [0]) facing(turned, () => { axes(); if (up1) for (const [i, ax, side, m] of seats()) { REC.item(); upright(ax, side * (R - .0245), m, MID3, () => screenOf(all[i], HALF3, TALL3, k)); }
+      SMALL.forEach(([id, ax, a, b, c, w, h, stand], i) => { if (!stand && P.fv < 0) return; REC.item(); upright(ax, stand ? b + P.fv * .0075 : b, a, c, () => screenOf(small[i], w, h, .42)); }); }); REC.back(old);
   }
 
   // ---------- the machines. `still` is painted once while the camera rests, `move` every frame, after it. Both are sorted by depth, so keep the pieces small
   const some = Array.from({ length: 512 }, (_, i) => hash("x" + i)), flick = (n) => some[(n * 7919 + (n >> 6) * 31) & 511]; // steady noise
   const still = [], move = []; // [a, b, draw(s, on, wall)]
   const add = (a, b, id, st, mv) => { if (st) still.push({ a, b, id, draw: st, d: 0, x0: 0, y0: 0, x1: 0, y1: 0, zone: Math.abs(a) > .95 || Math.abs(b) > .95 }); if (mv) move.push({ a, b, id, draw: mv }); };
+  for (const [id, ax, a, b, c, w, h, stand] of SMALL) if (stand) add(a, b, id, () => { for (const k of [-1, 1]) seg(a + k * w * .6, b, 0, a + k * w * .6, b, c - h, "#46685b", thin(.007)); bx(a, b, w + .008, .006, c - h - .008, h * 2 + .016, "#2b4a40", ST[id].col, .5); });
   // a lamp post by each station: the shade lights while there is work, the bulb on the post turns red on a failure
   const alarm = (a, b, c) => { const t = calm ? 1 : Math.sin(now * 9); dot(X(a, b), Y(a, b, c), thin(.014, 1.8), t > -.3 ? COL.fail : "#7a1f1a"); glow(a, b, c, .13 + t * .03, COL.fail, .8); glow(a, b, 0, .22, COL.fail, .25 + t * .12, true); };
   const lampAt = (id, a, b, da, db, c = .27, c0 = 0) => {
@@ -2832,9 +2927,8 @@ for (const [i, col] of PLINTH) { const [a, b, p, q] = SOLID[i], P0 = Math.min(p 
     const y = -.764, cx = X(x, y), cy = Y(x, y, .18), rr = px(.034), ex = X(x + .1, y) - cx, ey = Y(x + .1, y, .18) - cy, e = Math.abs(ex) / px(.1); see(cx - rr * 1.3, cy - rr * 1.5); see(cx + rr * 1.3, cy + rr * 1.5);
     g.save(); g.translate(cx, cy); g.transform(Math.max(.2, e), ey / px(.1) * Math.sign(ex), 0, P.sz / P.sx, 0, 0); g.fillStyle = "#101f1a"; g.beginPath(); g.arc(0, 0, rr, 0, 7); g.fill(); g.strokeStyle = ink(COL.shell, .4 + on * .5); g.lineWidth = Math.max(1, rr * .14); g.stroke(); g.beginPath(); for (let k = 0; k < 3; k++) { g.moveTo(0, 0); g.lineTo(Math.cos(turn + k * 2.09) * rr * .8, Math.sin(turn + k * 2.09) * rr * .8); } g.stroke(); g.restore();
   };
-  const tape = (n, on) => { const y = -.764; vq(1, y, .63, .79, .12, .24, "#0b1512"); g.strokeStyle = ink(COL.shell, .4); g.lineWidth = 1; g.stroke(); for (let l = 0; l < 5; l++) vq(1, y + .001, .642, .672 + flick(n + l) * .1, .226 - l * .022, .235 - l * .022, ink(COL.shell, .25 + on * .6)); };
-  for (const [i, d] of [[0, -.11], [1, .11]]) add(.6 + d, -.76, "shell", () => { bx(.6 + d, -.81, .11, .045, 0, .27, BODY, COL.shell, .45); bx(.6 + d, -.715, .11, .05, 0, .085, STEEL, COL.shell, .5); if (P.fv > 0) { if (i) tape(0, 0); else { reel(.44, 0, 0); reel(.53, 2, 0); } } if (i) cyl(.78, -.8, .018, .27, .05, STEEL, COL.shell, .4); },
-    (s, on) => { if (P.fv > 0 && on > .02) { if (i) tape(on > .3 ? Math.floor(now * 5) : 0, on); else { const t = now * 5 * (on > .2 ? 1 : 0); reel(.44, t, on); reel(.53, t + 2, on); } } if (!i) glow(.6, -.66, .1, .3, COL.shell, on * .22);
+  for (const [i, d] of [[0, -.11], [1, .11]]) add(.6 + d, -.76, "shell", () => { bx(.6 + d, -.81, .11, .045, 0, .27, BODY, COL.shell, .45); bx(.6 + d, -.715, .11, .05, 0, .085, STEEL, COL.shell, .5); if (P.fv > 0 && !i) { reel(.44, 0, 0); reel(.53, 2, 0); } if (i) cyl(.78, -.8, .018, .27, .05, STEEL, COL.shell, .4); },
+    (s, on) => { if (P.fv > 0 && on > .02 && !i) { { const t = now * 5 * (on > .2 ? 1 : 0); reel(.44, t, on); reel(.53, t + 2, on); } } if (!i) glow(.6, -.66, .1, .3, COL.shell, on * .22);
       for (let k = 0; k < 2; k++) { const x = .55 + d + k * .1, t = on > .3 ? Math.sin(now * 5 + (i * 2 + k) * 1.7) * .032 : -.028; seg(x, -.71, .085, x, -.71 + t, .14, "#bcded3", thin(.007, 1.2)); dot(X(x, -.71 + t), Y(x, -.71 + t, .14), thin(.011, 1.4), COL.shell); } });
   // web: a desk with a radio, and the dish
   const bars = (on) => { for (let k = 0; k < 5; k++) vq(1, -.279, .563 + k * .012, .57 + k * .012, .068, .072 + (on > .3 ? Math.abs(Math.sin(now * 8 + k * 1.3)) : .2) * .024, ink(COL.web, .5 + on * .5)); };
@@ -2899,19 +2993,24 @@ for (const [i, col] of PLINTH) { const [a, b, p, q] = SOLID[i], P0 = Math.min(p 
   add(.49, 0, "in", () => belt(0, -1, false, COL.prompt), (s) => { if (s.moving) belt(0, -1, true, COL.prompt); }); add(0, .49, "out", () => belt(1, 1, false, COL.reply), (s) => { if (s.out.length) belt(1, 1, true, COL.reply); });
   // the thinking engine: gears, pistons, a lit core
   const gear = (c, r, n, t, hex, ea) => { g.beginPath(); for (let k = 0; k < n * 4; k++) { const q = (k + .5) / (n * 4) * 6.2832 + t, rr = k % 4 < 2 ? r : r * .82, a = Math.cos(q) * rr, b = Math.sin(q) * rr, x = X(a, b), y = Y(a, b, c); k ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); g.fillStyle = hex; g.fill(); if (ea) { g.strokeStyle = ink(GLOW, ea); g.lineWidth = 1; g.stroke(); } };
-  const PISTONS = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => ({ a: a * .15, b: b * .15, ph: (a + b * 2) * 1.1 }));
-  add(0, 0, "core", () => bx(0, 0, .19, .19, 0, .03, "#2f564b", GLOW, .75), (s, on, wall) => {
-    const z = s.spin, p = s.pulse, tk = M.think != null ? clamp((wall - M.think) / 30, .25, 1) : 0, beat = .5 + .5 * Math.sin(now * (2 + 4 * z)), g0 = .16 + z * (.5 + tk * .35) + p * .3, e = .3 + z * .4;
-    const piston = (o) => { const t = .5 + .5 * Math.sin(s.turn * 5 + o.ph); cyl(o.a, o.b, .026, .03, .1, STEEL, GLOW, .5); cyl(o.a, o.b, .012, .13, .02 + t * .06, "#afd4c8"); cyl(o.a, o.b, .024, .15 + t * .06, .022, "#61a38b", GLOW, .7); };
-    glow(0, 0, 0, .5, BLUE, .12 + g0 * .3, true); PISTONS.sort((o, q) => (o.a - q.a) * (P.c + P.s) + (o.b - q.b) * (P.c - P.s)); piston(PISTONS[0]); piston(PISTONS[1]);
-    gear(.034, .172, 18, s.turn * .7, "#203d35"); gear(.042, .172, 18, s.turn * .7, "#4b7a69", e); gear(.052, .115, 12, -s.turn * 1.3, "#24443a"); gear(.06, .115, 12, -s.turn * 1.3, "#59957f", e); cyl(0, 0, .07, .06, .02, STEEL, GLOW, .7);
-    const x = X(0, 0), y0 = Y(0, 0, .08), y1 = Y(0, 0, .27), rx = px(.05) * 1.414, ry = rx * P.sy / P.sx; // the glass core
-    g.fillStyle = ink("#7dd3b6", .22 + g0 * .4); g.beginPath(); g.ellipse(x, y0, rx, ry, 0, 0, Math.PI); g.lineTo(x - rx, y1); g.ellipse(x, y1, rx, ry, 0, Math.PI, 0); g.closePath(); g.fill(); glow(0, 0, .175, .13 + z * .05 * beat, "#d2ecde", .2 + g0 * .8); glow(0, 0, .175, .26, BLUE, g0 * .7);
-    if (z > .1) { g.strokeStyle = ink("#ffffff", z * .9); g.lineWidth = thin(.006); g.beginPath(); for (let k = 0; k < 2; k++) for (let i = 0; i <= 6; i++) { const y = lerp(y0, y1, i / 6), d = i % 6 ? (flick(k * 9 + i + Math.floor(now * 14) * 13) - .5) * rx * 1.3 : 0; i ? g.lineTo(x + d, y) : g.moveTo(x + d, y); } g.stroke(); }
-    g.strokeStyle = "rgba(224,242,232,.5)"; g.lineWidth = 1; g.beginPath(); g.moveTo(x - rx, y0); g.lineTo(x - rx, y1); g.moveTo(x + rx, y0); g.lineTo(x + rx, y1); for (const c of [.14, .21]) { const y = Y(0, 0, c); g.moveTo(x + rx, y); g.ellipse(x, y, rx, ry, 0, 0, Math.PI); } g.stroke();
-    cyl(0, 0, .062, .27, .03, "#4b7a69", "#ffffff", .7); gear(.315, .05, 8, s.turn * 2, "#63ac91", e); cyl(0, 0, .02, .315, .03 + beat * z * .012, "#b2e5d4", "#ffffff", .8); piston(PISTONS[2]); piston(PISTONS[3]); });
+  const PISTONS = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => ({ a: a * .15, b: b * .15, ph: (a + b * 2) * 1.1, i: GRIND.findIndex((q) => Math.sign(q[0]) === a && Math.sign(q[1]) === b) }));
+  const DIAL = Array.from({ length: 60 }, (_, i) => { const t = -Math.PI / 2 + i * .10472; return [Math.cos(t), Math.sin(t)]; });
+  add(0, 0, "core", () => { bx(0, 0, .19, .19, 0, .03, "#2f564b", GLOW, .75);
+    for (const L of CHUTE) { REC.item(); const side = L.map((p, i) => { const a = L[Math.max(0, i - 1)], b = L[Math.min(30, i + 1)], x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y) || 1; return [-y / l, x / l]; }); for (const k of [-1, 1]) REC.snake(L.slice(1).map((p, i) => [p[0] + side[i + 1][0] * k * .021, p[1] + side[i + 1][1] * k * .021, p[2] - .021, .0042]), k > 0 ? "#6f9d8c" : "#5a8576", { n: 5 }); if (lvl) for (let i = 3; i < 30; i += 3) { const p = L[i], n = side[i]; REC.snake([[p[0] - n[0] * .021, p[1] - n[1] * .021, p[2] - .026, .0035], [p[0] + n[0] * .021, p[1] + n[1] * .021, p[2] - .026, .0035]], "#46705f", { n: 5 }); } const q = L[17]; REC.snake([[q[0], q[1], .03, .0055], [q[0], q[1], q[2] - .028, .0055]], "#46705f", { n: 6 }); } // four chutes from the crown to the funnels, each on a post
+  }, (s, on, wall) => {
+    const z = s.spin, p = s.pulse, tk = M.think != null ? clamp((wall - M.think) / 30, .25, 1) : 0, beat = .5 + .5 * Math.sin(now * (2 + 4 * z)), g0 = .16 + z * (.5 + tk * .35) + p * .3, e = .3 + z * .4, flare = s.flare && now - s.flare.t < .7 ? 1 - (now - s.flare.t) / .7 : 0;
+    const piston = (o) => { const t = .5 + .5 * Math.sin(s.turn * 5 + o.ph), up = kick(s, o.i) * .075; cyl(o.a, o.b, .026, .03, .1, STEEL, GLOW, .5); cyl(o.a, o.b, .012, .13, .02 + t * .05 + up, "#afd4c8"); cyl(o.a, o.b, .024, .15 + t * .05 + up, .022, up > .02 ? "#a8efd2" : "#61a38b", GLOW, .7); };
+    glow(0, 0, 0, .5, BLUE, .12 + g0 * .3, true); PISTONS.forEach(piston);
+    gear(.034, .172, 18, s.turn * .7, "#203d35"); gear(.042, .172, 18, s.turn * .7, "#4b7a69", e); gear(.052, .115, 12, -s.turn * 1.3, "#24443a"); gear(.06, .115, 12, -s.turn * 1.3, "#59957f", e); cyl(0, 0, .076, .06, .022, STEEL, GLOW, .7); cyl(0, 0, .05, .082, .012, "#8fc9b3", "#ffffff", .5);
+    const x = X(0, 0), y0 = Y(0, 0, .085), y1 = Y(0, 0, .42), rx = px(.05) * 1.3, ry = rx * P.sy / P.sx, lev = M.think != null ? clamp(.12 + Math.log2(1 + wall - M.think) / 8, 0, 1) : .06; s.brew = calm || s.brew == null ? lev : lerp(s.brew, lev, .06); // what is brewing: it rises with the time of this thought
+    const yb = lerp(y0, y1, s.brew); g.fillStyle = ink("#7dd3b6", .2 + g0 * .35); g.beginPath(); g.ellipse(x, y0, rx, ry, 0, 0, Math.PI); g.lineTo(x - rx, yb); g.ellipse(x, yb, rx, ry, 0, Math.PI, 0); g.closePath(); g.fill(); g.fillStyle = ink("#c9f5e4", .3 + z * .4); g.beginPath(); g.ellipse(x, yb, rx * .96, ry * .96, 0, 0, 7); g.fill();
+    glow(0, 0, .15, .13 + z * .05 * beat, "#d2ecde", .2 + g0 * .7); glow(0, 0, .2, .28, BLUE, g0 * .6); if (flare) glow(0, 0, .25, .3, s.flare.col, flare * .9);
+    if (z > .1) { g.strokeStyle = ink("#ffffff", z * .8); g.lineWidth = thin(.005); g.beginPath(); for (let k = 0; k < 2; k++) for (let i = 0; i <= 6; i++) { const y = lerp(y0, yb, i / 6), d = i % 6 ? (flick(k * 9 + i + Math.floor(now * 14) * 13) - .5) * rx * 1.3 : 0; i ? g.lineTo(x + d, y) : g.moveTo(x + d, y); } g.stroke(); if (!calm) for (let i = 0; i < (lvl ? 7 : 3); i++) { const q = (now * (.35 + i * .04) + i * .37) % 1; glow(Math.cos(i * 2.4) * .03, Math.sin(i * 2.4) * .03, lerp(.1, .085 + .335 * s.brew, q), .012, "#e8fff6", Math.sin(q * 3.14) * z); } }
+    for (const c of [.2, .31]) cyl(0, 0, .0655, c, .008, "#4b7a69", GLOW, .4); // two hoops hold the glass
+    { const sec = M.think != null ? Math.max(0, wall - M.think) : 0, on1 = Math.floor(sec % 60), laps = Math.floor(sec / 60); REC.item(); DIAL.forEach(([a, b], i) => { const lit = M.think != null && (i <= on1 || laps > 0), five = i % 5 === 0, r = .087; if (!lit && !five && !lvl) return; seg(a * r, b * r, .252, a * (r + (five ? .017 : .011)), b * (r + (five ? .017 : .011)), .252, lit ? (i <= on1 && laps ? "#ffffff" : GLOW) : "rgba(150,210,190,.32)", thin(.0052, 1.1)); }); } // the thinking clock round the glass: a tick a second, white on the second lap
+    cyl(0, 0, .069, .42, .02, "#4b7a69", "#ffffff", .6); const hatch = Math.max(0, ...(s.surge || []).map((o) => { const q = (now - o.t) / o.d - .5; return q > -.1 && q < .1 ? 1 - Math.abs(q) * 10 : 0; })); for (const k of [-1, 1]) { const t = s.turn * .3, w = .024 + hatch * .032; REC.item(); cyl(Math.cos(t) * w * k, Math.sin(t) * w * k, .022, .44, .012, hatch > .3 ? "#d6f7ea" : "#b2e5d4", "#ffffff", .7); } if (hatch > .05) glow(0, 0, CROWNZ, .1, GLOW, hatch); }); // the crown: two halves that part for a marble
   // the four walls, sorted in as pieces of their own
-  let opened = 1; const WALLS = [[0, -1, 0], [0, 1, 1], [1, -1, 2], [1, 1, 3]].map(([ax, side, i]) => { const w = { a: 0, b: 0, id: "", d: 0, wall: [ax, side], draw: (s) => wallRun(ax, side, lerp(LOW, HIGH, wh[i]) * opened + .001, s.hour) }; still.push(w); return w; });
+  let opened = 1; const WALLS = [[0, -1, 0], [0, 1, 1], [1, -1, 2], [1, 1, 3]].map(([ax, side, i]) => { const w = { a: 0, b: 0, id: "", d: 0, wall: [ax, side], draw: (s) => wallRun(ax, side, lerp(LOW, HIGH, wh[i]) * opened + .001) }; still.push(w); return w; });
 
   // ---------- things that move outside: the train, the crane's arm, fans, pennants
   const BOXES = ["#e9f5ef", "#abe3d0", "#c3b4ff", "#ffdca0"], carOf = (i) => HALT - .165 - i * GAP, slotOn = (k) => [Math.floor(k % 8 / 2), k % 2 ? .031 : -.031, k > 7 ? 1 : 0];
@@ -2966,6 +3065,7 @@ for (const [i, col] of PLINTH) { const [a, b, p, q] = SOLID[i], P0 = Math.min(p 
   const POSES = {
     attend(u) { const e = swell(u, .22, .5, 1.3, 1.65); return { ...HANG, lx: .15, ly: -2.1, lz: 2.35, rx: lerp(.15, 1.6, e), ry: lerp(2.1, 1.15, e), rz: lerp(2.35, 6.95, e), lean: -.12, dip: .06, hp: -.1, brow: .9 }; }, // told to hurry with nothing to do: heels together and a hand to the brim
     chalk(u, k, w, T) { const c = calm ? .3 : (u / 3.2) % 1, on = 1 - swell(c, .68, .76, .92, 1), y = c < .84 ? lerp(-.7, 1.5, clamp(c / .68, 0, 1)) : -.7; return { ...HIP, rx: 2.85 * on + 1.95 * (1 - on), ry: lerp(.5, y, on), rz: lerp(5.1, 5.9 + (calm ? 0 : Math.sin(T * 11) * .28), on), lean: .3 * on - .1, twist: -y * .12 * on, hy: y * .16 * on, hp: -.12, brow: .5 }; }, // writes a line on the board, then leans back with a hand at the beard and thinks about it
+    jump(u, k, w) { const z = calm ? 0 : clamp((w.flight ? hopOf(w.flight) : 1.6 * Math.max(0, Math.sin(u * 6.5))) / 3, 0, 1); return { ...hands(.7 + z * .3, 3.6 + z * 3.7, 2.4 + z * .15), ax: .1 + z * .8, az: z * .75, at: z * .5, bx: .1 - z * .9, bz: z * .5, bt: z * .7, lean: .1 + z * .2, dip: z * .3 - .25 * (1 - z), hp: -.2 * z, brow: 1.1 }; }, // out of its skin: arms up, knees up, and down again on bent knees
     idle: (u, k, w, T) => { const s = Math.sin(T * .55 + w.ph); return { ...HANG, sway: Math.sign(s) * Math.min(1, Math.abs(s) * 1.6) * .22, rz: 2.5 - s * .06, lz: 2.5 + s * .06 }; }, // the weight goes from one leg to the other
     sit: () => ({ ...KNEES, seat: 1, lean: .1 }),
     sleep: (u, k, w, T) => { const z = calm ? .5 : (T * .14 + w.ph) % 1, sink = calm ? .8 : z < .82 ? ease(z / .82) : 1 - ramp(z, .82, .86) * 1.15 + ramp(z, .88, 1) * .15; return { lx: 1.9, ly: -.45, lz: 2.95, rx: 2.05, ry: .45, rz: 3, seat: 1, lean: .1 + sink * .35, hp: sink * .75, hy: sink * .12 }; }, // the head sinks, then jerks up as if nothing had happened
@@ -3024,7 +3124,7 @@ for (const [i, col] of PLINTH) { const [a, b, p, q] = SOLID[i], P0 = Math.min(p 
     if (!best) return null; const c = CHORES[best[4]]; return { q: best, to: best, fa: best[2], fb: best[3], text: best[5] || c[0], dur: c[1] * (.8 + hash(w.name + n) * .45), pose: c[2], use: c[3], up: best[7] ?? 5, t: 0 };
   }
   function keepBusy(w, dt, pick, go, v) { // one frame of it. A job, a prompt, a hurry call ends it at once
-    if (w.tell && w.spur && now - w.spur.at < 2.2) { w.keep = w.path = null; w.pose = "attend"; return; } w.tell = false; // with nothing to do it stands to attention first
+    if (w.tell && w.spur && now - w.spur.at < 1.5) { w.keep = w.path = null; w.pose = "attend"; return; } w.tell = false; // with nothing to do it stands to attention first
     let K = w.keep; if (!K) { K = w.keep = pick(w); w.path = null; if (!K) { w.pose = "idle"; return; } w.kept = K.q; if (calm) K.dur = 60; go(w, K.to); }
     if (w.path) { walkOn(w, dt, v); if (w.path) return; } turnTo(w, K.fa, K.fb, dt); w.pose = K.pose; w.up = K.up; K.t += dt; if (K.t > K.dur) { w.keep = null; w.pose = "idle"; }
   }
@@ -3042,17 +3142,30 @@ for (const [i, col] of PLINTH) { const [a, b, p, q] = SOLID[i], P0 = Math.min(p 
   }
   function gait(f, w) { // the foot on the ground stays where it is while the body goes on over it; the other swings through. Faster means longer steps, not more of them
     const run = f.run, D = f.duty, A = f.step, heavy = HEAVY.has(w.carry?.k), foot = (o) => { const p = ((f.ph + o) % 1 + 1) % 1, s = p / D, q = (p - D) / (1 - D); return p < D ? [A * (1 - 2 * s), 0, s > .72 ? (s - .72) * 2.4 : s < .12 ? (s / .12 - 1) * .35 : 0] : [-A * Math.cos(q * 3.1416), Math.sin(q * 3.1416) * (.75 + A * .2 + run * .5), lerp(.67, -.35, ease(q))]; };
-    const l = foot(0), r = foot(.5), c = Math.sin(f.ph * 6.2832), a = Math.cos(f.ph * 6.2832), swing = (x) => ({ x: .3 + x / A * (1.2 + run * .9), z: 2.75 + Math.abs(x / A) * (.35 + run * .9) + run * .5 }), L = swing(r[0]), R = swing(l[0]);
+    const l = foot(0), r = foot(.5), c = Math.sin(f.ph * 6.2832), a = Math.cos(f.ph * 6.2832), swing = (x) => ({ x: .3 + x / A * (1.2 + run * .9) * (1 - .45 * clamp((f.v - 80) / 80, 0, 1)), z: 2.75 + Math.abs(x / A) * (.35 + run * .9) + run * .5 }), L = swing(r[0]), R = swing(l[0]);
+    if (f.fear > .02) for (const [o, z] of [[L, -1], [R, 1]]) { o.x = lerp(o.x, .9, f.fear); o.z = lerp(o.z, 7 + Math.sin(f.ph * 12.5664 + z) * .4, f.fear); } // both arms in the air
     return { lx: L.x, ly: -2.3 + run * .35, lz: L.z, rx: R.x, ry: 2.3 - run * .35, rz: R.z, ax: l[0], az: l[1], at: l[2], bx: r[0], bz: r[1], bt: r[2], lean: (heavy ? -.3 : .32) + run * .5 + f.push, twist: -a * (heavy ? .05 : .2 + run * .1), sway: -c * (heavy ? .32 : .2) + clamp(f.turn * .05, -.3, .3), dip: (heavy ? -.32 : -.06) - Math.abs(a) * .14, brow: run * .5 }; // the arms go against the legs
   }
   const carryHands = (w, f, T) => { const k = w.carry.k, z = f.walks ? Math.abs(Math.cos(f.ph * 6.2832)) * .14 : 0; return k === "orb" ? hands(2.6, 3.5 + z, w.carry.r ? 1.1 : 1.75) : k === "door" ? { [w.carry.right ? "rx" : "lx"]: .7, [w.carry.right ? "ry" : "ly"]: w.carry.right ? 2.9 : -2.9, [w.carry.right ? "rz" : "lz"]: 4.4, sway: w.carry.right ? .12 : -.12, brow: .9 } : HEAVY.has(k) ? hands(2.55, 3.1 + z, 1.25) : k === "lamp" ? { rx: 2.4, ry: .75, rz: 4.9 + z + Math.sin(T * 1.3) * .08 } : k === "tool" ? { rx: 1.75, ry: 2, rz: 3 + z } : hands(2.5, 3.5 + z, 1.05); };
   // ----- the whip: a tap on a worker cracks it, and they hurry for a few seconds. It is a toy: it changes how fast work that really came in is acted out, never what there is to do, and nothing of it reaches the session
-  const HURRY = 6, FADE = 1.5, hurry = (w) => (w.spur ? 1 + [0, .5, .75, 1][w.spur.n] * clamp((w.spur.till - now) / FADE, 0, 1) : 1); // how much faster: half as fast again, up to twice as fast after three lashes
-  function whip(w) {
-    const n = w.spur && w.spur.till > now ? w.spur.n : 0; w.spur = { n: Math.min(3, n + 1), till: now + HURRY + FADE, at: now }; w.rest = 0; w.habit = null; w.tell = true; // `tell`: it still has to answer
-    if (calm) return; if (w.lash) { w.lash.t = Math.min(w.lash.t, .1); w.lash.hit = false; return; } w.lash = { t: 0, was: now, hit: false, p: null, grip: null, dir: null, puff: null }; // the same whip strikes again, from where it is
+  const HURRY = 9, FADE = 1.5, QUICK = [0, .8, 1.4, 2], hurry = (w) => (w.spur ? 1 + QUICK[w.spur.n] * clamp((w.spur.till - now) / FADE, 0, 1) : 1); // how much faster: nearly twice as fast, up to three times after three lashes
+  // the fright: when the rope lands they jump, twice, and run a round with their arms in the air; then the work goes on where it was, faster. Whoever stands near jumps too. {t: seconds since the rope landed, up: how long it hops, run: how long it runs, home: where it was}
+  const HOP = [[0, .46, 3.5], [.46, .34, 1.7]], hopOf = (F) => { let z = 0; if (F && !calm) for (const [t0, d, h] of HOP.slice(0, F.hops)) { const x = (F.t - t0) / d; if (x > 0 && x < 1) z = 4 * h * F.k * x * (1 - x); } return z; };
+  function startle(w, wait, hops, run, k = 1) { if (calm || w.away || w.agent || w.gone || (w.flight && w.flight.t > .1 && w.flight.t < w.flight.up)) return; const F = w.flight; if (F && F.home) { F.run = Math.max(F.run, F.t - F.up + run); return; } w.flight = { t: -wait, hops, run, k, up: hops > 1 ? .82 : .5, home: null, lap: 0, a0: hash(w.name + w.i) * 6.2832 }; }
+  function flee(w, dt, go, next) { // one frame of it, true while it lasts. go(w, place) finds the way, next(w, F) the next place to run to
+    const F = w.flight; if (!F) return false; F.t += dt; if (F.t < 0) return false;
+    if (!F.home) { F.home = [w.a, w.b]; w.path = null; w.habit = null; } if (F.t < F.up) { w.pose = "jump"; return true; }
+    if (!w.path && !F.back) { F.back = F.t > F.up + F.run; if (F.lap || !F.back) go(w, F.back ? F.home : next(w, F)); F.lap++; }
+    if (w.path && !walkOn(w, dt, 1.05)) return true; if (!F.back) return true;
+    w.flight = null; w.path = w.goal = null; w.keep = null; if (w.job?.steps?.[w.si]?.to) w.begun = false; if (w.spur) w.spur.at = now; return false; // back at its place: the step it was at goes on
   }
-  const atEase = (w, pose) => (w.tell && w.spur && now - w.spur.at < 2.2 ? "attend" : (w.tell = false) || pose === "sleep" && hurry(w) > 1 ? "idle" : pose); // with nothing to do it stands to attention, and nobody naps in a hurry
+  const roundOf = (free, r = .2) => (w, F) => { for (let i = 0; i < 9; i++) { const t = F.a0 + F.lap * 2.1 + i * .7, a = F.home[0] + Math.cos(t) * r, b = F.home[1] + Math.sin(t) * r; if (free(a, b)) return [a, b]; } return F.home; };
+  function whip(w, mates) {
+    const n = w.spur && w.spur.till > now ? w.spur.n : 0; w.spur = { n: Math.min(3, n + 1), till: now + HURRY + FADE, at: now }; w.rest = 0; w.habit = null; w.tell = true; // `tell`: it still has to answer
+    if (calm) return; if (w.lash) { w.lash.t = Math.min(w.lash.t, .1); w.lash.hit = false; } else w.lash = { t: 0, was: now, hit: false, p: null, grip: null, dir: null, puff: null }; // the same whip strikes again, from where it is
+    startle(w, .3, 2, w.job ? .55 : 2.6); for (const o of mates || []) if (o !== w && Math.hypot(o.a - w.a, o.b - w.b) < .3) { startle(o, .42 + Math.hypot(o.a - w.a, o.b - w.b) * .8, 1, 0, .7); if (hurry(o) < 1.2) { o.spur = { n: 1, till: now + 4, at: now }; o.rest = 0; } }
+  }
+  const atEase = (w, pose) => (w.tell && w.spur && now - w.spur.at < 1.5 ? "attend" : (w.tell = false) || pose === "sleep" && hurry(w) > 1 ? "idle" : pose); // with nothing to do it stands to attention, and nobody naps in a hurry
   const NODES = 20, LINK = .92; // the rope: so many points, so far apart (in U)
   function lash(w, U) { // the whip is a real rope: points held together, pulled by the hand that swings it, heavy, and stopped by the floor and the worker
     const L = w.lash; if (now - L.was > .5) { w.lash = null; return; } const dt = clamp(now - L.was, 0, .05); L.was = now; L.t += dt; const t = L.t; if (t > 1.15) { w.lash = null; return; }
@@ -3073,10 +3186,10 @@ for (const [i, col] of PLINTH) { const [a, b, p, q] = SOLID[i], P0 = Math.min(p 
   const BLANK = Object.fromEntries(KEYS.map((k) => [k, 0])), spring = (f, k, to, dt, stiff = 95, damp = 9) => { const v = k + "v"; dt = Math.min(dt, .05); if (calm) { f[k] = to; f[v] = 0; return; } f[v] = (f[v] || 0) + ((to - (f[k] || 0)) * stiff - (f[v] || 0) * damp) * dt; f[k] = (f[k] || 0) + f[v] * dt; }; // hat and beard come after, go a little too far, and settle
   const TRUNKS = ["lean", "sway", "twist", "dip"], held0 = [0, 0, 0, 0];
   function figure(w, U, hb, gaze) { // the body of this moment
-    const f0 = w.fig, gap = f0 ? now - f0.now : 9, fresh = gap < 0 || gap > .5, f = f0 || (w.fig = { ph: w.ph, out: { ...BLANK } }), dt = fresh ? 0 : Math.min(gap, .1), ran = (w.ahead = (w.ahead || 0) + dt * Math.min(.65, hurry(w) - 1)), T = calm ? w.ph : now + ran, u = since(w), dir = Math.atan2(w.fb, w.fa), near = (k, to, s) => (f[k] = fresh ? to : lerp(f[k], to, 1 - Math.exp(-dt * s)));
+    const f0 = w.fig, gap = f0 ? now - f0.now : 9, fresh = gap < 0 || gap > .5, f = f0 || (w.fig = { ph: w.ph, out: { ...BLANK } }), dt = fresh ? 0 : Math.min(gap, .1), ran = (w.ahead = (w.ahead || 0) + dt * Math.min(1, hurry(w) - 1)), T = calm ? w.ph : now + ran, u = since(w), dir = Math.atan2(w.fb, w.fa), near = (k, to, s) => (f[k] = fresh ? to : lerp(f[k], to, 1 - Math.exp(-dt * s)));
     if (fresh) { f.a = w.a; f.b = w.b; f.dir = dir; f.v = f.slow = f.turn = f.hy = f.hp = f.blow = f.push1 = f.push2 = f.bow = 0; f.side = w.path ? 1 : 0; f.hx = f.hs = f.hxv = f.hsv = 0; f.key = ""; } const gone = Math.hypot(w.a - f.a, w.b - f.b) / U, far = gone > 12; f.now = now; f.a = w.a; f.b = w.b;
     if (dt) { near("turn", clamp(halfTurn(dir - f.dir) / dt, -9, 9), 11); near("v", far ? 0 : gone / dt, 13); near("slow", f.v, 5); near("side", w.path ? 1 : 0, 7); } f.dir = dir;
-    f.walks = !!w.path; near("run", clamp((f.v - 34) / 40, 0, 1), 9); near("push", clamp((f.v - f.slow) * .03, -.35, .35), 9); f.duty = .5 - f.run * .13; f.step = 1.3 + Math.min(1, f.v / 25) + f.run * .9 - (HEAVY.has(w.carry?.k) ? .45 : 0); if (!far) f.ph += gone * f.duty / (2 * f.step); // what is walked over is what the feet do
+    f.walks = !!w.path; near("fear", w.flight?.home && w.flight.t > w.flight.up ? 1 : 0, 9); f.lift = hopOf(w.flight); near("run", clamp((f.v - 34) / 40, 0, 1), 9); near("push", clamp((f.v - f.slow) * .03, -.35, .35), 9); f.duty = .5 - f.run * .13; f.step = 1.3 + Math.min(1, f.v / 25) + f.run * .9 - (HEAVY.has(w.carry?.k) ? .45 : 0); if (!far) f.ph += gone * f.duty / (2 * f.step); // what is walked over is what the feet do
     const k = clamp((w.job || w.agent) && w.k != null ? w.k : u / .55, 0, 1), own = ["reach", "drop", "feed", "wrench"].includes(w.pose), pose = f.walks ? "walk" : POSES[w.pose] ? w.pose : "idle"; let to = { ...BLANK, ax: .1, bx: .1, ...(f.walks ? gait(f, w) : POSES[pose](u, k, w, T)) }; if (w.carry && !own) Object.assign(to, carryHands(w, f, T)); if (hb) to = habitBody(hb, T, to);
     if (gaze) { to.hy = gaze[0]; to.hp = gaze[1]; } else if (!calm && !hb && (pose === "idle" || pose === "sit")) { const n = Math.floor(T * .3 + w.ph); if (hash("g" + n + w.name) > .45) { to.hy = (hash("y" + n + w.i) - .5) * 1.5; to.hp = hash("p" + n) * .25 - .1; } } // a glance here and there
     const key = pose + (w.carry ? w.carry.k : "") + (hb ? hb[0] : ""), out = f.out; if (f.key !== key) { f.from = f.key ? { ...out, lean: out.lean - f.push1, sway: out.sway - f.push2, dip: out.dip + .16 * f.bow, hp: out.hp - .3 * f.bow } : null; f.t1 = now; f.dur = f.from && Math.abs(f.from.seat - to.seat) > .5 ? .5 : .26; f.key = key; }
@@ -3095,10 +3208,12 @@ for (const [i, col] of PLINTH) { const [a, b, p, q] = SOLID[i], P0 = Math.min(p 
     [w.sx, w.sy] = scr(a, b, 5 * U); w.sr = 0; if (!EYE && !w.bust && (w.sx < -60 || w.sx > W + 60 || w.sy < -60 || w.sy > H + 80)) { w.sx = null; return; }
     const fl = Math.hypot(w.fa, w.fb) || 1, f0 = w.fa / fl, f1 = w.fb / fl, size = U * g.T.f * (EYE ? EYE.k / Math.max(.02, EYE.far1(g.T.u + a * g.T.f, g.T.v + b * g.T.f, .01)) : P.sx * 1.414), fine = size > 2.2 && lvl > 0, near1 = EYE ? Math.hypot(g.T.u + a * g.T.f - EYE.E[0], g.T.v + b * g.T.f - EYE.E[1]) / (U * g.T.f) : 99, L = looksOf(w), gear = GEAR[w.r]; w.sr = Math.min(size * 3.4, 120); if (w.lash) lash(w, U); const hb = habitOf(w), hair = HAIR[Math.floor(w.ph * 7.3) % HAIR.length], asleep = w.pose === "sleep" && !w.path;
     let gaze = null; if (EYE && !w.job && !w.path && !asleep && !w.bust && near1 < 46) { const x = EYE.E[0] - g.T.u - a * g.T.f, y = EYE.E[1] - g.T.v - b * g.T.f, d = Math.atan2(y * f0 - x * f1, x * f0 + y * f1); if (Math.abs(d) < 1.25) gaze = [d * .85, clamp((6.6 * U * g.T.f - EYE.E[2]) / (near1 * U * g.T.f), -.3, .3)]; } // a visitor who comes close gets a look
-    const fig = figure(w, U, hb, gaze), O = fig.out, walking = fig.walks, seatK = w.bust ? 0 : O.seat, breath = calm ? 0 : Math.sin(now * (asleep ? .9 : 1.5) + w.ph) * (asleep ? .09 : .05), L0 = [O.ax, O.az, O.at], R0 = [O.bx, O.bz, O.bt], base = seatK * (.03 - 1.55 * U);
+    const fig = figure(w, U, hb, gaze), O = fig.out, walking = fig.walks, seatK = w.bust ? 0 : O.seat, breath = calm ? 0 : Math.sin(now * (asleep ? .9 : 1.5) + w.ph) * (asleep ? .09 : .05), L0 = [O.ax, O.az, O.at], R0 = [O.bx, O.bz, O.bt], base = seatK * (.03 - 1.55 * U) + fig.lift * U;
     const at = (x, y, z) => [a + (f0 * x - f1 * y) * U, b + (f1 * x + f0 * y) * U, base + z * U], dir = (x, y, z) => [(f0 * x - f1 * y) * U, (f1 * x + f0 * y) * U, z * U], tilt = (z) => O.lean * Math.max(0, z - 1.8) / 3.4, B = (x, y, z) => { const q = O.twist * clamp((z - 1.8) / 3, 0, 1), c = 1 - q * q / 2; return at(x * c - y * q + tilt(z), x * q + y * c + O.sway * Math.min(1, z / 2.4), z + O.dip); };
     const egg = (c, x, y, z, col, k, s) => g.egg(c, dir(x, 0, 0), dir(0, y, 0), dir(0, 0, z), col, k, s), bar = (p, r0, q, r1, col, o) => g.snake([[...p, r0 * U], [...q, r1 * U]], col, o); if (near1 < 9 || EYE && EYE.far1(g.T.u + a * g.T.f, g.T.v + b * g.T.f, EYE.E[2]) < -6 * U * g.T.f) return; g.item(); g.sharp = EYE && size > 6 ? size * 1.414 / (U * g.T.f * g.ppu) : 1; // whoever would stand in your face is left out
-    if (!w.bust && !EYE || !seat) { g.fillStyle = "rgba(2,7,6,.3)"; g.beginPath(); const x = X(a, b), y = Y(a, b, .0012), r = px(2.6 * U) * 1.414; g.ellipse(x, y, r, r * P.sy / P.sx, 0, 0, 7); g.fill(); }
+    if (!w.bust && !EYE || !seat) { g.fillStyle = "rgba(2,7,6,.3)"; g.beginPath(); const x = X(a, b), y = Y(a, b, .0012), r = px(2.6 * U) * 1.414 * (1 - fig.lift * .09); g.ellipse(x, y, r, r * P.sy / P.sx, 0, 0, 7); g.fill(); }
+    if (w.flight?.home && !w.bust) { const F = w.flight, z = 12.4 + fig.lift, c = calm ? 0 : Math.sin(now * 21) * .2; g.snake([[a, b, (z + 2.6) * U, .5 * U], [a + c * U * .3, b, z * U, .22 * U]], "#ffd071", { n: 7 }); g.ball(a, b, (z - .9) * U, .34 * U, "#ffd071"); // a fright: "!" over the hat, and dust where it lands and runs
+      for (const [t0, d] of HOP.slice(0, F.hops)) { const q = (F.t - t0 - d) / .35; if (q > 0 && q < 1) for (let i = 0; i < (lvl ? 6 : 3); i++) { const t = i * 1.047 + w.ph; g.glow(a + Math.cos(t) * (1.6 + q * 3) * U, b + Math.sin(t) * (1.6 + q * 3) * U, (.4 + q * .8) * U, (.8 + q) * U, "#cbb58c", (1 - q) * .5); } } if (walking && lvl) for (let i = 0; i < 3; i++) { const q = (now * 2.6 + i / 3) % 1; g.glow(a - f0 * (1.5 + q * 4) * U, b - f1 * (1.5 + q * 4) * U, (.4 + q) * U, (.6 + q) * U, "#cbb58c", (1 - q) * .32); } }
     // legs and boots with turned-up toes
     if (!w.bust) for (const z of [-1, 1]) { const [fx, fz, toe] = z < 0 ? L0 : R0, hip = B(0, z * .85, 2.1), swing = seat && !calm && !asleep ? Math.sin(now * 2.2 + z * 1.4 + w.ph) * .25 : 0, x = lerp(fx, 2.15, seatK), h = lerp(fz, .85 + swing, seatK), knee = at(lerp(fx * .55 + .45 - O.dip * .7, 1.8, seatK), z * .9, lerp(1.35 + fz * .5 + O.dip * .35, 2.05, seatK)), ank = at(x, z * .9, h + .75);
       bar(hip, .8, knee, .72, L.legs); bar(knee, .72, ank, .62, L.legs); const t = clamp(toe * (1 - seatK), -.5, .8), c = at(x + .35, z * .92, h + .52 + Math.max(0, t) * .55); g.egg(c, dir(1.25 * Math.cos(t), 0, -1.25 * Math.sin(t)), dir(0, .74, 0), dir(.6 * Math.sin(t), 0, .6 * Math.cos(t)), "#6b4a33"); if (fine) { egg(at(x + 1.5, z * .92, h + .85 - t * .9 + Math.max(0, t) * .55), .36, .36, .36, "#7d5a40"); bar(at(x, z * .9, h + .95), .74, at(x, z * .9, h + 1.2), .74, "#8a6646"); } }
@@ -3191,9 +3306,9 @@ for (const [i, col] of PLINTH) { const [a, b, p, q] = SOLID[i], P0 = Math.min(p 
   const still3 = [["sock", 0, .4, () => { // the tube of the hall and its socket
     cyl(0, .4, .05, 0, .02, "#31433d", "#afc8bb", .5); cyl(0, .4, .03, .02, .06, "#586862"); cyl(0, .4, .058, .075, .03, "#758d84", "#e9f3ee", .6); cyl(0, .4, .05, .1052, .001, "#0d1714"); for (const [b, z] of [[.6, TUP], [.9, TUP], [1.5, TUP]]) { REC.item(); REC.snake([[0, b - .02, z, .083], [0, b + .02, z, .083]], "#758d84", { n: 14, caps: false }); for (const t of b > 1.4 ? [0] : [-.085, .085]) REC.snake([[t, b, 0, .011], [t, b, b > 1.4 ? z - .07 : z, .011]], "#586862", { n: 6 }); }
   }]]; for (const [id, a, b, f] of still3) add(a, b, id, f);
-  const hallPipe = () => { REC.item(); const L = []; PIPE.forEach((q, i) => L.push([...q, TUBE_R / F])); L[0][3] *= .96; REC.snake(L, "rgba(164,225,204,.62)", { glass: 1, n: 14, ref: [1, 0, 0] }); };
+  const hallPipe = () => { REC.item(); REC.snake([[0, 0, .085, .066], [0, 0, .42, .066]], "rgba(164,225,204,.5)", { glass: 1, n: 18, ref: [1, 0, 0] }); REC.item(); const L = []; PIPE.forEach((q, i) => L.push([...q, TUBE_R / F])); L[0][3] *= .96; REC.snake(L, "rgba(164,225,204,.62)", { glass: 1, n: 14, ref: [1, 0, 0] }); };
   const drawGlint = (o, s) => { const t = s.glint.get(o.key), lit = t != null && now >= t ? Math.max(0, 1 - (now - t) / 5) : 0; if (lit < .05) return; const y = ROWS[o.row][0] + .034 * P.fv, col = o.col; folder(o.a, y, o.lev, lit > .5 ? "#e6fdff" : col, 1); glow(o.a, y, .042 + o.lev * .08, .06 + lit * .03, col, lit); };
-  const GRINDERS = [0, 1, 2, 3].map((i) => (s) => drawGrind(i, s));
+  const GRINDERS = GRIND.map(([a, b]) => () => drawFunnel(a, b));
   function interior(k, dt, wall) {
     const s = step(dt, wall); if (!s) return; if (!s.sig) census(s, wall); over.length = 0;
     const far = EYE ? [1, 1, 1, 1] : [P.fu > 0 ? 1 : 0, P.fu > 0 ? 0 : 1, P.fv > 0 ? 1 : 0, P.fv > 0 ? 0 : 1]; for (let i = 0; i < 4; i++) { wh[i] += (far[i] - wh[i]) * Math.min(1, dt * 7); if (EYE || Math.abs(far[i] - wh[i]) < .01) wh[i] = far[i]; }
@@ -3202,8 +3317,8 @@ for (const [i, col] of PLINTH) { const [a, b, p, q] = SOLID[i], P0 = Math.min(p 
     g = REC; const old = REC.into(MOVES, { wipe: true, base: .0004 }); axes();
     // what moves
     if (!calm) for (const c of CABLES) { const on = s.lit[c.id] || (c.id === "lab" && s.test && !s.test.done ? 1 : 0); if (on < .1) continue; REC.item(); const D = c.D || (c.D = alongWay(c.L)), all = D[D.length - 1]; for (let k = 0; k < (lvl ? 3 : 1); k++) { const d = ((now * .32 + k * all / 3) % all), [a, b] = onWay(c.L, D, d), e = Math.min(1, d * 12, (all - d) * 12) * on; REC.glow(a, b, -.014, .034, c.col, e * .8); REC.glow(a, b, .001, .06, c.col, e * .25, true); } } // current in the cable while its station works
-    nActs = 0; act(-49, signs, null);
-    act(0, drawTube, null); act(0, drawRoad, null); for (const p of move) act(0, p.draw, p);
+    nActs = 0;
+    act(0, drawTube, null); act(0, drawRun, null); act(0, drawRoad, null); for (const p of move) act(0, p.draw, p);
     for (let i = 0; i < 4; i++) act(away(...GRIND[i]), GRINDERS[i], null);
     for (const w of s.men) act(away(w.a, w.b) + .004 + (Math.abs(w.b) > .95 ? zone(w.a, w.b) : 0), person, w);
     for (const c of s.belt) act(away(c.a, 0) + (c.a > .95 ? zone(c.a, 0) : 0), drawCrate, c); for (const c of s.out) act(away(0, c.b) + (c.b > .95 ? zone(0, c.b) : 0), drawParcel, c);
@@ -3212,35 +3327,35 @@ for (const [i, col] of PLINTH) { const [a, b, p, q] = SOLID[i], P0 = Math.min(p 
     for (const f of s.fans) { const [a, b] = fanAt(f.i); act(away(a, b) + zone(a, b), drawFan, f); }
     const back = zone(.965, .965) < 0; act(back ? -49 : 100 + away(.965, .965), pennants, null); act(200, arm, null);
     for (const o of cars) { const p = rail((o.i < 0 ? HALT : carOf(o.i)) + s.train.trav); o.a = p[0]; o.b = p[1]; o.da = p[2]; o.db = p[3]; act(away(o.a, o.b) + zone(o.a, o.b), drawCar, o); }
-    for (let i = 0; i < nActs; i++) { const x = acts[i], o = x.o; REC.item(); if (x.f === signs) signs(s, wall); else if (o && o.draw === x.f) x.f(s, s.on[o.id] || 0, wall); else x.f(o || s, s); }
+    for (let i = 0; i < nActs; i++) { const x = acts[i], o = x.o; REC.item(); if (o && o.draw === x.f) x.f(s, s.on[o.id] || 0, wall); else x.f(o || s, s); }
     if (s.alarm > .02) { const [a, b] = [-P.fu * .9, -P.fv * .9], t = calm ? .5 : .5 + .5 * Math.sin(now * 5); glow(a, b, .42, .3, COL.fail, s.alarm * (.5 + t * .5)); dot(X(a, b), Y(a, b, .42), thin(.022, 2.5), "#ffd2cb"); for (const [u, v] of [[a * .55, b], [a, b * .55], [a * .4, b * .4]]) glow(u, v, 0, .75, COL.fail, s.alarm * (.1 + t * .16), true); }
     REC.item(); for (const p of s.bits) { const f = 1 - p.t / p.dur, big = p.size > 2; REC.glow(p.a, p.b, p.c, .0052 * p.size * (big ? 2.4 - f : f + .7), p.col, big ? f * .3 : f); }
-    if (hallPipe.l !== lvl) { hallPipe.l = lvl; REC.into(GLASS, { wipe: true }); axes(); hallPipe(); }
-    REC.back(old); const cam1 = EYE || boardCam([0, 0, 0], .9), dark = 1 - s.night * .5, al = k < 1 ? ease(clamp(k * 1.6, 0, 1)) : 1; SCREEN.draw(cam1, [SOCKET], { tint: [.38, .4, .46], alpha: al }); SCREEN.draw(cam1, [TUBES], { tint: [.6, .6, .6], alpha: al }); SCREEN.draw(cam1, [REST], { tint: [dark, dark, dark * 1.08], alpha: al }); SCREEN.draw(cam1, [MOVES], { tint: [1 - s.night * .25, 1 - s.night * .25, 1], alpha: al }); SCREEN.draw(cam1, [GLASS], { tint: [.72, .72, .72], alpha: al }); if (k < 1) roofOff(k);
+    if (k > 0) drawSigns1(s, wall); if (hallPipe.l !== lvl) { hallPipe.l = lvl; REC.into(GLASS, { wipe: true }); axes(); hallPipe(); }
+    REC.back(old); const cam1 = EYE || boardCam([0, 0, 0], .9), dark = 1 - s.night * .5, al = k < 1 ? ease(clamp(k * 1.6, 0, 1)) : 1; SCREEN.draw(cam1, [SOCKET], { tint: [.38, .4, .46], alpha: al }); SCREEN.draw(cam1, [TUBES], { tint: [.6, .6, .6], alpha: al }); SCREEN.draw(cam1, [REST], { tint: [dark, dark, dark * 1.08], alpha: al }); SCREEN.draw(cam1, [SIGNS], { alpha: al }); SCREEN.draw(cam1, [MOVES], { tint: [1 - s.night * .25, 1 - s.night * .25, 1], alpha: al }); SCREEN.draw(cam1, [GLASS], { tint: [.72, .72, .72], alpha: al }); if (k < 1) roofOff(k);
     g = ctx; if (!EYE && k > .55) labels(s); overText();
   }
   const overText = () => { ctx.textAlign = "center"; ctx.lineJoin = "round"; for (const [x, y, a, c, b, d, f] of over) { ctx.font = font(f); ctx.lineWidth = 2.5; ctx.strokeStyle = "rgba(5,12,10,.85)"; const w = b ? a.length * f * .3 + 3 : 0; for (const [t, col, q] of [[a, c, -w], [b, d, b ? b.length * f * .3 + 3 : 0]]) if (t) { ctx.strokeText(t, x + q, y); ctx.fillStyle = col; ctx.fillText(t, x + q, y); } } };
   function roofOff(k) { const al = clamp(1.2 - k * 2, 0, 1); if (al <= 0) return; const old = REC.into(LID, { wipe: true }); REC.at(0, 0, 0, 1); crown(ease(k) * .08); REC.back(old); SCREEN.draw(boardCam([0, 0, 0], .9), [LID], { alpha: al }); } // Claude's chip opens like a lid
   const LID = newList(), GLASS = newList();
   // station names: dim, brighter with the tool or file at hand; one that would sit on another is left out. A name is a small picture while the camera rests
-  const names = new Map();
+  const names = new Map(), NAMEAT = { mcp: [-.7, .38, .14], skill: [-.68, .74, .14], plan: [-.24, -.7, .1], shell: [.6, -.6, .14] }; // lower than the machine where it would hide a screen on the wall
   function labels(s) {
-    const f = Math.round(clamp(px(.031), P.narrow ? 7.5 : 9, 15) * 2) / 2, used = [];
-    const put = (x, y, text, col, al) => {
-      const w = text.length * f * .31 + 3; if (x > -w && x < P.aw + w) x = clamp(x, w + 3, P.aw - w - 3); else return; if (y < TOP || y > H) return; for (const u of used) if (Math.abs(u[0] - x) < u[2] + w && Math.abs(u[1] - y) < f * 1.15) return; used.push([x, y, w]);
-      const key = f + col + text; let im = names.get(key); if (!im) { if (names.size > 160) names.clear(); im = document.createElement("canvas"); im.width = Math.ceil((w * 2 + 8) * DPR); im.height = Math.ceil(f * 2 * DPR); const c = im.getContext("2d"); c.setTransform(DPR, 0, 0, DPR, 0, 0); c.font = font(f); c.textAlign = "center"; c.lineJoin = "round"; c.strokeStyle = "rgba(5,12,10,.85)"; c.lineWidth = 3; c.strokeText(text, w + 4, f * 1.35); c.fillStyle = col; c.fillText(text, w + 4, f * 1.35); names.set(key, im); }
-      g.globalAlpha = al; g.drawImage(im, Math.round((x - w - 4) * DPR) / DPR, Math.round((y - f * 1.35) * DPR) / DPR, im.width / DPR, im.height / DPR); g.globalAlpha = 1;
+    const f = Math.round(clamp(px(.03), P.narrow ? 8 : 9.5, 14) * 2) / 2, used = [];
+    const put = (x, y, text, col, al, sub) => { // a name on its own small plate: a square in its colour, the name, and under it what goes on there
+      const n = Math.max(text.length, sub ? sub.length : 0), w = (n + 1.6) * f * .301 + 5, h = f * (sub ? 2.7 : 1.5); if (x > -w && x < P.aw + w) x = clamp(x, w + 3, P.aw - w - 3); else return; if (y < TOP || y > H) return; for (const u of used) if (Math.abs(u[0] - x) < u[2] + w + 3 && Math.abs(u[1] - (y - h / 2)) < (u[3] + h) / 2 + 3) return; used.push([x, y - h / 2, w, h]);
+      const key = f + col + text + "|" + (sub || "") + (al > .8); let im = names.get(key); if (!im) { if (names.size > 160) names.clear(); im = document.createElement("canvas"); im.width = Math.ceil(w * 2 * DPR); im.height = Math.ceil(h * DPR); const c = im.getContext("2d"); c.setTransform(DPR, 0, 0, DPR, 0, 0); c.fillStyle = "rgba(6,14,11,.84)"; c.fillRect(0, 0, w * 2, h); c.fillStyle = col; c.fillRect(0, 0, 2, h); c.fillRect(6, f * .42, f * .5, f * .5); c.font = font(f); c.textAlign = "left"; c.fillStyle = al > .8 ? "#eef6f2" : "#a9c0b6"; c.fillText(text, 6 + f * .85, f * 1.02); if (sub) { c.fillStyle = "#cfe0d8"; c.fillText(sub, 6 + f * .85, f * 2.2); } names.set(key, im); }
+      g.globalAlpha = al; g.drawImage(im, Math.round((x - w) * DPR) / DPR, Math.round((y - h) * DPR) / DPR, im.width / DPR, im.height / DPR); g.globalAlpha = 1;
     };
-    const at = (st, text, col, al) => put(...scr(...st.at), text, col, al), n = P.narrow ? 14 : 22, ids = Object.keys(ST);
-    if (s.wait?.length) at(ST.bell, `WAITING FOR YOU · ${oneLine(s.wait[0].label, n)}`, WAIT, 1); if (s.alarm > .3) put(...scr(0, 0, .47), `${ofLife().fails} FAILURES IN A ROW`, COL.fail, s.alarm);
+    const at = (st, text, col, al, sub) => put(...scr(...(NAMEAT[Object.keys(ST).find((k) => ST[k] === st)] || st.at)), text, col, al, sub), n = P.narrow ? 14 : 22, ids = Object.keys(ST);
+    if (s.wait?.length) at(ST.bell, "WAITING FOR YOU", WAIT, 1, oneLine(s.wait[0].label, n + 6)); if (s.alarm > .3) put(...scr(0, 0, .6), `${ofLife().fails} FAILURES IN A ROW`, COL.fail, s.alarm);
     const now1 = new Map(), wall = clock(), me = M.ext.agents?.list.get("main"); for (const c of me?.on && !me.wait ? me.open.values() : []) { const id = c.kind === "agent" ? "plan" : ST[c.kind] ? c.kind : ""; if (id) now1.set(id, `${oneLine(c.kind === "agent" ? c.now.replace("handing over: ", "") : c.name, n)} · ${ago(Math.max(0, wall - c.t0))}`); } // what Claude runs right now, and since when
     for (let pass = 0; pass < 3; pass++) for (const id of ids) { // failed first, then at work, then the rest
       const st = ST[id], on = s.on[id] || 0; if (!st.lab || (s.fail[id] ? 0 : now1.has(id) || on > .5 ? 1 : 2) !== pass) continue; let run = now1.get(id), extra = s.fail[id] ? "failed" : run ? run : on > .5 && !["in", "out", "ship", "lab"].includes(id) ? s.lab[id] : "";
       if (id === "lab" && s.test) extra = s.test.fail ? `✗ ${s.test.fail} of ${s.test.pass + s.test.fail}` : `✓ ${s.test.pass}`; if (id === "ship") { const k = s.cargo.filter((x) => !x.c.pushed).length; extra = s.train?.go ? "pushed" : k ? `${k} not pushed` : ""; } if (id === "shred" && on < .05 && !s.shred.n) continue; if (id === "out" && s.test && P.narrow) extra = "";
-      at(st, st.lab + (extra ? " · " + oneLine(extra, n + 8) : ""), s.fail[id] || (id === "lab" && s.test?.fail) ? COL.fail : st.col, .62 + on * .38);
+      const num = s.log[st.role]?.n || 0, bad = s.fail[id] || (id === "lab" && s.test?.fail); at(st, st.lab + (num ? " " + num : ""), bad ? COL.fail : st.col, bad || run || on > .5 ? 1 : .72, extra ? oneLine(extra, n + 6) : ""); // the number: its jobs in this session
     }
-    if (M.think != null && !s.alarm) put(...scr(0, 0, .5), `THINKING · ${ago(Math.max(0, clock() - M.think))}`, GLOW, 1);
-    if (s.fans.length && zone(1.01, .4) > 0) { const f = s.fans[s.fans.length - 1]; put(...scr(1.24, .38), `BACKGROUND · ${s.fans.length > 1 ? s.fans.length : oneLine(f.x.name, n)}`, COL.shell, .9); }
+    if (M.think != null && !s.alarm) put(...scr(0, 0, .6), "THINKING " + span(Math.max(0, wall - M.think)), GLOW, 1, s.mind.all > 1 ? `${span(s.mind.all + Math.max(0, wall - M.think))} this session` : "");
+    if (s.fans.length && zone(1.01, .4) > 0) { const f = s.fans[s.fans.length - 1]; put(...scr(1.24, .38), "BACKGROUND " + s.fans.length, COL.shell, .9, oneLine(f.x.name, n)); }
     if (cam.zoom > 13) { for (const w of s.men) if (!w.away && w.sx != null) put(scr(w.a, w.b)[0], scr(w.a, w.b)[1] + f * 1.3, oneLine(w.name, 20), w.col, .6); for (const f of s.fleet.values()) if (f.sx != null && f.fly) put(f.sx, f.sy - px(.05), oneLine(f.a.kind, 16), COL.agent, .8); const n = ofLife().edited?.size; if (n) at(ST.pile, `${plural(n, "edited file")}, not committed`, COL.write, .7); }
   }
 
@@ -3266,6 +3381,7 @@ for (const [i, col] of PLINTH) { const [a, b, p, q] = SOLID[i], P0 = Math.min(p 
     for (const f of s.fleet.values()) near(f, () => ({ h: `courier · ${f.a.kind}`, m: `${f.on ? "at the " + ST[f.at.at].h : f.fly ? "on the way" : "resting"} · ${plural(f.a.n, "tool call")}`, rows: f.a.rows }));
     if (s.cat) near(s.cat, () => ({ h: "the cat", m: s.cat.path ? "moving house" : s.cat.at ? `asleep by the busiest place: the ${ST[s.cat.at].h}, ${plural(s.log[s.cat.at]?.n || 0, "job")}` : "asleep, no machine is busy yet", rows: [] }));
     if (best) return { card: best, who };
+    if (!EYE && inside > .5) for (const [i, ax, side, m] of seats()) { const c4 = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => { const t = m + p * HALF3, w = side * (R - .024); return scr(ax ? t : w, ax ? w : t, MID3 + q * TALL3); }); let odd = false; for (let j = 0, k = 3; j < 4; k = j++) if (c4[j][1] > y !== c4[k][1] > y && x < (c4[k][0] - c4[j][0]) * (y - c4[j][1]) / (c4[k][1] - c4[j][1]) + c4[j][0]) odd = !odd; if (odd) { const id = ["goal", "now", "did", "think", "ctx", "turn"][i]; return { card: () => boardCard(s, id), at: scr(ax ? m : side * R, ax ? side * R : m, MID3) }; } } // one of the screens
     let at = null; bd = Math.max(34, px(.17)); for (const id in ST) { const [a, b, c] = ST[id].at, q = scr(a, b, c / 2), d = Math.hypot(x - q[0], y - q[1]); if (d < bd) { bd = d; at = id; } }
     return at ? { card: () => stationCard(s, at) } : null;
   }
@@ -3291,8 +3407,8 @@ for (const [i, col] of PLINTH) { const [a, b, p, q] = SOLID[i], P0 = Math.min(p 
   }
   // for other small rooms: KIT.on(ctx, u, v, size) points the pen at a room of that size round (u, v) on the board; after it a, b run from -1 to 1 and c is the
   // height in that room. Boxes, panels, cylinders, dots and lines draw at once; glow() and cone() wait for shine(). man() makes a worker for draw1()
-  var KIT = { scr, over, overText, upright, figure, POSES, HABITS, spring, high, beat, struck, pulled, heave, pageTurn, walkOn, turnTo, whip, hurry, atEase, CHORES, choresOf, nextChore, keepBusy, drawFunnel, on: (c, u, v, size, z) => { g = c; axes(u, v, size, z); }, X, Y, px, thin, ink, mix, tone, font, bx, block, vq, fq, cyl, dot, seg, line, folder, crateAt, glow, cone, shine, man, draw1, drawDrone, drawCat };
-  MODS.push({ id: "factory", state, event, interior, pick, ground: (dt, wall) => { if (inside <= 0) step(dt, wall); }, panel: { id: "crew", title: "crew", render }, _: { ST, CREW, SOLID, CATS, POSTS: [PAD], free: (a, b) => Math.abs(a) < R && Math.abs(b) < R && !wallMap[cellOf(a, b)], NEARCORE, atSlot, way, rail, LAP, crewRows, shiftRows, perch, stationCard, LAMPS, F } });
+  var KIT = { scr, over, overText, upright, figure, POSES, HABITS, spring, high, beat, struck, pulled, heave, pageTurn, walkOn, turnTo, whip, hurry, flee, roundOf, startle, atEase, CHORES, choresOf, nextChore, keepBusy, drawFunnel, on: (c, u, v, size, z) => { g = c; axes(u, v, size, z); }, X, Y, px, thin, ink, mix, tone, font, bx, block, vq, fq, cyl, dot, seg, line, folder, crateAt, glow, cone, shine, man, draw1, drawDrone, drawCat };
+  MODS.push({ id: "factory", state, event, interior, pick, ground: (dt, wall) => { if (inside <= 0) step(dt, wall); }, panel: { id: "crew", title: "crew", render }, _: { boards, boardCard, marbleAt, span, goalText, mindNow, seats, ST, CREW, SOLID, CATS, POSTS: [PAD], free: isFree, NEARCORE, atSlot, way, rail, LAP, crewRows, shiftRows, perch, stationCard, LAMPS, F } });
 }
 
 // ---------- slot: agents
@@ -3467,14 +3583,16 @@ function drawChipOf(dt, wall) { // `this`: a subagent's chip
   const [x, y] = proj(s.u, s.v, SUBH - .004), f = clamp(P.sx * .036, 8, 20); ctx.font = "bold " + font(f); ctx.textAlign = "center"; ctx.fillStyle = k > .45 ? "#04120a" : rgba(lite(COL.agent), .9); ctx.fillText(s.no ?? "", x, y + f * .36);
   if (s === picked) { ctx.strokeStyle = INK; ctx.lineWidth = 1.5; const r = .052; ctx.beginPath(); trace(ctx, [[-r, -r], [r, -r], [r, r], [-r, r]].map(([p, o]) => proj(s.u + p, s.v + o)), true); ctx.stroke(); }
 }
+let focusId = null; // the one agent you follow: the others step back on the board, on the map and in the lanes until you tap it again
+const focused = () => (focusId && M.ext.agents.list.has(focusId) ? focusId : (focusId = null)), setFocus = (id) => { focusId = focusId === id ? null : id; }, back1 = (id) => { const f = focused(); return f && f !== id ? .14 : 1; };
 function drawWork(wall) { // from each agent to what it works on, for as long as the call runs (a quick one lingers for a moment)
   const S = M.ext.agents, thin = [...S.list.values()].filter(live1).length > 9 ? .6 : 1; ctx.lineJoin = "round"; ctx.globalCompositeOperation = "source-over";
   for (const a of S.list.values()) {
-    if (a.id === "main" || !live1(a) || !M.subs.has(a.id)) continue; const path = (pts, w, A) => { ctx.beginPath(); trace(ctx, poly(pts)); w *= thin; ctx.lineWidth = w * 4; ctx.strokeStyle = rgba(COL.agent, A * .16); ctx.stroke(); ctx.lineWidth = w; ctx.strokeStyle = rgba(COL.agent, A); ctx.stroke(); };
-    const end = (pts, A) => { const [u, v] = pts[pts.length - 1], r = CELL * .6; ctx.beginPath(); trace(ctx, [[-r, -r], [r, -r], [r, r], [-r, r]].map(([p, o]) => proj(u + p, v + o)), true); ctx.lineWidth = 1.5; ctx.strokeStyle = rgba(COL.agent, A); ctx.stroke(); };
+    if (a.id === "main" || !live1(a) || !M.subs.has(a.id)) continue; const far = back1(a.id), path = (pts, w, A) => { A *= far; ctx.beginPath(); trace(ctx, poly(pts)); w *= thin; ctx.lineWidth = w * 4; ctx.strokeStyle = rgba(COL.agent, A * .16); ctx.stroke(); ctx.lineWidth = w; ctx.strokeStyle = rgba(COL.agent, A); ctx.stroke(); };
+    const end = (pts, A) => { const [u, v] = pts[pts.length - 1], r = CELL * .6; ctx.beginPath(); trace(ctx, [[-r, -r], [r, -r], [r, r], [-r, r]].map(([p, o]) => proj(u + p, v + o)), true); ctx.lineWidth = 1.5; ctx.strokeStyle = rgba(COL.agent, A * far); ctx.stroke(); };
     if (a.wait) { const s = M.subs.get(a.id); ctx.setLineDash([3, 5]); path(tubeWay(s, "you"), 1.6, .9); ctx.setLineDash([]); continue; }
     const open = [...a.open.values()].slice(-3), quick = a.was && !open.length ? 1 - (wall - a.was.t1) / HOLD : 0; if (quick > 0) for (const p of a.was.lines) path(p, 1.4, .8 * quick);
-    for (const c of open) for (const p of c.lines) { path(p, 1.8, .9); end(p, .95); if (!calm) { ctx.setLineDash([3, 22]); ctx.lineDashOffset = -now * 34; ctx.lineWidth = 2.6 * thin; ctx.strokeStyle = rgba("#ffffff", .85); ctx.beginPath(); trace(ctx, poly(p)); ctx.stroke(); ctx.setLineDash([]); } }
+    for (const c of open) for (const p of c.lines) { path(p, 1.8, .9); end(p, .95); if (!calm && far === 1) { ctx.setLineDash([3, 22]); ctx.lineDashOffset = -now * 34; ctx.lineWidth = 2.6 * thin; ctx.strokeStyle = rgba("#ffffff", .85); ctx.beginPath(); trace(ctx, poly(p)); ctx.stroke(); ctx.setLineDash([]); } }
   }
 }
 
@@ -3520,10 +3638,10 @@ function drawSigns(wall) {
   if (stood.size > 300) stood.clear(); ctx.textAlign = "left"; ctx.globalAlpha = A; ctx.globalCompositeOperation = "source-over";
   for (const t of list) { // gliding to a new place must not cross another sign: then all of them stand where they belong at once
     if (t.off) continue; if (clash) { t.sx = t.dx; t.sy = t.dy; } stood.set(t.id, { dx: t.dx, dy: t.dy, sx: t.sx, sy: t.sy, cost: t.cost, m: M.sid }); const x = Math.round(t.x + t.sx - t.w / 2), y = Math.round(t.y + t.sy - t.h / 2);
-    boxes.push({ r: [x, y, t.w, t.h], a: t.a }); taken.push([x, y, t.w, t.h]); const a = t.dim ? .55 : 1, ex = clamp(t.x, x, x + t.w), ey = clamp(t.y, y, y + t.h);
+    boxes.push({ r: [x, y, t.w, t.h], a: t.a }); taken.push([x, y, t.w, t.h]); const a = (t.dim ? .55 : 1) * back1(t.id), ex = clamp(t.x, x, x + t.w), ey = clamp(t.y, y, y + t.h);
     ctx.strokeStyle = rgba(COL.agent, .75 * a); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(t.x, t.y); ctx.lineTo(ex, ey); ctx.stroke();
   }
-  for (const b of boxes) { const t = list.find((t) => t.a === b.a), [x, y, w, h] = b.r, a = t.dim ? .55 : 1, c = 6; ctx.beginPath(); trace(ctx, [[x + c, y], [x + w, y], [x + w, y + h - c], [x + w - c, y + h], [x, y + h], [x, y + c]], true); ctx.fillStyle = t.full ? COL.agent : rgba("#080c0b", .9); ctx.fill(); ctx.lineWidth = M.subs.get(t.id) === picked && picked ? 2 : 1; ctx.strokeStyle = rgba(COL.agent, .8 * a); ctx.stroke(); // waiting or stuck: filled, so that it stands out without a colour of its own
+  for (const b of boxes) { const t = list.find((t) => t.a === b.a); ctx.globalAlpha = A * (back1(t.id) < 1 ? .25 : 1); const [x, y, w, h] = b.r, a = t.dim ? .55 : 1, c = 6; ctx.beginPath(); trace(ctx, [[x + c, y], [x + w, y], [x + w, y + h - c], [x + w - c, y + h], [x, y + h], [x, y + c]], true); ctx.fillStyle = t.full ? COL.agent : rgba("#080c0b", .9); ctx.fill(); ctx.lineWidth = M.subs.get(t.id) === picked && picked ? 2 : 1; ctx.strokeStyle = rgba(COL.agent, .8 * a); ctx.stroke(); // waiting or stuck: filled, so that it stands out without a colour of its own
     ctx.font = font(f); t.rows.forEach(([text, k], i) => { ctx.fillStyle = t.full ? "#04120a" : rgba(lite(COL.agent), k * a); ctx.fillText(text, x + 7, y + 3 + lh * (i + 1) - 3.5, w - 10); }); }
   ctx.globalAlpha = 1;
 }
@@ -3546,7 +3664,7 @@ function keepCard(wall) { // an open card's numbers go on; and the way into the 
 const views = new WeakMap(), set = (n, t) => { if (n.said !== t) { n.said = t; n.textContent = t; } }, cls = (n, c) => { if (n.cl !== c) { n.cl = c; n.className = c; } };
 function treeOf(S) { // working ones first, the finished newest first; a child whose parent is unknown stands under Claude
   const kids = new Map(), out = [], seen = new Set(); for (const a of S.list.values()) if (a.id !== "main") { const p = S.list.has(a.by) && a.by !== a.id ? a.by : "main"; if (!kids.has(p)) kids.set(p, []); kids.get(p).push(a); }
-  const walk = (id, d) => { if (seen.has(id)) return; seen.add(id); const a = S.list.get(id); if (a) out.push([a, d]); for (const k of (kids.get(id) || []).sort((a, b) => live1(b) - live1(a) || (live1(a) ? a.no - b.no : b.no - a.no))) walk(k.id, d + 1); }; walk("main", 0); return out.slice(0, 80);
+  const walk = (id, d) => { if (seen.has(id)) return; seen.add(id); const a = S.list.get(id); if (a) out.push([a, d]); for (const k of (kids.get(id) || []).sort((a, b) => live1(b) - live1(a) || (live1(a) ? a.no - b.no : b.no - a.no))) walk(k.id, d + 1); }; walk("main", 0); return out;
 }
 function barOf(a, wall) { // its time so far in 48 parts, each in the colour of the work that filled most of it
   const N = 48, t0 = a.at, span = Math.max(1, (a.end ?? wall) - t0), cells = Array.from({ length: N }, () => ({})); let any = false;
@@ -3555,30 +3673,49 @@ function barOf(a, wall) { // its time so far in 48 parts, each in the colour of 
   while (i < N) { let j = i; while (j < N && col[j] === col[i]) j++; stops.push(`${col[i]} ${(i / N * 100).toFixed(1)}% ${(j / N * 100).toFixed(1)}%`); i = j; } return `linear-gradient(90deg, ${stops.join(", ")})`;
 }
 function newRow() { const el = (t, c) => { const n = document.createElement(t); n.className = n.cl = c; return n; }, b = el("button", "agrow"), r = { b, head: el("span", "agh"), now: el("span", "agn"), why: el("span", "agw"), task: el("span", "agt"), bar: el("span", "agbar"), kinds: el("span", "agk"), num: el("span", "agt"), acts: el("span", "aga"), ks: "" }; b.append(r.head, r.task, r.now, r.why, r.bar, r.kinds, r.num, r.acts); return r; }
+const GROUPS = [["ask", "NEEDS YOU"], ["stuck", "LOOKS STUCK"], ["run", "WORKING"], ["lost", "NO NEWS"], ["done", "FINISHED"]], groupOf = (a, bad, wall) => (a.id === "main" ? "main" : live1(a) ? (a.wait ? "ask" : bad.has(a.id) && !clashes(bad.get(a.id)) ? "stuck" : wall - a.last > STUCK.gone ? "lost" : "run") : "done");
+// the lanes: who worked when, on one clock. A lane an agent, under the one that started it, with its calls as blocks in the colour of their room; a thin line leads from the parent to where a child begins
+function lanesOf(S, wall) { // -> {t0, t1, rows: [{a, depth, x0, x1, blocks: [[x0, x1, kind]]}]}, x from 0 to 1. The clock covers those that work now, else the last ones that worked
+  const subs = [...S.list.values()].filter((a) => a.no), run = subs.filter((a) => live1(a) && wall - a.last <= STUCK.gone); let t0 = Math.min(...run.map((a) => a.at)), t1 = wall;
+  if (!run.length) { const L = subs.filter((a) => a.end != null).sort((a, b) => b.end - a.end); if (!L.length) return null; t1 = L[0].end; t0 = L[0].at; for (const a of L) if (a.end > t0 - 60) t0 = Math.min(t0, a.at); }
+  const W = Math.max(5, t1 - t0), at = (t) => clamp((t - t0) / W, 0, 1), rows = treeOf(S).filter(([a]) => a.id !== "main" && (a.end ?? wall) >= t0 && a.at <= t1).map(([a, d]) => ({ a, depth: d - 1, x0: at(a.at), x1: at(a.end ?? wall), blocks: a.spans.map(([x, y, k]) => [at(x), at(y ?? a.end ?? wall), k]).filter(([x, y]) => y > 0 || x > 0) })); return { t0, t1, rows };
+}
+const LANE = 22;
+function drawLanes(v, S, wall) {
+  const L = lanesOf(S, wall), c = v.cv, w = Math.max(200, Math.floor(v.lanes.clientWidth || 0)), h = L ? L.rows.length * LANE + 20 : 0; v.L = L; v.lanes.hidden = !L; if (!L || !c.getContext || !v.lanes.clientWidth) return; const q = Math.min(3, devicePixelRatio || 1); if (c.width !== Math.round(w * q) || c.height !== Math.round(h * q)) { c.width = Math.round(w * q); c.height = Math.round(h * q); c.style.width = w + "px"; c.style.height = h + "px"; }
+  const g = c.getContext("2d"), X0 = 58, X = (x) => X0 + x * (w - X0 - 4), f = focused(), row = new Map(L.rows.map((r, i) => [r.a.id, i])); g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, w, h); g.font = font(11); g.textBaseline = "middle"; const sec = Math.max(5, L.t1 - L.t0), step = [1, 2, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 7200, 21600, 86400].find((x) => sec / x <= 4.5) || 86400;
+  g.textAlign = "center"; for (let t = 0; t <= sec; t += step) { const x = X(t / sec); g.fillStyle = "rgba(174,198,187,.13)"; g.fillRect(Math.round(x), 0, 1, h - 16); if (x < w - 16) { g.fillStyle = "#8fa69c"; g.textAlign = t ? "center" : "left"; g.fillText(t ? secsOf(t) : "0s", x, h - 7); } }
+  L.rows.forEach((r, i) => { const y = i * LANE + LANE / 2, on = live1(r.a), a = f && f !== r.a.id ? .25 : 1, up = row.get(r.a.by), st = r.a.wait ? "wait" : r.a.how === "failed" ? "failed" : ""; g.globalAlpha = a; if (f === r.a.id) { g.fillStyle = "rgba(255,255,255,.08)"; g.fillRect(0, y - LANE / 2, w, LANE); }
+    g.textAlign = "left"; g.fillStyle = on ? "#ecf0ee" : "#9db0a7"; g.fillText("#" + r.a.no, 4 + Math.min(r.depth, 3) * 7, y); g.textAlign = "right"; g.fillText(r.a.wait ? "?" : on ? "▸" : r.a.how === "done" ? "✓" : r.a.how === "failed" ? "✕" : "■", X0 - 6, y);
+    if (up != null) { g.strokeStyle = "rgba(174,198,187,.5)"; g.lineWidth = 1; g.beginPath(); g.moveTo(X(r.x0) + .5, up * LANE + LANE / 2 + 4); g.lineTo(X(r.x0) + .5, y - 5); g.stroke(); }
+    const x0 = X(r.x0), x1 = Math.max(x0 + 2, X(r.x1)); g.fillStyle = "#24312c"; g.fillRect(x0, y - 5, x1 - x0, 10); for (const [p, e, k] of r.blocks) { const u = X(p), d = Math.max(1.5, X(e) - u - 1); g.fillStyle = KINDS[k][1]; g.fillRect(u, y - 5, d, 10); } if (st) { g.fillStyle = st === "wait" ? "#ffd071" : COL.fail; g.fillRect(x1 - 3, y - 8, 3, 16); } if (on) { g.fillStyle = "#ffffff"; g.fillRect(x1 - 1, y - 6, 2, 12); } g.globalAlpha = 1; });
+}
 function render(el, wall) {
   const S = M.ext.agents; let v = views.get(el);
-  if (!v) { v = { sum: document.createElement("p"), box: document.createElement("div"), rows: new Map(), order: "" }; v.sum.className = "agsum"; el.append(v.sum, v.box); views.set(el, v); v.box.addEventListener("click", (ev) => { const b = ev.target.closest?.(".agrow"); if (b) visit(b.dataset.id); }); }
-  if (v.sid !== M.sid) { v.sid = M.sid; v.box.textContent = ""; v.rows.clear(); v.order = ""; }
-  const bad = guesses(wall), list = treeOf(S), subs = [...S.list.values()].filter((a) => a.no), lost = (a) => live1(a) && !a.wait && wall - a.last > STUCK.gone, n = subs.filter((a) => live1(a) && !lost(a)).length, gone = subs.filter(lost).length, w = subs.filter((a) => live1(a) && a.wait).length, stuckN = subs.filter((a) => bad.has(a.id) && !clashes(bad.get(a.id))).length;
-  set(v.sum, subs.length ? [n + " working", w ? w + (w === 1 ? " waits" : " wait") + " for you" : "", stuckN ? stuckN + (stuckN === 1 ? " looks" : " look") + " stuck" : "", gone ? gone + " without news" : "", subs.length - n - gone + " finished"].filter(Boolean).join(" · ") : "No subagents in this session yet.");
-  const ids = list.map(([a]) => a.id), order = ids.join(); for (const [id, r] of v.rows) if (!ids.includes(id)) { r.b.remove(); v.rows.delete(id); }
-  for (const [a, depth] of list) {
+  if (!v) { v = { sum: document.createElement("p"), box: document.createElement("div"), lanes: document.createElement("div"), cv: document.createElement("canvas"), rows: new Map(), heads: new Map(), order: "" }; v.sum.className = "agsum"; v.lanes.className = "aglanes"; v.lanes.append(v.cv); el.append(v.sum, v.lanes, v.box); v.box.className = "agbox"; views.set(el, v); v.box.addEventListener("click", (ev) => { const b = ev.target.closest?.(".agrow"); if (b) { const id = b.dataset.id; if (id === "main") focusId = null; else setFocus(id); if (id === "main" || focusId) visit(id); render(el, clock()); } });
+    v.cv.addEventListener?.("click", (ev) => { const r = v.L?.rows[Math.floor(ev.offsetY / LANE)]; if (r) { setFocus(r.a.id); if (focusId) visit(r.a.id); render(el, clock()); } }); }
+  if (v.sid !== M.sid) { v.sid = M.sid; v.box.textContent = ""; v.rows.clear(); v.heads.clear(); v.order = ""; }
+  const bad = guesses(wall), tree = treeOf(S), subs = [...S.list.values()].filter((a) => a.no), by = new Map(); for (const [a] of tree) { const k = groupOf(a, bad, wall); (by.get(k) || by.set(k, []).get(k)).push(a); } const num = (k) => by.get(k)?.length || 0, w = num("ask"), stuckN = num("stuck"), f = focused();
+  set(v.sum, subs.length ? [num("run") + w + stuckN + " working", w ? w + (w === 1 ? " waits" : " wait") + " for you" : "", stuckN ? stuckN + (stuckN === 1 ? " looks" : " look") + " stuck" : "", num("lost") ? num("lost") + " without news" : "", num("done") + " finished"].filter(Boolean).join(" · ") + (f ? ` · following ${nameOf(S, f)}, tap it again for all` : " · tap one to follow it") : "No subagents in this session yet.");
+  drawLanes(v, S, wall); const list = [...(by.get("main") || []), ...GROUPS.flatMap(([k]) => by.get(k) || [])], ids = list.map((a) => a.id), seen = new Set(ids), order = GROUPS.map(([k]) => (by.get(k) || []).map((a) => a.id).join()).join("|"); for (const [id, r] of v.rows) if (!seen.has(id)) { r.b.remove(); v.rows.delete(id); }
+  for (const a of list) {
     let r = v.rows.get(a.id); if (!r) { r = newRow(); r.b.dataset.id = a.id; v.rows.set(a.id, r); v.order = ""; } const d = doing(S, a, wall), why = bad.get(a.id), run = live1(a);
-    cls(r.b, "agrow" + (run ? "" : " off") + (why || d.st === "wait" ? " hot" : "")); const dp = String(Math.min(depth, 4)); if (r.dp !== dp) { r.dp = dp; r.b.style.marginLeft = Math.max(0, dp - 1) * 14 + "px"; }
+    cls(r.b, "agrow" + (run ? "" : " off") + (why || d.st === "wait" ? " hot" : "") + (f === a.id ? " pick" : ""));
     set(r.head, a.no ? `#${a.no} ${a.kind}${a.by && a.by !== "main" ? " · started by " + nameOf(S, a.by) : ""}` : "Claude"); set(r.task, a.no ? taskOf(a) : ""); set(r.now, `${d.mark} ${line(d)}`); set(r.why, why ? `! ${oddly(why)}: ${why}` : "");
     const bar = barOf(a, wall); if (r.bg !== bar) { r.bg = bar; r.bar.style.backgroundImage = bar; }
     const ks = Object.entries(a.kinds).sort((x, y) => y[1] - x[1]), key = ks.join(); if (r.ks !== key) { r.ks = key; r.kinds.innerHTML = ks.map(([k, n]) => `<em><i style="background:${KINDS[k][1]}"></i>${KINDS[k][0]} ${n}</em>`).join(" "); }
     set(r.num, countsOf(a)); set(r.acts, a.acts.slice(-3).reverse().map(([t, x]) => `${hhmm(t)} ${x}`).join("\n"));
   }
-  if (v.order !== order) { v.order = order; for (const id of ids) v.box.append(v.rows.get(id).b); }
+  if (v.order !== order) { v.order = order; for (const [k, name] of GROUPS) { if (k === "run") for (const a of by.get("main") || []) v.box.append(v.rows.get(a.id).b); /* whoever needs you stands above everything */ const L = by.get(k); let h = v.heads.get(k); if (!L) { if (h) { h.remove(); v.heads.delete(k); } continue; } if (!h) { h = document.createElement("h4"); h.className = "aggroup"; v.heads.set(k, h); } set(h, `${name} · ${L.length}`); v.box.append(h); for (const a of L) v.box.append(v.rows.get(a.id).b); } }
 }
 function visit(id) { const s = id === "main" ? CHIP : M.subs.get(id); if (s) goTo(s); else card({ id, card: cardOf }, P.bx - 110, P.by); }
 function tap(x, y) { // a sign counts as its chip; on a phone the small ones reach a little further than they look
   let best = null, bd = 1e9; for (const { r, a } of boxes) { const px = 4, py = Math.max(4, (38 - r[3]) / 2); if (x < r[0] - px || x > r[0] + r[2] + px || y < r[1] - py || y > r[1] + r[3] + py) continue; const d = Math.abs(y - r[1] - r[3] / 2); if (d < bd) { bd = d; best = a; } } return best && (best.id === "main" ? CHIP : M.subs.get(best.id));
 }
 
-// ---------- the live hexagon: who does what, where and for how long, in every view. Claude in the middle, a corner for each subagent in the order they started (as the hexagon of the prism), the rooms around them
-// in the direction they lie; whoever makes a call has a line to its room for as long as the call runs. Beside it the same in words, one line each. It reads only what the events say
+// ---------- the box in the corner, in every view: a map of the whole chip that shows where things are headed, what Claude is after, and who does what, where and for how long.
+// The map is the board from above, turned as you turned it: the rooms where they stand, the ring and the tubes, Claude in the middle, the subagents by their numbers. A call that runs is a dashed line that moves
+// towards its room; a ball or a truck under way is a dot with a tail, and the place it goes to is ringed. It reads only what the events say
 const WORKS = { read: "files", write: "files", shell: "shell", search: "search", web: "web", mcp: "mcp", skill: "skill" }, inkFor = (r) => (r.st === "wait" ? "#ffd071" : r.st === "failed" || r.st === "stuck" || r.fail ? COL.fail : COL[r.kind] || (r.st === "think" ? GLOW : r.id === "main" ? "#9fdfca" : COL.agent));
 function whoDoes(S, wall) { // Claude, then who waits for you, who runs, and who finished just now
   const bad = guesses(wall), one = (a) => { const d = doing(S, a, wall), L = [...a.open.values()], c = L[L.length - 1] || (d.st === "hold" ? a.was : null), st = bad.has(a.id) && d.st !== "wait" ? "stuck" : d.st; return { id: a.id, no: a.no, who: a.no ? "#" + a.no : "Claude", st, mark: st === "stuck" ? "!" : d.mark, text: (st === "stuck" ? oddly(bad.get(a.id)) + ": " : "") + d.text + (d.more ? " to " + d.more : ""), t: d.t, kind: c?.kind || "", name: c?.name || "", fail: d.st === "hold" && !!a.was.fail, room: d.st === "wait" ? "you" : WORKS[c?.kind] || "", n: L.length, to: L.filter((c) => c.kind === "agent").map((c) => [...S.list.values()].find((x) => x.sp === c.id)?.no).filter(Boolean) }; };
@@ -3588,22 +3725,42 @@ function whoDoes(S, wall) { // Claude, then who waits for you, who runs, and who
   return [top, ...all.filter((a) => a.id !== "main" && live1(a)).map(one).sort((a, b) => (b.st === "wait") - (a.st === "wait") || (a.st === "lost") - (b.st === "lost") || a.no - b.no), ...all.filter((a) => a.id !== "main" && a.end != null && wall - a.end < 6).sort((a, b) => b.end - a.end).map(one)];
 }
 let live6 = null; // the elements, made once
-function hexagon(rows, here) {
-  const c = live6.cv, q = Math.min(3, devicePixelRatio || 1), R = P.narrow ? 66 : 104; if (c.width !== R * q) { c.width = c.height = R * q; c.style.width = c.style.height = R + "px"; } const g = c.getContext("2d"), m = R / 2, r1 = R * .265, r2 = R * .435; g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, R, R); g.lineJoin = g.lineCap = "round";
-  const men = rows.filter((r) => r.no).sort((a, b) => a.no - b.no), n = Math.max(6, men.length), at = (i) => { const t = -1.5708 + i * 6.28319 / n; return [m + Math.cos(t) * r1, m + Math.sin(t) * r1]; }, o = proj(0, 0, 0), spot = {}; for (const id in DEPOT) { const p = proj(DEPOT[id].u, DEPOT[id].v, 0), t = Math.atan2(p[1] - o[1], p[0] - o[0]); spot[id] = [m + Math.cos(t) * r2, m + Math.sin(t) * r2]; }
-  const seat = new Map(men.map((r, i) => [r.no, at(i)])); seat.set(0, [m, m]); const path = (L, col, w, dash) => { g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash || []); g.lineDashOffset = calm ? 0 : -now * 16; g.beginPath(); L.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p))); g.stroke(); g.setLineDash([]); }, disc = (p, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill(); };
-  path([...Array(n + 1).keys()].map(at), rgba(COL.agent, men.length ? .5 : .22), 1); for (const r of men) if (r.st !== "done" && r.st !== "cut") path([[m, m], seat.get(r.no)], rgba(COL.agent, .22), 1);
-  for (const r of rows) { const a = seat.get(r.no), col = inkFor(r); if (!a) continue; if (r.room) { path([a, spot[r.room]], rgba(col, .3), 4); path([a, spot[r.room]], col, 1.5, [3, 4]); } for (const k of r.to) if (seat.get(k)) path([[...a], seat.get(k)], COL.agent, 1.6, [3, 4]); }
-  const busy = new Map(rows.filter((r) => r.room).map((r) => [r.room, inkFor(r)])), HUE = { files: COL.read, you: COL.you, coins: "#ffd24a" }; for (const id in spot) { const col = busy.get(id); disc(spot[id], col ? 4 : 2.6, col || rgba(HUE[id] || COL[id], .5)); if (id === here) { g.strokeStyle = INK; g.lineWidth = 1.2; g.beginPath(); g.arc(...spot[id], 6.2, 0, 7); g.stroke(); } }
-  const f = P.narrow ? 9 : 10.5; g.textAlign = "center"; g.font = "bold " + font(f); for (let i = 0; i < n; i++) { const r = men[i], p = at(i); if (!r) { disc(p, 1.8, rgba(COL.agent, .3)); continue; } const over = r.st === "done" || r.st === "cut", mine = here === "agent:" + r.id, s = n > 18 ? 2.6 : n > 9 ? 5 : P.narrow ? 6.2 : 7.6; disc(p, s, over ? "#2d4a3a" : r.st === "wait" || r.st === "stuck" || r.st === "failed" ? inkFor(r) : COL.agent); if (mine) { g.strokeStyle = INK; g.lineWidth = 1.5; g.stroke(); } if (n <= 9) { g.fillStyle = over ? "#b9e8c6" : "#04120a"; g.fillText(r.no, p[0], p[1] + f * .36); } }
-  const k = rows[0], on = k.st !== "rest", s = (P.narrow ? 6 : 8) + (k.st === "think" && !calm ? Math.sin(now * 3) * 1 : 0); g.fillStyle = rgba(inkFor(k), on ? .25 : .08); g.beginPath(); g.arc(m, m, s + 4, 0, 7); g.fill(); g.fillStyle = on ? inkFor(k) : "#344a43"; g.beginPath(); g.roundRect ? g.roundRect(m - s, m - s, s * 2, s * 2, 2.5) : g.rect(m - s, m - s, s * 2, s * 2); g.fill(); if (here === "hall") { g.strokeStyle = INK; g.lineWidth = 1.5; g.stroke(); }
+const HUES = { files: COL.read, you: COL.you, coins: "#ffd24a" }, hueOf = (id) => HUES[id] || COL[id] || GLOW, NAMED = { mcp: "connect", you: "you", coins: "coins" };
+function mapAt(w, h) { const m = Math.min(w / 2 / 1.02, h / 2 / .7), k = Math.SQRT1_2; return (u, v) => [w / 2 + m * (u * (P.c - P.s) - v * (P.c + P.s)) * k, h / 2 + m * .66 * (u * (P.c + P.s) + v * (P.c - P.s)) * k]; } // the board on the map: the same turn, seen a little from the side
+function headed(rows) { // everything on its way: [{id: who, path, col, to: room, run: a call that runs, k: how far a ball is}]
+  const out = [], S = M.ext.agents, seat = (r) => (r.no ? M.subs.get(r.id) : "claude"); for (const r of rows) { const a = S.list.get(r.id), from = seat(r); if (!a || !from) continue; if (r.room === "you" && r.st === "wait") out.push({ id: r.id, path: tubeWay(from, "you"), col: "#ffd071", to: "you", run: true }); for (const c of a.open.values()) if (WORKS[c.kind]) out.push({ id: r.id, path: tubeWay(from, WORKS[c.kind]), col: COL[c.kind], to: WORKS[c.kind], run: true }); }
+  const end = (p) => { const [u, v] = p[p.length - 1]; let to = "", d = .2; for (const id in DEPOT) { const e = Math.hypot(DEPOT[id].u - u, DEPOT[id].v - v); if (e < d) { d = e; to = id; } } return to || (Math.hypot(u, v) < .3 ? "claude" : ""); };
+  for (const b of balls) { const k = (now - b.t0) / b.dur; if (k > 0 && k < 1) out.push({ path: b.path, L: b.L, col: b.col, to: end(b.path), k: glide(k) }); } for (const t of trucks) { const k = (now - t.t0) / t.dur; if (k > 0 && k < 1) out.push({ path: t.path, L: t.L, col: t.col, to: end(t.path), k: glide(k), truck: true }); }
+  return out;
+}
+function chipMap(rows, here) {
+  const c = live6.cv, q = Math.min(3, devicePixelRatio || 1), w = P.narrow ? 116 : 196, h = P.narrow ? 82 : 136; if (c.width !== w * q) { c.width = w * q; c.height = h * q; c.style.width = w + "px"; c.style.height = h + "px"; } const g = c.getContext("2d"), at = mapAt(w, h), F = focused(), big = !P.narrow; live6.at2 = at; g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, w, h); g.lineJoin = g.lineCap = "round";
+  const path = (L, col, lw, dash) => { g.strokeStyle = col; g.lineWidth = lw; g.setLineDash(dash || []); g.lineDashOffset = calm ? 0 : -now * 18; g.beginPath(); L.forEach(([u, v], i) => { const p = at(u, v); i ? g.lineTo(...p) : g.moveTo(...p); }); g.stroke(); g.setLineDash([]); }, dot = (p, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill(); };
+  g.beginPath(); [[-.97, -.97], [.97, -.97], [.97, .97], [-.97, .97]].forEach(([u, v], i) => { const p = at(u, v); i ? g.lineTo(...p) : g.moveTo(...p); }); g.closePath(); g.fillStyle = "rgba(24,46,38,.55)"; g.fill(); g.strokeStyle = "rgba(150,200,182,.3)"; g.lineWidth = 1; g.stroke();
+  for (const id in DEPOT) path(DEPOT[id].tube, "rgba(150,200,182,.24)", 1.6); path(ringArc(0, 6.283 - 1e-3).concat([[LOOP, 0]]), "rgba(150,200,182,.3)", 1.6);
+  if (!here && cam.zoom > 1.2 && !EYE) { const [a, b, e, d] = P.m, D = a * d - b * e, un = (x, y) => [((x - P.cx) * d - (y - P.cy) * e) / D, ((y - P.cy) * a - (x - P.cx) * b) / D]; g.beginPath(); [[0, TOP], [P.aw, TOP], [P.aw, H - BOT], [0, H - BOT]].forEach(([x, y], i) => { const p = at(...un(x, y)); i ? g.lineTo(...p) : g.moveTo(...p); }); g.closePath(); g.strokeStyle = "rgba(236,240,238,.55)"; g.lineWidth = 1; g.stroke(); } // what the window shows of it
+  const go = headed(rows), goal = new Map(); for (const o of go) { const A = F && o.run && o.id !== F ? .14 : 1; if (o.to && A === 1) goal.set(o.to, o.col); if (o.run) { path(o.path, rgba(o.col, .3 * A), 3.4); path(o.path, rgba(o.col, A), 1.5, [3, 4]); } }
+  const men = rows.filter((r) => r.no && M.subs.has(r.id)).sort((a, b) => a.no - b.no); for (const r of rows) for (const k of r.to || []) { const m = men.find((x) => x.no === k), s = m && M.subs.get(m.id), f = r.no ? M.subs.get(r.id) : { u: 0, v: 0 }; if (s && f) path([[f.u, f.v], [s.u, s.v]], rgba(COL.agent, F && F !== m.id && F !== r.id ? .14 : .8), 1.4, [2, 3]); }
+  const want = [], put = Object.values(DEPOT).map((d) => { const p = at(d.u, d.v); return [p[0] - 5, p[1] - 5, 10, 10]; }); g.font = font(11); g.textBaseline = "middle"; for (const id in DEPOT) { const p = at(DEPOT[id].u, DEPOT[id].v), col = goal.get(id), lit = !!col || here === id, s = lit ? 4 : 3; g.fillStyle = lit ? col || hueOf(id) : rgba(hueOf(id), .6); g.fillRect(p[0] - s, p[1] - s, s * 2, s * 2); if (col) { const t = calm ? .4 : (now * 1.1 + DEPOT[id].u) % 1; g.strokeStyle = rgba(col, 1 - t); g.lineWidth = 1.4; g.beginPath(); g.arc(...p, 5 + t * 7, 0, 7); g.stroke(); } if (here === id) { g.strokeStyle = INK; g.lineWidth = 1.4; g.strokeRect(p[0] - 6.5, p[1] - 6.5, 13, 13); }
+    if (big || col || here === id) want.push([lit ? 0 : 1, p, NAMED[id] || id, lit]); }
+  want.sort((x, y) => x[0] - y[0]); for (const [, p, name, lit] of want) { const tw = name.length * 6.7 + 2, side = p[0] > w * .56 ? [-9 - tw, 9] : [9, -9 - tw], hit = (r) => put.reduce((n, o) => n + (r[0] < o[0] + o[2] && o[0] < r[0] + r[2] && r[1] < o[1] + o[3] && o[1] < r[1] + r[3] ? 1 : 0), 0); let best = null, bn = 9; for (const [dx, dy] of [[side[0], 0], [side[1], 0], [-tw / 2, 12], [-tw / 2, -12]]) { const r = [clamp(p[0] + dx, 1, w - tw - 1), clamp(p[1] + dy, 7, h - 7) - 6, tw, 12], n = hit(r); if (n < bn) { bn = n; best = r; } } put.push(best); g.textAlign = "left"; g.lineWidth = 3; g.strokeStyle = "rgba(8,14,12,.85)"; g.strokeText(name, best[0], best[1] + 6); g.fillStyle = lit ? "#ffffff" : "#8fa69c"; g.fillText(name, best[0], best[1] + 6); } // a name stands beside its room, on the side that is free
+  const f = men.length > 9 ? 0 : P.narrow ? 0 : 1; for (const r of men) { const s = M.subs.get(r.id), p = at(s.u, s.v), over = r.st === "done" || r.st === "cut", rr = f ? 6.6 : 4; g.globalAlpha = F && F !== r.id ? .25 : 1; dot(p, rr, over ? "#2d4a3a" : r.st === "wait" || r.st === "stuck" || r.st === "failed" ? inkFor(r) : COL.agent); if (here === "agent:" + r.id || F === r.id) { g.strokeStyle = INK; g.lineWidth = 1.5; g.stroke(); } if (f) { g.fillStyle = over ? "#b9e8c6" : "#04120a"; g.textAlign = "center"; g.font = "bold " + font(11); g.fillText(r.no, p[0], p[1] + .5); } g.globalAlpha = 1; }
+  const k = rows[0], m = at(0, 0), on = k && k.st !== "rest", s = (P.narrow ? 5 : 7) + (k?.st === "think" && !calm ? Math.sin(now * 3) : 0); dot(m, s + 5, rgba(k ? inkFor(k) : GLOW, on ? .25 : .08)); g.fillStyle = on ? inkFor(k) : "#344a43"; g.fillRect(m[0] - s, m[1] - s, s * 2, s * 2); if (here === "hall") { g.strokeStyle = INK; g.lineWidth = 1.5; g.strokeRect(m[0] - s, m[1] - s, s * 2, s * 2); }
+  for (const o of go) if (!o.run) { const D = o.L[o.L.length - 1]; for (let i = calm ? 0 : 6; i >= 0; i--) { const [u, v] = onWay(o.path, o.L, Math.max(0, o.k * D - i * .03)); dot(at(u, v), (o.truck ? 3.2 : 2.9) - i * .32, i ? rgba(o.col, .55 - i * .07) : "#ffffff"); if (!i) { g.strokeStyle = o.col; g.lineWidth = 1.6; g.stroke(); } } } // its tail shows where it comes from
+}
+function mapTap(x, y) { // a tap on the map goes there
+  const at = live6.at2; if (!at) return; let best = null, bd = 22; const near = (u, v, go) => { const p = at(u, v), d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; best = go; } }; for (const id in DEPOT) near(DEPOT[id].u, DEPOT[id].v, () => openRoom(id)); near(0, 0, () => goInside(true)); for (const r of live6.all || []) { const s = r.no && M.subs.get(r.id); if (s) near(s.u, s.v, () => openAgentRoom(r.id) || visit(r.id)); } best?.();
+}
+function brief(wall) { // three lines: what it is after, what it just did, how long it has thought
+  const F = MODS.find((m) => m.id === "factory")?._, s = M.ext.factory; if (!F?.boards || !s) return []; const m = F.mindNow(s, wall), did = M.acts.filter((a) => a.st !== "run" && a.tool !== "prompt").slice(-1)[0], span = F.span;
+  return [["goal", s.goal?.text || "no prompt yet", ""], ["did", did ? `${did.st === "fail" ? "✗" : did.st === "ok" ? "✓" : "·"} ${did.tool} ${did.file ? base(did.text) : did.text}` : "nothing yet", did ? ago(Math.max(0, wall - did.end)) : ""], ["thought", `${span(m.turn)} this turn · ${span(m.all)} in all`, `${m.n}×`]];
 }
 function nowBox(wall) {
-  const here = roomOpen() || (inside > .5 && !room ? "hall" : ""), slim = here.startsWith("agent:"), show = !!M && !(P.narrow && sideOpen) && !(P.narrow && slim); if (!live6) { const el = $("nowbox"), cv = document.createElement("canvas"), list = document.createElement("div"); el.append(cv, list); live6 = { el, cv, list, rows: [], at: -9, say: "" }; }
-  if (live6.show !== show) { live6.show = show; show1("nowbox", show); } if (!show) return; const S = M.ext.agents, all = whoDoes(S, wall); hexagon(all, here); if (now - live6.at < .2) return; live6.at = now;
+  const here = roomOpen() || (inside > .5 && !room ? "hall" : ""), slim = here.startsWith("agent:"), show = !!M && !(P.narrow && sideOpen) && !(P.narrow && slim); if (!live6) { const mk = (t, c) => { const n = document.createElement(t); if (c) n.className = c; return n; }, el = $("nowbox"), cv = mk("canvas"), side = mk("div", "nb"), top = mk("div", "nbt"), list = mk("div", "nbl"), all = mk("button", "nbf"); side.append(top, all, list); el.append(cv, side); const says = ["goal", "did", "thought"].map((k) => { const p = mk("p"), b = mk("b"), x = mk("span"), t = mk("em"); b.textContent = k; p.append(b, x, t); top.append(p); return { x, t }; }); all.hidden = true; all.onclick = () => { focusId = null; }; cv.onclick = (ev) => mapTap(ev.offsetX, ev.offsetY); live6 = { el, cv, list, says, all1: all, rows: [], at: -9, say: "" }; }
+  if (live6.show !== show) { live6.show = show; show1("nowbox", show); } if (!show) return; const S = M.ext.agents, all = live6.all = whoDoes(S, wall); chipMap(all, here); if (now - live6.at < .2) return; live6.at = now; brief(wall).forEach(([, t, e], i) => { const o = live6.says[i]; if (o.was !== t + e) { o.was = t + e; o.x.textContent = t; o.x.title = t; o.t.textContent = e; } }); { const f = focused(), t = f ? `following ${nameOf(S, f)} only · show all` : ""; if (live6.fs !== t) { live6.fs = t; live6.all1.hidden = !f; live6.all1.textContent = t; } }
   const L = slim ? [] : all, mode = (slim ? "slim " : "") + (here && !EYE ? "in" : ""); if (P.narrow && here) { const up = here === "coins" ? $("coinbox").offsetHeight + 8 + "px" : "0px"; if (live6.up !== up) { live6.up = up; live6.el.style.setProperty("--up", up); } } if (live6.mode !== mode) { live6.mode = mode; live6.el.className = mode; }
   while (live6.rows.length < L.length) { const b = document.createElement("button"), i = document.createElement("i"), w = document.createElement("b"), x = document.createElement("span"), t = document.createElement("em"), o = { b, i, w, x, t, was: "" }; b.append(i, w, x, t); b.onclick = () => { const r = o.r; if (!r) return; if (r.no) openAgentRoom(r.id) || visit(r.id); else if (r.room && ROOMS.has(r.room)) openRoom(r.room); else goInside(true); }; live6.list.append(b); live6.rows.push(o); }
-  live6.rows.forEach((o, i) => { const r = o.r = L[i], key = r ? [r.who, r.mark, r.text, r.t, inkFor(r), r.room === here].join("|") : ""; if (key === o.was) return; o.was = key; o.b.hidden = !r; if (!r) return; o.i.style.background = inkFor(r); o.w.textContent = r.who; o.x.textContent = `${r.mark} ${r.text}`; o.t.textContent = r.t; o.b.className = (here && r.room === here ? "here " : "") + (r.st === "rest" || r.st === "done" || r.st === "cut" || r.st === "lost" ? "off" : ""); o.b.title = `${r.who}: ${r.text}${r.t ? " · " + r.t : ""}`; });
+  live6.rows.forEach((o, i) => { const r = o.r = L[i], key = r ? [r.who, r.mark, r.text, r.t, inkFor(r), r.room === here, back1(r.id)].join("|") : ""; if (key === o.was) return; o.was = key; o.b.hidden = !r; if (!r) return; o.i.style.background = inkFor(r); o.w.textContent = r.who; o.x.textContent = `${r.mark} ${r.text}`; o.t.textContent = r.t; o.b.className = (here && r.room === here ? "here " : "") + (r.st === "rest" || r.st === "done" || r.st === "cut" || r.st === "lost" || back1(r.id) < 1 && r.no ? "off" : ""); o.b.title = `${r.who}: ${r.text}${r.t ? " · " + r.t : ""}`; });
 }
 function callsOut(wall) { // on the board: Claude's own calls light their tube, and the house says what runs in it
   const S = M.ext.agents, m = S.list.get("main"), by = new Map(), quick = m?.was && !m.open.size ? 1 - (wall - m.was.t1) / HOLD : 0; ctx.lineJoin = "round"; ctx.globalCompositeOperation = "source-over";
@@ -3612,9 +3769,12 @@ function callsOut(wall) { // on the board: Claude's own calls light their tube, 
   for (const a of S.list.values()) if (live1(a) && !a.wait && wall - a.last < STUCK.gone) for (const c of a.open.values()) { const id = WORKS[c.kind]; if (id) (by.get(id) || by.set(id, []).get(id)).push([a, c]); }
   for (const [id, L] of by) { const [a, c] = L[L.length - 1], d = DEPOT[id]; if (P.narrow && a.no) continue; tag(d.u, d.v, .1, `▸ ${a.no ? "#" + a.no + " " : ""}${oneLine(c.name, P.narrow ? 16 : 26)} · ${secsOf(wall - c.t0)}${L.length > 1 ? ` +${L.length - 1}` : ""}`, COL[c.kind], 1, 8.5, -6); }
 }
+function landing() { // the view just jumped to a session that is at work: rings run out from Claude for a moment
+  const t = now - beamIn; if (t < 0 || t > 1.6 || EYE) return; const [x, y] = proj(0, 0, .06), a = 1 - t / 1.6; ctx.globalCompositeOperation = "lighter"; for (let i = 0; i < (calm ? 1 : 3); i++) { const k = calm ? .5 : t * 1.1 - i * .22; if (k <= 0) continue; const r = P.sx * .75 * ease(Math.min(1, k)); ctx.strokeStyle = rgba(GLOW, a * .8); ctx.lineWidth = 2.5 - i * .6; ctx.beginPath(); ctx.ellipse(x, y, r, r * P.sy / P.sx, 0, 0, 7); ctx.stroke(); } if (!calm && t < .7) { const g = ctx.createLinearGradient(0, y - P.sx * 1.2, 0, y), b = 1 - t / .7; g.addColorStop(0, rgba(GLOW, 0)); g.addColorStop(1, rgba(GLOW, b * .55)); ctx.fillStyle = g; const w = P.sx * .13 * (.4 + b); ctx.fillRect(x - w, y - P.sx * 1.2, w * 2, P.sx * 1.2); } ctx.globalCompositeOperation = "source-over";
+}
 MODS.push({
-  id: "agents", state, event: heard, ground: (dt, wall) => { if (M.ext.agents.n) drawWork(wall); }, over: (dt, wall) => { callsOut(wall); drawSigns(wall); keepCard(wall); }, ui: nowBox, tap, panel: { id: "agents", title: "agents", render },
-  doing, place, command, barOf, treeOf, whoDoes, // for the tests and other modules
+  id: "agents", state, event: heard, ground: (dt, wall) => { if (M.ext.agents.n) drawWork(wall); }, over: (dt, wall) => { callsOut(wall); drawSigns(wall); keepCard(wall); landing(); }, ui: nowBox, tap, panel: { id: "agents", title: "agents", render },
+  doing, place, command, barOf, treeOf, whoDoes, lanesOf, headed, focus: (id) => { focusId = id; }, focused, // for the tests and other modules
   demo: (() => { let n = 0; return function* (send, R, root) { // three at once: one starts a helper of its own, one waits for you, one keeps running into the same error
     const T = "ag" + Date.now().toString(36) + n++, ev = (k, ag, o = {}) => send({ hook_event_name: k, ...(ag ? { agent_id: T + ag } : {}), ...o }); let u = 0;
     const go = (ag, tool_name, tool_input) => { const tool_use_id = T + "u" + ++u; ev("PreToolUse", ag, { tool_name, tool_input, tool_use_id }); return (r, bad) => ev(bad ? "PostToolUseFailure" : "PostToolUse", ag, { tool_name, tool_input, tool_use_id, ...(bad ? { error: bad } : { tool_response: r || {} }) }); };
@@ -3995,7 +4155,7 @@ const makeRoom = (() => {
     }; route.free = (a, b) => !bad[cell(a, b)]; return route;
   }
   function live1(r, w, dt, lit) {
-    dt *= hurry(w);
+    if (w.flight && KIT.flee(w, dt, (w, to) => { w.goal = to; w.path = r.way(w.a, w.b, to[0], to[1]); }, KIT.roundOf(r.way.free || (() => false)))) return; dt *= hurry(w);
     if (!w.job && w.q.length) { w.job = w.q.shift(); w.si = 0; w.t = 0; w.path = w.keep = null; w.begun = false; w.rest = 0; } const rate = 1 + w.q.length * .6;
     for (let n = 0; w.job && n < 12; n++) {
       const st = w.job.steps[w.si]; if (!st) { w.job = w.carry = w.path = null; break; }
@@ -4781,7 +4941,7 @@ let openAgentRoom = () => false; // (agent id) -> true when its room opened; the
     if (!v.job && v.q.length) { const r = v.q.shift(); v.job = { st: r.st, rec: r }; v.t = 0; }
     if (!v.job && a.end && !v.sent) { v.sent = true; if (a.end === "done") { v.job = { st: "tube" }; v.t = 0; m.has = "report"; } }
     let where = null; if (v.job || n.st !== "rest") { if (m.keep) m.keep = m.path = null; } tubeHand(v, dt);
-    if (v.job) { const j = v.job, s = j.st === "tube" ? { spot: TUBEAT, look: [-1, 0], pose: "drop" } : ST[j.st]; where = j.st;
+    if (m.flight && KIT.flee(m, dt, lead, (w, F) => [clamp(F.home[0] + (F.lap % 2 ? -.34 : .34), -.8, .8), -.06])) m.k = null; else if (v.job) { const j = v.job, s = j.st === "tube" ? { spot: TUBEAT, look: [-1, 0], pose: "drop" } : ST[j.st]; where = j.st;
       if (walkTo(m, s.spot, dt, 1 * rate)) { v.t += dt * rate; m.k = v.t / .6; face(m, ...s.look, dt); m.pose = j.rec?.ok === false && v.t > .5 ? "idle" : s.pose; m.up = null; if (j.st === "tube" && m.k >= 1 && m.has) { m.has = null; flowIn(v, COL.agent, true, true); } if (v.t > (j.rec?.ok === false ? 1.5 : j.st === "tube" ? .9 : .75) && (calm || m.pose !== "hammer" || m.hit)) v.job = null; /* never away before the first blow */ }
     } else if (n.st === "rest") { m.k = null; KIT.keepBusy(m, dt, tidy, lead, .8 * quick); } else { const o = goalOf(n.st); where = n.st; if (walkTo(m, o.at, dt, 1 * rate)) { face(m, ...o.look, dt); m.pose = KIT.atEase(m, o.pose); } }
     { const seen = v.runs || (v.runs = new Set([...a.open.values()])); for (const r of a.open.values()) if (!seen.has(r)) { seen.add(r); flowIn(v, ST[r.st]?.col || GLOW, true); } for (const r of seen) if (r.end != null) { seen.delete(r); flowIn(v, r.ok === false ? COL.fail : ST[r.st]?.col || GLOW); } }
