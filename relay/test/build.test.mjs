@@ -1,7 +1,7 @@
 // The viewer keeps one builder per session and feeds it only new events (advance). It must give exactly what a full build gives, at every step.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { load } from "./harness.mjs";
+import { init, load, session } from "./harness.mjs";
 import { genSession, diff, rng } from "./gen.mjs";
 
 const D = load(), get = D.get, use = get("({ costSplit, timeline, reportOf, latencyOf, attentionOf, searchHits, summaryMd, stallOf, routeOf, delegation, stepNodes })");
@@ -71,4 +71,20 @@ test("the poll: every 2 s, 10 s while hidden, backing off to 30 s on errors, at 
   ok = false; V.ctx.document.hidden = false; const back = []; for (let i = 0; i < 6; i++) { await poll(); back.push(waits.pop()); } assert.deepEqual(back, [4000, 8000, 16000, 30000, 30000, 30000]);
   ok = true; const n = calls; V.get("wake")(); assert.equal(calls, n + 1); await new Promise((r) => setImmediate(r)); assert.equal(waits.pop(), 2000);
   let go; hold = new Promise((r) => { go = r; }); const p = poll(); await poll(); assert.equal(calls, n + 2); go(); await p;
+});
+
+test("the diff opens by itself only when the session ends while you watch, never on opening a page or a session that had ended", () => {
+  const run = (endAgo) => { const v = load(), now = Date.now() / 1000; init(v.api); v.get("renderPanels = () => {}"); const s = session([[now - 60, { hook_event_name: "UserPromptSubmit", prompt: "go" }], [now - 40, { hook_event_name: "PostToolUse", tool_name: "Edit", tool_input: { file_path: "/r/a.js", old_string: "a", new_string: "b" } }]], "e1");
+    v.ctx.__s = s; v.get(`sessions.set("e1", __s); __s.dirty = true; __s.last = ${now}; pick("e1")`); assert.equal(v.get("diffOn"), false);
+    s.events.push({ ts: now + endAgo, event: { session_id: "e1", cwd: "/r", hook_event_name: "SessionEnd" } }); v.get("__s.dirty = true; __s.inc = null; refreshSessions()"); assert.ok(v.get("state.endedAt"), "the end was read"); return v; };
+  const old = run(-20); assert.equal(old.get("diffOn"), false);
+  for (const k of ["prism", "brain", "web"]) { old.get(`setLook("${k}", false); refreshSessions()`); assert.equal(old.get("diffOn"), false, k); }
+  const live = run(5); assert.equal(live.get("diffOn"), true); live.get(`setLook("prism", false); refreshSessions()`); assert.equal(live.get("diffOn"), false);
+});
+
+test("a name never flashes: it fades in and out, and one that lost its place waits before it returns", () => {
+  const v = load(), g = v.get("({ wordsFor, wordOf, mayShow, fadeWord, WORD_WAIT })"); g.wordsFor("web", 0); assert.equal(g.fadeWord(g.wordOf("a", 0), true, 0), 1, "what is there when a view opens shows at once");
+  let last = 0, t = 1; const step = (on) => { t += .033; const m = g.wordOf("b", t), a = g.fadeWord(m, on && g.mayShow(m, t), t); assert.ok(Math.abs(a - last) < .06, `${last} to ${a}`); last = a; return m; };
+  for (let i = 0; i < 40; i++) step(true); assert.equal(last, 1); step(false); for (let i = 0; i < 40; i++) step(true); assert.equal(last, 0, "it waits");
+  for (let i = 0; i < 80; i++) step(true); assert.equal(last, 1, "and comes back");
 });

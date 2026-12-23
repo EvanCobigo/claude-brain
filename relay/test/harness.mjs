@@ -11,7 +11,7 @@ export function load({ phone = false, file = "../src/viewer.html" } = {}) {
   const html = fs.readFileSync(new URL(file, import.meta.url), "utf8");
   const code = html.match(/<script>([\s\S]*)<\/script>/)[1];
   const sandbox = {
-    __CB_PHONE: phone, TextEncoder, console, Math, Date, BigInt,
+    __CB_PHONE: phone, innerWidth: phone ? 390 : 1440, innerHeight: phone ? 664 : 900, TextEncoder, console, Math, Date, BigInt,
     document: { getElementById: () => fake(), createElement: () => fake(), body: fake(), addEventListener() {} },
     window: { matchMedia: () => ({ matches: false }), devicePixelRatio: 1 },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
