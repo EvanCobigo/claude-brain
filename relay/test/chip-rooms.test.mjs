@@ -76,9 +76,9 @@ test("search: a result that doesn't say what matched is never counted as 0 files
   call("Grep", { pattern: "a" })({}); assert.equal(last(), null); call("Grep", { pattern: "b" })({ filenames: [] }); assert.equal(last(), 0); call("Grep", { pattern: "c" })({ filenames: ["/r/x.rs"] }); assert.equal(last(), 1);
 });
 
-test("search: matched files come out as drawers, their number stays bounded, a search without hits pulls none", { skip: !C.ROOMS.has("search") }, () => {
+test("search: the files float in space; matched ones light up and come down, their number stays bounded, a search without hits finds none", { skip: !C.ROOMS.has("search") }, () => {
   show("find"); C.openRoom("search"); run(20); const s = C.M.ext.rooms.search, names = (i, k) => Array.from({ length: k }, (_, j) => `/r/a${i}/f${j}.rs`); call("Grep", { pattern: "none" })({ numFiles: 0, filenames: [] }); run(20); assert.equal(s.dr.length, 0);
-  call("Grep", { pattern: "x" })({ numFiles: 3, filenames: names(0, 3) }); run(60); assert.equal(s.dr.filter((d) => d.on).length, 3); for (let i = 1; i < 12; i++) call("Glob", { pattern: "q" + i })({ numFiles: 9, filenames: names(i, 9) }); run(60); assert.ok(s.dr.filter((d) => d.on).length <= 22); assert.deepEqual(errors, []);
+  call("Grep", { pattern: "x" })({ numFiles: 3, filenames: names(0, 3) }); run(60); assert.equal(s.dr.filter((d) => d.on).length, 3); assert.ok(s.dr.every((d) => d.p[2] > .5), "above the walls, not in a cabinet"); assert.ok(new Set(s.dr.map((d) => d.eye)).size === 3, "the telescopes share the work"); run(400); assert.ok(s.dr.every((d) => d.fell), "their light came down"); for (let i = 1; i < 12; i++) call("Glob", { pattern: "q" + i })({ numFiles: 9, filenames: names(i, 9) }); run(60); assert.ok(s.dr.filter((d) => d.on).length <= 22); assert.deepEqual(errors, []);
 });
 test("files: the shredder only runs for deleted files, and six racks hold every folder", { skip: !C.ROOMS.has("files") }, () => {
   show("rec"); C.openRoom("files"); for (let i = 0; i < 40; i++) WORK.files(i)({}); run(60); const s = C.M.ext.rooms.files; assert.equal(s.gone || 0, 0); assert.ok(!s.men.find((w) => w.r === "shred").job); assert.equal(s.racks.filter(Boolean).length, 6); assert.equal(s.racks.reduce((n, o) => n + o.list.length, 0), 40, "the sixth holds all other folders");
