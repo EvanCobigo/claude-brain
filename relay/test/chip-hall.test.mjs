@@ -43,6 +43,20 @@ test("a ball's way through Claude's cylinder has no jump in it: down a chute int
     for (let i = 0; i < 700; i++) { if (i % 50 === 0 && i < 300) ends.push(call("Bash", { command: "ls " + i })); if (i % 50 === 40 && ends.length) ends.shift()(); step(); for (const o of s.surge) { if (o.out && o.hit) out++; if (!o.out && o.hit) inn++; } }
     let more = 0; while ((s.orbs.length || s.sock.length) && more < 1200) { step(); more++; } assert.ok(out && inn, "both ways"); assert.ok(calm || high > 5, "in the mixture: " + high); assert.equal(s.orbs.length, 0, "every one was taken"); assert.equal(s.sock.length, 0); assert.deepEqual(errors, []); }
 });
+test("the chamber: its hoops are where the mixture stands after 10 seconds and a minute, and a ball never touches the lid", () => {
+  const { C, errors, ev, step, show, clock } = load(); show("c"); C.goInside(true); step(90); const s = C.M.ext.factory, F = C.F, level = () => .085 + (.42 - .085) * s.brew; ev({ hook_event_name: "UserPromptSubmit", prompt: "Think it over" }); const t0 = clock.t;
+  for (const m of F.MARKS) { while (clock.t < t0 + m.sec) step(1, 1 / 10); if (m.sec >= 10) assert.ok(Math.abs(level() - m.c) < .006, `${m.sec} s: ${level()} and ${m.c}`); } step(60, .1); assert.ok(level() <= F.BREWMAX + 1e-6); assert.ok(level() >= F.MARKS.at(-1).c, "a minute is reached");
+  for (let i = 0; i < 4; i++) for (let x = .33; x <= 1; x += .002) { const p = F.marbleAt({ out: false, i }, x); if (Math.hypot(p[0], p[1]) < .05) assert.ok(p[2] + .031 * p[3] < .418, `under the lid at ${x}: ${p[2]}`); } assert.deepEqual(errors, []);
+});
+test("the last three answers wind through the mixture in their own colours, unmixed, and are gone after a while", () => {
+  for (const calm of [false, true]) { const { C, errors, call, step, show } = load({ calm }); show("d"); C.goInside(true); step(90); const s = C.M.ext.factory, real = new Set(), seen = new Set(); let most = 0;
+    call("Read", { file_path: "/r/a.rs" })(); call("Bash", { command: "ls" })(); call("Grep", { pattern: "x" })(); call("Edit", { file_path: "/r/a.rs", old_string: "a", new_string: "b" })();
+    for (let i = 0; i < 700; i++) { step(1, 1 / 20); for (const o of s.surge) if (!o.out) real.add(o.col); const on = (s.dye || []).filter((d) => d.k > 0); most = Math.max(most, on.length); for (const d of on) { seen.add(d.col); assert.ok(d.k <= 1); } assert.equal(new Set(on.map((d) => d.col)).size, on.length, "one thread a colour"); }
+    assert.ok(seen.size > 1, "threads: " + seen.size); for (const c of seen) assert.ok(real.has(c), c + " is a ball's own colour"); assert.ok(most <= 3); assert.ok(s.dye.every((d) => d.k === 0), "gone"); assert.deepEqual(errors, []); }
+});
+test("nothing in the middle of the hall stands higher than its lid", () => {
+  const { C, errors, ev, step, show } = load(); show("e"); ev({ hook_event_name: "UserPromptSubmit", prompt: "Think" }); C.goInside(true); step(200); let high = 0; const snake = C.REC.snake; C.REC.snake = (L, ...x) => { if (L.every((p) => Math.hypot(p[0], p[1]) < .09)) high = Math.max(high, ...L.map((p) => p[2])); return snake(L, ...x); }; step(3); assert.ok(high > .4 && high <= C.F.TOPZ + 1e-6, "" + high); assert.deepEqual(errors, []);
+});
 test("the map: a running call leads from who made it to its room, a ball under way to where it arrives", () => {
   const { C, errors, ev, call, step, show, clock } = load(); show("m"); ev({ hook_event_name: "UserPromptSubmit", prompt: "Go and look" }); step(5); const done = call("Bash", { command: "cargo test" }); ev({ hook_event_name: "SubagentStart", agent_id: "z", agent_type: "Explore" }); call("Grep", { pattern: "q" }, { agent_id: "z" }); step(1);
   const go = () => C.A.headed(C.A.whoDoes(C.M.ext.agents, clock.t)), L = go(); assert.deepEqual(plain(L.filter((o) => o.run).map((o) => [o.id, o.to])), [["main", "shell"], ["z", "search"]]); let ways = new Set(); for (let i = 0; i < 60; i++) { step(); for (const o of go()) if (!o.run) { ways.add(o.to); assert.ok(o.k >= 0 && o.k <= 1.001); } } assert.ok(ways.has("shell") && ways.has("search"), [...ways].join());
