@@ -66,6 +66,17 @@ test("a machine shows its command: running, failed, done; a stopped turn ends wh
   assert.deepEqual([...s.seats].filter(Boolean).map((c) => c.lab), ["npm test", "git status", "sleep"]); bad({}, true); ok({}); run(5); assert.deepEqual([...s.seats].filter(Boolean).map((c) => [!!c.done, c.bad]), [[true, true], [true, false], [false, false]]);
   assert.ok(s.men.find((w) => w.r === "fix").job, "the repair worker goes"); ev({ hook_event_name: "Stop" }); assert.ok(s.calls.every((c) => c.done)); assert.deepEqual(errors, []);
 });
+test("engine room: however many commands run at once, each has its own engine, and none stands on another", () => {
+  show("many"); C.openRoom("shell"); run(30); const s = C.M.ext.rooms.shell, E = C.ROOMS.get("shell").engines, ends = []; assert.equal(s.seats.length, 6);
+  for (let i = 0; i < 17; i++) ends.push(call("Bash", { command: `tool${i} go` })); run(150); assert.equal(new Set([...s.seats].filter((c) => c && !c.done)).size, 17, "none waits"); assert.ok(s.calls.every((c) => c.done || c.seat));
+  const P = s.seats.map((_, i) => E.place(s, i)); for (const [i, p] of P.entries()) { assert.ok(p.a - .1 * p.k >= -.34 && p.a + .1 * p.k <= .35, "inside its rank"); for (const q of P.slice(i + 1)) assert.ok(p.b !== q.b || Math.abs(p.a - q.a) >= .2 * p.k, "side by side"); }
+  const names = C.ROOMS.get("shell").spots(s, C.clock.t).map((p) => p.text).join(); for (let i = 0; i < 17; i++) assert.match(names, new RegExp(`tool${i}\\b`)); assert.match(names, /17 RUNNING/);
+  ends.forEach((e, i) => e({}, i === 16)); run(5); assert.equal(s.seats.length, 18, "they stay while they still tell how it ended"); for (let i = 0; i < 12; i++) { C.clock.t += 4; run(20); } assert.equal(s.seats.length, 6); assert.ok(s.pull < .05, "the shaft comes to rest"); assert.deepEqual(errors, []);
+});
+test("engine room: every background command has its own machine", () => {
+  show("bg"); C.openRoom("shell"); run(30); for (let i = 0; i < 7; i++) call("Bash", { command: `serve${i} --port ${i}`, run_in_background: true })({}); run(30); const s = C.M.ext.rooms.shell, E = C.ROOMS.get("shell").engines, L = E.bgs(); assert.equal(L.length, 7);
+  const at = L.map((_, i) => E.fanAt(7, i)); at.slice(1).forEach((p, i) => assert.ok(p[0] - at[i][0] >= p[2] + at[i][2], "none on another")); const names = C.ROOMS.get("shell").spots(s, C.clock.t).map((p) => p.text).join(); for (let i = 0; i < 7; i++) assert.match(names, new RegExp("serve" + i)); assert.deepEqual(errors, []);
+});
 test("a room of another module: it can move, and when it is gone the board comes back", () => {
   let u = .3; const state = { men: null }; C.makeRoom({ id: "agent:x", title: "Test", col: "#9effb0", r: .045, u: () => [u, .1], get: () => state, crew: [["a", "helper", "#9effb0", [0, 0, 1, 0]]], busy: () => true, sign: () => ["T", "x"], spots: () => [] });
   assert.equal(C.roomIdOf({ sub: true, id: "x" }), "agent:x"); C.openRoom("agent:x"); run(60); u = .5; run(5); assert.ok(Math.abs(C.proj(.5, .1)[0] - C.P.bx) < 2, "the camera goes along");
