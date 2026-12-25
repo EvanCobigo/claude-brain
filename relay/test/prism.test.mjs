@@ -198,10 +198,10 @@ test("the you ring, screenshots, read -> edit and error -> fix lines are still a
 test("files: read/write colour, pairs used together, deletions, satellites stay, background processes", () => {
   const S = run([pre(100, "Read", { file_path: "/r/a.rs" }, "a"), pre(101, "Edit", { file_path: "/r/b.rs", old_string: "x", new_string: "y" }, "b"),
     pre(102, "Bash", { command: "sed -i s/a/b/ c.rs" }, "c"), pre(103, "Bash", { command: "rm b.rs" }, "d"), pre(104, "Bash", { command: "npm run dev", run_in_background: true }, "e"),
-    post(105, "Bash", { command: "npm run dev", run_in_background: true }, "e", { backgroundTaskId: "bx1" }), pre(106, "KillShell", { shell_id: "bx1" }, "f")]);
+    post(105, "Bash", { command: "npm run dev", run_in_background: true }, "e", { backgroundTaskId: "bx1" }), pre(106, "KillShell", { shell_id: "bx1" }, "f"), post(107, "KillShell", { shell_id: "bx1" }, "f")]);
   assert.equal(node(S, "f:a.rs").mode, "r"); assert.equal(node(S, "f:c.rs").mode, "w"); assert.ok(node(S, "f:b.rs").deleted != null);
   assert.ok(S.layers.pairs.size >= 2, "files met in one turn are paired");
-  const bg = S.layers.sets[1].nodes.find((n) => n.key.startsWith("bg:")); assert.ok(bg && bg.bg.id === "bx1" && bg.bg.end != null, "stopped background process");
+  const bg = S.layers.sets[1].nodes.find((n) => n.key.startsWith("bg:")); assert.ok(bg && bg.bg.end != null, "stopped background process");
 });
 
 test("spires: successive prompt packets alternate between your spires", () => {

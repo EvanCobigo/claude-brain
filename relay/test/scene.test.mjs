@@ -125,3 +125,35 @@ test("the page: a whole prompt or answer never reaches the scene, everything fro
   const long = "word ".repeat(200), d = delegation(run([go(), spawn(101, "x", "s1"), start(102, "a"), stop(103, "a", long), post(104, "Agent", "s1")]), 110); assert.ok(d.at.get("a").answered); assert.ok(!JSON.stringify(plain(d.nodes)).includes("word word"), "no words of an answer"); assert.ok(!JSON.stringify(plain(d.nodes)).includes("the whole prompt"));
   const block = HTML.slice(HTML.indexOf("// ==== CLAUDE SCENE ===="), HTML.indexOf("// ==== END CLAUDE SCENE ====")); assert.ok(block.length > 1000); assert.ok(!/ on(click|load|error|key\w+)=/.test(block), "no inline handlers (CSP)"); assert.ok(!/S\.msgs/.test(block), "messages stay in the conversation panel");
 });
+
+// ---------- ends: Claude Code's own notice of a finished background agent, late and repeated events, and the leaving of a finished one
+const notice = (id, status, tool, res = "words of the answer") => `<task-notification>\n<task-id>${id}</task-id>\n<tool-use-id>${tool}</tool-use-id>\n<output-file>/tmp/x</output-file>\n${status ? `<status>${status}</status>\n` : ""}<summary>Agent "x" finished</summary>\n<result>${res}</result>\n</task-notification>`;
+const told = (ts, ...a) => ev(ts, "UserPromptSubmit", { prompt: notice(...a) }), launched = (ts, tool, id) => post(ts, "Agent", tool, null, { tool_response: { isAsync: true, status: "async_launched", agentId: id } });
+test("taskNews reads Claude Code's notices, all of them, and nothing that only speaks of one", () => {
+  const f = D.get("taskNews"); same({ ...f(notice("a1", "completed", "t1")), all: 0 }, { id: "a1", status: "completed", tool: "t1", all: 0 });
+  same(f(notice("a1", "completed", "t1", "it says <status>failed</status>") + "\n" + notice("b2", "failed", "t2")).all, [{ id: "a1", status: "completed", tool: "t1" }, { id: "b2", status: "failed", tool: "t2" }]);
+  assert.equal(f(notice("a1", "completed", "t1").slice(0, 150)).id, "a1", "cut short by the collector"); assert.equal(f(notice("m", "", "t")).status, "");
+  for (const x of ["", null, "why does <task-notification>\n<task-id>a</task-id> come late?", "<task-notification>empty</task-notification>"]) assert.equal(f(x), null);
+});
+test("a background agent whose own end was missed ends with the notice, by its id or by the call that started it; the notice is no prompt of yours", () => {
+  const base = [go(), spawn(101, "x", "s1"), start(101.1, "a"), launched(101.2, "s1", "a"), pre(102, "Read", { file_path: "/r/a" }, "r", "a"), post(103, "Read", "r", "a"), ev(104, "Stop")];
+  assert.equal(st(delegation(run(base), 110)).a, "thinking");
+  for (const [id, how, want] of [["a", "completed", "done"], ["other", "completed", "done"], ["a", "failed", "failed"], ["a", "killed", "stopped"], ["a", "running", "thinking"], ["a", "", "thinking"]]) {
+    const S = run([...base, told(120, id, how, "s1")]), d = delegation(S, 121); assert.equal(st(d).a, want, how); if (want !== "thinking") assert.equal(d.at.get("a").ended, 120);
+    assert.equal(S.prompts.length, 1); assert.equal(S.goals.length, 1); assert.equal(S.msgs.length, 1); assert.equal(d.main.state, "thinking", "Claude was woken by it"); assert.ok(!JSON.stringify(plain(S.ticker)).includes("task-notification"));
+  }
+  const S = run([...base, ev(119, "TaskNews", { task_id: "a", status: "completed", tool_use_id: "s1" })]); assert.equal(st(delegation(S, 121)).a, "done"); assert.equal(delegation(S, 121).main.state, "finished", "only the prompt wakes Claude");
+});
+test("ends that come twice, late or after a new start: the first counts, a restarted agent goes on, an unknown one is not made up", () => {
+  const base = [go(), spawn(101, "x", "s1"), start(101.1, "a"), launched(101.2, "s1", "a"), stop(110, "a")];
+  let S = run([...base, stop(111, "a"), told(112, "a", "completed", "s1"), ev(113, "Usage", { message_id: "m", model: "claude-opus-5-5", input: 5, output: 5 }, "a")]); assert.equal(delegation(S, 120).at.get("a").ended, 110); assert.equal(st(delegation(S, 120)).a, "done");
+  S = run([...base, pre(115, "Read", { file_path: "/r/a" }, "r", "a"), told(116, "a", "completed", "s1")]); assert.equal(st(delegation(S, 120)).a, "working", "the notice was of its first run");
+  S = run([...base, told(111, "a", "killed", "s1"), pre(115, "Read", { file_path: "/r/a" }, "r", "a")]); assert.equal(st(delegation(S, 120)).a, "working", "sent on after it was stopped");
+  assert.deepEqual(Object.keys(st(delegation(run([go(), stop(105, "ghost")]), 110))), ["main"]);
+});
+test("a finished subagent fades and leaves the picture in every view; one that runs or that you picked stays", () => {
+  const [webIndex, netState, stepAgents] = ["webIndex", "netState", "stepAgents"].map((n) => D.get(n)), S = run([go(), spawn(101, "x", "s1"), start(101.1, "a"), launched(101.2, "s1", "a"), spawn(102, "y", "s2"), start(102.1, "b"), launched(102.2, "s2", "b"), stop(110, "a")]);
+  const at = (t) => { S.phys = S.phys || new Map(); const X = webIndex(S); stepAgents(S, X, netState(S), t); return X.ags.map((q) => [q.id, q.fade]); };
+  same(at(112), [["a", 1], ["b", 1]]); const mid = at(132); assert.equal(mid.length, 2); assert.ok(mid[0][1] > 0 && mid[0][1] < 1); same(at(200), [["b", 1]]); same(at(20000).map((q) => q[0]), ["b"]);
+  D.get('(selAgent = "a", 0)'); try { same(at(200).map((q) => q[0]), ["a", "b"]); } finally { D.get("(selAgent = null, 0)"); } assert.equal(delegation(S, 200).done, 1, "the panels keep it");
+});

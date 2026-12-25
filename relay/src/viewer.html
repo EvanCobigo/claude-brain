@@ -259,6 +259,93 @@ const ENGLISH = [8.2,1.5,2.8,4.3,12.7,2.2,2.0,6.1,7.0,.15,.77,4.0,2.4,6.7,7.5,1.
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const base = (p) => String(p).split(/[\\/]/).pop();
+// Claude Code tells of the end of a background agent or command in a prompt of its own. taskNews: the first notice {id, status, tool} with all of them in `.all`, or null when the text is anything else (a prompt that only speaks of one, too)
+function taskNews(text) {
+  const all = []; let s = String(text || ""), m; const tag = (h, k) => (h.match(new RegExp(`<${k}>\\s*([^<\\s]*)`)) || [])[1] || "";
+  while ((m = /^\s*<task-notification>\s*(?=<task-id>)/.exec(s))) { s = s.slice(m[0].length); const end = s.indexOf("</task-notification>"), h = s.split(/<(?:summary|result|event)>|<\/task-notification>/, 1)[0]; all.push({ id: tag(h, "task-id"), status: tag(h, "status").toLowerCase(), tool: tag(h, "tool-use-id") }); if (end < 0) break; s = s.slice(end + 20); }
+  return all.length ? { ...all[0], all } : null;
+}
+const newsOf = (e) => (e.hook_event_name === "TaskNews" ? [{ id: String(e.task_id || ""), status: String(e.status || "").toLowerCase(), tool: String(e.tool_use_id || "") }] : (e.hook_event_name === "UserPromptSubmit" && (!e.agent_id || e.agent_id === "main") && taskNews(e.prompt)?.all) || null);
+// ---- BACKGROUND COMMANDS (the same lines in viewer.html and chip.html; bg.test.mjs compares them) ----
+// Which commands go on after their call, and which have ended. A command ends here only when something says so: its task id, its process number, its name. The one exception is marked `guess`
+const BG_DULL = /^(?:cd|echo|printf|true|false|exit|wait|sleep|export|set|grep|head|tail|cut|sort|uniq|sed|awk|cat|tee|wc|jq|tr|mkdir|rm|cp|kill|test|\[|[A-Za-z_]\w*=\S*$)(?:\s|$)/; // what a line does on the side: not its name
+function bgScan(cmd) { // the parts of a line, [{s, bg}]: bg = followed by a single &. Quotes, heredocs, comments, arithmetic, 2>&1, &> and |& are not that
+  cmd = String(cmd || "").replace(/<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?(?:\n[ \t]*\2\b|$)/g, "$3");
+  const out = []; let cur = "", q = "";
+  const push = (bg) => { // `{ a; b; } &` and `done &`: the group goes on, under the name of its last real part
+    const raw = cur.trim(); cur = ""; let s = raw.replace(/^(?:[({]+\s*|(?:do|then|else)\s+)+/, ""); while (s.endsWith(")") && s.split(")").length > s.split("(").length) s = s.slice(0, -1).trim();
+    if (s && !/^(?:(?:done|fi|esac)\b|\})/.test(raw)) out.push({ s, bg }); else if (bg && raw && out.length) (out.findLast((p) => !BG_DULL.test(p.s)) || out[out.length - 1]).bg = true;
+  };
+  for (let i = 0; i < cmd.length; i++) {
+    const c = cmd[i], c1 = cmd[i + 1];
+    if (q) { cur += c; if (c === "\\" && q === '"' && c1) cur += cmd[++i]; else if (c === q) q = ""; continue; }
+    if (c === '"' || c === "'" || c === "`") { q = c; cur += c; continue; }
+    if (c === "\\" && c1) { cur += c + cmd[++i]; continue; }
+    if (c === "#" && !/\S$/.test(cur)) { const n = cmd.indexOf("\n", i); i = (n < 0 ? cmd.length : n) - 1; continue; }
+    if (c === "(" && c1 === "(") { const n = cmd.indexOf("))", i); if (n > 0) { cur += cmd.slice(i, n + 2); i = n + 1; continue; } }
+    if (c === "&" && (/[<>]$/.test(cur) || c1 === ">")) { cur += c; continue; }
+    if (c === ";" || c === "\n" || c === "|" || c === "&") { const two = (c === "|" || c === "&") && c1 === c; if (two) i++; push(c === "&" && !two); continue; }
+    cur += c;
+  }
+  push(false); return out;
+}
+function bgNames(cmd, whole) { // what is left running when the call is over. whole: the call itself runs in the background, which is one command
+  const P = bgScan(cmd); if (whole) { if (/^\s*(until|while|for|if)\b/.test(cmd)) return [String(cmd).trim()]; const c = P.findLast((p) => !BG_DULL.test(p.s)) || P[P.length - 1]; return c ? [c.s] : []; }
+  let run = [];
+  for (const { s, bg } of P) {
+    const w = s.split(/\s+/), n = w.slice(1).filter((x) => /^["']?[$%]/.test(x)).length;
+    if (bg) run.push(s); else if (w[0] === "wait") run = n || w.includes("-n") ? run.slice(0, -(n || 1)) : []; else if (w[0] === "kill" && n) run = run.slice(0, -n); else if (w[0] === "trap" && /\bkill\b/.test(s)) run = [];
+  }
+  return run;
+}
+const bgName = (s) => s.replace(/^(?:(?:nohup|setsid|sudo|env|exec|command|[A-Za-z_]\w*=\S*)\s+)+/, "").replace(/\s*\d*&?>+(?:&\d|\s*[^\s;&|)]+)|\s*<\s*\/dev\/null/g, "").trim() || s; // without where its output goes
+const bgNew = () => ({ live: new Map(), pre: new Map(), done: new Set() }), BG_TOOLS = /^(Bash|PowerShell|Monitor)$/;
+const bgTask = (r) => { if (r && typeof r === "object") return String(r.backgroundTaskId || r.taskId || r.task_id || r.shellId || r.shell_id || r.bash_id || ""); const m = /^\s*Command [^\n]{0,120}?background[^\n]{0,20}?ID: ?([\w-]+)/.exec(String(r || "")); return m ? m[1] : ""; }; // only where Claude Code itself says it, never where a command's own output does
+const bgHow = (r) => { let st = "", code; if (r && typeof r === "object") { st = r.task?.status || r.status || ""; code = r.task?.exitCode ?? r.exitCode; } else st = (/<status>\s*(\w+)/.exec(String(r || "").split("<output>")[0]) || [])[1] || ""; return /^(completed|failed|killed|exited|stopped|cancelled)$/.test(st) ? (st === "completed" ? (code ? "failed" : "finished") : st) : ""; };
+// One event. B.live: id -> {id, name, line, cmd, ts, task, own}; own = started with &, whose end no event tells. Returns what started and what ended: {on: [x], off: [{x, how, guess}]}
+function bgStep(B, e, ts, news) {
+  const k = e.hook_event_name, tool = e.tool_name || "", input = e.tool_input || {}, id = e.tool_use_id || "t" + ts, r = e.tool_response, out = { on: [], off: [] }, all = () => [...B.live.values()], mine = () => all().filter((x) => x.id === id || x.id.startsWith(id + "#"));
+  const cut = (set, n) => { while (set.size > n) set.delete(set.keys().next().value); }, start = (x) => { B.live.set(x.id, x); out.on.push(x); return x; }, end = (x, how, guess) => { if (B.live.delete(x.id)) out.off.push({ x, how, guess: !!guess }); };
+  const over = (task, use, how) => { if (task) { B.done.add(task); cut(B.done, 500); } const L = all().filter((x) => (task && x.task ? x.task === task : use && x.id === use)); for (const x of L) end(x, how); return L.length > 0; }; // told by task id, or by the id of the call
+  const rows = (cmd, whole, at) => bgNames(cmd, whole).map((line, i) => ({ id: whole ? id : `${id}#${i}`, name: bgName(line), line, cmd: cmd.slice(0, 2000), ts: at, task: "", own: !whole }));
+  for (const n of news || []) if (n && n.status && n.status !== "running") over(String(n.id || ""), n.tool, n.status === "completed" ? "finished" : n.status);
+  if (k === "SessionEnd" || (k === "SessionStart" && /^(startup|resume)$/.test(e.source || ""))) { for (const x of all()) end(x, "over with the session"); B.pre.clear(); return out; }
+  if (k === "PermissionDenied") { for (const x of mine()) end(x, "not allowed"); return out; }
+  if (k === "PreToolUse" && BG_TOOLS.test(tool)) { const cmd = String(input.command || ""); B.pre.set(id, { ts, cmd }); cut(B.pre, 200); if (tool !== "Monitor") for (const x of rows(cmd, input.run_in_background === true, ts)) start(x); return out; }
+  if (k !== "PostToolUse" && k !== "PostToolUseFailure") return out;
+  const ok = k === "PostToolUse";
+  if (/^(KillShell|KillBash|TaskStop)$/.test(tool) && ok) {
+    if (over(String(input.task_id || input.shell_id || input.bash_id || input.taskId || ""), "", "stopped")) return out;
+    const L = r && r.command ? all().filter((x) => !x.own && !x.task && (x.cmd === r.command || x.name === r.command)) : []; if (L.length === 1) end(L[0], "stopped"); // the id is not known here, but the answer names the command
+  } else if (/^(BashOutput|TaskOutput)$/.test(tool) && ok) { const how = bgHow(r); if (how) over(String(input.task_id || input.bash_id || input.taskId || ""), "", how); }
+  if (!BG_TOOLS.test(tool)) return out;
+  const p = B.pre.get(id), cmd = String(input.command || p?.cmd || ""), at = p?.ts ?? ts, task = ok ? bgTask(r) : "", ran = /exit code \d/i.test(String(e.error || "")) && e.is_interrupt !== true; B.pre.delete(id);
+  if (!ok) { for (const x of mine()) if (!x.own || !ran) end(x, "failed"); if (!ran) return out; } // a line that ends badly may still have left its server running
+  else if (r && r.interrupted === true && !task) { for (const x of mine()) end(x, "interrupted"); return out; }
+  if (task) { // the whole call goes on: asked for, or moved there while it ran
+    for (const x of mine()) if (x.own) end(x, "part of the call");
+    const x = B.live.get(id) || start(rows(cmd, true, at)[0] || { id, name: tool, line: "", cmd, ts: at, task: "", own: false }); x.task = task; if (B.done.has(task)) end(x, "finished"); return out;
+  }
+  const M = mine().filter((x) => x.own); // `& echo $!` tells the process number, `& echo $! > file` where it is kept
+  if (M.length && cmd.includes("$!")) {
+    const files = [...cmd.matchAll(/\$!["']?\s*>+\s*["']?([^\s;"')&|]+)/g)].map((m) => m[1].split("/").pop()), pids = String(typeof r === "string" ? r : r?.stdout || "").slice(0, 4000).split("\n").map((l) => (/^\D*(\d{2,8})\D*$/.exec(l) || [])[1]).filter(Boolean);
+    if (files.length === M.length) M.forEach((x, i) => (x.file = files[i])); else if (pids.length === M.length) M.forEach((x, i) => (x.pid = pids[i]));
+  }
+  if (!ok || !/\b(p?kill|killall|fuser)\b/.test(cmd)) return out;
+  const rest = all().filter((x) => !M.includes(x) && x.id !== id), port = (/\b(?:lsof|fuser)\b[^\n|)]*?[:\s](\d{3,5})\b/.exec(cmd) || [])[1];
+  for (const { s } of bgScan(cmd)) { // a kill that went through
+    const w = (s.match(/"[^"]*"|'[^']*'|\S+/g) || []).map((x) => x.replace(/^["']|["']$/g, "")); while (w.length && (/^(sudo|xargs|env|command)$/.test(w[0]) || w[0][0] === "-")) w.shift();
+    const prog = (w.shift() || "").split("/").pop(), flags = w.filter((x) => x[0] === "-"), args = w.filter((x, i) => x[0] !== "-" && !/^\d*[<>]/.test(x) && !/^-[usgPt]$/.test(w[i - 1] || ""));
+    if (prog === "pkill" || prog === "killall") { const full = flags.some((x) => /^-[a-z]*f/.test(x)); for (const a of args) for (const x of rest) { const t = full ? x.cmd + "\n" + x.name : x.name.split(/\s+/)[0].split("/").pop(); let hit = t.includes(a); if (!hit) try { hit = new RegExp(a, "m").test(t); } catch {} if (hit) end(x, "stopped"); } continue; } // without -f only the program's name counts
+    if (port && (prog === "kill" || (prog === "fuser" && flags.some((x) => x.includes("k"))))) { for (const x of rest) if (new RegExp(`\\b${port}\\b`).test(x.line)) end(x, "stopped"); continue; }
+    if (prog !== "kill" || !args.length || flags.some((x) => x === "-0" || x === "-l")) continue;
+    const hit = rest.filter((x) => (x.file && s.includes(x.file)) || (x.pid && args.includes(x.pid))), own = rest.filter((x) => x.own && B.live.has(x.id)); for (const x of hit) end(x, "stopped");
+    if (!hit.length && own.length === 1 && !own[0].pid && !own[0].file) end(own[0], "stopped", true); // a process number nobody told us, and only one command it can be: a guess
+  }
+  return out;
+}
+// ---- END BACKGROUND COMMANDS ----
+const endOf = (status) => (/^(completed|finished|done|success)/.test(status) ? "done" : /^(fail|error|crash)/.test(status) ? "failed" : /^(kill|stop|cancel|abort|interrupt)/.test(status) ? "stopped" : ""); // "": it goes on, or nobody says
 const oneLine = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
 const money = (x) => "$" + (x >= 100 ? x.toFixed(0) : x.toFixed(2));
 const toks = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
@@ -472,7 +559,7 @@ const prRefOf = (text) => { const m = String(text || "").match(/github\.com\/([^
 
 // ==== END CORE ====
 
-const newLayers = (newNode) => ({ sets: [0, 1, 2, 3].map(() => ({ nodes: [], folded: new Set(), more: newNode("+", "+", 0) })), subs: [], pulses: [], links: new Map(), recentEdit: null, leads: [], trail: [], traces: [], reads: [], openFail: [], reruns: new Map(), sats: [], pairs: new Map(), turnFiles: [],
+const newLayers = (newNode) => ({ sets: [0, 1, 2, 3].map(() => ({ nodes: [], folded: new Set(), more: newNode("+", "+", 0) })), subs: [], pulses: [], links: new Map(), recentEdit: null, leads: [], trail: [], traces: [], reads: [], openFail: [], reruns: new Map(), bg: bgNew(), sats: [], pairs: new Map(), turnFiles: [],
   pending: [], todos: new Map(), asks: new Map(), staged: new Set(), edited: new Set(), tcOwner: new Map(), gitOps: new Map() });
 // ---------- the model of one session ----------
 const TEST_CMD = /cargo (test|nextest)|npm (run )?test|npm t\b|yarn test|pnpm test|bun test|pytest|unittest|go test|jest|vitest|mvn test|gradle test|dotnet test|rspec|phpunit|ctest/i;
@@ -633,7 +720,12 @@ function builder(sess, from) {
   };
   const markRW = (n, m, ts) => { if (n) zoneMark(n, m, ts); if (!n || !m) return; if (m === "r") n.rd = (n.rd || 0) + 1; else { n.wr = (n.wr || 0) + 1; n.deleted = null; } n.mode = m; n.modeT = ts + 2 * HOP; };
   const addPair = (a, b, ts) => { const k = a < b ? a + "\n" + b : b + "\n" + a; let q = L.pairs.get(k); if (!q) { q = { a, b, n: 0, last: ts }; L.pairs.set(k, q); if (L.pairs.size > 1500) L.pairs.delete(L.pairs.keys().next().value); } q.n++; q.last = ts; };
-  const endBg = (ts, test) => { let hit = 0; for (const n of L.sets[1].nodes) if (n.bg && n.bg.end == null && test(n)) { n.bg.end = ts + 1; hit++; } return hit; };
+  // a background command has a node of its own for as long as it runs; two of the same line share one, which stays until both are over
+  const bgKey = (name) => "bg:" + oneLine(name, 200), bgLabel = (name) => "⚙ " + oneLine(name, 16);
+  const bgNodes = (o, ag, ts, color) => {
+    for (const x of o.on) { const key = bgKey(x.name); let n = nodeOf(1, key); if (!n || n.lastTs !== ts) { touch(1, key, bgLabel(x.name), "background: " + oneLine(x.name, 40), ts, color, ag === "main" ? ["c"] : ["s", ag]); n = nodeOf(1, key); } if (n) n.bg = { start: x.ts, end: null }; }
+    for (const { x, how, guess } of o.off) { const key = bgKey(x.name), n = nodeOf(1, key); if (!n || !n.bg) continue; note(n, ts, (guess ? "probably " : "") + how); let more = false; for (const y of L.bg.live.values()) if (bgKey(y.name) === key) more = true; if (!more) n.bg.end = ts + 1; }
+  };
   const finished = (id) => ["done", "failed"].includes(S.agents.get(id)?.status);
   const subIndex = (id, kind, ts) => {
     let i = L.subs.findIndex((s) => s.id === id); if (i >= 0) return i;
@@ -727,7 +819,7 @@ function builder(sess, from) {
     else if (tool === "ExitPlanMode") { const a = act_(2, "intent:plan", "plan", "plan submitted", "plan", false); a.laser = true; out.push(a); }
     else if (tool === "Grep" || tool === "Glob") { const a = act_(1, "find:" + tool, tool.toLowerCase(), tool.toLowerCase() + " " + oneLine(s("pattern"), 20), oneLine(s("pattern"), 14), true); a.pattern = s("pattern").trim() || null; out.push(a); }
     else if (tool === "Bash") { const acts = bashActs(s("command"), cwd, R), cmd = s("command").trim();
-      if (input.run_in_background === true || /[^&]&\s*$/.test(cmd)) { const name = oneLine(cmd.replace(/\s*&\s*$/, ""), 40), a = act_(1, "bg:" + name, "⚙ " + oneLine(name, 16), "background: " + name, "bg", false); a.bg = true; const c = acts.findIndex((x) => x.key.startsWith("sh:")); a.after = c >= 0 ? c : null; acts.push(a); }
+      for (const line of bgNames(cmd, input.run_in_background === true)) { const name = bgName(line), key = bgKey(name); if (acts.some((x) => x.key === key)) continue; const a = act_(1, key, bgLabel(name), "background: " + oneLine(name, 40), "bg", false); a.bg = true; const c = acts.findIndex((x) => x.key === "sh:" + parseSeg(line)?.prog); a.after = c >= 0 ? c : null; acts.push(a); }
       return acts; }
     else if (tool === "WebFetch") { const h = hostOf(s("url")); out.push(act_(1, "web:" + h, h, "fetch " + h, h, true)); }
     else if (tool === "WebSearch") out.push(act_(1, "web:search", "search", `search “${oneLine(s("query"), 24)}”`, oneLine(s("query"), 14), true));
@@ -925,7 +1017,6 @@ function builder(sess, from) {
       const origin = ag === "main" ? ["c"] : ["s", ag], toks = Math.floor(respText(e.tool_response).length / 4), together = [], at = []; let testRun = false;
       const lead = leadFor(tool, e.tool_input || {});
       for (const a of acts) {
-        if (post && a.bg) { const nd = nodeOf(1, a.key), m = /(?:backgroundTaskId|bash_id|shell_id|task_id|taskId)"\s*:\s*"([^"]+)"|ID:\s*([\w-]+)/.exec(JSON.stringify(e.tool_response || "")); if (nd && nd.bg && m) nd.bg.id = m[1] || m[2]; }
         if (post) { const i = slotOf(a.l, a.key); at.push(i >= 0 ? ["n", a.l, i] : null); continue; }
         const i = touch(a.l, a.key, a.label, a.what, ts, color, origin);
         if (i >= 0 && a.l === 1) { const nd = L.sets[1].nodes[i];
@@ -934,7 +1025,7 @@ function builder(sess, from) {
             if (a.del) nd.deleted = ts + 2 * HOP;   // rm / git rm: the node cracks apart and fades out
             for (const k2 of L.turnFiles.slice(-5)) if (k2 !== a.key) addPair(k2, a.key, ts);   // files met in one turn are pulled slightly together
             L.turnFiles = L.turnFiles.filter((k) => k !== a.key); L.turnFiles.push(a.key);
-          } else if (a.bg) nd.bg = { start: ts, end: null, id: nd.bg?.id }; }
+          } }
         if (a.l === 1) {
           together.push(a.key); testRun = testRun || a.test;
           if (a.key.startsWith("f:") && !a.inbound && /^(edit|write)/.test(a.what)) L.recentEdit = [a.key, ts];
@@ -1010,7 +1101,7 @@ function builder(sess, from) {
     } else if (kind === "PermissionRequest") { if (!L.pending.some((p) => e.tool_use_id && p.id === e.tool_use_id)) { L.pending.push({ ts, tool: e.tool_name || "", id: e.tool_use_id || null }); if (L.pending.length > 6) L.pending.shift(); } }
     else if (kind === "PermissionDenied") settleApproval(ts, "denied", e.tool_name || "", e.tool_use_id, ag, color);
     else if (kind === "Interrupt" || (kind === "Stop" && ag === "main")) settleAll(ts, color);
-    else if (kind === "SessionEnd") { L.pending = []; endBg(ts, () => true); }
+    else if (kind === "SessionEnd") L.pending = [];
     else if (kind === "UserPromptSubmit" && ag === "main") {
       L.turnFiles = []; settleAll(ts, color); const text = String(e.prompt || "").trim(); L.lastPrompt = null; if (!text) return;
       if (you3("prompt:" + ts, "prompt " + hm24(ts), `${text.split(/\s+/).length} words`, ts, color)) L.lastPrompt = "prompt:" + ts;   // your prompt is a node; its words are never shown
@@ -1058,10 +1149,24 @@ function builder(sess, from) {
     else if (kind === "SessionEnd") { T.gateAt = T.snapAt = T.waitSince = null; T.packets = []; T.waves = []; T.lasers = []; }
   };
 
+  // the notice of a background agent's end. Its own SubagentStop comes first as a rule; this is for when that was missed, or the agent was killed
+  const endNews = (n, ts) => {
+    const how = endOf(n.status), c = how && (S.agents.get(n.id) || (n.tool && [...S.agents.values()].find((a) => a.spawn === n.tool))); if (!c || c.id === "main") return;
+    const over = c.status === "done" || c.status === "failed"; if (!over && c.heard && how === "done") return;   // it was sent on since: this is about its first run, and its own ends do reach us
+    if (!over) { c.status = "done"; c.ended = ts; c.inflight = []; c.gate = null; if (how === "done") layerEvent("SubagentStop", {}, c.id, ts, null, c.color ?? 0); }
+    if (how === "failed") c.status = "failed"; else if (how === "stopped") c.stopped = true;
+  };
+  const woken = (ts) => {   // Claude had stopped and the notice starts it again: a turn, though not one of yours
+    const last = S.turns[S.turns.length - 1]; if (last && last.end == null) return; const m = S.agents.get("main");
+    S.turns.push({ start: ts, end: null }); if (S.turns.length > 1000) S.turns.shift(); S.stoppedAt = null; S.thinking = ts; S.sig.doing = "thinking"; S.sig.waitAt = null; T.waitSince = null; m.status = "working"; think("main", ts);
+  };
+
   const step = ({ ts, event: e }) => {
-    const kind = e.hook_event_name, ag = e.agent_id || "main", tool = e.tool_name || "", input = e.tool_input || {};
+    const news = newsOf(e), kind = news ? "TaskNews" : e.hook_event_name, ag = e.agent_id || "main", tool = e.tool_name || "", input = e.tool_input || {};   // a notice that a background agent or command ended is not a prompt of yours
     if (!sess.root && e.cwd) sess.root = e.cwd;
     curAg = ag; if (S.firstTs == null) S.firstTs = ts;
+    if (kind === "SubagentStop" && !S.agents.has(ag)) return;   // an agent nobody ever heard of (Claude Code has some of its own): not made up
+    if (news) { for (const n of news) endNews(n, ts); bgNodes(bgStep(L.bg, e, ts, news), ag, ts, S.agents.get(ag)?.color ?? 0); if (e.hook_event_name === "UserPromptSubmit") woken(ts); return; }
     trackCalls(S, kind, e, ag, ts);
     // Thinking: from a prompt or a finished tool until the next tool call or Stop.
     if (ag === "main") { if (["UserPromptSubmit", "PostToolUse", "PostToolUseFailure"].includes(kind)) S.thinking = ts;
@@ -1107,8 +1212,6 @@ function builder(sess, from) {
     if (kind === "Interrupt" && ag === "main") { A.status = "idle"; A.inflight = []; }
     if (kind === "PermissionRequest") A.gate = ts; else if (kind !== "Notification" && kind !== "PreToolUse") A.gate = null;   // this agent waits for your yes until something else happens to it
     if (kind === "PreToolUse" && ag === "main") {
-      if (/^(KillShell|KillBash|TaskStop)$/.test(tool)) { const id = String(input.shell_id || input.bash_id || input.task_id || input.taskId || ""); if (!id || !endBg(ts, (n) => n.bg.id === id)) endBg(ts, () => true); }
-      else if (tool === "Bash" && /\b(pkill|killall|kill)\b/.test(String(input.command || ""))) { const words = String(input.command).split(/\s+/).filter((w) => /^[a-z][\w.-]{2,}$/i.test(w) && !/^(pkill|killall|kill|sudo)$/.test(w)); if (!endBg(ts, (n) => words.some((w) => n.key.includes(w)))) endBg(ts, () => true); }
       if (tool === "TodoWrite" && Array.isArray(input.todos)) S.todos = input.todos.map((t, i) => ({ id: String(t.id ?? i + 1), content: t.content || "", active: t.activeForm || "", status: t.status || "pending" }));
       if (tool === "TaskCreate") S.todos.push({ id: String(S.todos.length + 1), content: input.subject || "", active: input.activeForm || "", status: "pending" });
       if (tool === "TaskUpdate") { const t = S.todos.find((t) => t.id === String(input.taskId)); if (t) { if (input.status) t.status = input.status; if (input.subject) t.content = input.subject; } }
@@ -1129,11 +1232,11 @@ function builder(sess, from) {
       let pa = 0, fa = 0, seen = false;
       for (const line of txt.split("\n")) { if (/^\s*Test Suites/.test(line)) continue; for (const m of line.matchAll(/(\d+)\s+(passed|failed)\b/g)) { seen = true; if (m[2] === "passed") pa += +m[1]; else fa += +m[1]; } }
       if (seen) { t.passed = pa; t.failed = fa; }
-      t.ok = kind === "PostToolUse" && !(r && r.exit_code) && !fa;
+      t.ok = kind === "PostToolUse" && bgTask(r) ? null : kind === "PostToolUse" && !(r && r.exit_code) && !fa;   // it goes on in the background: no result yet
     }
     // agents
     if (kind === "PreToolUse") {
-      A.status = "tool"; A.inflight.push(e.tool_use_id); A.last = summary(tool, input); A.tools.set(tool, (A.tools.get(tool) || 0) + 1);
+      A.stopped = false; A.status = "tool"; A.inflight.push(e.tool_use_id); A.last = summary(tool, input); A.tools.set(tool, (A.tools.get(tool) || 0) + 1);
       if (tool === "Agent" || tool === "Task") { const q = agent("q:" + e.tool_use_id, input.subagent_type || "general-purpose", ag, input.description, ts, "queued"); q.spawn = e.tool_use_id; }
     }
     if (kind === "PostToolUse" || kind === "PostToolUseFailure") {
@@ -1148,9 +1251,9 @@ function builder(sess, from) {
       const own = S.agents.get(ag), qs = own && own.spawn ? [] : [...S.agents.values()].filter((a) => a.status === "queued").sort((a, b) => a.started - b.started);
       const q = (e.parent_tool_use_id && qs.find((a) => a.spawn === e.parent_tool_use_id)) || qs.find((a) => a.kind === e.agent_type) || qs[0];
       if (q && q.id !== ag) adopt(ag, q);
-      const a2 = S.agents.get(ag); a2.status = "working"; a2.kind = e.agent_type || a2.kind; a2.started = ts; think(ag, ts);
+      const a2 = S.agents.get(ag); a2.status = "working"; a2.stopped = false; a2.kind = e.agent_type || a2.kind; a2.started = ts; think(ag, ts);
     }
-    if (kind === "SubagentStop") { A.status = "done"; A.ended = ts; A.msg = e.last_assistant_message || ""; if (/max(imum)? (number of )?turns|turn limit/i.test(A.msg)) raise(ts, ag, "limit", "turn", "hit its turn limit"); }
+    if (kind === "SubagentStop") { if (A.status !== "done" && A.status !== "failed") { A.status = "done"; A.ended = ts; } A.heard = true; A.inflight = []; A.msg = e.last_assistant_message || A.msg || ""; if (/max(imum)? (number of )?turns|turn limit/i.test(A.msg)) raise(ts, ag, "limit", "turn", "hit its turn limit"); }
     // alerts and network
     if (kind === "PreToolUse") {
       const f = fileOf(tool, input);
@@ -1183,6 +1286,7 @@ function builder(sess, from) {
     if (kind === "Typed" && String(e.text || e.preview || "").trim()) S.msgs.push({ ts, user: false, text: String(e.text || e.preview).trim() });
     if (S.msgs.length > 5000) S.msgs.shift();
     layerEvent(kind, e, ag, ts, R, S.agents.get(ag)?.color ?? 0);
+    bgNodes(bgStep(L.bg, e, ts, news), ag, ts, S.agents.get(ag)?.color ?? 0);
     talkEvent(kind, e, ag, ts);
     // signals: current thought, error flash, waiting, loop
     { const g = S.sig;
@@ -2047,9 +2151,11 @@ function packRows(rows, room, want, min, width) {
   const out = []; cols.forEach((c, i) => { const k = Math.min(h, room / (c.reduce((a, r) => a + r[1], 0) || 1)); let y = -c.reduce((a, r) => a + r[1], 0) * k / 2; for (const r of c) { if (r[0]) out.push([r[0], i, y + r[1] * k / 2]); y += r[1] * k; } }); return { at: out, n: cols.length, h };
 }
 const NET_X = { wide: { in: .03, you: .125, c: .232, s: .33, t: .425, ts: .6, end: .99 }, small: { in: .04, you: .115, c: .245, s: .36, t: .4, ts: .45, end: .99 }, mini: { in: .05, you: .13, c: .27, s: .4, t: .45, ts: .52, end: .97 } };
+// a background command that is over: 0 while its node stays, to 1 when it has faded out
+const leftAt = (n, t) => n.bg && n.bg.end != null ? Math.max(0, Math.min(1, (t - n.bg.end - 6) / 4)) : 0;
 // what there is and in which order (kept for good: whoever is there stays put), then where it stands in this view
 function netLayout(S, X, N, t, o) {
-  const { live, mode } = o, gone = (n) => n.deleted != null && t > n.deleted + 3, rank = (k) => { let v = N.ord.get(k); if (v === undefined) N.ord.set(k, v = N.ord.size); return v; }, zix = (z) => ZONE_IX[z] ?? 0;
+  const { live, mode } = o, gone = (n) => (n.deleted != null && t > n.deleted + 3) || leftAt(n, t) >= 1, rank = (k) => { let v = N.ord.get(k); if (v === undefined) N.ord.set(k, v = N.ord.size); return v; }, zix = (z) => ZONE_IX[z] ?? 0;
   const files = X.mid.filter((n) => isFileNode(n.key) && n.kind !== "d" && !gone(n)), tools = X.mid.filter((n) => !isFileNode(n.key) && !gone(n)), dirs = new Map(), dirOf = (key) => { let q = dirs.get(key); if (!q) dirs.set(key, q = { key, list: [], z: {} }); return q; };
   for (const n of files) { rank(n.key); const q = dirOf(dirKeyOf(n)); q.list.push(n); q.z[n.zone] = (q.z[n.zone] || 0) + 1; } for (const n of X.mid) if (n.kind === "d" && !gone(n)) dirOf(n.key).z[n.zone] ??= .5; for (const n of tools) rank(n.key);
   const groups = [...dirs.values()]; for (const g of groups) { rank(g.key); g.zone = hubZone(g.z, N.rows["z" + g.key]) || "explore"; N.rows["z" + g.key] = g.zone; g.node = X.by.get(g.key) || null; g.list.sort((a, b) => rank(a.key) - rank(b.key)); } groups.sort((a, b) => zix(a.zone) - zix(b.zone) || rank(a.key) - rank(b.key));
@@ -2143,13 +2249,13 @@ function netSynapses(S, X, N) {
 }
 // one step: every subagent's state now
 function stepZones(S, t) { const X = webIndex(S), N = netState(S); stepAgents(S, X, N, t); }
-const AGENT_DONE = 20;   // seconds a finished subagent keeps its place in the layer and its label before it becomes the tip of one of Claude's dendrites
+const AGENT_DONE = 20, AGENT_FADE = 4;   // seconds a finished subagent keeps its place and its label, and how long it then takes to fade out of the picture; the panels and the Claude scene keep it
 function stepAgents(S, X, W, t) {
   // who was stopped, cut off or still waits to start: from the scene's own tree, so both say the same (worked out at most twice a second)
   const wall = Date.now() / 1000; if (S.layers.subs.length && (!W.tree || W.tree.S !== S || wall - W.tree.at > 1) && !(W.tree && wall - W.tree.at < .5)) W.tree = { S, at: wall, at2: delegation(S, t).at };
   const list = []; for (const s of S.layers.subs) { const a = S.agents.get(s.id); if (!a || s.started > t + .5) continue; const st = agentState(S, s.id, t, X.callsOf.get(s.id) || []), q = { id: s.id, st };
     const tn = W.tree && W.tree.at2.get(s.id); if (tn) { if (tn.state === "stopped" || tn.state === "cut") Object.assign(st, { state: "done", text: `${tn.state === "cut" ? "cut off" : "stopped"} · ${st.calls} call${st.calls === 1 ? "" : "s"}`, call: null, ago: Math.max(0, t - (tn.ended ?? t)) }); else if (tn.state === "failed" && st.state !== "failed") Object.assign(st, { state: "failed", text: `failed · ${st.calls} call${st.calls === 1 ? "" : "s"}`, call: null, ago: Math.max(0, t - (tn.ended ?? t)) }); else if (tn.state === "queued") Object.assign(st, { state: "waiting", text: "queued" }); }
-    q.old = (st.state === "done" || st.state === "failed") && (st.ago ?? 0) > AGENT_DONE; list.push(q); }
+    const past = st.state === "done" || st.state === "failed" ? (st.ago ?? 0) - AGENT_DONE : 0; q.old = past > 0; q.fade = selAgent === q.id ? 1 : LIMIT(1 - past / AGENT_FADE, 0, 1); if (q.fade > 0) list.push(q); }
   X.ags = list;
 }
 // how busy a zone is at a moment: calls running now, and a glow that fades over a few seconds after the last one
@@ -2211,7 +2317,7 @@ function fadeWord(m, on, now) {   // how strongly the name shows now, 0 to 1
 }
 function drawNet(S, R, o) {
   const t = curT = o.t ?? Date.now() / 1000 - LAG, L = S.layers, W = R.w, H = R.h, mini = !!o.compact, small = W < 560, lit = o.lit ?? 1, now = performance.now() / 1000, calm = calmMotion.matches, beat = calm ? .5 : .5 + .5 * Math.sin(now * 2.6), V = mini ? { z: 1, x: 0, y: 0 } : view, kl = .45 + .55 * lit, C = LAYER_COL.claude, Y = LAYER_COL.you, TO = LAYER_COL.tools, FI = LAYER_COL.files;
-  const mode = viewOf(), flat = mode === "flat", brain = mode === "brain", prism = mode === "prism", X = S.phys ? webIndex(S) : null, N = X ? netState(S, mini) : null, ags = (X && X.ags) || [], isLive = (q) => !flat || !q.old, live = ags.filter(isLive).sort((a, b) => a.st.n - b.st.n), old = ags.filter((q) => !isLive(q)), dt = N ? LIMIT(now - N.t, 0, .25) : 0, busy = live.filter((q) => !q.old);
+  const mode = viewOf(), flat = mode === "flat", brain = mode === "brain", prism = mode === "prism", X = S.phys ? webIndex(S) : null, N = X ? netState(S, mini) : null, live = ((X && X.ags) || []).slice().sort((a, b) => a.st.n - b.st.n), dt = N ? LIMIT(now - N.t, 0, .25) : 0, busy = live.filter((q) => !q.old);
   // the stage: a line for the layers' names above, the key below, and on a phone a few lines at the top for the subagents
   const wantRoster = !mini && small && busy.length ? Math.ceil(busy.length / 2) * 15 + 8 : 0; if (!mini) rosterH += (wantRoster - rosterH) * Math.min(1, dt * 4 || 1);
   const top = mini ? 2 : small ? 10 + rosterH : flat ? 34 : 12, bot = mini ? 2 : small ? (flat ? 50 : 44) : flat ? 34 : 22, SH = Math.max(40, H - top - bot), cx = R.x + W / 2, cy = R.y + top + SH / 2; if (!mini) webBox = { cx, cy, hw: W * .46, hh: SH * .5 };
@@ -2227,12 +2333,12 @@ function drawNet(S, R, o) {
   // where a node is on the page this frame: it sways a little, each in its own time
   const FX = N && N.cols ? N.cols : mini ? NET_X.mini : small ? NET_X.small : NET_X.wide, FIX = { flat: { "@y": [FX.you, .5], "@c": [FX.c, .5] }, deep: { "@y": [DEEP_X.you, 0, 0], "@c": [DEEP_X.c, 0, 0] }, prism: { "@y": [0, -.7, 0], "@c": [0, .7, 0] }, brain: { "@y": BRAIN.you, "@c": BRAIN.core } }[mode], fixed = new Map();
   const sway = (id, p) => { if (calm || mini) return p; const ph = idlePh(id); p[0] += (flat ? 1.1 : .8) * Math.sin(now * .43 + ph[0]); p[1] += (flat ? 1.5 : .9) * Math.sin(now * .57 + ph[1]); return p; };
-  const base = mini ? LIMIT(SH / 420, .42, .9) : small ? .82 : 1, cen = sway("@c", P(...FIX["@c"])), cR = (prism ? 10 : 13) * base * zq * cen.k, oldAt = new Map(); old.forEach((q, i) => { const ring = Math.floor(i / 14), n = Math.max(9, Math.min(14, old.length - ring * 14)), a = 2.1 + (i % 14) * 2 * Math.PI / n + ring * .2, r = cR * (2.5 + .5 * unit(fnv(q.id), 3) + Math.min(.8, 4 / Math.ceil(old.length / 14)) * ring), p = [cen[0] + r * Math.cos(a), cen[1] + r * Math.sin(a)]; p.d = p.k = 1; oldAt.set(q.id, p); });
-  const subNo = new Map(L.subs.map((s, i) => [s.id, i]));
+  const base = mini ? LIMIT(SH / 420, .42, .9) : small ? .82 : 1, cen = sway("@c", P(...FIX["@c"])), cR = (prism ? 10 : 13) * base * zq * cen.k;
+  const here = new Set(live.map((q) => q.id)), subNo = new Map(L.subs.map((s, i) => [s.id, i]).filter(([id]) => mini || !X || here.has(id)));   // one that left has no corner any more
   const pos = (id) => {
     if (id === "@c") return cen; if (!id) return null;
     if (prism) { let p = fixed.get(id); if (p !== undefined) return p; const e = N && N.slot && N.slot.get(id), v = id === "@y" ? FIX["@y"] : id === "@o" ? COORD_POS : id.startsWith("@p:") ? spirePos(+id.slice(3)) : id.startsWith("@u:") ? userPos(+id.slice(3)) : id.startsWith("@s:") ? (subNo.has(id.slice(3)) ? subPos(subNo.get(id.slice(3))) : null) : e ? nodePos(S, e[0], e[1]) : null; p = v ? P(...v) : null; fixed.set(id, p); return p; }
-    const q = N && N.at.get(id); if (!q) return FIX[id] ? P(...FIX[id]) : id.startsWith("@s:") ? oldAt.get(id.slice(3)) || null : null; if (q.p) return q.p; q.p = sway(id, P(q.x, q.y, q.z)); if (flat && !mini && !small && N.agCols === 1 && id.startsWith("@s:")) q.p.axon = q.p[0] + (P(FX.t, 0)[0] - P(FX.s, 0)[0]) * .84; return q.p; };
+    const q = N && N.at.get(id); if (!q) return FIX[id] ? P(...FIX[id]) : null; if (q.p) return q.p; q.p = sway(id, P(q.x, q.y, q.z)); if (flat && !mini && !small && N.agCols === 1 && id.startsWith("@s:")) q.p.axon = q.p[0] + (P(FX.t, 0)[0] - P(FX.s, 0)[0]) * .84; return q.p; };
   const idOf = (r) => { switch (r[0]) { case "c": return "@c"; case "p": return prism ? "@p:" + r[1] : "@c"; case "m": return null; case "y": return "@y"; case "u": return prism ? "@u:" + r[1] % 6 : "@y"; case "o": return "@o"; case "s": return "@s:" + r[1]; case "t": return X && netId(X, N, r[1].split("|")[0]); default: { const n = L.sets[r[1]]?.nodes[r[2]]; return n && X ? r[1] === 1 ? netId(X, N, n.key) : N.on.has(n.key) ? n.key : "@y" : null; } } };
   const colOf = (id) => !id || id === "@c" || id === "@o" || id.startsWith("@s:") || id.startsWith("@b") || id.startsWith("@p") ? C : id === "@y" || id.startsWith("@u") ? Y : id.startsWith("@z") ? TO : id.startsWith("g:") || isFileNode(id) ? FI : X && X.you.has(id) ? Y : TO;
   const near01 = (p) => flat ? 1 : .4 + .6 * p.d;   // what is further away is a little darker
@@ -2291,10 +2397,10 @@ function drawNet(S, R, o) {
   // what each agent works on right now: small sparks run along its synapses for as long as the call lasts
   const sparks = [], work = (call, from) => { if (!call || !call.keys || !N) return; const over = call.end != null && call.end <= t, al = over ? Math.max(0, 1 - (t - call.end) / AGENT_HOLD) * .5 : .8; if (al < .02) return; let last = from, m = 0; const seen = new Set(); for (const [, key] of call.keys) { if (m++ > 11) break; const id = netId(X, N, key); if (!id || seen.has(id) || id === last) continue; seen.add(id); const w = way(isFileNode(key) ? last : from, id); for (let j = 1; j < w.length; j++) { const f = fibre(w[j - 1], w[j]); if (!f || !f.f) continue; draw(f, C, .5 * al * kl, 1); if (!calm && !mini && !over) for (let i = 0; i < 2; i++) sparks.push([f, (now * .45 + i / 2 + (idlePh(from)[0] % 1)) % 1, al]); } hot.set(id, Math.max(hot.get(id) || 0, over ? .3 : .6 + .3 * beat)); if (!isFileNode(id)) last = id; } };
   const mainSt = X ? (X.mainAt === t ? X.mainSt : (X.mainAt = t, X.mainSt = agentState(S, "main", t, X.callsOf.get("main") || []))) : null; if (X) { for (const q of busy) work(q.st.call, "@s:" + q.id); work(mainSt.call, "@c"); }
-  // Claude's cell: dendrites that reach out as it thinks; in the flat view the finished subagents are the tips of them
+  // Claude's cell: dendrites that reach out as it thinks; in the brain its own tree()
   const mi = S.clusters.findIndex((c) => c.agent === "main"), mc = S.clusters[mi], thinking = !!(S.thinking && t - S.thinking < 600), act = mc ? Math.max(Math.min(1, S.act(mc, t)), thinking ? .35 + .4 * beat : 0) : 0, depth = depthOf(S, t);
-  if (!brain) { const tips = old.map((q) => oldAt.get(q.id)); for (let i = tips.length; i < 9; i++) { const a = 2.1 + i * 2 * Math.PI / 9, r = cR * (2 + .55 * unit(fnv("dendrite" + i), 3)); tips.push([cen[0] + r * Math.cos(a), cen[1] + r * Math.sin(a)]); }
-    tips.forEach((p, i) => { const dx = p[0] - cen[0], dy = p[1] - cen[1], bend = (i % 2 ? 1 : -1) * .16 + (calm ? 0 : .05 * Math.sin(now * .7 + i)), c = [cen[0] + dx * .35 - dy * bend, cen[1] + dy * .35 + dx * bend, cen[0] + dx * .7 + dy * bend, cen[1] + dy * .7 - dx * bend], al = (.32 + .4 * act) * kl; wtaper(cen, p, c, C, al, mini ? 1 : 2.6, mini ? .4 : .7); if (!mini && i >= old.length) { const m = wbez(cen, p, c, .62), tw = [m[0] + dx * .2 - dy * .24 * (i % 2 ? 1 : -1), m[1] + dy * .2 + dx * .24 * (i % 2 ? 1 : -1)]; wline(m, tw, C, al * .75, .8); } }); }
+  if (!brain) { const tips = []; for (let i = 0; i < 9; i++) { const a = 2.1 + i * 2 * Math.PI / 9, r = cR * (2 + .55 * unit(fnv("dendrite" + i), 3)); tips.push([cen[0] + r * Math.cos(a), cen[1] + r * Math.sin(a)]); }
+    tips.forEach((p, i) => { const dx = p[0] - cen[0], dy = p[1] - cen[1], bend = (i % 2 ? 1 : -1) * .16 + (calm ? 0 : .05 * Math.sin(now * .7 + i)), c = [cen[0] + dx * .35 - dy * bend, cen[1] + dy * .35 + dx * bend, cen[0] + dx * .7 + dy * bend, cen[1] + dy * .7 - dx * bend], al = (.32 + .4 * act) * kl; wtaper(cen, p, c, C, al, mini ? 1 : 2.6, mini ? .4 : .7); if (!mini) { const m = wbez(cen, p, c, .62), tw = [m[0] + dx * .2 - dy * .24 * (i % 2 ? 1 : -1), m[1] + dy * .2 + dx * .24 * (i % 2 ? 1 : -1)]; wline(m, tw, C, al * .75, .8); } }); }
   if (N && ultra) { const p = pos("@o"); wline(cen, p, C, .4 * kl, 1); if (prism) for (const q of busy) { const a = pos("@s:" + q.id), s = S.agents.get(q.id), f = s?.lastAt != null && t >= s.lastAt ? Math.pow(.5, (t - s.lastAt) / 1.2) : 0; if (a) wline(p, a, C, (.16 + .6 * f) * kl, .9 + f); } }
   // the dendrites of every neuron in the brain: brighter while it is lit
   if (brain && N && !mini) { const lean = N.on.size > 500 ? 2 : 1, grow = (id, a, col) => { const p = pos(id); if (!p || !inView(p, 60)) return; const T1 = tree(id, id === "@c"), r = treeR(id) * p.k, big = id === "@c" ? 2 : id[0] === "@" || id[1] === ":" && (id[0] === "d" || id[0] === "g") ? 1.35 : 1, zz = Math.min(2, Math.sqrt(zq)), to = (v) => { const e = cam.turn(v); return [p[0] + e[0] * r, p[1] + e[1] * r]; }; for (const [u, c, v, w] of T1.segs) { if (lean > 1 && w < 1) continue; wline(to(u), to(v), col, a * (.55 + .45 * w), (.35 + 1.5 * w * w) * big * zz, to(c)); } };
@@ -2311,8 +2417,8 @@ function drawNet(S, R, o) {
   // ---- nodes ----
   const words = [], bloom = bloomOn && !mini, bdif = bloom ? difficultyOf(S, t) : 0;
   const cell = (l, n, id = n.key) => {
-    const q = N.at.get(id), p = pos(id); if (!q || !p || !inView(p)) return; const col = layerColOf(l, id), dead = n.deleted != null && t >= n.deleted ? t - n.deleted : -1; if (dead > 3) return; n.sp = p;
-    const bg = n.bg && !(n.bg.end != null && t > n.bg.end), a = Math.max(nodeAct(n, t) * .8, hot.get(id) || 0, bg ? .3 + .3 * beat : 0), fresh = Math.pow(.5, Math.max(0, t - n.lastTs) / 240), dir = n.kind === "d", k = ((l > 1 ? .72 : .5 + .25 * fresh) + .25 * Math.min(1, a * 1.4)) * q.a * kl * dimOf(id) * (flat ? 1 : .55 + .45 * p.d), r = radOf(l, n, id) * (1 + .22 * a);
+    const q = N.at.get(id), p = pos(id); if (!q || !p || !inView(p)) return; const col = layerColOf(l, id), dead = n.deleted != null && t >= n.deleted ? t - n.deleted : -1, left = leftAt(n, t); if (dead > 3 || left >= 1) return; n.sp = p;
+    const bg = n.bg && !(n.bg.end != null && t > n.bg.end), a = Math.max(nodeAct(n, t) * .8, hot.get(id) || 0, bg ? .3 + .3 * beat : 0), fresh = Math.pow(.5, Math.max(0, t - n.lastTs) / 240), dir = n.kind === "d", k = ((l > 1 ? .72 : .5 + .25 * fresh) + .25 * Math.min(1, a * 1.4)) * q.a * kl * dimOf(id) * (flat ? 1 : .55 + .45 * p.d) * (1 - left), r = radOf(l, n, id) * (1 + .22 * a);
     if (dead >= 0) { const u = Math.min(1, dead / .9), f = dead < .9 ? 1 : Math.max(0, 1 - (dead - .9) / 2.1), ax = unit(fnv(n.key), 5) * Math.PI; ctx.fillStyle = rgba(col, k * f); for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(p[0] + s * Math.cos(ax + 1.57) * u * 5, p[1] + s * Math.sin(ax + 1.57) * u * 5, r, ax + (s > 0 ? 0 : Math.PI), ax + (s > 0 ? Math.PI : 2 * Math.PI)); ctx.fill(); } return; }   // deleted: it cracks apart
     if (a > .05 || bloom) wdraw("glow", col, p[0], p[1], r * (3.2 + 2 * a + 1.5 * bdif), Math.max(a * .75, bloom ? .14 + .14 * bdif : 0) * kl * q.a);
     const hollow = dir || (l === 1 && n.kind === "f" && !n.wr) || n.state === "pending"; wdraw(brain ? (hollow ? "somad" : "soma") : hollow ? "ring" : "disc", col, p[0], p[1], r, k); if (mini) return;   // hollow (in the brain: a dark nucleus): a folder, or a file that was only read
@@ -2332,10 +2438,9 @@ function drawNet(S, R, o) {
   if (prism) for (const [k, n, col] of [["@p:", SPIRES, C], ["@u:", 6, Y]]) for (let i = 0; i < n; i++) { const p = pos(k + i), a = hot.get(k + i) || 0; wdraw("disc", col, p[0], p[1], (2 + a) * base * zq, (.55 + .45 * a) * near01(p) * kl); }
   if (brain && N) for (const [k, q] of Object.entries(PARTS)) { const p = pos("@b:" + k), a = Math.min(1, q.act(S, t)), r = 5.2 * base * zq * p.k; if (a > .04) wdraw("glow", C, p[0], p[1], r * 5, a * .8 * kl); wdraw("soma", C, p[0], p[1], r * (1 + .15 * a), (.75 + .25 * a) * near01(p) * kl); if (k === "memory" && !mini) { const c = ctxOf(S); if (c) { ctx.strokeStyle = rgba(C, .9 * kl); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(p[0], p[1], r + 4, -1.57, -1.57 + 6.2832 * c.ratio); ctx.stroke(); } } }   // the ring round the context neuron: how full it is
   wdraw(brain ? "soma" : "disc", Y, youP[0], youP[1], 7.5 * base * zq, kl); wring(youP[0], youP[1], 12 * base * zq, Y, (.4 + (T.gateAt != null ? .5 * beat : 0)) * kl); if (youLand > .05) wdraw("glow", Y, youP[0], youP[1], 30 * base, youLand * .8);
-  for (const q of old) { const p = oldAt.get(q.id), bad = q.st.state === "failed"; wdraw(bad ? "ring" : "disc", C, p[0], p[1], 2.6 * base * zq, .75 * kl); if (!mini) nodeHits.push([p[0], p[1], 0, null, 9, q.id]); }
   wdraw(brain ? "soma" : "disc", C, cen[0], cen[1], cR, kl); if (!mini) nodeHits.push([cen[0], cen[1], 0, null, 22, "main"]);
   if (N && ultra) { const p = pos("@o"); wdraw("disc", C, p[0], p[1], 5.5 * base * zq, kl); wring(p[0], p[1], 9 * base * zq, C, (.35 + .3 * beat) * kl); }
-  for (const q of live) { const p = pos("@s:" + q.id); if (!p) continue; const st = q.st, run = st.state !== "done" && st.state !== "failed", rr = nr * (flat ? 1 : p.k * (q.old ? (brain ? .5 : .62) : 1)), k = (N.at.get("@s:" + q.id)?.a ?? 1) * kl * dimOf("@s:" + q.id) * near01(p) * (q.old ? .8 : 1); if (run) wdraw("glow", C, p[0], p[1], rr * 2.7, (.3 + (st.state === "working" ? .35 : .1) * beat) * k); wdraw(brain && q.old ? "somad" : run ? "disc" : "ring", C, p[0], p[1], rr, k); if (selAgent === q.id) wring(p[0], p[1], rr + 4, INK, .9, 1.2);
+  for (const q of live) { const p = pos("@s:" + q.id); if (!p) continue; const st = q.st, run = st.state !== "done" && st.state !== "failed", rr = nr * (flat ? 1 : p.k * (q.old ? (brain ? .5 : .62) : 1)), k = (N.at.get("@s:" + q.id)?.a ?? 1) * kl * dimOf("@s:" + q.id) * near01(p) * (q.old ? .8 * q.fade : 1); if (run) wdraw("glow", C, p[0], p[1], rr * 2.7, (.3 + (st.state === "working" ? .35 : .1) * beat) * k); wdraw(brain && q.old ? "somad" : run ? "disc" : "ring", C, p[0], p[1], rr, k); if (selAgent === q.id) wring(p[0], p[1], rr + 4, INK, .9, 1.2);
     if (st.state === "waiting") wring(p[0], p[1], rr + 3, C, (.4 + .5 * beat) * k); if (st.state === "failed") wcross(p[0], p[1], rr * .4, INK, .95 * k);
     if (!mini) { const fs = Math.round(rr * 1.25); if (st.state !== "failed" && fs >= 6 && !(brain && q.old && V.z < 1.5)) { ctx.font = fontOf(fs, true); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = run ? `rgba(${WEB_BG},${k})` : rgba(INK, .85 * k); ctx.fillText(String(st.n), p[0], p[1] + .5); ctx.textAlign = "left"; } nodeHits.push([p[0], p[1], 0, null, Math.max(9, Math.min(22, rr + 13)), q.id]); } }
   if (mini) return;
@@ -2357,7 +2462,7 @@ function drawNet(S, R, o) {
   else for (const q of flat ? busy : V.z > 2 ? live.slice().sort((a, b) => a.old - b.old) : live.filter((q) => !q.old || selAgent === q.id)) { const p = pos("@s:" + q.id); if (!p || !inView(p)) continue; const st = q.st, m = wordOf("@s:" + q.id, now), x = p[0] + nr + 5, room = flat ? Math.max(6, Math.floor(((p.axon || p[0] + (P(FX.t, 0)[0] - P(FX.s, 0)[0]) / N.agCols * .84) - 4 - x) / cw)) : 26, l1 = st.task || st.kind, two = flat ? N.agH >= 44 : !q.old, ok = flat || (mayShow(m, now) && !hitBox(x, p[1] - 12, 9 * cw, 24)), al = agentInk(q) * kl * dimOf("@s:" + q.id) * (flat ? 1 : near01(p)) * fadeWord(m, ok, now); if (al < .02) continue;
     if (two) text(fit(l1, room), x, p[1] - (flat ? 11 : 6), al, false, INK_DIM); const s2 = AG_MARK[st.state] + " " + fit(act2(st), room - 2); text(s2, x, p[1] + (two ? (flat ? 11 : 7) : flat ? -10 : 0), al, false, INK); if (!ok) continue; boxes.push([x, p[1] - (two ? 18 : 16), (flat ? room : Math.max(s2.length, two ? Math.min(room, l1.length) : 0)) * cw, two ? 36 : 24]); zoneHits.push([x - 4, p[1] - (two ? 19 : 14), Math.max(60, Math.min(room, act2(st).length + 2) * cw), two ? 38 : 24, "agent", q.id]); }
   // Claude and you
-  { const m = mainSt, say = thinking ? `${thinkVerb(S.thinking, t)}… ${mmss(Math.max(0, t - S.thinking))}` : m && (m.state === "working" || m.state === "waiting") ? `${m.text} · ${clockStr(m.secs)}` : "Claude", dy = -(cR * (brain ? 1.6 : 3.3) + 7); named(cen, dy, fit(say, small ? 20 : flat && live.length ? 22 : 34), 1, true); if (ultra) named(cen, dy - 15, `ultracode · ${live.filter((q) => q.st.state !== "done" && q.st.state !== "failed").length} running`, .8, false); if (old.length) named(cen, cR * 3.3 + 6 + 10 * Math.floor((old.length - 1) / 14), `${old.length} done`, .6, false, INK_DIM); }
+  { const m = mainSt, say = thinking ? `${thinkVerb(S.thinking, t)}… ${mmss(Math.max(0, t - S.thinking))}` : m && (m.state === "working" || m.state === "waiting") ? `${m.text} · ${clockStr(m.secs)}` : "Claude", dy = -(cR * (brain ? 1.6 : 3.3) + 7); named(cen, dy, fit(say, small ? 20 : flat && live.length ? 22 : 34), 1, true); if (ultra) named(cen, dy - 15, `ultracode · ${live.filter((q) => q.st.state !== "done" && q.st.state !== "failed").length} running`, .8, false); }
   { const yd = 12 * base * zq + 12, wOn = warnNow && warnNow.sid === current && S !== EMPTY && Date.now() / 1000 - warnNow.at < 12; if (T.gateAt != null && t >= T.gateAt) named(youP, yd, "waiting on you: approve? " + mmss(t - T.gateAt), .7 + .3 * beat, true); else if (T.waitSince != null && t >= T.waitSince) named(youP, yd, "your turn · " + sinceStr(t - T.waitSince), .85, false); else named(youP, yd, "you", .85, true); if (wOn) named([youP[0], youP[1] + 16], yd, "! " + warnNow.text, .95, true); if (snap > 0) named([(cen[0] + youP[0]) / 2, (cen[1] + youP[1]) / 2], 14, "interrupted", snap, true); }
   // the zones: over the tools that belong to them, or as the regions of the brain
   if (brain && N) for (const [k, q] of Object.entries(PARTS)) { const p = pos("@b:" + k), s = q.say(S, t); named(p, -(5.2 * base * zq + 12), q.name + (s ? " " + s : ""), (.6 + .4 * Math.min(1, q.act(S, t))) * near01(p) * kl, false, INK, "@b:" + k); }

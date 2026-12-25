@@ -100,3 +100,30 @@ test("the live hexagon: Claude first, who waits for you next, then everyone who 
 });
 test("tokens heard before their agent are kept for it", () => { fresh(); prompt(); ev("Usage", "late", { message_id: "m1", model: "claude-opus-5-5", input: 1000, output: 0 }); if (!get("late")) { ev("SubagentStart", "late", { agent_type: "x" }); } assert.equal(get("late").tok, 1000); });
 test("the thinking time starts with the prompt, also when the end of the turn before was missed, and is the same everywhere", () => { fresh(); prompt(); call(null, "Read", { file_path: "/r/a" }, {}); t += 800; prompt(); assert.equal(C.M.think, t); ev("Usage", null, { message_id: "q", model: "claude-opus-5-5", input: 10, output: 1 }, t + 5); assert.equal(A.whoDoes(S(), t + 4)[0].t, "9s"); });
+
+// ---------- ends: missed, late, repeated and out of order; and the leaving of a finished one
+const notice = (id, status, tool) => `<task-notification>\n<task-id>${id}</task-id>\n<tool-use-id>${tool}</tool-use-id>\n<status>${status}</status>\n<summary>Agent "x" finished</summary>\n<result>words</result>\n</task-notification>`;
+const news = (id, status, tool) => ev("UserPromptSubmit", null, { prompt: notice(id, status, tool) }), back = (u, id) => post(null, "Agent", {}, u, { status: "async_launched", isAsync: true, agentId: id });
+const field = () => C.M.ext.factory.agents;
+test("a background agent whose end was missed ends with Claude Code's notice; that is no prompt of yours", () => {
+  for (const [by, how, want] of [["a", "completed", "done"], ["zz", "completed", "done"], ["a", "failed", "failed"], ["a", "killed", "stopped"], ["a", "running", ""]]) {
+    fresh(); prompt(); const u = spawn(null, "a", "Explore", "x"); back(u, "a"); t += 5; ev("Stop"); assert.equal(get("a").end, null); const words = C.M.log.length; t += 5; news(by, how, u);
+    assert.equal(get("a").how, want, how); assert.equal(!!C.M.subs.get("a").done, !!want); assert.equal(C.M.subs.get("a").failed, how === "failed"); assert.equal(C.M.prompts, 1); assert.equal(C.M.log.length, words); assert.equal(C.M.think, t, "it wakes Claude"); assert.equal(get("main").on, true); assert.equal(C.M.ext.factory.goal.text, "go");
+    t += 1; pre(null, "Read", { file_path: "/r/z" }); assert.equal(field().has("a"), !want);
+  }
+  fresh(); prompt(); const u = spawn(null, "a", "Explore", "x"); back(u, "a"); t += 5; ev("Stop"); t += 1; ev("TaskNews", null, { task_id: "a", status: "completed", tool_use_id: u }); assert.equal(get("a").how, "done"); assert.equal(get("main").on, false, "only the prompt wakes Claude"); assert.equal(C.M.think, null);
+});
+test("ends that come twice, late or before the start, and an agent sent on after its end", () => {
+  fresh(); prompt(); const u = spawn(null, "a", "Explore", "x"); back(u, "a"); const r = pre("a", "Read", { file_path: "/r/a" }); t += 9; ev("SubagentStop", "a"); const end = t, n1 = C.M.acts.filter((x) => /done$/.test(x.text)).length; t += 1; ev("SubagentStop", "a"); news("a", "completed", u); assert.equal(get("a").end, end); assert.equal(C.M.subs.get("a").done, end); assert.equal(C.M.acts.filter((x) => /done$/.test(x.text)).length, n1);
+  ev("PreToolUse", "a", { tool_name: "Read", tool_input: { file_path: "/r/late" }, tool_use_id: "late" }, end - 2); post("a", "Read", {}, r); ev("Usage", "a", { message_id: "late" + n, model: "claude-opus-5-5", input: 5, output: 5 }); assert.equal(get("a").end, end, "a late one does not wake it"); assert.equal(C.M.subs.get("a").done, end); assert.equal(get("a").open.size, 0); assert.ok(!field().has("a"));
+  t = end + 20; pre("a", "Read", { file_path: "/r/b" }); assert.equal(get("a").end, null); assert.equal(C.M.subs.get("a").done, null); t += 1; news("a", "completed", u); assert.equal(get("a").end, null, "that notice was of its first run"); assert.ok(field().has("a"));
+  fresh(); prompt(); t = 1010; ev("SubagentStop", "q"); assert.equal(get("q"), undefined); assert.equal(C.M.subs.size, 0); ev("SubagentStart", "q", {}, 1005); assert.equal(get("q").how, "done"); assert.ok(!C.M.subs.has("q") || C.M.subs.get("q").done);
+  fresh(); prompt(); const v = spawn(null, "k", "Explore", "x"); back(v, "k"); t += 2; const w = pre(null, "TaskStop", { task_id: "k" }); post(null, "TaskStop", { task_id: "k" }, w); assert.equal(get("k").how, "stopped");
+  fresh(); prompt(); const p = spawn(null, "p", "Explore", "x"); back(p, "p"); spawn("p", "c", "Explore", "y"); t += 1; news("p", "killed", p); assert.equal(get("c").how, "stopped", "nobody waits for its helper any more");
+});
+test("a finished agent leaves the board after a short while, its record stays; one that runs never goes, however many there are", () => {
+  fresh(); prompt(); const u = spawn(null, "a", "Explore", "x"); back(u, "a"); const v = spawn(null, "b", "Explore", "y"); back(v, "b"); t += 5; ev("SubagentStop", "a"); A.leave(t + 5); assert.equal(C.M.subs.size, 2); A.leave(t + 60); assert.deepEqual([...C.M.subs.keys()], ["b"]); assert.equal(get("a").how, "done"); assert.ok(!A.whoDoes(S(), t + 60).some((r) => r.id === "a")); assert.ok(A.lanesOf);
+  A.leave(t + 90000); assert.deepEqual([...C.M.subs.keys()], ["b"]); ev("PreToolUse", "a", { tool_name: "Read", tool_input: { file_path: "/r/late" }, tool_use_id: "l" }, t - 1); assert.ok(!C.M.subs.has("a"), "a late call does not bring it back"); t += 200; pre("a", "Read", { file_path: "/r/b" }); assert.ok(C.M.subs.has("a"), "sent on: it is back"); assert.equal(C.M.subs.get("a").no, 1);
+  fresh(); prompt(); for (let i = 0; i < 60; i++) back(spawn(null, "k" + i, "Explore", "j" + i), "k" + i); assert.equal(C.M.subs.size, 60); assert.equal(new Set([...C.M.subs.values()].map((s) => s.u.toFixed(3) + s.v.toFixed(3))).size, 60);
+  pre("k40", "Read", { file_path: "/r/a" }); t += 5; for (let i = 0; i < 40; i++) ev("SubagentStop", "k" + i); for (let i = 0; i < 30; i++) A.leave(t + 60); const left = [...C.M.subs.values()]; assert.equal(left.length, 20); assert.equal(left.filter((s) => s.k === 1).length, 18, "the small ones take the places that are free again"); assert.ok(C.M.subs.get("k40").k < 1, "not in the middle of a call"); assert.ok(left.every((s) => s.route));
+});
