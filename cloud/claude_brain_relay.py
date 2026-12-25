@@ -674,6 +674,31 @@ def git_event(cwd, session, folder):
     return {"ts": time.time(), "event": ev}
 
 
+def news_events(line, session):
+    """Claude Code's notices that a background agent or command ended, as it queues them: the task's id, the call that
+    started it and how it ended, no words. As a rule SubagentStop or the notice's own prompt hook tells it too; this
+    is for when they are missed, or while a long call holds the prompt back."""
+    text = line.get("content")
+    if line.get("type") != "queue-operation" or line.get("operation") != "enqueue" or not isinstance(text, str):
+        return []
+    out = []
+    while True:  # one message can hold several
+        m = re.match(r"\s*<task-notification>\s*(?=<task-id>)", text)
+        if not m:
+            return out
+        text = text[m.end():]
+        head = re.split(r"<(?:summary|result|event)>|</task-notification>", text, maxsplit=1)[0]
+        got = {k: v for k, v in re.findall(r"<(task-id|tool-use-id|status)>\s*([^<\s]{1,100})", head)}
+        if got.get("task-id") and got.get("status"):
+            out.append({"ts": parse_ts(line.get("timestamp", "")),
+                        "event": {"hook_event_name": "TaskNews", "session_id": session, "task_id": got["task-id"],
+                                  "tool_use_id": got.get("tool-use-id", ""), "status": got["status"]}})
+        end = text.find("</task-notification>")
+        if end < 0:
+            return out
+        text = text[end + 20:]
+
+
 def line_events(line, session, forced, history):
     """What one transcript line says: token usage, Claude's words, a limit, an effort level, an interrupt."""
     out = []
@@ -685,6 +710,7 @@ def line_events(line, session, forced, history):
         out.append(ev)
     if agent is None:
         out += typed_events(line, session, history)
+        out += news_events(line, session)
         out += [x for x in (limit_event(line, session), effort_event(line, session), interrupt_event(line, session)) if x]
     return out
 

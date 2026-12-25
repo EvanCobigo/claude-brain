@@ -410,6 +410,30 @@ class Content(HookTest):
         self.hook(1, transcript_path=path)
         self.assertEqual(self.relay.names(), [1])
 
+    def test_the_end_of_a_background_task(self):
+        def note(task, status, rest=""):
+            return ("<task-notification>\n<task-id>%s</task-id>\n<tool-use-id>t-%s</tool-use-id>\n<output-file>/tmp/x</output-file>\n"
+                    "%s<summary>Agent \"SECRET\" finished</summary>\n<result>SECRET%s</result>\n</task-notification>"
+                    % (task, task, "<status>%s</status>\n" % status if status else "", rest))
+
+        def queued(text, op="enqueue"):
+            return {"type": "queue-operation", "operation": op, "timestamp": "2026-01-02T03:04:05.000Z", "content": text}
+
+        path = self.transcript([
+            queued(note("a1", "completed", " <status>failed</status>") + "\n" + note("b2", "failed")),
+            queued(note("a1", "completed"), "remove"),  # delivered: the same one again
+            queued("why is <task-notification>\n<task-id>x</task-id> late?"),  # typed by hand
+            queued(note("m3", "")),  # a watcher's news, not an end
+            queued([{"type": "text", "text": "hello"}]),
+            {"type": "user", "message": {"content": note("c4", "completed")}},
+        ])
+        self.hook(1, transcript_path=path)
+        got = [it for it in self.relay.stored if it["event"]["hook_event_name"] == "TaskNews"]
+        self.assertEqual([(it["event"]["task_id"], it["event"]["status"], it["event"]["tool_use_id"]) for it in got],
+                         [("a1", "completed", "t-a1"), ("b2", "failed", "t-b2")])
+        self.assertEqual(got[0]["ts"], 1767323045.0)
+        self.assertNotIn("SECRET", json.dumps(got))
+
     def test_only_in_cloud_sessions(self):
         del self.env["CLAUDE_CODE_REMOTE"]
         self.hook(1)

@@ -71,3 +71,10 @@ test("the worker walks to the call, brings the answer to the tube, and tidies up
   const u = pre("a", "Edit", { file_path: "/r/a.rs" }); run(4); assert.equal(R.view().at, "edit"); assert.ok(R.view().bits.length <= 40); post("a", u, "Edit"); for (let i = 0; i < 40; i++) post("a", pre("a", "Read", { file_path: "/r/b" + i }), "Read"); assert.ok(R.view().q.length <= 3); run(9); assert.equal(R.view().at, "board");
   ev("SubagentStop", { agent_id: "a" }); let tube = false; for (let i = 0; i < 60; i++) { run(.1); tube = tube || R.view().cap != null; } assert.ok(tube); run(4); assert.ok(R.view().dim > .95 && R.view().m.keep && !R.view().job && !["sleep", "sit"].includes(R.view().m.pose), "nobody sleeps: with no call it looks after its workshop"); C.closeRoom();
 });
+test("the room keeps clear of the corner box, and its wall stays wide enough to read on a phone, upright and on its side", () => {
+  for (const [w, top, h, box] of [[844, 92, 246, [618, 208]], [544, 92, 246, [328, 208]], [920, 92, 620, [660, 212]], [1280, 92, 620, [1060, 212]]]) { const r = R.space(w, top, h, box), x1 = r.w / 2 + r.f.S * 1.18, y0 = r.top + Math.max(0, (r.ah - 1.93 * r.f.ty * r.f.S - r.f.H * r.f.z * r.f.S) / 2); assert.ok(x1 <= box[0] || y0 >= box[1], `${w}x${h}: ${x1}, ${y0}`); }
+  for (const [w, h] of [[390, 640], [375, 430], [390, 260], [618, 246]]) { const f = R.fit(w, h); assert.ok(2 * f.S >= 220, `${w}x${h}: ${2 * f.S}`); assert.ok(1.93 * f.ty * f.S + f.H * f.z * f.S <= h + 1, "it fits"); assert.ok(2.36 * f.S <= w, "in width too"); }
+});
+test("the picture of the room has the size of the page, not that of its pixels", () => { // on a phone (more than one pixel a point) its walls and floor were drawn larger than the things in it
+  const src = fs.readFileSync(new URL("../src/chip.html", import.meta.url), "utf8"); assert.match(src, /hall\.style\.width = w;/); assert.match(src, /hall\.style\.height = h;/);
+});
