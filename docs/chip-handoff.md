@@ -56,6 +56,9 @@ The user picked sketch **E · chip** from the five factory prototypes in `relay/
 - **Bank:** `s.v` holds what is on its way (`mint`, `tray`, `hand`, `bags`), the door's angle and its wheel; it starts afresh when the room is opened. Nothing in it is counted: totals come from `M.tokens`.
 - **Coin room** (`coins`): `M.ext.coins` counts tokens by minute and by room; `chart()`, `saysSpike()` and `worth()` are exported for the tests.
 - **Walk mode** (`walk`): first person. `GUEST` is the visitor and where they are (the board, a room, or "ride"); its `eye()` freezes the board camera and sets `EYE`, which `proj()` then uses; `paintTop()` gives the ground its picture; `free(a, b)` is the collision test.
+- **Names and slates:** `naming` and `setNames()`; `slate(o)` in `KIT` draws a small screen tipped towards the viewer, `def.slates(s, wall)` and `hallSlates()` say which there are. Names of a room keep clear of its slates (`r.sl`).
+- **Holograms, cylinder text, laser trail:** `holograms()`, `drawHologram()` (list `HOLO`, drawn see-through), `holoPlate()`; `mindWords()`, `mindRing()` (list `MIND`); `lasers()`.
+- **Watchtower:** `watch()` keeps one light a file in use in `M.ext.life.watch.L`, `drawTower()` draws tower, eye and beams. A call's files are `c.files`.
 - **Detail:** `lvl`, `QUAL`, `tune()` (auto: down at once when frames come slowly, up only after ten good verdicts).
 - **GitHub links** (`github`): learns the repository from git's output; `ghLink(path)` returns a link or the reason there is none.
 - **Panel tabs:** a module's `panel: {id, title, render}` adds one: crew, agents, compare, alerts.
