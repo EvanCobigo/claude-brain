@@ -15,6 +15,10 @@
 - **Pages open faster.** They used to download all events of every session first. Now they read one short note per session and download only the sessions you look at.
 - **On a phone a swarm leaves the picture its room.** Who runs still says what it does; a subagent that has just finished is only its number and a mark.
 
+![Fleet, memory, web and prism of 2.0 next to PR #9's viewer on the same demo sessions](screenshots/v2-desktop-vs-pr9.png)
+
+![Fleet, memory and web on an iPhone-size screen, next to PR #9](screenshots/v2-iphone-vs-pr9.png)
+
 ### Web, prism and brain
 
 - **Everything is on the page.** Every prompt, todo, approval, subagent, tool, folder and file has its own node that you can tap. Nothing is folded away or counted as "more"; a full layer takes another column and its nodes get smaller. When it is crowded, names give way to each other and those not in use turn faint, so zoom in or tap to read one. The only limit is a technical one: 3000 nodes a layer, 1200 on a phone.
