@@ -9,6 +9,7 @@ import { register } from "node:module";
 import * as db from "../src/store.mjs";
 import { answer, matches, pageOf } from "../src/page.mjs";
 import { cspFor } from "../src/csp.mjs";
+import { Memory, sqlNotes } from "../src/memory.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null), skip = sqlite ? false : "needs node:sqlite";
 const DAY = 86400, NOW = 1_800_000_000;
@@ -84,7 +85,7 @@ test("store: a table made by the first version is read and swept as it is", { sk
   const sql = memory(); sql.exec("CREATE TABLE events (seq INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, session TEXT NOT NULL, body TEXT NOT NULL)"); sql.exec("CREATE INDEX events_session ON events(session, seq)");
   sql.exec("INSERT INTO events (ts, session, body) VALUES (?, ?, ?)", NOW - 5, "s1", rowAt(NOW - 5, 1).body);
   db.init(sql); db.append(sql, [rowAt(NOW, 2)], NOW); assert.deepEqual(JSON.parse(db.read(sql, 0, 10, "")).events.map((e) => e.event.n), [1, 2]);
-  assert.deepEqual(db.sessions(sql), [{ session: "s1", first: NOW - 5, last: NOW, events: 2 }]);
+  const m = new Memory({ store: sqlNotes(sql), now: () => NOW }); assert.deepEqual(JSON.parse(m.sessions()).sessions.map(({ session, first, last, events }) => ({ session, first, last, events })), [{ session: "s1", first: NOW - 5, last: NOW, events: 2 }], "and its sessions get their notes");
 });
 
 test("store: what a POST may hold: one event, {ts, event}, arrays; a bad item loses only itself", () => {
@@ -128,6 +129,10 @@ async function worker() {
   return { go, sql, env, post: (body, key = "p") => go("/event", { method: "POST", key, body: typeof body === "string" ? body : JSON.stringify(body) }) };
 }
 const W = sqlite ? await worker() : null;
+
+test("worker: /sessions and /memory answer only the read key", { skip }, async () => {
+  for (const path of ["/sessions", "/memory"]) { for (const key of [undefined, "p", "x"]) assert.equal((await W.go(path, { key })).status, 401); const r = await W.go(path, { key: "r" }); assert.equal(r.status, 200); assert.match(r.headers.get("content-type"), /json/); assert.equal((await r.json()).behind, false); assert.equal((await W.go(path, { key: "r", method: "POST" })).status, 404); }
+});
 
 test("worker: / and /chip send the page with its CSP, then 304 for the same version", { skip }, async () => {
   for (const [path, file] of [["/", "viewer.html"], ["/index.html", "viewer.html"], ["/chip", "chip.html"]]) {

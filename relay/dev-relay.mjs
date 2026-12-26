@@ -8,11 +8,13 @@ import fs from "node:fs";
 import { cspFor } from "./src/csp.mjs";
 import { answer, pageOf } from "./src/page.mjs";
 import { memoryKv, page, pageArgs, rowsFrom } from "./src/store.mjs";
+import { Memory, listNotes } from "./src/memory.mjs";
 import { ACTIONS, Alerts, MAX_BODY } from "./src/alerts.mjs";
 import { appFile } from "./src/sw.mjs";
 
 const port = +(process.argv[2] || 8787), rows = [];   // rows[i] has seq i + 1
 const VIEWS = { "/": "viewer.html", "/index.html": "viewer.html", "/chip": "chip.html" }, extra = Object.fromEntries(process.argv.slice(3).map((a) => a.split("=")));
+const memory = new Memory({ store: listNotes(rows), days: 1e6, events: Infinity });   // any age is kept here
 const sink = process.env.PUSH_SINK; let timer = null;
 const alerts = new Alerts({ kv: memoryKv(), setAlarm: (ms) => { clearTimeout(timer); timer = setTimeout(() => alerts.run().catch((err) => console.error("alarm:", err.name)), ms - Date.now()); },
   ...(sink ? { fetcher: (url, o) => fetch(sink, { ...o, headers: { ...o.headers, "X-Endpoint": url } }) } : {}) });
@@ -35,7 +37,8 @@ http.createServer((req, res) => {
     const chunks = []; req.on("data", (c) => chunks.push(c)); req.on("end", () => {   // joined before decoding: a character may be split over two chunks
       let data; try { data = JSON.parse(Buffer.concat(chunks).toString()); } catch { return json({ error: "bad json" }, 400); }
       const add = rowsFrom(data, Date.now() / 1000, Infinity);   // any age is kept, so old captures can be played
-      for (const r of add) rows.push({ seq: rows.length + 1, session: r.session, body: r.body });
+      for (const r of add) rows.push({ seq: rows.length + 1, ts: r.ts, session: r.session, body: r.body });
+      memory.append(add.length);
       alerts.append(add);
       json({ stored: add.length });
     }); return;
@@ -45,6 +48,8 @@ http.createServer((req, res) => {
     const from = function* () { for (let i = since; i < rows.length; i++) if (!want || rows[i].session === want) yield rows[i]; };   // page() stops at the limit
     return text(page(from(), since, limit));
   }
+  if (req.method === "GET" && url.pathname === "/sessions") return text(memory.sessions());
+  if (req.method === "GET" && url.pathname === "/memory") return text(memory.notes());
   if (url.pathname.startsWith("/push/")) {
     const action = url.pathname.slice(6); if (!Object.hasOwn(ACTIONS, action) || req.method !== ACTIONS[action]) return json({ error: "not found" }, 404);
     if (!/^Bearer \S/.test(req.headers.authorization || "")) return json({ error: "unauthorized" }, 401);   // any key, but one

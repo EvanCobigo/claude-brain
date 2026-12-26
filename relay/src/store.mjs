@@ -85,12 +85,6 @@ export function read(sql, since, limit, session) {
     : sql.exec("SELECT seq, body FROM events WHERE seq > ? ORDER BY seq LIMIT ?", since, limit), since, limit);
 }
 
-export function sessions(sql) {
-  return sql
-    .exec("SELECT session, MIN(ts) AS first, MAX(ts) AS last, COUNT(*) AS events FROM events GROUP BY session ORDER BY last DESC LIMIT 100")
-    .toArray();
-}
-
 // since and limit of a GET /events, made safe
 export function pageArgs(params) {
   return {
