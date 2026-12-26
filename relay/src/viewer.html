@@ -1599,8 +1599,40 @@ const hitAt = (hits, x, y, slop = 20) => { let best = null, bd = 1e9; for (const
 
 
 // ---------- data ----------
+// ---- OPENING (the same lines in viewer.html and chip.html; opening.test.mjs compares them) ----
+// What a page downloads. First the short notes of all sessions (GET /sessions), so it knows at once which there are, then the events of the
+// sessions that are looked at or running, and from there only what is new. The other sessions are fetched when you go to them.
+//   get(path): the parsed answer; known(note): a session there is; fill(id, rows): all its events so far; add(id, row): a new event of a session that is filled
+const OPEN_NEAR = 600, OPEN_ASKS = 86400, sidOf = (row) => String(row.event?.session_id || "default");
+const openFirst = (h, t) => h.ended == null && (t - h.last < OPEN_NEAR || (h.wait > 0 && t - h.last < OPEN_ASKS));   // it runs, or it waits for you: fetched without being asked for
+const noteUse = (h) => (h.tok || []).map(([slot, n]) => [slot * 300 + 150, n]);   // its tokens by five minutes, for the 5-hour gauge, while its events are not here
+function opening({ get, known, fill, add }) {
+  const have = new Map(), held = new Map(), busy = new Map(), want = new Set(); let since = 0;   // have: id -> the last event it was filled with; held: new events of a session that is not filled yet
+  const hold = (id, row) => { const l = held.get(id); if (l) l.push(row); else held.set(id, [row]); };
+  async function run(id, b) {
+    let at = 0, more = true; const rows = []; while (more) { const j = await get(`/events?session=${encodeURIComponent(id)}&since=${at}&limit=2000`); for (const r of j.events) rows.push(r); more = j.more; at = j.next; b.n = rows.length; }
+    const last = rows.length ? rows[rows.length - 1].seq : 0; for (const r of held.get(id) || []) if (r.seq > last) rows.push(r);
+    held.delete(id); want.delete(id); have.set(id, last); fill(id, rows);
+  }
+  const O = {
+    has: (id) => have.has(id), busy: (id) => busy.get(id) || null,   // {n, of}: how many of how many are here
+    load(id, of = 0) { if (have.has(id)) return Promise.resolve(); want.add(id); let b = busy.get(id); if (!b) { busy.set(id, b = { n: 0, of }); b.p = run(id, b).finally(() => busy.delete(id)); } return b.p; },
+    async start() { let j; for (let i = 0; i < 60; i++) { j = await get("/sessions"); if (!j.behind) break; } for (const h of j.sessions) known(h); since = j.head; return j.sessions; },   // behind: the relay is still reading older events into its notes
+    async news() {   // what has come since the last call
+      let n = 0; for (;;) {
+        const j = await get(`/events?since=${since}&limit=2000`); for (const row of j.events) { const id = sidOf(row); if (!have.has(id)) { hold(id, row); want.add(id); } else if (row.seq > have.get(id)) add(id, row); }
+        since = j.next; n += j.events.length; if (!j.more) break;
+      }
+      for (const id of want) O.load(id).catch(() => {});   // also one that failed before: tried again with every poll
+      return n;
+    },
+  };
+  return O;
+}
+// ---- END OPENING ----
+
 const sessions = new Map();
-let state = null, current = null, since = 0, key = "", diffOn = false, pickedAt = Date.now() / 1000, heldAt = 0;   // heldAt: when a hand last picked or touched what is shown
+let state = null, current = null, key = "", diffOn = false, pickedAt = Date.now() / 1000, heldAt = 0;   // heldAt: when a hand last picked or touched what is shown
 
 // While the page is hidden the relay is asked every 10 s (for the attention badge and notifications); while it can't be reached less and less
 // often, up to every 30 s. Coming back to the page, or back online, asks at once.
@@ -1608,25 +1640,30 @@ let pollT = 0, polling = false, pollFails = 0;
 const pollWait = () => pollFails ? Math.min(30000, POLL_MS * 2 ** pollFails) : document.hidden ? 10000 : POLL_MS;
 function wake() { if (document.hidden) return; pollFails = 0; refreshSessions() || renderPanels(); poll(); }
 function sayMode() { const m = $("mode"), v = rp ? "replay" : pollFails ? "offline" : "live"; if (m.dataset.s !== v) { m.dataset.s = v; m.textContent = v; } }
+const GET = async (path) => {
+  const r = await fetch(path, { headers: { Authorization: "Bearer " + key }, cache: "no-store" });
+  if (r.status === 401) { localStorage.removeItem("cbKey"); location.reload(); throw new Error("key"); }
+  if (!r.ok) throw new Error(r.status); return r.json();
+};
+const sessOf = (id) => { let s = sessions.get(id); if (!s) sessions.set(id, s = newSession(id)); return s; };
+function take(s, ev) {
+  s.events.push(ev); if (s.events.length > EV_CAP) s.events.splice(0, s.events.length - EV_KEEP); s.dirty = true; s.last = Math.max(s.last || 0, ev.ts);
+  const k = ev.event?.hook_event_name; if (k === "SessionEnd") s.ended = ev.ts; else if (k === "SessionStart" || k === "UserPromptSubmit") s.ended = null;
+}
+const O = opening({ get: GET,
+  known(h) { const s = sessOf(h.session); if (s.events.length) return; s.note = h; s.last = h.last; s.ended = h.ended; s.goalText = h.goal; if (h.root) s.root = h.root; },
+  fill(id, rows) { const s = sessOf(id); s.note = null; s.events = []; s.root = null; s.phys = new Map(); s.state = s.inc = s.samp = null; for (const r of rows) take(s, r); if (id === current) { money_.prevTok = money_.prevCost = null; refreshSessions(); } },
+  add(id, row) { take(sessOf(id), row); amb = null; } });   // any live event ends the replay at once
+const need = (s) => { if (s && s.note && !O.busy(s.id)) O.load(s.id, s.note.events).catch(() => {}); };   // a session known only by its note: its events are on their way
+const loading = (s) => { const b = s && s.note && O.busy(s.id); return b ? b.n ? `loading ${b.n.toLocaleString("en-US")} of ${Math.max(b.n, b.of).toLocaleString("en-US")} events` : "loading its events" : ""; };
+let opened = false;
 async function poll() {
   if (polling) return; polling = true; clearTimeout(pollT); let reached = false;
   try {
-    for (;;) {
-      const r = await fetch(`/events?since=${since}&limit=2000`, { headers: { Authorization: "Bearer " + key }, cache: "no-store" });
-      if (r.status === 401) { localStorage.removeItem("cbKey"); location.reload(); return; }
-      if (!r.ok) throw new Error(r.status);
-      const data = await r.json();
-      for (const ev of data.events) {
-        const sid = ev.event?.session_id || "default";
-        if (!sessions.has(sid)) sessions.set(sid, newSession(sid));
-        const s = sessions.get(sid); s.events.push(ev); if (s.events.length > EV_CAP) s.events.splice(0, s.events.length - EV_KEEP); s.dirty = true; s.last = Math.max(s.last || 0, ev.ts);
-        const k = ev.event?.hook_event_name; if (k === "SessionEnd") s.ended = ev.ts; else if (k === "SessionStart" || k === "UserPromptSubmit") s.ended = null;
-      }
-      since = data.next;
-      if (data.events.length) amb = null;   // any live event ends the replay at once
-      if (!data.more) break;
+    if (!opened) {   // the notes first, then the session on the screen, then the others that run
+      const list = await O.start(); opened = true; refreshSessions(); need(sessions.get(current)); const t = Date.now() / 1000; for (const h of list) if (openFirst(h, t)) need(sessions.get(h.session));
     }
-    reached = true; refreshSessions();
+    await O.news(); reached = true; refreshSessions();
   } catch (e) { console.warn("poll", e); }
   pollFails = reached ? 0 : Math.min(9, pollFails + 1); sayMode(); polling = false; pollT = setTimeout(poll, pollWait());
 }
@@ -1671,26 +1708,26 @@ let pickLive = false;
 function stateOf(s) {
   if (s.dirty || !s.state) {
     s.dirty = false; s.state = advance(s); s.state.vx = null; s.samples = s.state.samples;
-    s.goalText = s.state.goals.length ? s.state.goals[s.state.goals.length - 1].prompt : "";
+    if (!s.note) s.goalText = s.state.goals.length ? s.state.goals[s.state.goals.length - 1].prompt : "";
     s.changed = true;
   }
   return s.state;
 }
-function pick(id, fromUser) { current = id; pickedAt = Date.now() / 1000; const s = sessions.get(id); pickLive = !!s && isLive(s); if (s) s.dirty = true; if (fromUser) { setFleet(false); heldAt = pickedAt; } money_.prevTok = null; money_.prevCost = null; setDiff(false); refreshSessions(); }
+function pick(id, fromUser) { current = id; pickedAt = Date.now() / 1000; const s = sessions.get(id); pickLive = !!s && isLive(s); need(s); if (s) s.dirty = true; if (fromUser) { setFleet(false); heldAt = pickedAt; } money_.prevTok = null; money_.prevCost = null; setDiff(false); refreshSessions(); }
 const press = (id, on) => { const b = $(id); b.classList.toggle("on", on); b.setAttribute?.("aria-pressed", String(on)); };   // a button that stays on: seen and read aloud
 function setFleet(on) { fleetOn = on; $("v2").classList.toggle("fleeton", on); press("fleet", on); }
 function refreshSessions() {
   const list = [...sessions.values()].sort((a, b) => (b.last || 0) - (a.last || 0));
-  if (!current && list.length) { current = list[0].id; pickLive = isLive(list[0]); }
+  if (!current && list.length) { current = list[0].id; pickLive = isLive(list[0]); if (opened) need(list[0]); }
   // Active mode follows the picked session; if it stops running, move to the most recently active one. A dead one gives way to a live one also when it was dead already, unless somebody has just picked it or is looking round in it.
   const cs = sessions.get(current);
   if (cs && isLive(cs)) pickLive = true;
-  else if (pickLive || (!rp && Date.now() / 1000 - heldAt > 90)) { const next = list.find(isLive); if (next) { current = next.id; pickLive = true; next.dirty = true; money_.prevTok = null; money_.prevCost = null; } else pickLive = false; }
+  else if (pickLive || (!rp && Date.now() / 1000 - heldAt > 90)) { const next = list.find(isLive); if (next) { current = next.id; pickLive = true; need(next); next.dirty = true; money_.prevTok = null; money_.prevCost = null; } else pickLive = false; }
   const sel = $("session");
   const html = list.map((s) => `<option value="${esc(s.id)}" ${s.id === current ? "selected" : ""}>${isLive(s) ? "● " : "○ "}${esc(hhmm(s.last || 0))} · ${esc(oneLine(s.goalText || s.id, 48))}</option>`).join("");
   if (sel.dataset.html !== html) { sel.innerHTML = html; sel.dataset.html = html; }
   // Fleet cards need every running session's model, not just the picked one.
-  for (const s of list) if (isLive(s) || s.id === current) stateOf(s); else s.inc = null;   // a session that has stopped keeps its state, not the means to go on
+  for (const s of list) if ((isLive(s) && !s.note) || s.id === current) stateOf(s); else s.inc = null;   // a session that has stopped keeps its state, not the means to go on
   learnCeiling(); checkPrompts();
   const s = sessions.get(current);
   if (s && s.state) {
@@ -1706,6 +1743,7 @@ function refreshSessions() {
 // Token samples [ts, tokens] of one session, straight from its events (so sessions that aren't built still count), and when it hit a limit
 // (s.limits). Only events not read yet are looked at; after a trim it starts over.
 function usageSamples(s) {
+  if (s.note) { s.limits = s.note.lim || []; return noteUse(s.note); }
   const evs = s.events, n = evs.length;
   if (!s.samp || s.sampN > n || evs[0] !== s.samp0 || (s.sampN && evs[s.sampN - 1] !== s.sampLast)) { s.samp = []; s.limits = []; s.sampSeen = new Set(); s.sampN = 0; }
   for (let i = s.sampN; i < n; i++) {
@@ -1750,10 +1788,11 @@ function renderPanels() {
   if (document.hidden) return renderAttention(S);   // nobody is looking: only the badge and the notifications; wake() draws the rest
   const now = Date.now() / 1000 - LAG;
   const g = S.goals[S.goals.length - 1];
-  $("goal").textContent = g ? oneLine(g.prompt, 140) : "Waiting for a prompt…";
+  const sess = sessions.get(current), coming = loading(sess);
+  $("goal").textContent = g ? oneLine(g.prompt, 140) : sess?.note?.goal || "Waiting for a prompt…";
   const step = S.todos.find((t) => t.status === "in_progress");
   const active = [...S.agents.values()].filter((a) => a.id !== "main" && (a.status === "working" || a.status === "tool")).sort((a, b) => b.started - a.started)[0];
-  $("now").textContent = "now: " + (step ? (step.active || step.content) : active ? `${active.kind}: ${active.task}` : S.stoppedAt ? "turn finished" : (S.agents.get("main").last || "—"));
+  $("now").textContent = coming ? coming + "…" : "now: " + (step ? (step.active || step.content) : active ? `${active.kind}: ${active.task}` : S.stoppedAt ? "turn finished" : (S.agents.get("main").last || "—"));
   const todos = S.todos.filter((t) => t.status !== "deleted"), done = todos.filter((t) => t.status === "completed").length;
   $("todos").textContent = todos.length ? `${done}/${todos.length} todos` : "";
   // context meter with compaction marks

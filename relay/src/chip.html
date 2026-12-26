@@ -1146,7 +1146,7 @@ function frame(tms) {
   if (inside > 0) { if (inside < 1) { ctx.fillStyle = `rgba(3,7,6,${inside * .92})`; ctx.fillRect(0, 0, W, H); SCREEN.veil(inside * .92); SCREEN.deeper(); } ctx.save(); room ? drawRoom(inside, dt, wall) : mods("interior", inside, dt, wall); ctx.restore(); }
   SCREEN.end();
   if (idle) { ctx.fillStyle = "rgba(6,9,8,.35)"; ctx.fillRect(0, 0, W, H); }
-  const say = job ? `reading the session · ${Math.round(100 * (job.i - job.s.off) / Math.max(1, Math.min(job.to, job.s.off + job.s.events.length) - job.s.off))}%` : idle ? `idle · last activity ${ago(wall - M.lastTs)} ago` : ""; put("idle", say); show1("idle", !!say && !(RP && job));
+  const coming = loading(sessions.get(cur)), say = coming ? coming : job ? `reading the session · ${Math.round(100 * (job.i - job.s.off) / Math.max(1, Math.min(job.to, job.s.off + job.s.events.length) - job.s.off))}%` : idle ? `idle · last activity ${ago(wall - M.lastTs)} ago` : ""; put("idle", say); show1("idle", !!say && !(RP && job));
   pinCard(); panels(); timeline(); mods("ui", wall); frame.cost = performance.now() - t0;
 }
 let traces = { m: null, t: -9, n: 0, rest: [], top: new Map(), key: "" }, restKey = ""; // the resting traces, one path per colour, and which blocks have the most to say
@@ -1572,7 +1572,7 @@ function addRow(row, animate) {
   const n = s.at.length, t0 = n ? s.at[n - 1] : ts, t = Math.max(ts, t0); s.events.push(row); s.at.push(t); s.sq.push(n ? s.sq[n - 1] + Math.min(t - t0, PAUSE) : 0); // `at`: when; `sq`: the same with the pauses squeezed
   if (s.events.length >= EV_CAP + EV_SPARE) trim(s);
   s.last = Math.max(s.last, ts); if (!s.root && e.cwd) { s.root = e.cwd; selDirty = true; } watchRow(s, e, ts); if (!e.agent_id || e.agent_id === "main") { const k = e.hook_event_name; if (k === "UserPromptSubmit" || k === "PreToolUse") { s.turn = true; s.ended = false; } else if (/^(Stop|StopFailure|Interrupt|SessionEnd)$/.test(k)) s.turn = false; if (k === "SessionEnd") s.ended = true; }
-  if (sid !== cur) return; tline.dirty = true; if (job || RP) return; if (animate) lastLive = now; done = s.off + s.events.length; feed(s, done - 1, animate && !document.hidden);
+  if (sid !== cur || s.filling) return; tline.dirty = true; if (job || RP) return; if (animate) lastLive = now; done = s.off + s.events.length; feed(s, done - 1, animate && !document.hidden);
 }
 function trim(s) { // in one batch, up to a saved model when there is one, so that going back still starts from the right counts
   let n = s.events.length - EV_CAP; const c = s.ck.find((c) => c.i >= s.off + n && c.i < s.off + s.events.length - EV_CAP / 2); if (c) n = c.i - s.off;
@@ -1612,7 +1612,7 @@ function swap(m) { // another model on the board; an open card stays with its th
   const p = picked, at = pin; M = m; waves.length = 0; hud(); logDirty = true; paneT = -9; if (!p) return; const o = p === CHIP || p === YOU ? p : p.key ? m.blocks.get(p.key) : p.id ? m.subs.get(p.id) : null; if (o) { card(o); if (at) pin.off = at.off; } else card(null);
 }
 function show(sid) { // the session on the board: at once if it is short, else while you watch the percentage
-  if (RP) leaveReplay(); job = null; cur = sid; const s = sessions.get(sid) || newSes(sid); for (const x of sessions.values()) if (x !== s) x.ck = [];
+  if (RP) leaveReplay(); job = null; cur = sid; const s = sessions.get(sid) || newSes(sid); need(s); for (const x of sessions.values()) if (x !== s) x.ck = [];
   M = newModel(sid); waves.length = 0; card(null); track = null; done = s.off; tline.dirty = true; build(s, Infinity, (m, i) => { M = m; done = i; hud(); logDirty = true; tline.dirty = true; }, 50); hud(); logDirty = true; sessionList();
 }
 function sessionList() {
@@ -1694,18 +1694,51 @@ function paintLine(s, c, w, h) {
   x.fillStyle = "#80908a"; x.font = "9px ui-monospace,monospace"; x.textAlign = "left"; x.fillText(hhmm(s.at[0], true), 5, h - 1); x.textAlign = "right"; x.fillText(hhmm(s.at[n - 1], true), w - 5, h - 1);
 }
 
+// ---- OPENING (the same lines in viewer.html and chip.html; opening.test.mjs compares them) ----
+// What a page downloads. First the short notes of all sessions (GET /sessions), so it knows at once which there are, then the events of the
+// sessions that are looked at or running, and from there only what is new. The other sessions are fetched when you go to them.
+//   get(path): the parsed answer; known(note): a session there is; fill(id, rows): all its events so far; add(id, row): a new event of a session that is filled
+const OPEN_NEAR = 600, OPEN_ASKS = 86400, sidOf = (row) => String(row.event?.session_id || "default");
+const openFirst = (h, t) => h.ended == null && (t - h.last < OPEN_NEAR || (h.wait > 0 && t - h.last < OPEN_ASKS));   // it runs, or it waits for you: fetched without being asked for
+const noteUse = (h) => (h.tok || []).map(([slot, n]) => [slot * 300 + 150, n]);   // its tokens by five minutes, for the 5-hour gauge, while its events are not here
+function opening({ get, known, fill, add }) {
+  const have = new Map(), held = new Map(), busy = new Map(), want = new Set(); let since = 0;   // have: id -> the last event it was filled with; held: new events of a session that is not filled yet
+  const hold = (id, row) => { const l = held.get(id); if (l) l.push(row); else held.set(id, [row]); };
+  async function run(id, b) {
+    let at = 0, more = true; const rows = []; while (more) { const j = await get(`/events?session=${encodeURIComponent(id)}&since=${at}&limit=2000`); for (const r of j.events) rows.push(r); more = j.more; at = j.next; b.n = rows.length; }
+    const last = rows.length ? rows[rows.length - 1].seq : 0; for (const r of held.get(id) || []) if (r.seq > last) rows.push(r);
+    held.delete(id); want.delete(id); have.set(id, last); fill(id, rows);
+  }
+  const O = {
+    has: (id) => have.has(id), busy: (id) => busy.get(id) || null,   // {n, of}: how many of how many are here
+    load(id, of = 0) { if (have.has(id)) return Promise.resolve(); want.add(id); let b = busy.get(id); if (!b) { busy.set(id, b = { n: 0, of }); b.p = run(id, b).finally(() => busy.delete(id)); } return b.p; },
+    async start() { let j; for (let i = 0; i < 60; i++) { j = await get("/sessions"); if (!j.behind) break; } for (const h of j.sessions) known(h); since = j.head; return j.sessions; },   // behind: the relay is still reading older events into its notes
+    async news() {   // what has come since the last call
+      let n = 0; for (;;) {
+        const j = await get(`/events?since=${since}&limit=2000`); for (const row of j.events) { const id = sidOf(row); if (!have.has(id)) { hold(id, row); want.add(id); } else if (row.seq > have.get(id)) add(id, row); }
+        since = j.next; n += j.events.length; if (!j.more) break;
+      }
+      for (const id of want) O.load(id).catch(() => {});   // also one that failed before: tried again with every poll
+      return n;
+    },
+  };
+  return O;
+}
+// ---- END OPENING ----
+let O = null; // what is downloaded; null in the demo
+function known(h) { let s = sessions.get(h.session); if (s?.events.length) return; if (!s) sessions.set(h.session, (s = newSes(h.session))); s.note = h; s.last = h.last; s.root = h.root; s.ended = h.ended != null; s.turn = h.turn > 0; s.use = noteUse(h); s.limits = h.lim.map((ts) => ({ ts, reset: null })); if (h.wait) s.waits.set("note", { ts: h.wait, tool: "", main: true, kind: "permission" }); selDirty = true; }
+function fill(id, rows) { const s = newSes(id), old = sessions.get(id); s.root = old?.root || ""; s.filling = true; sessions.set(id, s); for (const r of rows) addRow(r, false); s.filling = false; selDirty = true; if (old?.last > s.last) s.last = old.last; if (id === cur && !RP) show(id); } // `filling`: read in one go, then shown
+const need = (s) => { if (s?.note && O && !O.busy(s.id)) O.load(s.id, s.note.events).catch(() => {}); };
+const loading = (s) => { const b = s?.note && O?.busy(s.id); return b ? (b.n ? `loading ${b.n.toLocaleString("en-US")} of ${Math.max(b.n, b.of).toLocaleString("en-US")} events` : "loading its events") : ""; };
 async function poll(key) { // every second; less often while nobody looks, and slower and slower while the relay does not answer
-  let since = 0, first = true, wait = 1000, wake = null; document.addEventListener?.("visibilitychange", () => { if (!document.hidden && wake) wake(); });
+  let first = true, wait = 1000, wake = null; document.addEventListener?.("visibilitychange", () => { if (!document.hidden && wake) wake(); });
+  const get = async (path) => { const r = await fetch(path, { headers: { Authorization: "Bearer " + key }, cache: "no-store" }); if (!r.ok) throw r.status === 401 ? "key" : new Error(r.status); return r.json(); };
+  O = opening({ get, known, fill, add: (id, row) => addRow(row, true) });
   for (;;) {
     try {
-      const r = await fetch(`/events?since=${since}&limit=2000`, { headers: { Authorization: "Bearer " + key }, cache: "no-store" });
-      if (r.status === 401) { status("wrong key"); return; } if (!r.ok) throw new Error(r.status);
-      const j = await r.json(); wait = 1000; if (!RP) status("live");
-      for (const row of j.events || []) { since = Math.max(since, row.seq || 0); addRow(row, !first); }
-      if (first && !j.more) { first = false; live = true; learnCeiling(); follow(); if (!cur) sessionList(); flags(); }
-      else if (!first) follow();
-      if (j.more) continue;
-    } catch { if (!RP) status("offline"); wait = Math.min(30000, wait * 1.7); }
+      if (first) { const list = await O.start(), t = Date.now() / 1000; first = false; live = true; learnCeiling(); follow(); sessionList(); flags(); for (const h of list) if (openFirst(h, t)) need(sessions.get(h.session)); }
+      await O.news(); wait = 1000; if (!RP) status("live"); follow();
+    } catch (err) { if (err === "key") { status("wrong key"); return; } if (!RP) status("offline"); wait = Math.min(30000, wait * 1.7); }
     await new Promise((res) => { wake = res; setTimeout(res, document.hidden ? Math.max(6000, wait) : wait); }); wake = null;
   }
 }
@@ -4336,7 +4369,7 @@ MODS.push({
   const readers = new Map(); let pumping = false;
   const pump = () => { pumping = false; for (const id of [side(0), side(1)]) { const r = readers.get(id); if (r && id !== cur && !readSome(r, SLICE)) { pumping = true; setTimeout(pump, 0); return; } } };
   function statsFor(id) { // {s} the numbers, or {at} how far the reading is
-    const ses = sessions.get(id); if (!ses) return {}; const from = (i) => ({ at: (i - ses.off) / Math.max(1, ses.events.length) });
+    const ses = sessions.get(id); if (!ses) return {}; if (ses.note) { need(ses); const b = O?.busy(id); return { at: b && b.of ? Math.min(1, b.n / b.of) : 0 }; } const from = (i) => ({ at: (i - ses.off) / Math.max(1, ses.events.length) });
     if (id === cur) return job && !RP && !job.on ? from(job.i) : { s: statsOf(M.ext.compare, M, clock(), RP ? RP.i : done) }; // in a replay: as it was then
     let r = readers.get(id); if (!r || r.ses !== ses) r = reader(ses); readers.delete(id); readers.set(id, r); if (readers.size > KEPT) readers.delete(readers.keys().next().value);
     if (!pumping && !readSome(r, SLICE)) { pumping = true; setTimeout(pump, 0); }
