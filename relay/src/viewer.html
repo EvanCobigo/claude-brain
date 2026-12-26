@@ -53,6 +53,21 @@
   #rp { flex:1; min-width:0; display:flex; align-items:center; gap:10px; margin-left:12px; color:var(--dim); } #rpr { flex:1; min-width:0; min-height:30px; padding:0; border:0; background:none; -webkit-appearance:none; appearance:none; cursor:ew-resize; }
   #rpr::-webkit-slider-runnable-track { height:9px; background:repeating-linear-gradient(90deg, var(--faint) 0 1px, var(--raise) 1px 8px); } #rpr::-moz-range-track { height:9px; background:repeating-linear-gradient(90deg, var(--faint) 0 1px, var(--raise) 1px 8px); } #rpr::-webkit-slider-thumb { -webkit-appearance:none; width:9px; height:23px; margin-top:-7px; background:var(--hot); border:0; border-radius:0; } #rpr::-moz-range-thumb { width:9px; height:23px; background:var(--hot); border:0; border-radius:0; }
   #rpt { min-width:88px; text-align:right; font-variant-numeric:tabular-nums; } #rp.back #rpt { color:var(--hot); } #rp:not(.back) #rpl { display:none; }
+  /* memory: every session the relay has a note of, day by day; it takes the place of the picture and the panel */
+  #mem { grid-row:2; grid-column:1 / -1; display:flex; flex-direction:column; min-width:0; min-height:0; } #v2.memon #v2left, #v2.memon #v2side, #v2.memon #rp { display:none; } #v2.memon { grid-template-columns:minmax(0,1fr) 0; }
+  .me-bar { flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 14px; } .me-seg { display:flex; } .me-seg button + button { margin-left:-1px; } #meq { flex:1 1 180px; min-width:0; max-width:420px; } #meproj { max-width:220px; } #metabs { display:none; }
+  .me-sum { flex:none; display:flex; flex-wrap:wrap; gap:4px 26px; padding:0 14px 10px; color:var(--dim); } .me-sum b { font-weight:400; color:var(--hot); font-variant-numeric:tabular-nums; }
+  .me-days { flex:none; position:relative; margin:0 14px; } .me-days .top { display:block; font-size:11px; line-height:16px; color:var(--dim); } .me-plot { display:flex; height:74px; border-top:1px solid var(--line); border-bottom:1px solid var(--faint); }
+  .me-plot button { flex:1 1 0; min-width:0; min-height:0; height:100%; padding:0; border:0; background:none; display:flex; align-items:flex-end; justify-content:center; } .me-plot i { display:block; width:max(1px, calc(100% - 2px)); max-width:22px; background:var(--c); } .me-plot.some i { opacity:.35; } .me-plot.some .on i { opacity:1; } .me-plot button.on { background:var(--raise); }
+  .me-ax { position:relative; height:19px; font-size:11px; color:var(--dim); } .me-ax span { position:absolute; top:1px; white-space:nowrap; transform:translateX(-50%); } .me-ax span:first-child { transform:none; }
+  .me-say { flex:none; min-height:20px; padding:0 14px; color:var(--dim); font-size:11px; } .me-say button { min-height:0; padding:0 7px; margin-left:8px; font-size:11px; }
+  .me-body { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) minmax(280px,30%); border-top:1px solid var(--line); margin-top:8px; } .me-list, .me-files { overflow-y:auto; overscroll-behavior:contain; padding:0 14px 30px; scrollbar-width:thin; scrollbar-color:var(--faint) transparent; } .me-files { border-left:1px solid var(--line); background:var(--panel); }
+  .me-body h3 { position:sticky; top:0; z-index:1; margin:0; padding:12px 0 5px; font-size:12px; font-weight:400; color:var(--dim); background:var(--bg); } .me-files h3 { background:var(--panel); color:var(--hot); }
+  .me-s { display:grid; grid-template-columns:8ch minmax(0,1fr) auto; gap:0 12px; width:100%; min-height:44px; padding:6px 0; text-align:left; background:none; border:0; border-top:1px solid var(--line); align-items:baseline; } .me-s time { white-space:nowrap; color:var(--dim); font-variant-numeric:tabular-nums; } .me-s b { font-weight:400; color:var(--hot); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .me-s .m { color:var(--text); font-variant-numeric:tabular-nums; }
+  .me-s small { grid-column:2 / -1; font-size:11px; color:var(--dim); } .me-s.on b { white-space:normal; } .me-s u { text-decoration:none; color:var(--c); }
+  .me-more { padding:2px 0 14px calc(8ch + 12px); } .me-more h4 { margin:10px 0 3px; font-size:11px; font-weight:400; color:var(--dim); } .me-more p { margin:0; display:flex; gap:10px; overflow-wrap:anywhere; } .me-more p > span:first-child { flex:none; min-width:9ch; color:var(--dim); font-variant-numeric:tabular-nums; } .me-more a { color:var(--hot); }
+  .me-f { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 10px; width:100%; min-height:30px; padding:4px 0; text-align:left; background:none; border:0; border-top:1px solid var(--line); align-items:baseline; font-variant-numeric:tabular-nums; } .me-f span { overflow-wrap:anywhere; } .me-f small { color:var(--dim); font-size:11px; white-space:nowrap; } .me-f i { grid-column:1 / -1; height:2px; margin-top:3px; background:var(--f); } .me-f.on, .me-s.on { background:var(--raise); }
+  .me-more .me-f { min-height:28px; } .me-none { padding:26px 0; color:var(--dim); max-width:60ch; }
   /* side panel */
   #v2side { grid-area:side; display:flex; flex-direction:column; min-width:0; min-height:0; background:var(--panel); border-left:1px solid var(--line); padding-right:var(--sr); } #v2tabs { flex:none; display:flex; padding:8px 8px 0; border-bottom:1px solid var(--line); } #v2tabs button { height:28px; min-height:0; padding:0 12px; border:0; background:none; color:var(--dim); } #v2tabs button.on { background:var(--raise); color:var(--hot); } #workn { font-weight:400; margin-left:6px; color:var(--red); font-size:11px; }
   #v2rail { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:14px 14px 28px; -webkit-overflow-scrolling:touch; scrollbar-width:thin; scrollbar-color:var(--faint) transparent; } .pane { display:none; } #v2[data-tab="work"] [data-pane="work"], #v2[data-tab="cost"] [data-pane="cost"], #v2[data-tab="talk"] [data-pane="talk"], #v2[data-tab="report"] [data-pane="report"] { display:block; }
@@ -80,6 +95,8 @@
     #v2foot { padding:0 max(8px, var(--sr)) 0 max(8px, var(--sl)); gap:0; } #v2foot > button { height:38px; } #v2foot > button + button { margin-left:-1px; } #rp { margin-left:9px; gap:6px; } #rpt { min-width:28px; } #rp.back #rpt { min-width:66px; } #rpl { height:38px; }
     #cam { right:8px; bottom:8px; } #cam button { min-width:40px; height:36px; } #zin, #zout { display:none; } /* two fingers do that */
     #webkey { display:none; left:8px; max-width:calc(100% - 64px); } #v2.key #webkey { display:block; bottom:56px; max-width:calc(100% - 16px); } #nodecard { left:8px; bottom:8px; width:calc(100% - 64px); max-height:70%; } #compactTag { left:8px; bottom:8px; transform:none; } #nodecard button, .btns button { min-height:38px; } #search { font-size:16px; min-height:38px; } #budget { font-size:16px; } #chatlist { max-height:none; }
+    #v2.memon { grid-template-columns:minmax(0,1fr); } #mem { grid-area:left; } .me-bar { padding:8px 10px; } .me-bar button, .me-bar select { min-height:38px; } #meq { font-size:16px; min-height:38px; } #meproj { font-size:16px; max-width:none; flex:1 1 40%; min-width:0; } .me-sum { padding:0 10px 8px; gap:2px 14px; } .me-days { margin:0 10px; } .me-plot { height:56px; } .me-say { padding:0 10px; } .me-say button { min-height:30px; }
+    #metabs { display:flex; } #mem { display:block; overflow-y:auto; overscroll-behavior:contain; } .me-body { display:block; } .me-list, .me-files { overflow:visible; padding:0 10px 30px; } .me-files { border:0; } #mem[data-tab="files"] .me-list, #mem[data-tab="sessions"] .me-files { display:none; } .me-more { padding-left:0; } .me-more .me-f, .me-f { min-height:38px; }
   }
   @media (max-width:360px) { #views { right:62px; } #views > * { font-size:11px; } #panels { width:62px; font-size:11px; } }
   @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
@@ -212,7 +229,12 @@
         <div id="cam"><button id="deep" type="button" aria-pressed="false" title="the same layers in three dimensions">3D</button><button id="spin" type="button" title="turn slowly by itself" aria-label="turn slowly by itself">⟳</button><button id="zout" type="button" title="zoom out" aria-label="zoom out">−</button><button id="zin" type="button" title="zoom in" aria-label="zoom in">+</button><button id="resetview" type="button" title="back to the whole picture" aria-label="back to the whole picture">⌂</button><button id="keybtn" type="button" aria-pressed="false" title="what the colours and marks mean" aria-label="what the colours and marks mean">?</button></div>
       </div>
     </div>
-    <footer id="v2foot"><button id="fleet" type="button" aria-pressed="false" title="every running session, or the one you picked">fleet</button><button id="diff" type="button" aria-pressed="false" title="only what changed">diff</button><button id="bloom" type="button" title="a faint glow, stronger the harder the task (estimate)">bloom</button><div id="rp"><input id="rpr" type="range" min="0" max="1000" value="1000" aria-label="replay the last hour"><span id="rpt">live</span><button id="rpl" type="button">live</button></div></footer>
+    <section id="mem" data-tab="sessions" aria-label="memory: every session the relay has a note of" hidden>
+      <div class="me-bar"><div class="me-seg" id="mespan"><button type="button" data-span="30">30 days</button><button type="button" data-span="90">90 days</button><button type="button" data-span="0">all</button></div><select id="meproj" aria-label="project"></select><input id="meq" type="search" placeholder="search prompts, files, commits" autocomplete="off" spellcheck="false" aria-label="search the memory"><div class="me-seg" id="metabs"><button type="button" data-tab="sessions">sessions</button><button type="button" data-tab="files">files</button></div></div>
+      <div class="me-sum" id="mesum"></div><div class="me-days" id="medays"></div><div class="me-say" id="mesay" aria-live="polite"></div>
+      <div class="me-body"><div class="me-list" id="melist"></div><div class="me-files" id="mefiles"></div></div>
+    </section>
+    <footer id="v2foot"><button id="fleet" type="button" aria-pressed="false" title="every running session, or the one you picked">fleet</button><button id="diff" type="button" aria-pressed="false" title="only what changed">diff</button><button id="memory" type="button" aria-pressed="false" title="every session the relay remembers, day by day">memory</button><button id="bloom" type="button" title="a faint glow, stronger the harder the task (estimate)">bloom</button><div id="rp"><input id="rpr" type="range" min="0" max="1000" value="1000" aria-label="replay the last hour"><span id="rpt">live</span><button id="rpl" type="button">live</button></div></footer>
     <aside id="v2side">
       <nav id="v2tabs" aria-label="panels"><button type="button" data-go="work">work<b id="workn" hidden></b></button><button type="button" data-go="cost">cost</button><button type="button" data-go="talk">talk</button><button type="button" data-go="report">report</button></nav>
       <div id="v2rail">
@@ -2638,7 +2660,7 @@ function frame() {
   if (sceneOpen()) return;   // the Claude scene covers the graph
   { const q = Date.now() / 1000 - LAG, busy = drag || pinch || viewTo || rp || !state || q - (state.last || 0) < 9 || state.talk?.gateAt != null || (state.thinking && q - state.thinking < 600); if (performance.now() - lastFrame < (!busy ? 30 : frameCost > 9 ? 26 : 10)) return; }   // a very full picture is drawn 30 times a second, to go easy on the battery   // quiet: about 30 frames a second are enough for the slow turn
   const wall = performance.now(), dt = Math.min(.5, (wall - lastFrame) / 1000); lastFrame = wall;
-  animateMoney(dt, wall);
+  animateMoney(dt, wall); if (MEM.on) return;   // the memory takes the picture's place
   const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2684,6 +2706,7 @@ const zoomBy = (k) => { const v = viewTo || view, B = webBox; zoomTo({ z: v.z * 
 // every view draws the same state on the same page: only the picture changes
 function setLook(k, space, first) {
   look = k; deep = space; localStorage.setItem("cbLook", k); localStorage.setItem("cbDeep", space ? "1" : "0"); for (const v of ["web", "prism", "brain"]) press("v" + v, v === k); press("deep", space); $("deep").hidden = k !== "web"; $("spin").hidden = k === "web" && !space;
+  if (MEM.on) setMem(false);
   if (first) { goTab(localStorage.getItem("cbTab") || "work"); setSide(localStorage.getItem("cbSide") ? localStorage.getItem("cbSide") === "1" : innerWidth > 700); return; }
   setFleet(false); setDiff(false); selNode = selZone = selAgent = null; view = { z: 1, x: 0, y: 0 }; viewTo = null; dragA = dragT = 0; amb = null; if (rp) { rp.phys = new Map(); rp.built = -1; }
   for (const s of sessions.values()) { s.phys = new Map(); s.dirty = true; } refreshSessions(); renderPanels();
@@ -2695,6 +2718,93 @@ function goTab(k) {
   for (const b of document.querySelectorAll("#v2tabs button")) { b.classList.toggle("on", b.dataset.go === k); b.setAttribute("aria-pressed", String(b.dataset.go === k)); } $("v2rail").scrollTop = 0;
   if (k === "talk") { const c = $("chatlist"); c.scrollTop = c.scrollHeight; }
 }
+
+// ==== MEMORY: the notes the relay keeps of every session, for months (pure up to renderMemory: tested by relay/test/memview.test.mjs) ====
+// A day is a day where you are. Dollars are spent on the day of the step they paid for; a session stands under the day it was last active.
+const dayOf = (ts) => { const d = new Date(ts * 1000); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 1000; };
+const dayAfter = (day, n) => { const d = new Date(day * 1000); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime() / 1000; };
+const useUsd = ([, model, inp, out, read, w5, w1]) => { const [pi, po, pr] = price(model); return (inp * pi + out * po + w5 * pi * 1.25 + w1 * pi * 2 + read * pr) / 1e6; };
+const projOf = (n) => base(String(n.root || "").replace(/[\\/]+$/, "")) || "no folder";
+// A project is the name of its folder: the same one on your PC and in the cloud is one project, and so are its files.
+function memNote(n) {   // a note with what the page works out from it
+  const files = Object.entries(n.files || {}).map(([path, [edits, plus, minus]]) => ({ path, key: projOf(n) + "\n" + path, edits, plus, minus })), days = new Map(); let usd = 0, tokens = 0;
+  for (const u of n.use) { const c = useUsd(u), d = dayOf(u[0] * 3600); usd += c; tokens += u[2] + u[3] + u[4] + u[5] + u[6]; days.set(d, (days.get(d) || 0) + c); }
+  if (!days.has(dayOf(n.last))) days.set(dayOf(n.last), 0);
+  const goal = n.asked.length ? n.asked[n.asked.length - 1][1] : "", text = [n.asked.map((a) => a[1]).join("\n"), n.root, n.branch, n.session, n.commits.map((c) => c[1] + " " + c[2]).join("\n"), n.prs.map((p) => `${p[0]}#${p[1]} ${p[2]}`).join("\n"), files.map((f) => f.path).join("\n")].join("\n").toLowerCase();
+  return { ...n, id: n.session, project: projOf(n), files, days, usd, tokens, goal, text, plus: files.reduce((x, f) => x + f.plus, 0), minus: files.reduce((x, f) => x + f.minus, 0), at: dayOf(n.last) };
+}
+// what the choices leave: q every word somewhere in the note, project, file (its key), from..to a stretch of days
+function memPick(list, { q = "", project = "", file = "", from = -Infinity, to = Infinity } = {}) {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  return list.filter((n) => (!project || n.project === project) && (!file || n.files.some((f) => f.key === file)) && words.every((w) => n.text.includes(w)) && [...n.days.keys()].some((d) => d >= from && d < to));
+}
+function memSum(list, from = -Infinity, to = Infinity) {
+  const files = new Set(); let usd = 0, commits = 0, prs = 0, tokens = 0; for (const n of list) { for (const [d, c] of n.days) if (d >= from && d < to) usd += c; for (const u of n.use) { const d = dayOf(u[0] * 3600); if (d >= from && d < to) tokens += u[2] + u[3] + u[4] + u[5] + u[6]; } commits += n.commits.length; prs += n.prs.length; for (const f of n.files) files.add(f.key); }
+  return { sessions: list.length, usd, tokens, commits, prs, files: files.size };
+}
+// the bars: one a day, or one a week when the days would be too thin to see. [{from, to, usd, sessions}]
+function memBars(list, first, today, most) {
+  const n = Math.max(1, Math.round((today - first) / 86400) + 1), step = n > most ? 7 : 1, out = []; let to = dayAfter(today, 1); while (to > first) { const from = dayAfter(to, -step); out.unshift({ from, to, usd: 0, sessions: 0 }); to = from; }
+  for (const s of list) { const seen = new Set(); for (const [d, c] of s.days) { const b = out.find((x) => d >= x.from && d < x.to); if (!b) continue; b.usd += c; if (!seen.has(b)) { seen.add(b); b.sessions++; } } }
+  return { step, bars: out };
+}
+// the files Claude changed in more than one session, the most often first
+function memFiles(list) {
+  const by = new Map(); for (const n of list) for (const f of n.files) { const x = by.get(f.key) || { key: f.key, path: f.path, project: n.project, sessions: 0, edits: 0, plus: 0, minus: 0, last: 0 }; x.sessions++; x.edits += f.edits; x.plus += f.plus; x.minus += f.minus; x.last = Math.max(x.last, n.last); by.set(f.key, x); }
+  return [...by.values()].filter((x) => x.sessions > 1).sort((a, b) => b.sessions - a.sessions || b.edits - a.edits || (a.key < b.key ? -1 : 1));
+}
+const memDur = (s) => s < 60 ? Math.round(s) + " s" : s < 3600 ? Math.floor(s / 60) + " min" : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
+const memN = (n, one, many = one + "s") => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+const MEM = { on: false, notes: null, keep: 0, at: 0, busy: false, err: "", span: 30, project: "", q: "", file: "", from: null, to: null, open: "", key: "" };
+const dayName = (t, o = { weekday: "short", day: "numeric", month: "short" }) => new Date(t * 1000).toLocaleDateString("en-GB", { ...o, ...(new Date(t * 1000).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
+function setMem(on) { if (on) { setFleet(false); setDiff(false); } MEM.on = on; $("mem").hidden = !on; $("v2").classList.toggle("memon", on); press("memory", on); press("panels", !on && !$("v2").classList.contains("shut")); if (on) { fetchMemory(); renderMemory(); } }
+async function fetchMemory() {
+  if (MEM.busy) return; MEM.busy = true;
+  try { const j = await GET("/memory"); MEM.notes = j.notes.map(memNote); MEM.keep = j.events; MEM.err = ""; MEM.behind = j.behind; } catch (e) { MEM.err = "The relay did not answer. It is asked again in a few seconds."; }
+  MEM.busy = false; MEM.at = Date.now(); renderMemory();
+}
+function memMore(n) {   // one session, opened
+  const row = (a, b) => `<p><span>${a}</span><span>${b}</span></p>`, S = (h, x) => x ? `<h4>${h}</h4>${x}` : "", gone = Date.now() / 1000 - n.last > MEM.keep;
+  const tools = Object.entries(n.tools).sort((a, b) => b[1] - a[1]).map(([t, c]) => `${esc(t.replace(/^mcp__/, ""))} ${c}`).join(" · ");
+  return `<div class="me-more">${gone ? "" : `<button type="button" data-go="${esc(n.id)}">open this session</button>`}
+    ${S("What was asked", n.asked.map(([t, x]) => row(esc(hhmm(t)), esc(x))).join(""))}
+    ${S("Files changed", n.files.slice().sort((a, b) => b.edits - a.edits).map((f) => `<button type="button" class="me-f${f.key === MEM.file ? " on" : ""}" data-file="${esc(f.key)}"><span>${esc(f.path)}</span><small>+${f.plus} −${f.minus}</small></button>`).join(""))}
+    ${S("Commits", n.commits.map(([, h, m]) => row(esc(h), esc(m))).join(""))}
+    ${S("Pull requests", n.prs.map(([r, k, t, st]) => row(st, /^[\w.-]+\/[\w.-]+$/.test(r) ? `<a href="https://github.com/${esc(r)}/pull/${+k}" target="_blank" rel="noopener noreferrer">#${+k} ${esc(t)}</a>` : `#${+k} ${esc(t)}`)).join(""))}
+    ${S("Numbers", row("prompts", n.prompts) + row("calls", `${n.calls}${n.fails ? `, ${n.fails} failed` : ""}`) + (n.agents ? row("subagents", n.agents) : "") + (n.tests[0] ? row("test runs", `${n.tests[0]}, ${n.tests[1]} passed`) : "") + row("tokens", toks(n.tokens)) + (n.model ? row("model", esc(n.model.replace(/^claude-/, ""))) : "") + (tools ? row("tools", tools) : ""))}
+    ${gone ? `<h4>Its events are gone from the relay; only this note is left.</h4>` : ""}</div>`;
+}
+function renderMemory() {
+  if (!MEM.on) return; const now = Date.now() / 1000, today = dayOf(now), all = MEM.notes;
+  for (const b of $("mespan").querySelectorAll("button")) { const on = +b.dataset.span === MEM.span; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); } for (const b of $("metabs").querySelectorAll("button")) { const on = b.dataset.tab === $("mem").dataset.tab; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
+  if (!all || !all.length) { for (const k of ["mesum", "medays", "mesay", "mefiles"]) setHtml(k, ""); setHtml("meproj", '<option value="">all projects</option>'); return setHtml("melist", `<div class="me-none">${MEM.err || (all ? "The relay has no note of a session yet. The first one appears once Claude Code has worked with the hook installed." : "Reading the notes…")}</div>`); }
+  const names = new Map(); for (const n of all) names.set(n.project, (names.get(n.project) || 0) + 1);
+  setHtml("meproj", `<option value="">all projects</option>` + [...names].sort((a, b) => b[1] - a[1]).map(([r, c]) => `<option value="${esc(r)}"${r === MEM.project ? " selected" : ""}>${esc(r)} (${c})</option>`).join(""));
+  const oldest = Math.min(...all.map((n) => Math.min(...n.days.keys()))), first = MEM.span ? dayAfter(today, 1 - MEM.span) : Math.min(oldest, dayAfter(today, -6)), pick = { q: MEM.q, project: MEM.project, file: MEM.file }, inSpan = memPick(all, { ...pick, from: first });
+  const { step, bars } = memBars(inSpan, first, today, Math.max(20, ($("medays").clientWidth || 900) / 5)), top = Math.max(...bars.map((b) => b.usd), .01), from = MEM.from ?? first, to = MEM.to ?? Infinity, list = MEM.from == null ? inSpan : memPick(inSpan, { from, to }), sum = memSum(list, from, to);
+  setHtml("mesum", [[memN(sum.sessions, "session")], [money(sum.usd)], [toks(sum.tokens), " tokens"], [memN(sum.commits, "commit")], [memN(sum.prs, "pull request")], [memN(sum.files, "file"), " changed"]].map(([a, b = ""]) => `<span><b>${a}</b>${b}</span>`).join(""));
+  const every = Math.max(1, Math.ceil(bars.length / Math.max(2, Math.floor(($("medays").clientWidth || 900) / 90))));
+  setHtml("medays", `<span class="top">${money(top)}</span><div class="me-plot${MEM.from != null ? " some" : ""}" role="group" aria-label="dollars a ${step > 1 ? "week" : "day"}">${bars.map((b) => `<button type="button" data-from="${b.from}" data-to="${b.to}" class="${b.from === MEM.from ? "on" : ""}" aria-label="${esc(dayName(b.from))}: ${money(b.usd)}, ${memN(b.sessions, "session")}"><i style="height:${b.sessions ? Math.max(3, b.usd / top * 100).toFixed(1) : 0}%"></i></button>`).join("")}</div><div class="me-ax" aria-hidden="true">${bars.map((b, i) => i % every || i > bars.length - every * .6 ? "" : `<span style="left:${(i ? (i + .5) / bars.length : 0) * 100}%">${esc(dayName(b.from, { day: "numeric", month: "short" }))}</span>`).join("")}</div>`);
+  const sel = bars.find((b) => b.from === MEM.from), said = [sel ? `${step > 1 ? "week of " : ""}${esc(dayName(sel.from))}: ${money(sel.usd)}` : "", MEM.file ? esc(MEM.file.split("\n")[1]) : ""].filter(Boolean);
+  setHtml("mesay", said.length ? `${said.join(" · ")}<button type="button" data-clear="1">show all</button>` : `Dollars a ${step > 1 ? "week" : "day"}, all sessions together, at list prices. Tap a bar to see only that ${step > 1 ? "week" : "day"}.${MEM.behind ? " The relay is still reading older events." : ""}${MEM.err ? " " + MEM.err : ""}`);
+  let day = null; setHtml("melist", list.map((n) => {   // the relay sends the newest first
+    const live = !!sessions.get(n.id) && isLive(sessions.get(n.id)), on = n.id === MEM.open, head = n.at !== day ? `<h3>${esc(n.at === today ? "Today" : n.at === dayAfter(today, -1) ? "Yesterday" : dayName(n.at))}</h3>` : ""; day = n.at;
+    const facts = [n.project + (n.branch ? " · " + n.branch : ""), n.busy >= 1 ? memDur(n.busy) + " at work" : "", memN(n.calls, "call"), n.files.length ? `${memN(n.files.length, "file")} +${n.plus} −${n.minus}` : "", n.commits.length ? memN(n.commits.length, "commit") : "", n.prs.map((p) => `#${p[1]} ${p[3]}`).join(", ")].filter(Boolean);
+    return `${head}<button type="button" class="me-s${on ? " on" : ""}" data-id="${esc(n.id)}" aria-expanded="${on}"><time>${esc(hhmm(n.last))}</time><b>${esc(n.goal || "no prompt recorded")}</b><span class="m">${money(n.usd)}</span><small>${live ? "<u>● running</u> · " : ""}${esc(facts.join(" · "))}</small></button>${on ? memMore(n) : ""}`; }).join("") || `<div class="me-none">No session matches. Try another word, or a longer stretch of days.</div>`);
+  const files = memFiles(list), most = files.length ? files[0].sessions : 1, many = new Set(files.map((f) => f.project)).size > 1;
+  setHtml("mefiles", `<h3>Files Claude came back to</h3>` + (files.map((f) => `<button type="button" class="me-f${f.key === MEM.file ? " on" : ""}" data-file="${esc(f.key)}"><span>${many ? esc(f.project) + " / " : ""}${esc(f.path)}</span><small>${memN(f.sessions, "session")} · +${f.plus} −${f.minus}</small><i style="width:${(f.sessions / most * 100).toFixed(1)}%"></i></button>`).join("") || `<div class="me-none">No file was changed in more than one of these sessions.</div>`));
+}
+function startMemory() {
+  const clear = () => { MEM.from = MEM.to = null; MEM.file = ""; };
+  $("memory").onclick = () => setMem(!MEM.on); $("meproj").onchange = (e) => { MEM.project = e.target.value; clear(); renderMemory(); }; $("meq").oninput = (e) => { MEM.q = e.target.value; renderMemory(); };
+  $("mem").addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button"); if (!b) return; const d = b.dataset;
+    if (d.go) { setMem(false); return pick(d.go, true); }
+    if (d.span) { MEM.span = +d.span; MEM.from = MEM.to = null; } else if (d.tab) $("mem").dataset.tab = d.tab; else if (d.clear) clear(); else if (d.from) { const f = +d.from; if (MEM.from === f) MEM.from = MEM.to = null; else { MEM.from = f; MEM.to = +d.to; } }
+    else if (d.file) { MEM.file = MEM.file === d.file ? "" : d.file; $("mem").dataset.tab = "sessions"; $("melist").scrollTop = $("mem").scrollTop = 0; } else if (d.id) MEM.open = MEM.open === d.id ? "" : d.id; renderMemory(); });
+  setInterval(() => { if (MEM.on && !document.hidden && Date.now() - MEM.at > (MEM.err || MEM.behind ? 5000 : 60000)) fetchMemory(); }, 2000); addEventListener("resize", () => renderMemory());
+}
+// ==== END MEMORY ====
 
 let notifiedWait = null;
 const BLANK_SIG = { doing: "", errorAt: null, waitAt: null, loop: null, compactAt: null };
@@ -3012,8 +3122,8 @@ function renderAgents(S, now) {
 // ---------- start ----------
 function start() {
   $("gate").hidden = true; $("app").hidden = false;
-  $("session").onchange = (e) => pick(e.target.value, true);
-  $("fleet").onclick = () => setFleet(!fleetOn);
+  $("session").onchange = (e) => { setMem(false); pick(e.target.value, true); };
+  $("fleet").onclick = () => { setMem(false); setFleet(!fleetOn); }; startMemory();
   // Tap a fleet card to open that session; tap the prism in active mode to go back to the fleet.
   cv.style.touchAction = "none";
   for (const k of ["pointerdown", "keydown", "wheel"]) addEventListener(k, () => { heldAt = Date.now() / 1000; }, { passive: true, capture: true }); // reading a panel is looking round too
@@ -3030,7 +3140,7 @@ function start() {
   cv.addEventListener("wheel", (e) => { if (fleetOn) return; e.preventDefault(); const r = cv.getBoundingClientRect(), B = webBox, d = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 200 : 1); viewTo = null; view = zoomAt(view, B.cx, B.cy, e.clientX - r.left, e.clientY - r.top, Math.exp(-Math.max(-160, Math.min(160, d)) * (e.ctrlKey ? .011 : .0022)), B.hw, B.hh); }, { passive: false });
   for (const k of ["gesturestart", "gesturechange"]) $("stage").addEventListener(k, (e) => e.preventDefault(), { passive: false });   // Safari must not zoom the page while the graph is pinched
   $("zin").onclick = () => zoomBy(1.6); $("zout").onclick = () => zoomBy(1 / 1.6);
-  addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName || "") || (sceneOpen())) return; const k = e.key;
+  addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName || "") || sceneOpen()) return; const k = e.key; if (MEM.on) { if (k === "Escape") setMem(false); return; }
     if (k === "+" || k === "=") zoomBy(1.6); else if (k === "-" || k === "_") zoomBy(1 / 1.6); else if (k === "0") zoomTo({ z: 1, x: 0, y: 0 }); else if (k >= "1" && k <= String(ZONES.length)) { selNode = selAgent = null; selZone = selZone === ZONES[k - 1][0] ? null : ZONES[k - 1][0]; } else if (k === "Escape") selNode = selZone = selAgent = null; });
   cv.addEventListener("click", (e) => {
     if (Date.now() - dragEnd < 50) return;
@@ -3043,7 +3153,7 @@ function start() {
       if (!h || same) return; if (h.kind === "node") selNode = { l: h.l, key: h.key }; else if (h.kind === "zone") selZone = h.id; else if (!rp && !ambientOn) openClaudeScene(h.id, [e.clientX, e.clientY]); else selAgent = h.id;   // the scene shows now; in a replay the agent's card tells what it did then
     }
   });
-  $("diff").onclick = () => setDiff(!diffOn);
+  $("diff").onclick = () => { setMem(false); setDiff(!diffOn); };
   // the turn timeline: tap a tick to replay that moment on the slider
   $("tline").addEventListener("click", (e) => { const r = $("tline").getBoundingClientRect(), k = tickAt((e.clientX - r.left) / Math.max(1, r.width)); if (!k) return;
     selTick = k; const j = replayFor(k.ts + .5, Date.now() / 1000); $("rpr").value = j.v; setReplay(j.v, j.lag); if (state) renderTimeline(state, Date.now() / 1000 - LAG); });
@@ -3057,7 +3167,7 @@ function start() {
   $("notify").onclick = async () => { if (!canNotify()) return setNotify(false); if (!notifyOn && Notification.permission === "default") { try { await Notification.requestPermission(); } catch (e) {} } setNotify(!notifyOn && Notification.permission === "granted"); if (!notifyOn && Notification.permission === "denied") $("notifyNote").textContent = "blocked in browser settings"; };
   const bb = $("bloom"); press("bloom", bloomOn); bb.onclick = () => { bloomOn = !bloomOn; localStorage.setItem("cbBloom", bloomOn ? "1" : "0"); press("bloom", bloomOn); };
   $("resetview").onclick = () => { dragA = 0; dragT = 0; zoomTo({ z: 1, x: 0, y: 0 }); };
-  for (const v of ["web", "prism", "brain"]) $("v" + v).onclick = () => setLook(v, deep); $("deep").onclick = () => setLook("web", !deep); $("panels").onclick = () => { const on = $("v2").classList.contains("shut"); localStorage.setItem("cbSide", on ? "1" : "0"); setSide(on); };
+  for (const v of ["web", "prism", "brain"]) $("v" + v).onclick = () => setLook(v, deep); $("deep").onclick = () => setLook("web", !deep); $("panels").onclick = () => { if (MEM.on) { setMem(false); return setSide(true); } const on = $("v2").classList.contains("shut"); localStorage.setItem("cbSide", on ? "1" : "0"); setSide(on); };
   press("spin", spinOn); $("spin").onclick = () => { spinOn = !spinOn; localStorage.setItem("cbSpin", spinOn ? "1" : "0"); press("spin", spinOn); }; $("keybtn").onclick = () => press("keybtn", $("v2").classList.toggle("key"));
   $("v2tabs").addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button"); if (b) goTab(b.dataset.go); });
   setLook(look, deep, true);
@@ -3074,17 +3184,18 @@ function start() {
   const m = location.hash.match(/key=([^&]+)/);
   const bm = location.hash.match(/budget=([0-9.]+)/);
   if (bm) localStorage.setItem("cbBudget", bm[1]);
-  const vm = location.hash.match(/v=(web|prism|brain)/); if (vm) look = vm[1];   // where the view switch of the chip page leads
+  const vm = location.hash.match(/v=(web|prism|brain|memory)/); if (vm && vm[1] !== "memory") look = vm[1];   // where the view switch of the chip page leads
   if (m) localStorage.setItem("cbKey", decodeURIComponent(m[1])); if (m || vm) history.replaceState(null, "", location.pathname);
   key = localStorage.getItem("cbKey") || "";
-  if (key) return start();
+  const go = () => { start(); if (vm && vm[1] === "memory") setMem(true); };
+  if (key) return go();
   $("gate").hidden = false;
   $("go").onclick = async () => {
     key = $("key").value.trim();
     $("gateErr").textContent = ""; $("go").disabled = true;
     const r = await fetch("/events?since=0&limit=1", { headers: { Authorization: "Bearer " + key } }).catch(() => null);
     $("go").disabled = false;
-    if (r && r.ok) { localStorage.setItem("cbKey", key); start(); } else $("gateErr").textContent = !r ? "Can't reach the relay. Check your connection and try again." : r.status === 401 || r.status === 403 ? "That key didn't work. Check it and paste it again." : `The relay answered with error ${r.status}. Try again in a moment.`;
+    if (r && r.ok) { localStorage.setItem("cbKey", key); go(); } else $("gateErr").textContent = !r ? "Can't reach the relay. Check your connection and try again." : r.status === 401 || r.status === 403 ? "That key didn't work. Check it and paste it again." : `The relay answered with error ${r.status}. Try again in a moment.`;
   };
   $("key").onkeydown = (e) => { if (e.key === "Enter" && !$("go").disabled) $("go").onclick(); };
 })();
