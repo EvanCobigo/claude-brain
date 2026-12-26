@@ -20,7 +20,7 @@ function session(root, prompts) {
   for (const p of prompts) {
     add({ hook_event_name: "UserPromptSubmit", prompt: p }, 30 + r() * 300);
     for (let i = 4 + int(9); i > 0; i--) {
-      const f = root + "/" + files[Math.floor(r() * r() * files.length)], ag = r() < .2 ? { agent_id: "da" + id, agent_type: "Explore" } : {}; call("Read", { file_path: f }, "", ag); usage(ag);
+      const f = root + "/" + files[Math.floor(r() * r() * files.length)], ag = r() < .2 ? { agent_id: "da" + id, agent_type: "Explore" } : {}; if (ag.agent_id) add({ hook_event_name: "SubagentStart", ...ag }); call("Read", { file_path: f }, "", ag); if (ag.agent_id) call("Grep", { pattern: "session" }, { filenames: [root + "/" + files[0]] }, ag); usage(ag); if (ag.agent_id) add({ hook_event_name: "SubagentStop", ...ag });
       if (r() < .6) call("Edit", { file_path: f, old_string: lines(1 + int(6)), new_string: lines(1 + int(16)) }); if (r() < .3) call("Bash", { command: "npm test" }, { stdout: r() < .3 ? "2 failed, 9 passed" : "11 passed" }); if (r() < .1) call("Bash", { command: "cat missing.txt" }, {}, { error: "exit code 1" }, "PostToolUseFailure"); usage();
     }
     if (r() < .7) call("Bash", { command: `git commit -am "${p}"` }, { stdout: `[main ${(0x1000000 + int(0xeffffff)).toString(16)}] ${p}\n 2 files changed` });

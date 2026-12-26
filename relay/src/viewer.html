@@ -46,7 +46,7 @@
   #warnTag { position:absolute; top:28px; left:50%; transform:translateX(-50%); font-size:12px; padding:2px 8px; background:var(--bg); border:1px solid var(--red); color:var(--red); pointer-events:none; }
   #webkey { position:absolute; left:14px; bottom:8px; font-size:11px; line-height:1.6; color:var(--dim); pointer-events:none; max-width:calc(100% - 190px); } #webkey i { display:inline-block; width:8px; height:8px; border-radius:50%; margin:0 5px 0 10px; } #webkey .k i:first-child { margin-left:0; } #webkey .c { background:var(--c); } #webkey .t { background:var(--t); } #webkey .f { background:var(--f); } #webkey .y { background:var(--y); }
   #webkey .m { display:none; color:var(--text); } #v2.key #webkey { background:var(--panel); border:1px solid var(--line); padding:8px 11px; } #v2.key #webkey .m { display:block; } #webkey .m span { margin-right:16px; display:inline-block; }
-  #cam { position:absolute; right:12px; bottom:12px; z-index:3; display:flex; } #cam button { min-width:34px; height:34px; padding:0; margin-left:-1px; background:var(--panel); font-size:14px; } #cam button.on { background:var(--hot); } #v2.fleeton #cam, #v2.fleeton #webkey, #v2.diffon #webkey { display:none; }
+  #cam { position:absolute; right:12px; bottom:12px; z-index:3; display:flex; } #cam button { min-width:34px; height:34px; padding:0; margin-left:-1px; background:var(--panel); font-size:14px; } #cam button.on { background:var(--hot); } #v2.fleeton #cam, #v2.fleeton #webkey, #v2.diffon #webkey, #v2.fleetweb #v2lead { display:none; }
   #nodecard { position:absolute; left:14px; bottom:44px; z-index:4; width:min(400px, calc(100% - 28px)); max-height:calc(100% - 60px); overflow-y:auto; background:var(--panel); border:1px solid var(--faint); padding:11px 13px; } #nodecard .h { color:var(--hot); font-size:13px; overflow-wrap:anywhere; } #nodecard .s { color:var(--dim); font-size:11px; margin-top:6px; } #nodecard .r { display:flex; gap:10px; padding:1px 0; color:var(--dim); } #nodecard .r span:first-child { flex:none; min-width:4.6em; } #nodecard .r span:last-child { color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } #nodecard .r.on span:last-child { color:var(--hot); } #nodecard button { margin-top:8px; }
   /* foot bar: what to look at, and the last hour */
   #v2foot { grid-area:foot; height:46px; display:flex; align-items:center; gap:6px; padding:0 max(12px, var(--sr)) 0 max(12px, var(--sl)); background:var(--panel); border-top:1px solid var(--line); } #v2foot > button { flex:none; }
@@ -225,7 +225,7 @@
       </div>
       <div id="v2stage">
         <div id="stage"><canvas id="net"></canvas><div id="tag"><span id="loopTag" hidden>LOOP?</span><span id="stallTag" hidden></span><span id="waitTag" hidden>AWAITING INPUT</span></div><span id="compactTag" hidden>CONTEXT COMPACTED</span><div id="warnTag" hidden></div><div id="nodecard" hidden></div></div>
-        <div id="webkey" aria-label="key"><div class="k"><i class="c"></i>Claude and subagents <i class="t"></i>tools <i class="f"></i>files <i class="y"></i>you</div><div class="k m"><span>● edited</span><span>○ folder, or only read</span><span>ring closing in: read</span><span>ring running out: written</span><span>✕ failed</span><span>ringed: waiting or open</span><span>numbered: a subagent</span><span>small dots round a node: its flags, patterns, functions, tests, commits</span><span>thick fibre: used often; faint: long ago</span><span>a light running along: at work now</span><span>in the brain: each cell is a node, a dark nucleus a folder or a file only read; more bulbs at a fibre’s end, more use; the grey folds are only its shape</span></div></div>
+        <div id="webkey" aria-label="key"><div class="k m"><span>claude-brain 2.0</span></div><div class="k"><i class="c"></i>Claude and subagents <i class="t"></i>tools <i class="f"></i>files <i class="y"></i>you</div><div class="k m"><span>● edited</span><span>○ folder, or only read</span><span>ring closing in: read</span><span>ring running out: written</span><span>✕ failed</span><span>ringed: waiting or open</span><span>numbered: a subagent</span><span>in the fleet: 1 is a Claude, 1.2 its second subagent; numbers after a name say who used it; two rings: two Claudes edit it at once</span><span>small dots round a node: its flags, patterns, functions, tests, commits</span><span>thick fibre: used often; faint: long ago</span><span>a light running along: at work now</span><span>in the brain: each cell is a node, a dark nucleus a folder or a file only read; more bulbs at a fibre’s end, more use; the grey folds are only its shape</span></div></div>
         <div id="cam"><button id="deep" type="button" aria-pressed="false" title="the same layers in three dimensions">3D</button><button id="spin" type="button" title="turn slowly by itself" aria-label="turn slowly by itself">⟳</button><button id="zout" type="button" title="zoom out" aria-label="zoom out">−</button><button id="zin" type="button" title="zoom in" aria-label="zoom in">+</button><button id="resetview" type="button" title="back to the whole picture" aria-label="back to the whole picture">⌂</button><button id="keybtn" type="button" aria-pressed="false" title="what the colours and marks mean" aria-label="what the colours and marks mean">?</button></div>
       </div>
     </div>
@@ -234,7 +234,7 @@
       <div class="me-sum" id="mesum"></div><div class="me-days" id="medays"></div><div class="me-say" id="mesay" aria-live="polite"></div>
       <div class="me-body"><div class="me-list" id="melist"></div><div class="me-files" id="mefiles"></div></div>
     </section>
-    <footer id="v2foot"><button id="fleet" type="button" aria-pressed="false" title="every running session, or the one you picked">fleet</button><button id="diff" type="button" aria-pressed="false" title="only what changed">diff</button><button id="memory" type="button" aria-pressed="false" title="every session the relay remembers, day by day">memory</button><button id="bloom" type="button" title="a faint glow, stronger the harder the task (estimate)">bloom</button><div id="rp"><input id="rpr" type="range" min="0" max="1000" value="1000" aria-label="replay the last hour"><span id="rpt">live</span><button id="rpl" type="button">live</button></div></footer>
+    <footer id="v2foot"><button id="fleet" type="button" aria-pressed="false" title="every running session in one picture, or the one you picked">fleet</button><button id="diff" type="button" aria-pressed="false" title="only what changed">diff</button><button id="memory" type="button" aria-pressed="false" title="every session the relay remembers, day by day">memory</button><button id="bloom" type="button" title="a faint glow, stronger the harder the task (estimate)">bloom</button><div id="rp"><input id="rpr" type="range" min="0" max="1000" value="1000" aria-label="replay the last hour"><span id="rpt">live</span><button id="rpl" type="button">live</button></div></footer>
     <aside id="v2side">
       <nav id="v2tabs" aria-label="panels"><button type="button" data-go="work">work<b id="workn" hidden></b></button><button type="button" data-go="cost">cost</button><button type="button" data-go="talk">talk</button><button type="button" data-go="report">report</button></nav>
       <div id="v2rail">
@@ -1737,7 +1737,7 @@ function stateOf(s) {
 }
 function pick(id, fromUser) { current = id; pickedAt = Date.now() / 1000; const s = sessions.get(id); pickLive = !!s && isLive(s); need(s); if (s) s.dirty = true; if (fromUser) { setFleet(false); heldAt = pickedAt; } money_.prevTok = null; money_.prevCost = null; setDiff(false); refreshSessions(); }
 const press = (id, on) => { const b = $(id); b.classList.toggle("on", on); b.setAttribute?.("aria-pressed", String(on)); };   // a button that stays on: seen and read aloud
-function setFleet(on) { fleetOn = on; $("v2").classList.toggle("fleeton", on); press("fleet", on); }
+function setFleet(on) { if (on !== fleetOn) { selNode = selZone = selAgent = null; if (look === "web") { view = { z: 1, x: 0, y: 0 }; viewTo = null; } } fleetOn = on; $("v2").classList.toggle("fleeton", on && look !== "web"); $("v2").classList.toggle("fleetweb", on && look === "web"); press("fleet", on); }
 function refreshSessions() {
   const list = [...sessions.values()].sort((a, b) => (b.last || 0) - (a.last || 0));
   if (!current && list.length) { current = list[0].id; pickLive = isLive(list[0]); if (opened) need(list[0]); }
@@ -2211,7 +2211,7 @@ function packRows(rows, room, want, min, width) {
   const cols = [[]], per = sum / n; let acc = 0; for (let i = 0; i < rows.length; i++) { const r = rows[i], c = cols[cols.length - 1]; if (c.length && cols.length < n && (acc + r[1] * .5 > per * cols.length || (r[2] && acc + r[1] * 2 > per * cols.length))) { cols.push([r]); } else c.push(r); acc += r[1]; }
   const out = []; cols.forEach((c, i) => { const k = Math.min(h, room / (c.reduce((a, r) => a + r[1], 0) || 1)); let y = -c.reduce((a, r) => a + r[1], 0) * k / 2; for (const r of c) { if (r[0]) out.push([r[0], i, y + r[1] * k / 2]); y += r[1] * k; } }); return { at: out, n: cols.length, h };
 }
-const NET_X = { wide: { in: .03, you: .125, c: .232, s: .33, t: .425, ts: .6, end: .99 }, small: { in: .04, you: .115, c: .245, s: .36, t: .4, ts: .45, end: .99 }, mini: { in: .05, you: .13, c: .27, s: .4, t: .45, ts: .52, end: .97 } };
+const NET_X = { wide: { in: .03, you: .125, c: .232, s: .33, t: .425, ts: .6, end: .99 }, team: { in: .03, you: .04, c: .115, s: .33, t: .36, ts: .46, end: .99 }, teamSmall: { in: .03, you: .05, c: .17, s: .33, t: .3, ts: .44, end: .99 }, small: { in: .04, you: .115, c: .245, s: .36, t: .4, ts: .45, end: .99 }, mini: { in: .05, you: .13, c: .27, s: .4, t: .45, ts: .52, end: .97 } };
 // a background command that is over: 0 while its node stays, to 1 when it has faded out
 const leftAt = (n, t) => n.bg && n.bg.end != null ? Math.max(0, Math.min(1, (t - n.bg.end - 6) / 4)) : 0;
 // what there is and in which order (kept for good: whoever is there stays put), then where it stands in this view
@@ -2226,7 +2226,7 @@ function netLayout(S, X, N, t, o) {
   for (const g of groups) { let i = 1; if (many.get(nm(g.key, 1)) > 1) while (i < 4 && groups.some((q) => q !== g && nm(q.key, i) === nm(g.key, i))) i++; N.names.set(g.key, nm(g.key, i)); }   // two folders of one name show their parents too
   N.zones = used; N.ys = ys; N.mode = mode; N.groupList = groups; const want = PLACES[mode](S, X, N, { ...o, groups, used, ys, files, tools, zix });
   N.on = new Set(want.keys()); if (mode === "prism") { N.slot = new Map(); [1, 2, 3].forEach((l) => S.layers.sets[l].nodes.forEach((n, i) => N.slot.set(n.key, [l, i]))); }
-  for (const [k, w] of want) { let q = N.at.get(k); if (!q) { const n = X.by.get(k), p = n && isFileNode(k) && n.kind !== "d" ? N.at.get(dirKeyOf(n)) || want.get(dirKeyOf(n)) : k.startsWith("@s:") ? N.at.get("@c") : null, from = Array.isArray(p) ? { x: p[0], y: p[1], z: p[2] || 0 } : p || { x: w[0], y: w[1], z: w[2] || 0 }; N.at.set(k, q = N.t ? { x: from.x, y: from.y, z: from.z, a: 0 } : { x: w[0], y: w[1], z: w[2] || 0, a: 1 }); } q.tx = w[0]; q.ty = w[1]; q.tz = w[2] || 0; q.ta = 1; }   // something new grows out of its folder; a new subagent out of Claude
+  for (const [k, w] of want) { let q = N.at.get(k); if (!q) { const n = X.by.get(k), p = n && isFileNode(k) && n.kind !== "d" ? N.at.get(dirKeyOf(n)) || want.get(dirKeyOf(n)) : k.startsWith("@s:") ? N.at.get(isLead(k) ? "@y" : "@c") : null, from = Array.isArray(p) ? { x: p[0], y: p[1], z: p[2] || 0 } : p || { x: w[0], y: w[1], z: w[2] || 0 }; N.at.set(k, q = N.t ? { x: from.x, y: from.y, z: from.z, a: 0 } : { x: w[0], y: w[1], z: w[2] || 0, a: 1 }); } q.tx = w[0]; q.ty = w[1]; q.tz = w[2] || 0; q.ta = 1; }   // something new grows out of its folder; a new subagent out of Claude
   for (const [k, q] of N.at) if (!want.has(k)) q.ta = 0;
   netSynapses(S, X, N);
 }
@@ -2235,21 +2235,22 @@ const sector = (k, n, a0, a1, r0, r1) => { const r = Math.sqrt(r0 * r0 + (r1 * r
 const slices = (list, size, gap = .06) => { const sum = list.reduce((a, q) => a + size(q), 0) || 1; let a = 0; return list.map((q) => { const w = size(q) / sum * 6.2832, g = Math.min(gap, w * .2), out = [a + g / 2, a + w - g / 2]; a += w; return out; }); };
 const PLACES = {
   // side by side: every layer in as many columns as it needs
-  flat(S, X, N, { W, H, small, mini, live, groups, used, ys, files, tools }) {
-    const x = mini ? NET_X.mini : small ? NET_X.small : NET_X.wide, room = H * .95, want = new Map(), put = (p, x0, dx, m = .5) => { for (const [k, c, y] of p.at) want.set(k, [x0 + dx * c, m + y / H]); };
+  flat(S, X, N, { W, H, small, mini, live: all, groups, used, ys, files, tools }) {
+    const live = all.filter((q) => !q.lead), leads = all.filter((q) => q.lead), x = S.team ? NET_X[small ? "teamSmall" : "team"] : mini ? NET_X.mini : small ? NET_X.small : NET_X.wide, room = H * .95, want = new Map(), put = (p, x0, dx, m = .5) => { for (const [k, c, y] of p.at) want.set(k, [x0 + dx * c, m + y / H]); };
     const x0 = live.length ? x.ts : x.t, wide = (x.end - x0) * W, T = [], F = []; for (const z of used) { if (!mini) T.push(["@z:" + z.id, .95, true]); for (const n of z.list) T.push([n.key, 1]); } groups.forEach((g, i) => { if (i) F.push([null, .5]); g.list.forEach((n, j) => F.push([n.key, 1, !j])); });
     const pT = packRows(T, room, mini ? 26 : small ? 25 : 30, mini ? 4 : small ? 12 : 14, wide * .3), pF = packRows(F, room - (mini ? 0 : 24), mini ? 24 : small ? 22 : 25, mini ? 3 : small ? 11.5 : 13.5, wide * .5), one = pF.n === 1, D = groups.map((g) => [g.key, 1]), pD = packRows(D, room, one ? 60 : 40, mini ? 4 : small ? 12 : 15, wide * .2);
     const need = [pT.n * (small ? 58 : 122) , pD.n * (small ? 50 : 104), pF.n * (small ? 92 : 156)], k = wide / (need[0] + need[1] + need[2]), at = [x0, x0 + need[0] * k / W, x0 + (need[0] + need[1]) * k / W]; N.cols = { t: at[0], d: at[1], f: at[2], s: x.s, c: x.c, you: x.you, in: x.in };
     N.colT = need[0] * k / W / pT.n; N.colD = need[1] * k / W / pD.n; N.colF = need[2] * k / W / pF.n; put(pT, at[0], N.colT); put(pF, at[2], need[2] * k / W / pF.n, mini ? .5 : .49); put(pD, at[1], need[1] * k / W / pD.n);
-    if (one && pD.n === 1) { const q = groups.filter((g) => g.list.length).map((g) => [g.key, g.list.reduce((a, n) => a + want.get(n.key)[1], 0) / g.list.length]), e = groups.filter((g) => !g.list.length); let last = q.length ? q[q.length - 1][1] : .5; for (const g of e) q.push([g.key, last += .04]); const gap = Math.min(room / H / Math.max(1, q.length), (mini ? 5 : small ? 20 : 24) / H); for (let r = 0; r < 12; r++) for (let i = 1; i < q.length; i++) { const d = gap - (q[i][1] - q[i - 1][1]); if (d > 0) { q[i][1] += d / 2; q[i - 1][1] -= d / 2; } } const lo = Math.min(...q.map((v) => v[1])), hi = Math.max(...q.map((v) => v[1])), off = lo < .03 ? .03 - lo : hi > .97 ? .97 - hi : 0; for (const [id, y] of q) want.set(id, [at[1], y + off]); }   // each folder in the middle of its files
-    want.set("@y", [x.you, .5]); want.set("@c", [x.c, .5]); want.set("@o", [(x.c + x.s) / 2, .5]);
+    if (one && pD.n === 1) { const q = groups.filter((g) => g.list.length).map((g) => [g.key, g.list.reduce((a, n) => a + want.get(n.key)[1], 0) / g.list.length]), e = groups.filter((g) => !g.list.length); let last = q.length ? q[q.length - 1][1] : .5; for (const g of e) q.push([g.key, last += .04]); const gap = Math.min(.94 / Math.max(1, q.length), (mini ? 5 : small ? 20 : 32) / H); for (let r = 0; r < 12; r++) for (let i = 1; i < q.length; i++) { const d = gap - (q[i][1] - q[i - 1][1]); if (d > 0) { q[i][1] += d / 2; q[i - 1][1] -= d / 2; } } q.forEach((v, i) => want.set(v[0], [at[1], Math.max(.03 + i * gap, Math.min(.97 - (q.length - 1 - i) * gap, v[1]))])); }   // each folder in the middle of its files
+    want.set("@y", [x.you, .5]); if (S.team) { const pL = packRows(leads.map((q) => ["@s:" + q.id, 1]), room, small ? 110 : 150, small ? 30 : 46, W * (x.s - x.c) * .8); put(pL, x.c, (x.s - x.c) / Math.max(1, pL.n)); N.ldH = pL.h; N.ldN = pL.n; } else { want.set("@c", [x.c, .5]); want.set("@o", [(x.c + x.s) / 2, .5]); }
     const pY = packRows(ys.map(([, n]) => [n.key, 1]), room, mini ? 20 : small ? 34 : 44, mini ? 3 : small ? 9 : 13, W * (x.you - x.in) * .7); put(pY, x.in, (x.you - x.in) * .7 / Math.max(1, pY.n));
     const pS = packRows(live.map((q) => ["@s:" + q.id, 1]), room, mini ? 24 : small ? 42 : 74, mini ? 5 : small ? 19 : 27, W * (x.ts - x.s) * .8); put(pS, x.s, (x.ts - x.s) * .9 / Math.max(1, pS.n)); N.agCols = pS.n; N.agH = pS.h; return want;
   },
   // the same layers as discs in space, one behind the other along the way a call takes
-  deep(S, X, N, { live, groups, used, ys }) {
+  deep(S, X, N, { live: all, groups, used, ys }) {
+    const live = all.filter((q) => !q.lead), leads = all.filter((q) => q.lead);
     const want = new Map(), L = DEEP_X, disc = (list, x, r0, r1, a0, a1) => list.forEach((k, i) => { const [y, z] = sector(i, list.length, a0, a1, r0, r1); want.set(k, [x, y, z]); });
-    want.set("@y", [L.you, 0, 0]); want.set("@c", [L.c, 0, 0]); want.set("@o", [(L.c + L.s) / 2, 0, 0]); disc(ys.map(([, n]) => n.key), L.in, .2, Math.min(.85, .35 + ys.length * .03), 0, 6.2832);
+    want.set("@y", [L.you, 0, 0]); if (S.team) leads.forEach((q, i) => { const n = leads.length, r = n === 1 ? 0 : Math.min(.8, .4 + .03 * n), a = i / n * 6.2832; want.set("@s:" + q.id, [L.c, r * Math.cos(a), r * Math.sin(a)]); }); else { want.set("@c", [L.c, 0, 0]); want.set("@o", [(L.c + L.s) / 2, 0, 0]); } disc(ys.map(([, n]) => n.key), L.in, .2, Math.min(.85, .35 + ys.length * .03), 0, 6.2832);
     live.forEach((q, i) => { const n = live.length, [y, z] = n === 1 ? [.3, 0] : n < 9 ? [.55 * Math.cos(i / n * 6.2832), .55 * Math.sin(i / n * 6.2832)] : sector(i, n, 0, 6.2832, .22, .86); want.set("@s:" + q.id, [L.s, y, z]); });
     slices(used, (z) => z.list.length + 1.5).forEach(([a0, a1], i) => { const z = used[i]; disc(z.list.map((n) => n.key), L.t, .26, .8, a0, a1); want.set("@z:" + z.id, [L.t, .97 * Math.sin((a0 + a1) / 2), .97 * Math.cos((a0 + a1) / 2)]); });
     slices(groups, (g) => Math.sqrt(g.list.length + 1)).forEach(([a0, a1], i) => { const g = groups[i], a = (a0 + a1) / 2, r = groups.length === 1 ? 0 : groups.length > 14 ? (i % 2 ? .82 : .5) : .62; want.set(g.key, [L.d, r * Math.sin(a), r * Math.cos(a)]); disc(g.list.map((n) => n.key), L.f, .3, 1, a0, a1); }); return want;
@@ -2304,7 +2305,7 @@ function netSynapses(S, X, N) {
   const to = (a, file, ts, n) => { const m = X.by.get(file), id = netId(X, N, file); if (!id) return; const d = m && m.kind !== "d" ? dirKeyOf(m) : null; if (d && id === file && N.on.has(d)) { link(a, d, ts, n); link(d, id, ts, n); } else link(a, id, ts, n); };
   for (const e of X.uses.values()) { const a = e.a[0] === "@" ? (N.on.has(e.a) ? e.a : e.a.startsWith("@s:") ? e.a : "@c") : netId(X, N, e.a); if (isFileNode(e.b)) to(a, e.b, e.ts, e.n); else link(a, netId(X, N, e.b), e.ts, e.n); }
   for (const g of N.groupList) { if (!N.on.has(g.key)) continue; for (const n of g.list) if (!E.has(g.key + "\n" + n.key)) link(g.key, n.key, n.firstTs ?? 0, 0); const up = g.node && g.node.hubNode; if (up && N.on.has(up.key)) link(up.key, g.key, g.node.lastTs, 0); }   // what a folder holds
-  for (const [, n] of N.ys) link(n.key, "@y", n.lastTs, 1); link("@y", "@c", S.last || 0, 4); for (const q of S.layers.subs) if (N.on.has("@s:" + q.id)) link("@c", "@s:" + q.id, q.started, 1); if (N.mode === "brain") for (const k of Object.keys(PARTS)) link("@c", "@b:" + k, S.last || 0, 6); N.syn = [...E.values()];
+  for (const [, n] of N.ys) link(n.key, "@y", n.lastTs, 1); if (S.team) for (const m of S.team) link("@y", "@s:" + m.id, m.S.last || 0, 4); else link("@y", "@c", S.last || 0, 4); for (const q of S.layers.subs) if (N.on.has("@s:" + q.id)) link(q.of ? "@s:" + q.of : "@c", "@s:" + q.id, q.started, 1); if (N.mode === "brain") for (const k of Object.keys(PARTS)) link("@c", "@b:" + k, S.last || 0, 6); N.syn = [...E.values()];
   // where the fibres of one node go, taken together: they leave as one trunk and part on the way
   N.fan = new Map(); for (const e of N.syn) { const q = N.at.get(e.b); if (!q) continue; let f = N.fan.get(e.a); if (!f) N.fan.set(e.a, f = [0, 0, 0, 0]); f[0] += q.tx; f[1] += q.ty; f[2] += q.tz || 0; f[3]++; } for (const f of N.fan.values()) { f[0] /= f[3]; f[1] /= f[3]; f[2] /= f[3]; }
 }
@@ -2357,10 +2358,16 @@ const wcross = (x, y, r, col, a, w = 1.4) => { ctx.strokeStyle = rgba(col, a); c
 const webRoute = (S, pl) => pl._wx === webIndex(S) ? pl._wr : (pl._wx = webIndex(S), pl._wr = routeOf(pl).filter((r, i, a) => r[0] !== "p" && !(r[0] === "u" && a.length > 2 && a.some((q) => q[0] === "y"))));
 const nodeWhat = (n) => { const nm = n.label.replace(/^\$ /, ""), w = String(n.what); return (w.startsWith(nm + " ") ? w.slice(nm.length + 1) : w.endsWith(" " + nm) ? w.slice(0, -nm.length - 1) : w === nm ? "" : w).trim(); };   // what it was last used for, without repeating its own name
 let zoneHits = [], rosterH = 0;
+// the lines at the top of a phone: who runs says what it does, in two columns, in three when that would take more than a third of the picture; who has just finished is only
+// its number and mark, many to a line. Nobody is left out. -> { rows, at: [[agent, x, row, width, only a mark]] }
+function rosterOf(list, W, H) {
+  const ended = (q) => q.st.state === "done", run = list.filter((q) => !ended(q)), over = list.filter(ended), max = Math.max(4, Math.floor(H * .3 / 15)), n = Math.ceil(run.length / 2) <= max ? 2 : 3, rows = Math.ceil(run.length / n), at = run.map((q, i) => [q, Math.floor(i / rows) * (W / n), i % rows, W / n, false]);
+  const cw = 6.1 * (String(over[over.length - 1]?.st.n ?? "").length + 2.6), per = Math.max(1, Math.floor((W - 12) / cw)); over.forEach((q, i) => at.push([q, (i % per) * cw, rows + Math.floor(i / per), cw, true])); return { rows: rows + Math.ceil(over.length / per), at };
+}
 const fontOf = (px, bold) => `${bold ? 600 : 400} ${px}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
 const cwMemo = new Map(), charW = (px) => { let w = cwMemo.get(px); if (!w) { ctx.font = fontOf(px, false); w = ctx.measureText("0000000000").width / 10; if (!(w > 0)) w = px * .6; cwMemo.set(px, w); } return w; };
 const fit = (s, n) => { s = String(s); return s.length > n ? s.slice(0, Math.max(1, n - 1)) + "…" : s; };
-const AG_MARK = { working: "▸", thinking: "…", waiting: "○", failed: "✕", done: "✓" };
+const AG_MARK = { working: "▸", thinking: "…", waiting: "○", failed: "✕", done: "✓", rest: "·" };
 // the camera of the views in space: how much room they need, how far they lean, and how they turn (a = the slow turn, drag = the finger)
 const CAMS = { deep: { hx: 1.92, hy: 1.46, tilt: .24, yaw: (a, d) => -.66 + .26 * Math.sin(a * .9) + d }, prism: { hx: 1.18, hy: 1.14, tilt: .42, yaw: (a, d) => a + d }, brain: { hx: 1.14, hy: .9, tilt: .12, yaw: (a, d) => .3 + a * .5 + d } };
 function camera(mode, a, drag, W, H) {
@@ -2378,36 +2385,36 @@ function fadeWord(m, on, now) {   // how strongly the name shows now, 0 to 1
 }
 function drawNet(S, R, o) {
   const t = curT = o.t ?? Date.now() / 1000 - LAG, L = S.layers, W = R.w, H = R.h, mini = !!o.compact, small = W < 560, lit = o.lit ?? 1, now = performance.now() / 1000, calm = calmMotion.matches, beat = calm ? .5 : .5 + .5 * Math.sin(now * 2.6), V = mini ? { z: 1, x: 0, y: 0 } : view, kl = .45 + .55 * lit, C = LAYER_COL.claude, Y = LAYER_COL.you, TO = LAYER_COL.tools, FI = LAYER_COL.files;
-  const mode = viewOf(), flat = mode === "flat", brain = mode === "brain", prism = mode === "prism", X = S.phys ? webIndex(S) : null, N = X ? netState(S, mini) : null, live = ((X && X.ags) || []).slice().sort((a, b) => a.st.n - b.st.n), dt = N ? LIMIT(now - N.t, 0, .25) : 0, busy = live.filter((q) => !q.old);
+  const mode = viewOf(), flat = mode === "flat", brain = mode === "brain", prism = mode === "prism", X = S.phys ? webIndex(S) : null, N = X ? netState(S, mini) : null, team = !!S.team, live = team ? X.ags : ((X && X.ags) || []).slice().sort((a, b) => a.st.n - b.st.n), dt = N ? LIMIT(now - N.t, 0, .25) : 0, busy = live.filter((q) => !q.old);
   // the stage: a line for the layers' names above, the key below, and on a phone a few lines at the top for the subagents
-  const wantRoster = !mini && small && busy.length ? Math.ceil(busy.length / 2) * 15 + 8 : 0; if (!mini) rosterH += (wantRoster - rosterH) * Math.min(1, dt * 4 || 1);
+  const roster = !mini && small && busy.length ? rosterOf(busy, W, H) : null, wantRoster = roster ? roster.rows * 15 + 8 : 0; if (!mini) rosterH += (wantRoster - rosterH) * Math.min(1, dt * 4 || 1);
   const top = mini ? 2 : small ? 10 + rosterH : flat ? 34 : 12, bot = mini ? 2 : small ? (flat ? 50 : 44) : flat ? 34 : 22, SH = Math.max(40, H - top - bot), cx = R.x + W / 2, cy = R.y + top + SH / 2; if (!mini) webBox = { cx, cy, hw: W * .46, hh: SH * .5 };
   const cam = flat ? null : camera(mode, o.spin ?? o.angle ?? 0, mini ? 0 : dragA, W, SH), K = cam ? cam.k0 * V.z : 0, zq = Math.pow(V.z, flat ? .3 : .55), inView = (p, m = 30) => p[0] > R.x - m && p[0] < R.x + W + m && p[1] > R.y - m && p[1] < R.y + H + m;
   // a place to the page: [x, y], and how near it is (0 to 1), as a depth and as a size
   const P = (x, y, z = 0) => { let p; if (flat) { p = [cx + (x - .5) * W * V.z + V.x, cy + (y - .5) * SH * V.z + V.y]; p.d = p.k = 1; } else { const v = cam.turn([x, y, z]), f = 5.5 / (5.5 - v[2]); p = [cx + v[0] * K * f + V.x, cy + v[1] * K * f + V.y]; p.d = LIMIT(.5 + v[2] / 2.4, 0, 1); p.k = f; } p.w = [x, y, z]; return p; };
-  if (!mini) { nodeHits = []; zoneHits = []; if (S !== EMPTY && !o.replay) signalDOM(S.sig, t); }
+  if (!mini) { nodeHits = []; zoneHits = []; if (S !== EMPTY && !o.replay && !team) signalDOM(S.sig, t); }
   if (N) {
     const sig = [mode, Math.round(W / 8), Math.round(SH / 8), live.map((q) => q.id).join()].join("|"); if (N.mode && N.mode !== mode) { N.at.clear(); N.t = 0; }
     if (N.X !== X || N.sig !== sig) { N.X = X; N.sig = sig; netLayout(S, X, N, t, { W, H: SH, small, mini, live, mode }); }
     const k = calm || !N.t ? 1 : 1 - Math.exp(-dt * 5), kf = calm || !N.t ? 1 : 1 - Math.exp(-dt * 7); N.t = now; for (const [id, q] of N.at) { q.x += (q.tx - q.x) * k; q.y += (q.ty - q.y) * k; q.z += (q.tz - q.z) * k; q.a += (q.ta - q.a) * kf; if (!q.ta && q.a < .02) N.at.delete(id); else q.p = null; }
   }
   // where a node is on the page this frame: it sways a little, each in its own time
-  const FX = N && N.cols ? N.cols : mini ? NET_X.mini : small ? NET_X.small : NET_X.wide, FIX = { flat: { "@y": [FX.you, .5], "@c": [FX.c, .5] }, deep: { "@y": [DEEP_X.you, 0, 0], "@c": [DEEP_X.c, 0, 0] }, prism: { "@y": [0, -.7, 0], "@c": [0, .7, 0] }, brain: { "@y": BRAIN.you, "@c": BRAIN.core } }[mode], fixed = new Map();
+  const FX = N && N.cols ? N.cols : team ? NET_X[small ? "teamSmall" : "team"] : mini ? NET_X.mini : small ? NET_X.small : NET_X.wide, FIX = { flat: { "@y": [FX.you, .5], "@c": [FX.c, .5] }, deep: { "@y": [DEEP_X.you, 0, 0], "@c": [DEEP_X.c, 0, 0] }, prism: { "@y": [0, -.7, 0], "@c": [0, .7, 0] }, brain: { "@y": BRAIN.you, "@c": BRAIN.core } }[mode], fixed = new Map();
   const sway = (id, p) => { if (calm || mini) return p; const ph = idlePh(id); p[0] += (flat ? 1.1 : .8) * Math.sin(now * .43 + ph[0]); p[1] += (flat ? 1.5 : .9) * Math.sin(now * .57 + ph[1]); return p; };
   const base = mini ? LIMIT(SH / 420, .42, .9) : small ? .82 : 1, cen = sway("@c", P(...FIX["@c"])), cR = (prism ? 10 : 13) * base * zq * cen.k;
   const here = new Set(live.map((q) => q.id)), subNo = new Map(L.subs.map((s, i) => [s.id, i]).filter(([id]) => mini || !X || here.has(id)));   // one that left has no corner any more
   const pos = (id) => {
     if (id === "@c") return cen; if (!id) return null;
     if (prism) { let p = fixed.get(id); if (p !== undefined) return p; const e = N && N.slot && N.slot.get(id), v = id === "@y" ? FIX["@y"] : id === "@o" ? COORD_POS : id.startsWith("@p:") ? spirePos(+id.slice(3)) : id.startsWith("@u:") ? userPos(+id.slice(3)) : id.startsWith("@s:") ? (subNo.has(id.slice(3)) ? subPos(subNo.get(id.slice(3))) : null) : e ? nodePos(S, e[0], e[1]) : null; p = v ? P(...v) : null; fixed.set(id, p); return p; }
-    const q = N && N.at.get(id); if (!q) return FIX[id] ? P(...FIX[id]) : null; if (q.p) return q.p; q.p = sway(id, P(q.x, q.y, q.z)); if (flat && !mini && !small && N.agCols === 1 && id.startsWith("@s:")) q.p.axon = q.p[0] + (P(FX.t, 0)[0] - P(FX.s, 0)[0]) * .84; return q.p; };
+    const q = N && N.at.get(id); if (!q) return FIX[id] ? P(...FIX[id]) : null; if (q.p) return q.p; q.p = sway(id, P(q.x, q.y, q.z)); if (flat && !mini && !small && N.agCols === 1 && id.startsWith("@s:") && !isLead(id)) q.p.axon = q.p[0] + (P(FX.t, 0)[0] - P(FX.s, 0)[0]) * .84; return q.p; };
   const idOf = (r) => { switch (r[0]) { case "c": return "@c"; case "p": return prism ? "@p:" + r[1] : "@c"; case "m": return null; case "y": return "@y"; case "u": return prism ? "@u:" + r[1] % 6 : "@y"; case "o": return "@o"; case "s": return "@s:" + r[1]; case "t": return X && netId(X, N, r[1].split("|")[0]); default: { const n = L.sets[r[1]]?.nodes[r[2]]; return n && X ? r[1] === 1 ? netId(X, N, n.key) : N.on.has(n.key) ? n.key : "@y" : null; } } };
   const colOf = (id) => !id || id === "@c" || id === "@o" || id.startsWith("@s:") || id.startsWith("@b") || id.startsWith("@p") ? C : id === "@y" || id.startsWith("@u") ? Y : id.startsWith("@z") ? TO : id.startsWith("g:") || isFileNode(id) ? FI : X && X.you.has(id) ? Y : TO;
   const near01 = (p) => flat ? 1 : .4 + .6 * p.d;   // what is further away is a little darker
   // how large a node is: by how often it was used
   const radOf = (l, n, id) => { const p = pos(id), dir = n.kind === "d"; return (dir ? 4.2 : l === 1 ? 3 : 3.2) * base * zq * (p ? p.k : 1) * (brain ? 1.45 : 1) * (1 + (l > 1 ? 0 : Math.min(.75, .13 * Math.log2(1 + n.count)))); };
-  const sizes = new Map(), nr = (small ? 7.4 : 8.4) * base * Math.sqrt(zq) * (N && N.agH && flat ? LIMIT(N.agH / 27, .45, 1) : 1), sizeOf = (id) => { let r = sizes.get(id); if (r === undefined) { const n = X && X.by.get(id); r = id === "@c" ? cR : id === "@y" ? 9 * base * zq : id.startsWith("@s:") ? (N.at.has(id) || prism ? nr : 3) : id === "@o" || id[0] === "@" ? 4 * base * zq : n ? radOf(X.you.has(id) ? 3 : 1, n, id) : 4 * base * zq; sizes.set(id, r); } return r; };
+  const sizes = new Map(), nr = (small ? 7.4 : 8.4) * (team ? 1.35 : 1) * base * Math.sqrt(zq) * (N && N.agH && flat ? LIMIT(N.agH / 27, .45, 1) : 1), leadR = 13 * base * Math.sqrt(zq), sizeOf = (id) => { let r = sizes.get(id); if (r === undefined) { const n = X && X.by.get(id); r = id === "@c" ? cR : id === "@y" ? 9 * base * zq : isLead(id) ? leadR : id.startsWith("@s:") ? (N.at.has(id) || prism ? nr : 3) : id === "@o" || id[0] === "@" ? 4 * base * zq : n ? radOf(X.you.has(id) ? 3 : 1, n, id) : 4 * base * zq; sizes.set(id, r); } return r; };
   // ---- fibres: one for every pair, the same one whichever way a light runs along it ----
-  const rank = (id) => id === "@c" ? 3 : id === "@y" ? 1 : id.startsWith("@u") ? 2 : id.startsWith("@p") ? 4 : id.startsWith("@b") ? 4 : id === "@o" ? 4 : id.startsWith("@s:") ? 5 : id.startsWith("d:") || id.startsWith("g:") ? 7 : isFileNode(id) ? 8 : X && X.you.has(id) ? 0 : 6;
+  const rank = (id) => id === "@c" || isLead(id) ? 3 : id === "@y" ? 1 : id.startsWith("@u") ? 2 : id.startsWith("@p") ? 4 : id.startsWith("@b") ? 4 : id === "@o" ? 4 : id.startsWith("@s:") ? 5 : id.startsWith("d:") || id.startsWith("g:") ? 7 : isFileNode(id) ? 8 : X && X.you.has(id) ? 0 : 6;
   const fibs = new Map(), fibre = (a, b) => {
     const ra = rank(a), rb = rank(b), turn = ra > rb || (ra === rb && a > b), k = turn ? b + "\n" + a : a + "\n" + b; let f = fibs.get(k); if (f === undefined) { f = fibre0(turn ? b : a, turn ? a : b); fibs.set(k, f); } return f && { f, back: turn }; };
   function fibre0(a, b) {
@@ -2430,7 +2437,7 @@ function drawNet(S, R, o) {
   const g0 = S.sig || {}, eAge = t - (g0.errorAt ?? -9), flash = !mini && eAge >= 0 && eAge < 1 ? (1 - eAge) * .5 : 0, cAge = t - (g0.compactAt ?? -9), cFlash = !mini && cAge >= 0 && cAge < 1.6 ? (1 - cAge / 1.6) * .6 : 0;
   // ---- what holds the picture together: the planes of the layers, the prism's edges, the folds of the brain ----
   const seg = (p, q, col, a, w = .8) => wline(p, q, col, a * (flat ? 1 : .3 + .7 * (p.d + q.d) / 2) * kl, w);
-  if (mode === "deep") for (const [k, r, col] of [["in", .9, Y], ["s", live.length ? .9 : 0, C], ["t", .9, TO], ["d", .9, FI], ["f", 1.08, FI]]) { if (!r) continue; const n = 44; let was = null; for (let i = 0; i <= n; i++) { const p = P(DEEP_X[k], r * Math.cos(i / n * 6.2832), r * Math.sin(i / n * 6.2832)); if (was) seg(was, p, col, .3 + .3 * flash, .9); was = p; } }
+  if (mode === "deep") for (const [k, r, col] of [["in", team ? 0 : .9, Y], ["s", live.some((q) => !q.lead) ? .9 : 0, C], ["t", .9, TO], ["d", .9, FI], ["f", 1.08, FI]]) { if (!r) continue; const n = 44; let was = null; for (let i = 0; i <= n; i++) { const p = P(DEEP_X[k], r * Math.cos(i / n * 6.2832), r * Math.sin(i / n * 6.2832)); if (was) seg(was, p, col, .3 + .3 * flash, .9); was = p; } }
   if (prism) { for (const [a, b] of HEX) seg(P(...a), P(...b), INK, .34 + .5 * flash + .4 * cFlash, .9); for (const [y, col] of [[TOOL_Y, TO], [FILE_Y, FI]]) for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, b = a + Math.PI / 3; seg(P(Math.cos(a), y, Math.sin(a)), P(Math.cos(b), y, Math.sin(b)), col, .3); } }
   if (brain) { const F = brainFolds(), z = mini ? 2 : 1; if (!mini) { ctx.save(); ctx.translate(cx + V.x, cy + V.y); ctx.scale(1, .74); wdraw("glow", INK, 0, 0, K * 1.5, .16 * kl); ctx.restore(); } for (let i = 0; i < F.length; i += z) { let was = null; for (const v of F[i]) { const p = P(...v); if (was) { const d = (p.d + was.d) / 2; wline(was, p, INK, (.05 + .42 * Math.max(0, d - .42)) * (1 + flash * 2 + cFlash * 2) * kl, mini ? .6 : .7 + 1.1 * d); } was = p; } } }
   // ---- the network at rest: every use there ever was. A fibre used often is thick (it grows with every use), a fresh one bright, one not used for long thin and dim ----
@@ -2440,12 +2447,14 @@ function drawNet(S, R, o) {
   const ultra = S.ultra && (S.stoppedAt == null || live.some((q) => q.st.state !== "done" && q.st.state !== "failed"));
   if (prism) { const rays = (hub, k, n, col) => { for (let i = 0; i < n; i++) { const f = fibre(hub, k + i); if (f && f.f) draw(f, col, .22 * kl, .5); } }; rays("@c", "@p:", SPIRES, C); rays("@y", "@u:", 6, Y); }
   // ---- signals: one after another through the nodes the action used, in the colour of the layer they come from ----
-  const T = S.talk || { packets: [], waves: [], gateAt: null, snapAt: null, waitSince: null }, pulses = [...L.pulses, ...T.packets.map((k) => k._w || (k._w = { from: ["u", k.node], via: [["y"]], to: ["c"], start: k.start, seq: k.seq, tag: "" })), ...(T.waves || [])];
+  const T = S.talk || { packets: [], waves: [], gateAt: null, snapAt: null, waitSince: null }, wavesOf = (S, T) => [...S.layers.pulses, ...T.packets.map((k) => k._w || (k._w = { from: ["u", k.node], via: [["y"]], to: ["c"], start: k.start, seq: k.seq, tag: "" })), ...(T.waves || [])];
+  // whose lights: the session's own, or in the fleet those of every Claude, each led to its own node and to the shared ones
+  const lights = team ? S.team.flatMap((m) => wavesOf(m.S, m.S.talk || T).map((pl) => [pl, m.S, (r) => { switch (r[0]) { case "c": case "p": case "o": return "@s:" + m.id; case "y": case "u": return "@y"; case "s": return "@s:" + r[1]; case "t": return netId(X, N, m.km(r[1].split("|")[0])); case "m": return null; default: { const n = m.S.layers.sets[r[1]]?.nodes[r[2]]; return n ? r[1] === 1 ? netId(X, N, m.km(n.key)) : "@y" : null; } } }])) : wavesOf(S, T).map((pl) => [pl, S, idOf]);
   const hot = new Map(), edges = new Map(), heads = [], leaps = []; let youLand = 0;
   // the way from one node to the next, by the folder that holds the file
   const way = (a, b) => { const via = (f, z) => { const n = X && X.by.get(f), d = n && isFileNode(f) && n.kind !== "d" ? dirKeyOf(n) : null; return d && d !== z && N.on.has(d) && N.on.has(f) ? d : null; }, m = via(b, a) || via(a, b); return m ? [a, m, b] : [a, b]; };
-  for (const pl of pulses) {
-    const age = t - pl.start; if (age < 0 || age > 30) continue; const ns = X && !prism ? webRoute(S, pl) : routeOf(pl), hops = ns.length - 1, step = !pl.laser && hops > 1, secs = step ? hops * HOP : pl.dur || 1.1; if (age > secs + BLINK + FADE) continue; const ids = ns.map(idOf), col = refCol(ns[0], S);
+  for (const [pl, S1, idIn] of lights) {
+    const age = t - pl.start; if (age < 0 || age > 30) continue; const ns = X && !prism ? webRoute(S1, pl) : routeOf(pl), hops = ns.length - 1, step = !pl.laser && hops > 1, secs = step ? hops * HOP : pl.dur || 1.1; if (age > secs + BLINK + FADE) continue; const ids = ns.map(idIn), col = refCol(ns[0], S1);
     for (let k = 0; k < hops; k++) { const g = edgeGlow(age - (step ? k * HOP : 0)); if (g < .03 || !ids[k] || !ids[k + 1] || ids[k] === ids[k + 1]) continue; const w = way(ids[k], ids[k + 1]); for (let j = 1; j < w.length; j++) { const key = w[j - 1] < w[j] ? w[j - 1] + ">" + w[j] : w[j] + ">" + w[j - 1], was = edges.get(key); if (!was || was[0] < g) edges.set(key, [g, w[j - 1], w[j], col]); } }
     for (let k = 1; k <= hops; k++) { const ar = age - (step ? (k - 1 + TRAVEL) * HOP : secs); if (ar >= 0 && ar < 4 && ids[k]) { const v = .85 * Math.pow(.5, ar / .9); if (v > (hot.get(ids[k]) || 0)) hot.set(ids[k], v); if (ar < .3 && !calm && !mini && ids[k - 1] && ids[k - 1] !== ids[k]) { const w = way(ids[k - 1], ids[k]); leaps.push([w[w.length - 2], w[w.length - 1], ar / .3, col]); } } }
     if (pl.to[0] === "y" && age >= .3 && age < 1) youLand = Math.max(youLand, 1 - (age - .3) / .7);
@@ -2457,10 +2466,10 @@ function drawNet(S, R, o) {
   const youP = pos("@y"), snap = T.snapAt != null && t >= T.snapAt ? Math.max(0, 1 - (t - T.snapAt) / 1.4) : 0; if (snap > 0) { const m = (u) => [cen[0] + (youP[0] - cen[0]) * u, cen[1] + (youP[1] - cen[1]) * u], gp = .06 + .14 * (1 - snap), c = m(.5); wline(cen, m(.5 - gp), INK, .8 * snap, 1.2); wline(m(.5 + gp), youP, INK, .8 * snap, 1.2); wcross(c[0], c[1], 5, INK, snap); }
   // what each agent works on right now: small sparks run along its synapses for as long as the call lasts
   const sparks = [], work = (call, from) => { if (!call || !call.keys || !N) return; const over = call.end != null && call.end <= t, al = over ? Math.max(0, 1 - (t - call.end) / AGENT_HOLD) * .5 : .8; if (al < .02) return; let last = from, m = 0; const seen = new Set(); for (const [, key] of call.keys) { if (m++ > 11) break; const id = netId(X, N, key); if (!id || seen.has(id) || id === last) continue; seen.add(id); const w = way(isFileNode(key) ? last : from, id); for (let j = 1; j < w.length; j++) { const f = fibre(w[j - 1], w[j]); if (!f || !f.f) continue; draw(f, C, .5 * al * kl, 1); if (!calm && !mini && !over) for (let i = 0; i < 2; i++) sparks.push([f, (now * .45 + i / 2 + (idlePh(from)[0] % 1)) % 1, al]); } hot.set(id, Math.max(hot.get(id) || 0, over ? .3 : .6 + .3 * beat)); if (!isFileNode(id)) last = id; } };
-  const mainSt = X ? (X.mainAt === t ? X.mainSt : (X.mainAt = t, X.mainSt = agentState(S, "main", t, X.callsOf.get("main") || []))) : null; if (X) { for (const q of busy) work(q.st.call, "@s:" + q.id); work(mainSt.call, "@c"); }
+  const mainSt = X && !team ? (X.mainAt === t ? X.mainSt : (X.mainAt = t, X.mainSt = agentState(S, "main", t, X.callsOf.get("main") || []))) : null; if (X) { for (const q of busy) work(q.st.call, "@s:" + q.id); if (mainSt) work(mainSt.call, "@c"); }
   // Claude's cell: dendrites that reach out as it thinks; in the brain its own tree()
   const mi = S.clusters.findIndex((c) => c.agent === "main"), mc = S.clusters[mi], thinking = !!(S.thinking && t - S.thinking < 600), act = mc ? Math.max(Math.min(1, S.act(mc, t)), thinking ? .35 + .4 * beat : 0) : 0, depth = depthOf(S, t);
-  if (!brain) { const tips = []; for (let i = 0; i < 9; i++) { const a = 2.1 + i * 2 * Math.PI / 9, r = cR * (2 + .55 * unit(fnv("dendrite" + i), 3)); tips.push([cen[0] + r * Math.cos(a), cen[1] + r * Math.sin(a)]); }
+  if (!brain && !team) { const tips = []; for (let i = 0; i < 9; i++) { const a = 2.1 + i * 2 * Math.PI / 9, r = cR * (2 + .55 * unit(fnv("dendrite" + i), 3)); tips.push([cen[0] + r * Math.cos(a), cen[1] + r * Math.sin(a)]); }
     tips.forEach((p, i) => { const dx = p[0] - cen[0], dy = p[1] - cen[1], bend = (i % 2 ? 1 : -1) * .16 + (calm ? 0 : .05 * Math.sin(now * .7 + i)), c = [cen[0] + dx * .35 - dy * bend, cen[1] + dy * .35 + dx * bend, cen[0] + dx * .7 + dy * bend, cen[1] + dy * .7 - dx * bend], al = (.32 + .4 * act) * kl; wtaper(cen, p, c, C, al, mini ? 1 : 2.6, mini ? .4 : .7); if (!mini) { const m = wbez(cen, p, c, .62), tw = [m[0] + dx * .2 - dy * .24 * (i % 2 ? 1 : -1), m[1] + dy * .2 + dx * .24 * (i % 2 ? 1 : -1)]; wline(m, tw, C, al * .75, .8); } }); }
   if (N && ultra) { const p = pos("@o"); wline(cen, p, C, .4 * kl, 1); if (prism) for (const q of busy) { const a = pos("@s:" + q.id), s = S.agents.get(q.id), f = s?.lastAt != null && t >= s.lastAt ? Math.pow(.5, (t - s.lastAt) / 1.2) : 0; if (a) wline(p, a, C, (.16 + .6 * f) * kl, .9 + f); } }
   // the dendrites of every neuron in the brain: brighter while it is lit
@@ -2468,7 +2477,7 @@ function drawNet(S, R, o) {
     for (const [id, q] of N.at) { if (id.startsWith("@z") || id === "@o") continue; const p = pos(id), n = X.by.get(id), h = Math.max(hot.get(id) || 0, n ? nodeAct(n, t) * .7 : 0, id === "@c" ? act : 0), part = id.startsWith("@b:") ? PARTS[id.slice(3)].act(S, t) : 0; grow(id, (.2 + .5 * Math.min(1, Math.max(h, part))) * near01(p) * q.a * kl * dimOf(id), colOf(id)); } }
   if (brain && X && !mini) for (const z of ZONES) { const nw = zoneNow(S, X, ZONE_IX[z[0]], t), [c, r] = LOBES[z[0]]; if (nw.act > .04) for (const s of r[2] > .05 ? [-1, 1] : [0]) { const p = P(c[0], c[1], s * (.1 + r[2] * .5)); wdraw("glow", TO, p[0], p[1], K * .36, .34 * nw.act * near01(p) * kl); } }   // a region at work glows, as in a picture of a working brain
   wflush();
-  wdraw("glow", C, cen[0], cen[1], cR * (mini ? 4 : prism ? 3.4 : 4.6) + (mini ? 0 : cR * (2.6 * depth + act)), (.3 + .3 * depth + .3 * act) * kl);
+  if (!team) wdraw("glow", C, cen[0], cen[1], cR * (mini ? 4 : prism ? 3.4 : 4.6) + (mini ? 0 : cR * (2.6 * depth + act)), (.3 + .3 * depth + .3 * act) * kl);
   for (const [f, u, col] of heads) { const tip = at(f, u); ctx.lineCap = "round"; for (let k = 0; k < 7; k++) { const u0 = Math.max(0, u - .26 * (1 - k / 7)), u1 = Math.max(0, u - .26 * (1 - (k + 1) / 7)); if (u1 <= u0) continue; const a = at(f, u0), b = at(f, u1); ctx.strokeStyle = rgba(col, (.1 + .13 * k) * kl); ctx.lineWidth = (.6 + .32 * k) * (mini ? .5 : 1); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); } ctx.lineCap = "butt"; if (!mini) wdraw("glow", col, tip[0], tip[1], 12, .9 * kl); wdraw("disc", col, tip[0], tip[1], mini ? 1 : 2.2, kl); }
   for (const [f, u, al] of sparks) { const m = at(f, u); wdraw("disc", C, m[0], m[1], 1.5, al * Math.sin(Math.PI * u) * kl); }
   // a light that arrives leaps the gap: a few grains cross from the bulb to the node, and the node lights
@@ -2485,6 +2494,7 @@ function drawNet(S, R, o) {
     const hollow = dir || (l === 1 && n.kind === "f" && !n.wr) || n.state === "pending"; wdraw(brain ? (hollow ? "somad" : "soma") : hollow ? "ring" : "disc", col, p[0], p[1], r, k); if (mini) return;   // hollow (in the brain: a dark nucleus): a folder, or a file that was only read
     if (openYou(n)) wring(p[0], p[1], r + 3.5 + (n.state === "waiting" ? beat * 1.5 : 0), col, .85 * kl); if (n.state === "denied" || n.state === "closed") wcross(p[0], p[1], r + 1.5, col, .9 * kl); else if (n.state === "merged") wring(p[0], p[1], r + 3, col, .7 * kl);
     if (bg) wring(p[0], p[1], r + 3 + 2 * beat, col, .5 * kl);
+    if (n.clash) { wring(p[0], p[1], r + 3, INK, .95 * kl, 1.3); wring(p[0], p[1], r + 6.5 + 1.5 * beat, INK, .6 * kl, 1); }   // two Claudes edit it at the same time
     if (n.modeT != null && !calm) { const m = t - n.modeT; if (m >= 0 && m < .8) { const u = m / .8; wring(p[0], p[1], r + (n.mode === "w" ? 1 + 10 * u : 11 - 10 * u), col, (1 - u) * .8 * kl); } }   // written: a ring runs out; read: a ring closes in
     const picked = selNode && selNode.key === n.key; if (picked) wring(p[0], p[1], r + 5, INK, .9, 1.2);
     if (ringKeys && ringKeys.has(n.key)) { const ra = (performance.now() - ringAt) / 1000; if (ra < RING_SECS) wring(p[0], p[1], r + 3 + 3 * ra, INK, .9 * (1 - ra / RING_SECS)); }
@@ -2499,38 +2509,39 @@ function drawNet(S, R, o) {
   if (prism) for (const [k, n, col] of [["@p:", SPIRES, C], ["@u:", 6, Y]]) for (let i = 0; i < n; i++) { const p = pos(k + i), a = hot.get(k + i) || 0; wdraw("disc", col, p[0], p[1], (2 + a) * base * zq, (.55 + .45 * a) * near01(p) * kl); }
   if (brain && N) for (const [k, q] of Object.entries(PARTS)) { const p = pos("@b:" + k), a = Math.min(1, q.act(S, t)), r = 5.2 * base * zq * p.k; if (a > .04) wdraw("glow", C, p[0], p[1], r * 5, a * .8 * kl); wdraw("soma", C, p[0], p[1], r * (1 + .15 * a), (.75 + .25 * a) * near01(p) * kl); if (k === "memory" && !mini) { const c = ctxOf(S); if (c) { ctx.strokeStyle = rgba(C, .9 * kl); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(p[0], p[1], r + 4, -1.57, -1.57 + 6.2832 * c.ratio); ctx.stroke(); } } }   // the ring round the context neuron: how full it is
   wdraw(brain ? "soma" : "disc", Y, youP[0], youP[1], 7.5 * base * zq, kl); wring(youP[0], youP[1], 12 * base * zq, Y, (.4 + (T.gateAt != null ? .5 * beat : 0)) * kl); if (youLand > .05) wdraw("glow", Y, youP[0], youP[1], 30 * base, youLand * .8);
-  wdraw(brain ? "soma" : "disc", C, cen[0], cen[1], cR, kl); if (!mini) nodeHits.push([cen[0], cen[1], 0, null, 22, "main"]);
+  if (!team) wdraw(brain ? "soma" : "disc", C, cen[0], cen[1], cR, kl); if (!mini && !team) nodeHits.push([cen[0], cen[1], 0, null, 22, "main"]);
   if (N && ultra) { const p = pos("@o"); wdraw("disc", C, p[0], p[1], 5.5 * base * zq, kl); wring(p[0], p[1], 9 * base * zq, C, (.35 + .3 * beat) * kl); }
-  for (const q of live) { const p = pos("@s:" + q.id); if (!p) continue; const st = q.st, run = st.state !== "done" && st.state !== "failed", rr = nr * (flat ? 1 : p.k * (q.old ? (brain ? .5 : .62) : 1)), k = (N.at.get("@s:" + q.id)?.a ?? 1) * kl * dimOf("@s:" + q.id) * near01(p) * (q.old ? .8 * q.fade : 1); if (run) wdraw("glow", C, p[0], p[1], rr * 2.7, (.3 + (st.state === "working" ? .35 : .1) * beat) * k); wdraw(brain && q.old ? "somad" : run ? "disc" : "ring", C, p[0], p[1], rr, k); if (selAgent === q.id) wring(p[0], p[1], rr + 4, INK, .9, 1.2);
+  for (const q of live) { const p = pos("@s:" + q.id); if (!p) continue; const st = q.st, run = st.state !== "done" && st.state !== "failed" && st.state !== "rest", rr = q.lead ? leadR * p.k : nr * (flat ? 1 : p.k * (q.old ? (brain ? .5 : .62) : 1)), k = (N.at.get("@s:" + q.id)?.a ?? 1) * kl * dimOf("@s:" + q.id) * near01(p) * (q.old ? .8 * q.fade : 1); if (run) wdraw("glow", C, p[0], p[1], rr * 2.7, (.3 + (st.state === "working" ? .35 : .1) * beat) * k); wdraw(brain && q.old ? "somad" : run ? "disc" : "ring", C, p[0], p[1], rr, k); if (selAgent === q.id) wring(p[0], p[1], rr + 4, INK, .9, 1.2);
     if (st.state === "waiting") wring(p[0], p[1], rr + 3, C, (.4 + .5 * beat) * k); if (st.state === "failed") wcross(p[0], p[1], rr * .4, INK, .95 * k);
-    if (!mini) { const fs = Math.round(rr * 1.25); if (st.state !== "failed" && fs >= 6 && !(brain && q.old && V.z < 1.5)) { ctx.font = fontOf(fs, true); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = run ? `rgba(${WEB_BG},${k})` : rgba(INK, .85 * k); ctx.fillText(String(st.n), p[0], p[1] + .5); ctx.textAlign = "left"; } nodeHits.push([p[0], p[1], 0, null, Math.max(9, Math.min(22, rr + 13)), q.id]); } }
+    if (!mini) { const fs = Math.round(rr * (String(st.n).length > 2 ? .92 : 1.25)); if (st.state !== "failed" && fs >= 6 && !(brain && q.old && V.z < 1.5)) { ctx.font = fontOf(fs, true); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = run ? `rgba(${WEB_BG},${k})` : rgba(INK, .85 * k); ctx.fillText(String(st.n), p[0], p[1] + .5); ctx.textAlign = "left"; } nodeHits.push([p[0], p[1], 0, null, Math.max(9, Math.min(22, rr + 13)), q.id]); } }
   if (mini) return;
   // ---- words, in neutral ink: every node that has room for its name gets it, what is used now first ----
   const px = small ? 10 : 11, cw = charW(px), boxes = [], right = R.x + W - 6; const hitBox = (x, y, w, h) => { for (const b of boxes) if (x < b[0] + b[2] && x + w > b[0] && y < b[1] + b[3] && y + h > b[1]) return true; return false; };
   const text = (str, x, y, al, bold, col = INK, plate = true, size = px) => { if (al < .02) return; if (plate) { ctx.fillStyle = rgba(WEB_BG, .8 * Math.min(1, al * 1.3)); ctx.fillRect(x - 2, y - size * .6, str.length * charW(size) + 4, size * 1.2); } ctx.font = fontOf(size, bold); ctx.textBaseline = "middle"; ctx.fillStyle = rgba(col, al); ctx.fillText(str, x, y); };
-  wordsFor(mode + (o.replay ? "r" : "") + current, now); const crowd = LIMIT((words.length / (V.z * V.z) - 50) / 130, 0, 1), rest = 1 - .65 * crowd;   // the fuller the picture, the quieter the names of what is not in use; zooming in brings them back
+  wordsFor(mode + (o.replay ? "r" : "") + (team ? "fleet" : current), now); const crowd = LIMIT((words.length / (V.z * V.z) - 50) / 130, 0, 1), rest = 1 - .65 * crowd;   // the fuller the picture, the quieter the names of what is not in use; zooming in brings them back
   const named = (p, dy, str, al, bold, c = INK, id) => { const w = str.length * cw, x = LIMIT(p[0] - w / 2, R.x + 6, right - w), y = p[1] + dy, m = id && wordOf(id, now), ok = !(y < R.y + 6 || y > R.y + H - 6) && (!m || mayShow(m, now)) && !hitBox(x, y - 7, w, 14); if (ok) boxes.push([x, y - 7, w, 14]); if (m) al *= fadeWord(m, ok, now); else if (!ok) return; text(str, x, y, al, bold, c); };
   if (small) boxes.push([R.x + W - 170, R.y + H - 48, 170, 48]); else { boxes.push([R.x + W - 190, R.y + H - 48, 190, 48]); boxes.push([R.x, R.y + H - 26, 400, 26]); }   // the buttons and the key
   // the layers' names
   const lay = [["in", "you", Y], ["c", "Claude", C], ...(live.length ? [["s", "subagents", C]] : []), ["t", "tools", TO], ["d", "folders", FI], ["f", "files", FI]];
+  if (team) { lay.shift(); if (!live.some((q) => !q.lead)) lay.splice(1, 1); }
   if (flat && !small) for (const [k, name, c] of lay) { const e = P(FX[k], .5)[0], w = name.length * cw, x = k === "in" ? Math.max(R.x + 14, e - 4) : k === "f" ? e - 4 : e - w / 2; if (x < R.x || x + w > right) continue; text(name, x, R.y + 15, .85 * kl, true, c); boxes.push([x - 4, R.y + 7, w + 8, 16]); }
   if (mode === "deep") for (const [k, name, c] of lay) if (k !== "c") named(P(DEEP_X[k], k === "f" ? 1.16 : 1, 0), -8, name, .9 * kl, true, c);
   if (prism) for (const [name, y, c] of [["Claude", .7, C], ["tools", TOOL_Y, TO], ["files", FILE_Y, FI], ["you", -.7, Y]]) { let e = null; for (let i = 0; i < 6; i++) { const p = P(Math.cos(i * Math.PI / 3), y, Math.sin(i * Math.PI / 3)); if (!e || p[0] < e[0]) e = p; } const w = name.length * cw; text(name, Math.max(R.x + 4, e[0] - w - 8), e[1], .85 * kl, true, c); boxes.push([e[0] - w - 10, e[1] - 7, w + 4, 14]); }
   // the subagents: what each does now. On a phone in short lines at the top, in the flat view on their own axon, else beside them
-  const act2 = (st) => st.state === "done" || st.state === "failed" ? st.text : `${st.text} · ${clockStr(st.secs)}`;
-  const agentInk = (q) => selAgent === q.id || q.st.state === "waiting" ? 1 : q.st.state === "failed" ? .6 : q.st.state === "done" ? .3 : .55;   // quiet beside the picture; only one that waits for you stands out
-  if (small) { const colW = W / 2, n = Math.ceil(busy.length / 2); busy.forEach((q, i) => { const c = Math.floor(i / n), x = R.x + 8 + c * colW, y = R.y + 11 + (i % n) * 15, st = q.st, al = agentInk(q) * kl; text(String(st.n).padStart(3), x, y, al, false, C, false); text(AG_MARK[st.state] + " " + fit(act2(st), Math.floor((colW - 22) / cw) - 5), x + 3.6 * cw, y, al, false, INK, false); boxes.push([x, y - 7, colW - 4, 14]); zoneHits.push([x, y - 12, colW - 4, 24, "agent", q.id]); }); }
-  else for (const q of flat ? busy : V.z > 2 ? live.slice().sort((a, b) => a.old - b.old) : live.filter((q) => !q.old || selAgent === q.id)) { const p = pos("@s:" + q.id); if (!p || !inView(p)) continue; const st = q.st, m = wordOf("@s:" + q.id, now), x = p[0] + nr + 5, room = flat ? Math.max(6, Math.floor(((p.axon || p[0] + (P(FX.t, 0)[0] - P(FX.s, 0)[0]) / N.agCols * .84) - 4 - x) / cw)) : 26, l1 = st.task || st.kind, two = flat ? N.agH >= 44 : !q.old, ok = flat || (mayShow(m, now) && !hitBox(x, p[1] - 12, 9 * cw, 24)), al = agentInk(q) * kl * dimOf("@s:" + q.id) * (flat ? 1 : near01(p)) * fadeWord(m, ok, now); if (al < .02) continue;
-    if (two) text(fit(l1, room), x, p[1] - (flat ? 11 : 6), al, false, INK_DIM); const s2 = AG_MARK[st.state] + " " + fit(act2(st), room - 2); text(s2, x, p[1] + (two ? (flat ? 11 : 7) : flat ? -10 : 0), al, false, INK); if (!ok) continue; boxes.push([x, p[1] - (two ? 18 : 16), (flat ? room : Math.max(s2.length, two ? Math.min(room, l1.length) : 0)) * cw, two ? 36 : 24]); zoneHits.push([x - 4, p[1] - (two ? 19 : 14), Math.max(60, Math.min(room, act2(st).length + 2) * cw), two ? 38 : 24, "agent", q.id]); }
+  const act2 = (st) => st.state === "rest" ? `${st.text} · ${sinceStr(st.secs)}` : st.state === "done" || st.state === "failed" ? st.text : `${st.text} · ${clockStr(st.secs)}`;
+  const agentInk = (q) => selAgent === q.id || q.st.state === "waiting" ? 1 : q.lead ? .85 : q.st.state === "failed" ? .6 : q.st.state === "done" ? .3 : .55;   // quiet beside the picture; only one that waits for you stands out
+  if (roster) for (const [q, col, row, w, chip] of roster.at) { const x = R.x + 8 + col, y = R.y + 11 + row * 15, st = q.st, al = agentInk(q) * kl, no = String(st.n).padStart(chip ? 0 : 3); text(no, x, y, al, false, C, false); const xs = x + (no.length + .5) * cw; text(AG_MARK[st.state] + (chip ? "" : " " + fit(act2(st), Math.max(4, Math.floor((w - 12) / cw) - no.length - 2))), xs, y, al, false, INK, false); boxes.push([x, y - 7, w - 4, 14]); zoneHits.push([x - (chip ? 2 : 0), y - (chip ? 7.5 : 12), w - (chip ? 0 : 4), chip ? 15 : 24, "agent", q.id]); }
+  if (!small) for (const q of flat ? busy : V.z > 2 ? live.slice().sort((a, b) => a.old - b.old) : live.filter((q) => !q.old || selAgent === q.id)) { const p = pos("@s:" + q.id); if (!p || !inView(p)) continue; const st = q.st, m = wordOf("@s:" + q.id, now), big = q.lead ? leadR : nr, x = p[0] + big + 5, room = flat ? Math.max(6, Math.floor(((q.lead ? p[0] + (P(live.some((o) => !o.lead) ? FX.s : FX.t, 0)[0] - P(FX.c, 0)[0]) / N.ldN - 14 : p.axon || p[0] + (P(FX.t, 0)[0] - P(FX.s, 0)[0]) / N.agCols * .84) - 4 - x) / cw)) : 26, l1 = st.task || st.kind, two = flat ? (q.lead ? N.ldH >= 44 : N.agH >= 44) : !q.old, ok = flat || (mayShow(m, now) && !hitBox(x, p[1] - 12, 9 * cw, 24)), al = agentInk(q) * kl * dimOf("@s:" + q.id) * (flat ? 1 : near01(p)) * fadeWord(m, ok, now); if (al < .02) continue;
+    if (two) text(fit(l1, room), x, p[1] - (flat ? 11 : 6), al, !!q.lead, q.lead ? INK : INK_DIM); if (q.foot && flat && N.ldH >= 74) { text(fit(q.foot, room), x, p[1] + 25, al * .8, false, INK_DIM); boxes.push([x, p[1] + 18, Math.min(room, q.foot.length) * cw, 14]); } const s2 = AG_MARK[st.state] + " " + fit(act2(st), room - 2); text(s2, x, p[1] + (two ? (flat ? 11 : 7) : flat ? -10 : 0), al, false, INK); if (!ok) continue; boxes.push([x, p[1] - (two ? 18 : 16), (flat ? room : Math.max(s2.length, two ? Math.min(room, l1.length) : 0)) * cw, two ? 36 : 24]); zoneHits.push([x - 4, p[1] - (two ? 19 : 14), Math.max(60, Math.min(room, act2(st).length + 2) * cw), two ? 38 : 24, "agent", q.id]); }
   // Claude and you
-  { const m = mainSt, say = thinking ? `${thinkVerb(S.thinking, t)}… ${mmss(Math.max(0, t - S.thinking))}` : m && (m.state === "working" || m.state === "waiting") ? `${m.text} · ${clockStr(m.secs)}` : "Claude", dy = -(cR * (brain ? 1.6 : 3.3) + 7); named(cen, dy, fit(say, small ? 20 : flat && live.length ? 22 : 34), 1, true); if (ultra) named(cen, dy - 15, `ultracode · ${live.filter((q) => q.st.state !== "done" && q.st.state !== "failed").length} running`, .8, false); }
+  if (!team) { const m = mainSt, say = thinking ? `${thinkVerb(S.thinking, t)}… ${mmss(Math.max(0, t - S.thinking))}` : m && (m.state === "working" || m.state === "waiting") ? `${m.text} · ${clockStr(m.secs)}` : "Claude", dy = -(cR * (brain ? 1.6 : 3.3) + 7); named(cen, dy, fit(say, small ? 20 : flat && live.length ? 22 : 34), 1, true); if (ultra) named(cen, dy - 15, `ultracode · ${live.filter((q) => q.st.state !== "done" && q.st.state !== "failed").length} running`, .8, false); }
   { const yd = 12 * base * zq + 12, wOn = warnNow && warnNow.sid === current && S !== EMPTY && Date.now() / 1000 - warnNow.at < 12; if (T.gateAt != null && t >= T.gateAt) named(youP, yd, "waiting on you: approve? " + mmss(t - T.gateAt), .7 + .3 * beat, true); else if (T.waitSince != null && t >= T.waitSince) named(youP, yd, "your turn · " + sinceStr(t - T.waitSince), .85, false); else named(youP, yd, "you", .85, true); if (wOn) named([youP[0], youP[1] + 16], yd, "! " + warnNow.text, .95, true); if (snap > 0) named([(cen[0] + youP[0]) / 2, (cen[1] + youP[1]) / 2], 14, "interrupted", snap, true); }
   // the zones: over the tools that belong to them, or as the regions of the brain
   if (brain && N) for (const [k, q] of Object.entries(PARTS)) { const p = pos("@b:" + k), s = q.say(S, t); named(p, -(5.2 * base * zq + 12), q.name + (s ? " " + s : ""), (.6 + .4 * Math.min(1, q.act(S, t))) * near01(p) * kl, false, INK, "@b:" + k); }
   if (N && !prism) for (const z of brain ? ZONES.map(([id], i) => ({ id, i })) : N.zones) { const id = "@z:" + z.id, w0 = brain ? LOBES[z.id] : null, p = brain ? P(...w0[0].map((v, i) => i === 2 ? (cam.turn([0, 0, 1])[2] > 0 ? 1 : -1) * w0[1][2] * .9 : v + (z.id === "connect" ? 0 : Math.sign(v - .05) * (i ? w0[1][1] * 1.5 : w0[1][0] * .6)))) : pos(id), q = brain ? { a: 1 } : N.at.get(id); if (!p || !q || !inView(p)) continue; const nw = zoneNow(S, X, z.i, t), none = brain && !X.zones[z.i].files && !X.zones[z.i].tools, name = flat && !(ZONES[z.i][1].length * cw < N.colT * W * V.z) ? fit(z.id === "run" ? "Run" : ZONES[z.i][1], Math.max(3, Math.floor(N.colT * W * V.z / cw) - 1)) : ZONES[z.i][1], extra = nw.run ? ` ${nw.run} running` : "", on = Math.max(nw.act, selZone === z.id ? 1 : 0), w = (name.length + (small ? 0 : extra.length)) * cw, x = flat ? p[0] - 4 : p[0] - w / 2, y = p[1] + (flat ? 3 : 0), m = wordOf(id, now), ok = flat || (mayShow(m, now) && !hitBox(x, y - 7, name.length * cw, 14)), k = flat ? 1 : fadeWord(m, ok, now); text(name, x, y, (none ? .4 : .6 + .4 * on) * kl * q.a * dimOf(id) * k, true, brain ? TO : INK); if (extra && !small) text(extra, x + name.length * cw, y, .6 * kl * q.a * k, false, INK, false); if (!ok) continue;
     if (brain && !small && V.z > 1.4) text(w0[3], x, y + 13, .55 * kl, false, INK_DIM); boxes.push([x - 2, y - 7, w + 4, 14]); zoneHits.push([x - 6, y - 11, Math.max(w + 12, 44), 22, "zone", z.id]); }
   if (brain && N && !small) for (const k of ["agents", "you"]) { const w0 = LOBES[k], p = P(w0[0][0] - .12, w0[0][1] + (k === "you" ? -.24 : .34), 0); named(p, 0, k === "agents" ? "Subagents" : "What you said and gave", .55 * kl, true, k === "agents" ? C : Y, "@l:" + k); }
-  for (const w of words) { const m = wordOf(w[2], now); w.push(m, w[7] ? 9 : w[5] > .5 ? 3 : m.on ? 2 : w[5] > .1 ? 1 : 0); } words.sort((a, b) => b[10] - a[10]); const dense = words.length > 500 && V.z < 2;
+  for (const w of words) { const m = wordOf(w[2], now); w.push(m, w[7] ? 9 : w[1].clash ? 8 : w[5] > .5 ? 3 : m.on ? 2 : w[5] > .1 ? 1 : 0); } words.sort((a, b) => b[10] - a[10]); const dense = words.length > 500 && V.z < 2;
   let tries = 0; for (const [l, n, id, p, r, a, qa, picked, fresh, m] of words) {
     const away = !picked && ((dense && a < .1 && ++tries > 400) || (brain && a < .25 && p.d < (m.on ? .42 : .55))); if ((away || !mayShow(m, now) && !picked) && !m.on && m.a < .02) { fadeWord(m, false, now); continue; }   // in the brain only what is on the near side is named
     const dir = n.kind === "d", file = l === 1 && isFileNode(id) && !dir, al = (picked ? 1 : Math.min(1, (.5 + .28 * fresh) * rest + a * .6)) * qa * kl, bad = l === 1 && n.scar && t - n.scar[0] < 90 && n.scar[0] >= n.lastTs - 30, name = (bad ? "✕ " : "") + (l > 1 ? n.label : dir ? N.names.get(id) || n.label : n.label.replace(/^\$ /, ""));
@@ -2539,7 +2550,7 @@ function drawNet(S, R, o) {
     // a shown name only stays or goes, it never jumps to another side; a new one needs a little more room than one that is there
     let at = -1; if (!away && (picked || mayShow(m, now))) for (let i = m.on ? Math.min(m.spot, spots.length - 1) : 0; i < (m.on && !picked ? Math.min(m.spot, spots.length - 1) + 1 : spots.length); i++) { const [x1, y1] = spots[i], g = m.on || flat ? 0 : 4; if (x1 < R.x + 2 || x1 + w > right + 2 || hitBox(x1 - g, y1 - 5.5 - g / 2, w + 2 * g, 11 + g)) continue; at = i; break; }
     if (at >= 0) m.spot = at; const [x1, y1] = spots[Math.min(m.spot, spots.length - 1)], k = al * fadeWord(m, at >= 0, now); if (at >= 0) boxes.push([x1, y1 - 5.5, w, 11]); if (k < .02) continue; text(s, x1, y1, k, a > .5 || picked, INK, k > .3);
-    const left = Math.min(room - s.length, flat ? 99 : Math.floor((right - x1 - w) / cw)); if (at === 0 && left > 4 && !dir && l === 1 && (flat || picked || crowd < .3)) { const ex = a > .3 || picked ? nodeWhat(n) : file && n.count > 1 ? "×" + n.count : ""; if (ex) { const e = fit(ex, left - 1), ew = e.length * cw; if (!hitBox(x + w + cw, y1 - 5.5, ew, 11)) { text(e, x + w + cw, y1, .7 * k, false, INK_DIM, false); boxes.push([x + w + cw, y1 - 5.5, ew, 11]); } } }
+    const left = Math.min(room - s.length, flat ? 99 : Math.floor((right - x1 - w) / cw)); if (at === 0 && left > 4 && !dir && l === 1 && (flat || picked || crowd < .3)) { const ex = n.clash ? `${n.clash.join(" and ")} both edit this` : n.nos && n.nos.size > 1 ? [...n.nos].sort((a, b) => a - b).join(" ") : a > .3 || picked ? nodeWhat(n) : file && n.count > 1 ? "×" + n.count : ""; if (ex) { const e = fit(ex, left - 1), ew = e.length * cw; if (!hitBox(x + w + cw, y1 - 5.5, ew, 11)) { text(e, x + w + cw, y1, .7 * k, false, INK_DIM, false); boxes.push([x + w + cw, y1 - 5.5, ew, 11]); } } }
   }
   function colW(N1, id, p) { const e = N1.at.get(id), n = X.by.get(id), dir = id.startsWith("d:") || id.startsWith("g:"), a = isFileNode(id) && !dir ? N1.colF : dir ? N1.colD : N1.colT; return a * W * V.z; }
 }
@@ -2559,7 +2570,7 @@ let selZone = null, selAgent = null;
 const cardRow = (a, b, cls = "") => `<div class="r ${cls}"><span>${esc(a)}</span><span>${esc(b)}</span></div>`;
 // a zone's card: what is going on there, what it holds, its last five actions
 function zoneCard(S, t) {
-  const i = ZONE_IX[selZone], [, name, about] = ZONES[i], X = webIndex(S), Z = X.zones[i], nw = zoneNow(S, X, i, t), who = (ag) => ag === "main" ? "Claude" : `${agentNo(S, ag) || ""} ${S.agents.get(ag)?.kind || "agent"}`, past = Z.calls.filter((c) => c.start <= t), run = past.filter((c) => (c.end == null || c.end > t) && t - c.start < 3600).slice(-6);
+  const i = ZONE_IX[selZone], [, name, about] = ZONES[i], X = webIndex(S), Z = X.zones[i], nw = zoneNow(S, X, i, t), who = (ag) => ag === "main" ? "Claude" : S.team && ag.startsWith("c:") ? `Claude ${S.team.find((m) => m.id === ag)?.no ?? ""}` : `${S.team ? "" : agentNo(S, ag) || ""} ${S.agents.get(ag)?.kind || "agent"}`, past = Z.calls.filter((c) => c.start <= t), run = past.filter((c) => (c.end == null || c.end > t) && t - c.start < 3600).slice(-6);
   return `<div class="h">${esc(name)} <span class="muted">· ${esc(about)}</span></div><div class="muted">${Z.files} file${Z.files === 1 ? "" : "s"} · ${Z.tools} tool${Z.tools === 1 ? "" : "s"} · ${past.length} call${past.length === 1 ? "" : "s"}</div>` +
     (nw.run ? `<div class="s">now</div>` + run.map((c) => cardRow(who(c.ag), `${callText(c)} · ${clockStr(t - c.start)}`, "on")).join("") : `<div class="s">${past.length ? "quiet for " + esc(sinceStr(Math.max(0, t - nw.last))) : "nothing yet"}</div>`) +
     (past.length ? `<div class="s">last five</div>` + past.slice(-5).reverse().map((c) => cardRow(hhmmss(c.start), `${c.fail && c.end <= t ? "✕ " : ""}${who(c.ag)}: ${callText(c)}`)).join("") : "");
@@ -2571,11 +2582,11 @@ function agentCard(S, t) {
     (cs.length ? `<div class="s">last five of ${st.calls}</div>` + cs.map((c) => cardRow(hhmmss(c.start), `${c.fail ? "✕ " : ""}${callText(c)}`)).join("") : "");
 }
 function nodeCard() {
-  const el = $("nodecard"), S = state;
-  if (S && S.phys && (selZone || selAgent) && !fleetOn && !diffOn && !ambientOn) { const t = Date.now() / 1000 - (rp ? rp.lag : LAG), Q = rp && rp.S ? rp.S : S, html = selZone ? zoneCard(Q, t) : agentCard(Q, t); if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } el.hidden = false; return; }
+  const el = $("nodecard"), cards = cardsOn(), S = fleetOn ? TEAM.S : state;
+  if (S && S.phys && (selZone || selAgent) && !cards && !diffOn && !ambientOn) { const t = Date.now() / 1000 - (rp ? rp.lag : LAG), Q = rp && rp.S ? rp.S : S, html = selZone ? zoneCard(Q, t) : agentCard(Q, t); if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } el.hidden = false; return; }
   const set = selNode && S ? S.layers.sets[selNode.l] : null;
   const n = set ? (set.nodes.find((x) => x.key === selNode.key)) : null;
-  if (!n || !n.hist.length || fleetOn || diffOn || ambientOn) { if (!el.hidden) el.hidden = true; return; }
+  if (!n || !n.hist.length || cards || diffOn || ambientOn) { if (!el.hidden) el.hidden = true; return; }
   const nowT = Date.now() / 1000 - LAG, err = n.scar && scarLevel(n, nowT) > 0 ? `<div class="r"><span>${esc(new Date(n.scar[0] * 1000).toLocaleTimeString([], { hour12: false }))}</span><span style="color:var(--red)">✗ ${esc(oneLine(n.scar[1], 40))}</span></div>` : "";
   const html = `<div class="h">${esc(oneLine(n.label, 22))} ×${n.count}</div>` + err +
     n.hist.slice().reverse().map(([t, what]) => `<div class="r"><span>${esc(new Date(t * 1000).toLocaleTimeString([], { hour12: false }))}</span><span>${esc(oneLine(what, 40))}</span></div>`).join("") +
@@ -2583,6 +2594,66 @@ function nodeCard() {
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
   el.hidden = false;
 }
+
+// ==== FLEET: every Claude that runs, in one web (pure: tested by relay/test/fleet.test.mjs) ====
+// The states of all running sessions as one state for drawNet. Each Claude is a node of its own (agent id "c:<session>") with its number; what two of
+// them use is one node: a tool by its name, a file by its project and path. What came from you stays in each session's own web.
+const TEAM = { S: null, phys: new Map(), nos: new Map(), sig: "", at: -9 }, LEAD = "@s:c:", isLead = (id) => id.startsWith(LEAD), leadOf = (sid) => "c:" + sid;
+const EDITING = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]), CLASH = 90;   // two Claudes edited one file within this many seconds: it is marked for as long again
+const teamCalls = new WeakMap();   // a call as the shared web sees it: the same call, with the shared names
+function teamNumbers(nos, ids) { for (const id of [...nos.keys()]) if (!ids.includes(id)) nos.delete(id); for (const id of ids) if (!nos.has(id)) { let n = 1; while ([...nos.values()].includes(n)) n++; nos.set(id, n); } return nos; }   // a number is kept for as long as its Claude runs
+function teamOf(list, t, phys = new Map(), nos = teamNumbers(new Map(), list.map((s) => s.id))) {   // list: sessions with their state
+  const proj = (s) => projOf({ root: s.root }), many = new Set(list.map(proj)).size > 1, by = new Map(), mid = [], agents = new Map(), subs = [], uses = new Map(), team = [];
+  const X = { mid, by, zones: ZONES.map(() => ({ files: 0, tools: 0, calls: [] })), callsOf: new Map(), sats: [], traces: [], uses, open: [], you: new Set(), ags: [] }, sats = new Map(), edits = new Map();
+  for (const s of list) {
+    const S = s.state, V = webIndex(S), id = leadOf(s.id), no = nos.get(s.id), P = proj(s), stop = Math.min(S.endedAt ?? 1e18, S.stoppedAt ?? 1e18);
+    const km = (k) => { const m = many && /^(f|d|bo):(?!\/|[A-Za-z]:)(.*)$/s.exec(k); return m ? `${m[1]}:${P}/${m[2]}` : k; }, am = (a) => a === "main" ? id : a, aid = (a) => a === "@c" ? "@s:" + id : a[0] === "@" ? a : km(a);
+    team.push({ s, S, id, no, km, project: P }); agents.set(id, { ...(S.agents.get("main") || {}), id, kind: "Claude", color: no }); for (const q of S.layers.subs) { subs.push({ ...q, of: id }); const a = S.agents.get(q.id); if (a) agents.set(q.id, a); }
+    for (const n of V.mid) {
+      const key = km(n.key), m = by.get(key), hist = (n.hist || []).map(([ts, what]) => [ts, `${no} · ${what}`]), up = n.hubNode ? km(n.hubNode.key) : null;
+      if (!m) { const c = { ...n, key, hist, up, hubNode: null, log: null, nos: new Set([no]) }; by.set(key, c); mid.push(c); continue; }
+      const late = n.lastTs >= m.lastTs, a = nodeAct(n, t) > nodeAct(m, t) ? n : m, scar = !m.scar || (n.scar && n.scar[0] > m.scar[0]) ? n.scar : m.scar;
+      Object.assign(m, { count: m.count + n.count, level: a.level, lt: a.lt, firstTs: Math.min(m.firstTs ?? n.firstTs, n.firstTs ?? m.firstTs), wr: m.wr || n.wr, scar, up: m.up || up, hist: m.hist.concat(hist).sort((x, y) => x[0] - y[0]).slice(-5), bg: m.bg && m.bg.end == null ? m.bg : n.bg && n.bg.end == null ? n.bg : m.bg && n.bg ? (m.bg.end > n.bg.end ? m.bg : n.bg) : null });   // it goes on for as long as one of them needs it
+      if (late) Object.assign(m, { lastTs: n.lastTs, zone: n.zone, state: n.state, what: n.what, mode: n.mode, modeT: n.modeT, deleted: n.deleted }); m.nos.add(no);
+    }
+    for (const u of V.uses.values()) { const a = aid(u.a), b = km(u.b), k = a + "\n" + b, q = uses.get(k); if (q) { q.n += u.n; q.ts = Math.max(q.ts, u.ts); } else uses.set(k, { a, b, n: u.n, ts: u.ts }); }
+    const same = (c) => { let m = teamCalls.get(c); if (!m || m.of !== km("f:")) { m = Object.create(c); m.of = km("f:"); m.ag = am(c.ag); teamCalls.set(c, m); } if (c.keys && m.src !== c.keys) { m.src = c.keys; m.keys = c.keys.map(([l, k]) => [l, km(k)]); } if (c.end == null && stop > c.start && stop < 1e17) m.end = stop; else delete m.end; return m; };
+    for (const c of S.calls) { const m = same(c); let q = X.callsOf.get(m.ag); if (!q) X.callsOf.set(m.ag, q = []); q.push(m); if (c.z) X.zones[ZONE_IX[c.z]].calls.push(m); if (m.end == null) X.open.push(m); if (EDITING.has(c.tool) && c.keys && t - c.start < 2 * CLASH) for (const [, k] of m.keys) if (k.startsWith("f:")) { const e = edits.get(k); if (e) e.push([c.start, no]); else edits.set(k, [[c.start, no]]); } }
+    for (const q of V.sats) { const tool = km(q.x.tool), k = tool + "\n" + q.x.label, w = sats.get(k); if (!w || satAct(q.x, t) > satAct(w.x, t)) sats.set(k, { ...q, x: { ...q.x, tool } }); }
+    for (const [a, b, k] of V.traces) X.traces.push([{ key: km(a.key) }, { key: km(b.key) }, k]);
+  }
+  for (const n of mid) { n.hubNode = n.up && n.up !== n.key ? by.get(n.up) || null : null; X.zones[ZONE_IX[n.zone] ?? 0][isFileNode(n.key) ? "files" : "tools"]++; }
+  for (const z of X.zones) z.calls.sort((a, b) => a.start - b.start); X.sats = [...sats.values()].filter((q) => by.has(q.x.tool)); X.traces.sort((a, b) => a[2].start - b[2].start);
+  for (const [k, l] of edits) { l.sort((a, b) => a[0] - b[0]); for (let i = l.length - 1; i > 0; i--) { const o = l.slice(0, i).findLast((e) => e[1] !== l[i][1]); if (o && l[i][0] - o[0] <= CLASH && t - l[i][0] <= CLASH) { const n = by.get(k); if (n) n.clash = [o[1], l[i][1]].sort((a, b) => a - b); break; } } }
+  const E = EMPTY.layers.sets[0]; return { ...EMPTY, phys, agents, team, calls: [], vx: X, last: Math.max(0, ...list.map((s) => s.state.last || 0)), agNos: null, layers: { ...EMPTY.layers, sets: [E, { nodes: mid, folded: new Set() }, E, E], subs, pulses: [] } };
+}
+// what a Claude does now, in the words of its own web; between two turns it is your turn
+function leadState(S, t) {
+  const st = { ...agentState(S, "main", t, webIndex(S).callsOf.get("main") || []) }, turn = S.turns[S.turns.length - 1], gate = S.talk && S.talk.gateAt != null && t >= S.talk.gateAt ? S.talk.gateAt : null;
+  if (gate != null) return { ...st, state: "waiting", text: "waiting on you", secs: t - gate }; if (st.state === "waiting" && !/^waiting on you/.test(st.text)) return { ...st, state: "thinking" };   // it waits for its own subagents, not for you
+  if (!turn || turn.end != null) return { ...st, state: "rest", text: "your turn", secs: turn ? Math.max(0, t - turn.end) : 0, call: null }; return st;
+}
+function stepTeam(T, t) {   // who does what now, every frame: first the Claudes, then each one's subagents
+  const leads = [], subs = []; for (const m of T.team) { const { S, id, no, s } = m, g = S.goals[S.goals.length - 1], st = leadState(S, t); stepZones(S, t);
+    const call = (c) => c ? teamCalls.get(c) || null : null; leads.push({ id, lead: true, sid: s.id, st: { ...st, id, n: no, kind: "Claude", task: g ? goalText(g.prompt) : "no prompt yet", call: call(st.call) }, foot: `${m.project} · ${money(S.total || 0)}`, fade: 1 });
+    for (const q of (webIndex(S).ags || []).slice().sort((a, b) => a.st.n - b.st.n)) subs.push({ ...q, sid: s.id, st: { ...q.st, n: `${no}.${q.st.n}`, call: call(q.st.call) } }); }
+  T.vx.ags = [...leads, ...subs];
+}
+// the short goal line: a prompt without the tags the harness adds, code and markdown
+const goalText = (p) => oneLine(String(p || "").replace(/<(system-reminder|task-notification|command-[a-z]+|local-command-[a-z]+|pasted_content|ide_[a-z_]+)[^>]*>[\s\S]*?<\/\1>/g, " ").replace(/<[^>]{1,80}>/g, " ").replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>]+/g, " "), 140);
+// what the running sessions cost together (they are added up only here, in the memory and in the 5-hour gauge)
+function allTogether(list, x, y, side) {
+  const usd = list.reduce((x, s) => x + (s.state?.total || 0), 0), tk = list.reduce((x, s) => x + [...(s.state?.usage.values() || [])].reduce((y, u) => y + u.tokens, 0), 0);
+  ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textBaseline = "top"; ctx.textAlign = side; ctx.fillStyle = rgba(INK, .55); ctx.fillText(`all sessions ${money(usd)} · ${toks(tk)} tok`, x, y); ctx.textAlign = "left";
+}
+const cardsOn = () => fleetOn && look !== "web";   // in the prism and the brain the fleet is a card for each session
+function drawTeam(W, H) {
+  const t = Date.now() / 1000 - LAG, list = [...sessions.values()].filter((s) => isLive(s) && s.state && !s.note), ids = list.map((s) => s.id).sort(), sig = list.map((s) => s.id + s.state.last + s.state.calls.length).join(), wall = performance.now() / 1000;
+  if (!list.length) { TEAM.S = null; nodeHits = []; zoneHits = []; ctx.fillStyle = `rgb(${INK_DIM})`; ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textBaseline = "top"; ctx.fillText([...sessions.values()].some((s) => isLive(s)) ? "Loading the running sessions…" : "No session has sent an event in the last 10 minutes.", 14, 14); return; }
+  teamNumbers(TEAM.nos, ids); list.sort((a, b) => TEAM.nos.get(a.id) - TEAM.nos.get(b.id)); if (!TEAM.S || (sig !== TEAM.sig && wall - TEAM.at > .5)) { TEAM.sig = sig; TEAM.at = wall; TEAM.S = teamOf(list, t, TEAM.phys, TEAM.nos); }
+  stepTeam(TEAM.S, t); drawAny(TEAM.S, { x: 0, y: 0, w: W, h: H }, { spin: spinA, compact: false, lit: 1 }); allTogether(list, W < 700 ? 8 : 14, H - (W < 700 ? 18 : 44), "left");
+}
+// ==== END FLEET ====
 
 const FLEET_LIVE = 600;
 const isLive = (s) => !!s.last && !s.ended && s.last > Date.now() / 1000 - FLEET_LIVE;
@@ -2594,9 +2665,7 @@ function drawFleet(W, H, wall) {
   const F1 = INK, F2 = INK_DIM, F3 = `rgb(${INK_DIM})`;
   const cols = Math.max(1, Math.min(list.length, W < 520 ? 3 : 6, Math.ceil(Math.sqrt(list.length * W / Math.max(1, H) * .8)))), rows = Math.ceil(list.length / cols), cw = W / cols, ch = H / rows;
   const maxCost = Math.max(.0001, ...list.map((s) => s.state?.total || 0));
-  { // the only place the sessions are added together on screen (besides the 5-hour gauge)
-    const usd = list.reduce((x, s) => x + (s.state?.total || 0), 0), tk = list.reduce((x, s) => x + [...(s.state?.usage.values() || [])].reduce((y, u) => y + u.tokens, 0), 0);
-    ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textBaseline = "top"; ctx.textAlign = "right"; ctx.fillStyle = rgba(F1, .55); ctx.fillText(`all sessions ${money(usd)} · ${toks(tk)} tok`, W - 8, H - 14); ctx.textAlign = "left"; }
+  allTogether(list, W - 8, H - 14, "right");
   list.forEach((s, i) => {
     const S = s.state, x = (i % cols) * cw, y = Math.floor(i / cols) * ch, act = S ? sessionActivity(S, t) : 0, sel = s.id === current;
     // Sized by spend: the prism grows with the square root of what the session cost.
@@ -2666,8 +2735,8 @@ function frame() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = `rgb(${WEB_BG})`; ctx.fillRect(0, 0, W, H);
   if (viewTo) { const k = 1 - Math.exp(-dt * 11), v = view; view = { z: v.z + (viewTo.z - v.z) * k, x: v.x + (viewTo.x - v.x) * k, y: v.y + (viewTo.y - v.y) * k }; if (Math.abs(viewTo.z - view.z) < .004 && Math.hypot(viewTo.x - view.x, viewTo.y - view.y) < .5) { view = viewTo; viewTo = null; } }
-    if (fleetOn) { signalDOM(BLANK_SIG, 0); nodeCard(); return drawFleet(W, H, wall); }
   $("rp").hidden = fleetOn || diffOn;
+  if (fleetOn) { signalDOM(BLANK_SIG, 0); if (spinOn && !calmMotion.matches) spinA += dt * .175; if (cardsOn()) drawFleet(W, H, wall); else { drawTeam(W, H); frameCost += (performance.now() - wall - frameCost) * .05; } return nodeCard(); }
   const S = state, t = Date.now() / 1000 - LAG; if (spinOn && !calmMotion.matches) spinA += dt * .175;
   { const sess = rp && !diffOn ? sessions.get(current) : null;
     if (sess) {   // replaying the past: the prism is built from the events up to that moment
@@ -2705,10 +2774,11 @@ const zoomTo = (v) => { viewTo = zoomClamp(v, webBox.hw, webBox.hh); };
 const zoomBy = (k) => { const v = viewTo || view, B = webBox; zoomTo({ z: v.z * k, x: v.x * k, y: v.y * k }); };   // the buttons and keys keep what is in the middle in the middle
 // every view draws the same state on the same page: only the picture changes
 function setLook(k, space, first) {
+  const stay = fleetOn && k === "web" && look === "web";   // the fleet, too, can be seen flat or in space
   look = k; deep = space; localStorage.setItem("cbLook", k); localStorage.setItem("cbDeep", space ? "1" : "0"); for (const v of ["web", "prism", "brain"]) press("v" + v, v === k); press("deep", space); $("deep").hidden = k !== "web"; $("spin").hidden = k === "web" && !space;
   if (MEM.on) setMem(false);
   if (first) { goTab(localStorage.getItem("cbTab") || "work"); setSide(localStorage.getItem("cbSide") ? localStorage.getItem("cbSide") === "1" : innerWidth > 700); return; }
-  setFleet(false); setDiff(false); selNode = selZone = selAgent = null; view = { z: 1, x: 0, y: 0 }; viewTo = null; dragA = dragT = 0; amb = null; if (rp) { rp.phys = new Map(); rp.built = -1; }
+  setFleet(stay); setDiff(false); selNode = selZone = selAgent = null; view = { z: 1, x: 0, y: 0 }; viewTo = null; dragA = dragT = 0; amb = null; if (rp) { rp.phys = new Map(); rp.built = -1; }
   for (const s of sessions.values()) { s.phys = new Map(); s.dirty = true; } refreshSessions(); renderPanels();
 }
 // the side panel: beside the picture on a wide screen, a sheet over its lower half on a phone
@@ -3128,8 +3198,8 @@ function start() {
   cv.style.touchAction = "none";
   for (const k of ["pointerdown", "keydown", "wheel"]) addEventListener(k, () => { heldAt = Date.now() / 1000; }, { passive: true, capture: true }); // reading a panel is looking round too
   cv.addEventListener("pointerdown", (e) => { fingers.set(e.pointerId, [e.clientX, e.clientY]);
-    if (fingers.size === 2 && !fleetOn) { const [a, b] = [...fingers.values()]; drag = null; viewTo = null; pinch = { d: Math.max(10, Math.hypot(a[0] - b[0], a[1] - b[1])), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, v: view }; return; }
-    if (fingers.size === 1) drag = { x: e.clientX, y: e.clientY, a: dragA, t: dragT, moved: false, pan: (viewOf() === "flat" || diffOn || e.shiftKey || e.button === 1) && !fleetOn ? view : null }; });
+    if (fingers.size === 2 && !cardsOn()) { const [a, b] = [...fingers.values()]; drag = null; viewTo = null; pinch = { d: Math.max(10, Math.hypot(a[0] - b[0], a[1] - b[1])), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, v: view }; return; }
+    if (fingers.size === 1) drag = { x: e.clientX, y: e.clientY, a: dragA, t: dragT, moved: false, pan: (viewOf() === "flat" || diffOn || e.shiftKey || e.button === 1) && !cardsOn() ? view : null }; });
   addEventListener("pointermove", (e) => { if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
     if (pinch && fingers.size >= 2) { const [a, b] = [...fingers.values()], r = cv.getBoundingClientRect(), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, B = webBox, v = zoomAt(pinch.v, B.cx, B.cy, pinch.x - r.left, pinch.y - r.top, Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d, B.hw, B.hh); view = zoomClamp({ z: v.z, x: v.x + mx - pinch.x, y: v.y + my - pinch.y }, B.hw, B.hh); return; }
     if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true; if (!drag.moved) return;
@@ -3137,7 +3207,7 @@ function start() {
   const lift = (e) => { fingers.delete(e.pointerId); if (pinch) { dragEnd = Date.now(); if (fingers.size < 2) pinch = null; } if (drag && drag.moved) dragEnd = Date.now(); drag = null; };
   addEventListener("pointerup", lift); addEventListener("pointercancel", lift);
   // zoom: wheel and trackpad around the pointer, buttons, keys, double tap
-  cv.addEventListener("wheel", (e) => { if (fleetOn) return; e.preventDefault(); const r = cv.getBoundingClientRect(), B = webBox, d = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 200 : 1); viewTo = null; view = zoomAt(view, B.cx, B.cy, e.clientX - r.left, e.clientY - r.top, Math.exp(-Math.max(-160, Math.min(160, d)) * (e.ctrlKey ? .011 : .0022)), B.hw, B.hh); }, { passive: false });
+  cv.addEventListener("wheel", (e) => { if (cardsOn()) return; e.preventDefault(); const r = cv.getBoundingClientRect(), B = webBox, d = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 200 : 1); viewTo = null; view = zoomAt(view, B.cx, B.cy, e.clientX - r.left, e.clientY - r.top, Math.exp(-Math.max(-160, Math.min(160, d)) * (e.ctrlKey ? .011 : .0022)), B.hw, B.hh); }, { passive: false });
   for (const k of ["gesturestart", "gesturechange"]) $("stage").addEventListener(k, (e) => e.preventDefault(), { passive: false });   // Safari must not zoom the page while the graph is pinched
   $("zin").onclick = () => zoomBy(1.6); $("zout").onclick = () => zoomBy(1 / 1.6);
   addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName || "") || sceneOpen()) return; const k = e.key; if (MEM.on) { if (k === "Escape") setMem(false); return; }
@@ -3145,12 +3215,13 @@ function start() {
   cv.addEventListener("click", (e) => {
     if (Date.now() - dragEnd < 50) return;
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    if (fleetOn) { const h = fleetHits.find((h) => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h); if (h) pick(h.id, true); }
+    if (cardsOn()) { const h = fleetHits.find((h) => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h); if (h) pick(h.id, true); }
     else if (!diffOn) {
       const h = webTap(x, y), now = Date.now(), twice = !h && now - lastTap[0] < 320 && Math.hypot(lastTap[1] - x, lastTap[2] - y) < 24; lastTap = [h ? 0 : now, x, y];
       const same = h && (h.kind === "node" ? selNode && selNode.key === h.key : h.kind === "zone" ? selZone === h.id : selAgent === h.id); selNode = selZone = selAgent = null;
       if (twice) { lastTap[0] = 0; const B = webBox; zoomTo(Math.abs(view.z - 1) > .05 || Math.hypot(view.x, view.y) > 4 ? { z: 1, x: 0, y: 0 } : zoomAt(view, B.cx, B.cy, x, y, 2.4, B.hw, B.hh)); }
-      if (!h || same) return; if (h.kind === "node") selNode = { l: h.l, key: h.key }; else if (h.kind === "zone") selZone = h.id; else if (!rp && !ambientOn) openClaudeScene(h.id, [e.clientX, e.clientY]); else selAgent = h.id;   // the scene shows now; in a replay the agent's card tells what it did then
+      if (!h || same) return; if (fleetOn && h.kind === "agent") { const q = TEAM.S && TEAM.S.vx.ags.find((x) => x.id === h.id); if (q) pick(q.sid, true); return; }   // a Claude, or one of its subagents: on to its own session
+      if (h.kind === "node") selNode = { l: h.l, key: h.key }; else if (h.kind === "zone") selZone = h.id; else if (!rp && !ambientOn) openClaudeScene(h.id, [e.clientX, e.clientY]); else selAgent = h.id;   // the scene shows now; in a replay the agent's card tells what it did then
     }
   });
   $("diff").onclick = () => { setMem(false); setDiff(!diffOn); };
@@ -3184,10 +3255,10 @@ function start() {
   const m = location.hash.match(/key=([^&]+)/);
   const bm = location.hash.match(/budget=([0-9.]+)/);
   if (bm) localStorage.setItem("cbBudget", bm[1]);
-  const vm = location.hash.match(/v=(web|prism|brain|memory)/); if (vm && vm[1] !== "memory") look = vm[1];   // where the view switch of the chip page leads
+  const vm = location.hash.match(/v=(web|prism|brain|memory|fleet)/), page = vm && /memory|fleet/.test(vm[1]) ? vm[1] : ""; if (vm && !page) look = vm[1];   // where the view switch of the chip page leads
   if (m) localStorage.setItem("cbKey", decodeURIComponent(m[1])); if (m || vm) history.replaceState(null, "", location.pathname);
   key = localStorage.getItem("cbKey") || "";
-  const go = () => { start(); if (vm && vm[1] === "memory") setMem(true); };
+  const go = () => { start(); if (page === "memory") setMem(true); else if (page) setFleet(true); };
   if (key) return go();
   $("gate").hidden = false;
   $("go").onclick = async () => {
