@@ -8,6 +8,17 @@
 
 ![The same on an iPhone](screenshots/views-iphone.png)
 
+### New in 2.0
+
+- **Several Claudes in one picture.** **Fleet** in the web now puts every running session into one web ([below](#several-claudes-at-once-fleet)).
+- **Memory.** Every session the relay remembers, day by day: what was asked, what it cost, which files and commits came out of it ([below](#memory)).
+- **Pages open faster.** They used to download all events of every session first. Now they read one short note per session and download only the sessions you look at.
+- **On a phone a swarm leaves the picture its room.** Who runs still says what it does; a subagent that has just finished is only its number and a mark.
+
+![Fleet, memory, web and prism of 2.0 next to PR #9's viewer on the same demo sessions](screenshots/v2-desktop-vs-pr9.png)
+
+![Fleet, memory and web on an iPhone-size screen, next to PR #9](screenshots/v2-iphone-vs-pr9.png)
+
 ### Web, prism and brain
 
 - **Everything is on the page.** Every prompt, todo, approval, subagent, tool, folder and file has its own node that you can tap. Nothing is folded away or counted as "more"; a full layer takes another column and its nodes get smaller. When it is crowded, names give way to each other and those not in use turn faint, so zoom in or tap to read one. The only limit is a technical one: 3000 nodes a layer, 1200 on a phone.
@@ -19,9 +30,36 @@
 - **Zones.** Tools stand together by the work they are used for: Explore, Edit, Test, Build & run, Git, Connect, Web. A node changes zone only when another zone's share is clearly ahead, and at most every 12 s. Tap a zone's name (or keys `1` to `7`) for what runs there now and its last five actions.
 - **Subagents act directly**: their light goes from their own node to the tool or file and back. Claude is only touched when it hands over the task and when the answer returns. A finished one keeps its place for 20 s, then fades out of the picture in every view (on the board its chip sinks away); the panels and the Claude scene's finished list keep it, and one that still runs never goes. A background agent ends with its own `SubagentStop`, or with Claude Code's notice that the task ended when that was missed.
 - **Moving around**: wheel, pinch, `+` `-` `0` or the buttons to zoom; drag to move the flat web and to turn the others. Tapping a node shows its last five actions and dims everything it has nothing to do with.
-- **Diff** lists every changed file under its folder with its added and removed lines. **Fleet** shows every running session side by side, in the view you picked.
+- **Diff** lists every changed file under its folder with its added and removed lines. **Fleet** shows every running session: in the web all in one picture, in the prism and the brain side by side.
 - **Inside Claude.** Press Claude, a subagent, or a row in Processes: a full-screen page with what Claude does now, its last steps, goal, plan and context, and one lane per agent with its task, current action, a time bar of its calls, files, failures and cost. What the events don't say shows as "unknown". After you approve a permission, the agent reads "waiting for you" until that call ends, because no event marks the approval.
 - Shell words (`for`, `do`, `done`, `then`, brackets) are not counted as commands; the command inside a loop or condition is.
+
+### Several Claudes at once (fleet)
+
+Press **fleet** in the web, flat or in 3D (link: `/#v=fleet`).
+
+- **Each Claude is a node with a number**, kept for as long as it runs. Beside it stand its goal line, what it does now, its project and its cost. Its subagents are `1.1`, `1.2` and so on.
+- **What they share is one node.** A tool is one node by its name, a file by its project and path; the numbers after a name say who used it. With more than one project running, folder names carry the project.
+- **Two rings and "1 and 2 both edit this"** mark a file that two Claudes edited within 90 seconds of each other. The mark goes 90 seconds after the later edit. It says what happened, not that the edits clash.
+- Between two turns a Claude says "your turn"; "waiting on you" means a permission or a question is open.
+- Tap a Claude or a subagent to open its session. Tap a file, a tool or a folder for its last five actions by all of them.
+- What you gave (prompts, todos, approvals) stays in each session's own web. A project is the name of the session's folder, so two different folders with the same name count as one.
+- A session counts as running when it sent an event in the last 10 minutes. The chip's board still shows one session; [docs/multi-claude.md](docs/multi-claude.md) is the proposal for it.
+
+### Memory
+
+Press **memory** (link: `/#v=memory`).
+
+- **Days**: the cost of each day as a bar. Tap a day to see only its sessions; the list above picks one project.
+- **Sessions**: per session what was asked, its cost, time, files, commits, pull requests and test runs. Its button opens it in the web as long as its events are still there.
+- **Files**: which files were edited most, and in which sessions. The search looks through goal lines, files, commits and branches.
+- **What is kept.** The relay writes one short note per session: goal lines (the first 140 characters of each prompt), file paths with their line counts, commit titles, pull request titles, the branch, the model, tool counts and token use. No replies, no file contents, no commands.
+- **For how long.** Notes are kept for 400 days after the session's last event, much longer than the events (7 days). Set the variable `MEMORY_DAYS` on the worker to change that; `0` keeps a note only as long as its events. Sessions whose events were gone before 2.0 have no note.
+- Costs are worked out from tokens at list prices, like everywhere else here. If you pay by subscription they are not your bill. Opening the memory adds sessions and days together; every other number stays per session.
+
+### How the pages open
+
+`/sessions` answers with a short head per session, and the page asks `/events` only for the session it shows and the ones that run. The rest is downloaded when you open it. On a made-up week of 40 sessions and 40,000 events, over a simulated 20 Mbit/s line, the web opened in 0.6 s instead of 2.3 s and the board in 1.3 s instead of 7.7 s (0.3 MB instead of 8 to 12 MB). The first call after the update reads the old events once, in steps, to write their notes.
 
 Try it without Claude or Cloudflare:
 
@@ -29,6 +67,8 @@ Try it without Claude or Cloudflare:
 cd relay && node dev-relay.mjs 8787                       # a local relay; open http://127.0.0.1:8787/#key=x
 claude-brain demo-feed http://127.0.0.1:8787 --key x --speed 6   # the scripted demo with every node type below
 claude-brain demo-feed http://127.0.0.1:8787 --key x --ultracode   # adds an ultracode session: a coordinator and a swarm of 16 parallel subagents
+cd relay && node demo-more.mjs month                      # six weeks of finished sessions, for the memory
+cd relay && node demo-more.mjs three                      # three Claudes at once, two of them in one project, for the fleet
 cd relay && npm test                                      # tests of the viewer's logic (Node 20+, no dependencies)
 ```
 `node dev-relay.mjs 8787 old=path/to/other-viewer.html` also serves another viewer file at `/old`, to compare versions on the same events.
@@ -367,11 +407,13 @@ cloud/
 relay/
   src/worker.js    Cloudflare Worker + Durable Object
   src/store.mjs    storage, paging and retention (tested with node:sqlite)
+  src/memory.mjs   the short note of each session: what the pages open with and what the memory shows
   src/page.mjs     page headers, ETag and 304; src/csp.mjs the content security policy
   src/alerts.mjs   when to send a push, and to whom; src/webpush.mjs encryption and sending; src/sw.mjs manifest and service worker
-  src/viewer.html  the prism
+  src/viewer.html  web, prism, brain, fleet, diff and memory
   src/chip.html    the chip view
   dev-relay.mjs    the same relay locally, in memory
+  demo-more.mjs    made-up sessions for the memory and the fleet (sends to this machine only)
 ```
 
 ## Not done yet

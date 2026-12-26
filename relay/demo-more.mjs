@@ -1,0 +1,42 @@
+// More made-up data for the local dev relay, beside `claude-brain demo-feed`:
+//   node demo-more.mjs month [http://127.0.0.1:8787]   six weeks of finished sessions, for the memory view
+//   node demo-more.mjs three [http://127.0.0.1:8787]   three Claudes at work at the same time, two of them on the same files, for the fleet; until you stop it (Ctrl+C)
+// It only sends to this machine.
+const [what = "month", base = "http://127.0.0.1:8787"] = process.argv.slice(2);
+if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(base) || !["month", "three"].includes(what)) { console.error("usage: node demo-more.mjs month|three [http://127.0.0.1:PORT]"); process.exit(1); }
+let seed = 11; const r = () => (seed = (seed * 48271) % 2147483647) / 2147483647, int = (n) => Math.floor(r() * n), one = (a) => a[int(a.length)];
+const post = (rows) => fetch(base + "/event", { method: "POST", headers: { Authorization: "Bearer x", "Content-Type": "application/json" }, body: JSON.stringify(rows) });
+const PROJECTS = {
+  "/demo/oauth-api": [["src/auth/token.rs", "src/auth/session.rs", "src/routes/login.rs", "src/db/users.rs", "tests/auth_test.rs", "docs/auth.md", "src/main.rs", "Cargo.toml"], ["rotate refresh tokens on every login", "fix the flaky session expiry test", "add rate limits to the login route", "move the user table to the new schema", "explain why the token cache misses after a deploy", "write the docs for the auth flow", "clean up the error types in the auth module"]],
+  "/demo/shop-web": [["web/src/Cart.tsx", "web/src/Checkout.tsx", "web/src/api.ts", "web/src/styles.css", "web/test/cart.test.ts", "README.md"], ["the cart total is wrong with two coupons", "make the checkout work on small phones", "add a test for removing the last item", "replace the date picker", "speed up the product list"]],
+  "/demo/notes": [["notes/plan.md", "scripts/export.py", "scripts/clean.py"], ["export all notes as one file", "remove duplicate notes", "make a plan for the summer release"]] };
+const lines = (n) => Array.from({ length: n }, (_, i) => "line " + i).join("\n") + "\n";
+let id = 0;
+// one session as a list of [seconds after its start, event]
+function session(root, prompts) {
+  const [files] = PROJECTS[root], out = []; let t = 0; const add = (e, dt = 1 + r() * 20) => { t += dt; out.push([t, { cwd: root, ...e }]); }, call = (tool_name, tool_input, tool_response = {}, more = {}, kind = "PostToolUse") => { const tool_use_id = "d" + ++id; add({ hook_event_name: "PreToolUse", tool_name, tool_input, tool_use_id, ...more }); add({ hook_event_name: kind, tool_name, tool_input, tool_response, tool_use_id, ...more }); };
+  const usage = (more = {}) => add({ hook_event_name: "Usage", message_id: "dm" + ++id, model: r() < .15 ? "claude-sonnet-5-5" : "claude-opus-5-5", input: int(900), output: 300 + int(2500), cache_read: 30000 + int(90000), cache_write_5m: int(9000), cache_write_1h: 0, ...more }, .5);
+  add({ hook_event_name: "SessionStart", source: "startup" }, 0); add({ hook_event_name: "Git", branch: one(["main", "feat/login", "fix/cart"]), dirty: 0 }, .1);
+  for (const p of prompts) {
+    add({ hook_event_name: "UserPromptSubmit", prompt: p }, 30 + r() * 300);
+    for (let i = 4 + int(9); i > 0; i--) {
+      const f = root + "/" + files[Math.floor(r() * r() * files.length)], ag = r() < .2 ? { agent_id: "da" + id, agent_type: "Explore" } : {}; if (ag.agent_id) add({ hook_event_name: "SubagentStart", ...ag }); call("Read", { file_path: f }, "", ag); if (ag.agent_id) call("Grep", { pattern: "session" }, { filenames: [root + "/" + files[0]] }, ag); usage(ag); if (ag.agent_id) add({ hook_event_name: "SubagentStop", ...ag });
+      if (r() < .6) call("Edit", { file_path: f, old_string: lines(1 + int(6)), new_string: lines(1 + int(16)) }); if (r() < .3) call("Bash", { command: "npm test" }, { stdout: r() < .3 ? "2 failed, 9 passed" : "11 passed" }); if (r() < .1) call("Bash", { command: "cat missing.txt" }, {}, { error: "exit code 1" }, "PostToolUseFailure"); usage();
+    }
+    if (r() < .7) call("Bash", { command: `git commit -am "${p}"` }, { stdout: `[main ${(0x1000000 + int(0xeffffff)).toString(16)}] ${p}\n 2 files changed` });
+    add({ hook_event_name: "Stop" });
+  }
+  if (r() < .3) { const n = 20 + id % 80; call("Bash", { command: `gh pr create --title "${prompts[0]}"` }, { stdout: `https://github.com/demo/${root.split("/").pop()}/pull/${n}` }); if (r() < .7) call("Bash", { command: `gh pr merge ${n} --squash` }, { stdout: "merged" }); }
+  add({ hook_event_name: "SessionEnd", reason: "exit" }); return out;
+}
+if (what === "month") {
+  const now = Date.now() / 1000; let n = 0;
+  for (let day = 44; day >= 0; day--) { const wd = new Date((now - day * 86400) * 1000).getDay(); for (let k = wd === 0 || wd === 6 ? int(2) : 1 + int(4); k > 0; k--) {
+    const root = one(["/demo/oauth-api", "/demo/oauth-api", "/demo/shop-web", "/demo/shop-web", "/demo/notes"]), evs = session(root, Array.from({ length: 1 + int(4) }, () => one(PROJECTS[root][1]))), sid = `demo-${day}-${k}`, start = now - day * 86400 - 3600 * (1 + int(9)) - evs.at(-1)[0]; n++;
+    await post(evs.map(([t, e]) => ({ ts: start + t, event: { session_id: sid, ...e } }))); } }
+  console.log(`${n} sessions sent`);
+} else {
+  const TEAM = [["demo-one", "/demo/oauth-api", "rotate refresh tokens on every login"], ["demo-two", "/demo/oauth-api", "add rate limits to the login route"], ["demo-three", "/demo/shop-web", "make the checkout work on small phones"]], queue = TEAM.map(() => []);
+  console.log("three Claudes at work; stop with Ctrl+C");
+  for (;;) for (const [i, [sid, root, prompt]] of TEAM.entries()) { const q = queue[i]; if (!q.length) q.push(...session(root, [prompt]).filter(([, e]) => e.hook_event_name !== "SessionEnd").map(([, e]) => e)); const e = q.shift(); await post([{ ts: Date.now() / 1000, event: { session_id: sid, ...e } }]); await new Promise((x) => setTimeout(x, 180)); }
+}

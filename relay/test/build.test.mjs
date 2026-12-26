@@ -65,7 +65,7 @@ test("token samples and learned limits: read event by event, the same as from th
 });
 test("the poll: every 2 s, 10 s while hidden, backing off to 30 s on errors, at once when the page is back; never two at a time", async () => {
   const V = load(), waits = []; let calls = 0, ok = true, hold = null;
-  Object.assign(V.ctx, { fetch: async () => { calls++; if (hold) await hold; if (!ok) throw new Error("offline"); return { ok: true, status: 200, json: async () => ({ events: [], next: 0, more: false }) }; }, setTimeout: (f, ms) => { waits.push(ms); return 1; }, clearTimeout() {} }); V.get("console = { ...console, warn() {} }");
+  Object.assign(V.ctx, { fetch: async () => { calls++; if (hold) await hold; if (!ok) throw new Error("offline"); return { ok: true, status: 200, json: async () => ({ events: [], next: 0, more: false, sessions: [], head: 0 }) }; }, setTimeout: (f, ms) => { waits.push(ms); return 1; }, clearTimeout() {} }); V.get("console = { ...console, warn() {} }");
   const poll = V.get("poll"); await poll(); assert.equal(waits.pop(), 2000);
   V.ctx.document.hidden = true; await poll(); assert.equal(waits.pop(), 10000);
   ok = false; V.ctx.document.hidden = false; const back = []; for (let i = 0; i < 6; i++) { await poll(); back.push(waits.pop()); } assert.deepEqual(back, [4000, 8000, 16000, 30000, 30000, 30000]);

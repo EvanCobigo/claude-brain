@@ -17,7 +17,7 @@ claude-brain is a read-only live visualizer for Claude Code sessions. The web vi
 
 ## Always
 - Every feature goes in the web viewer and works in a desktop browser and on iPhone, in the one design above.
-- Counts are per session (keyed by session_id): tokens, dollars, "+N" gains, cost per prompt, cache meter, the context bar and every panel (timeline, report, latency, cost by tool) follow the session being viewed. Only the fleet view, the 5-hour gauge and the limit warning sum across sessions; the attention badge and notifications cover every running session (flags, not counts).
+- Counts are per session (keyed by session_id): tokens, dollars, "+N" gains, cost per prompt, cache meter, the context bar and every panel (timeline, report, latency, cost by tool) follow the session being viewed. Only the fleet view, the memory, the 5-hour gauge and the limit warning sum across sessions; the attention badge and notifications cover every running session (flags, not counts).
 - Anything estimated (5-hour gauge, learned limit, limit warning, bloom difficulty, cost by tool) is labelled as an estimate, and the method is in the README.
 - Motion is calm: the prism, the brain and the 3D web turn slowly (`#spin` stops it, a drag turns it by hand, reduced motion stops it); ambient mode replays the day dimmed when no session is running.
 
@@ -33,6 +33,14 @@ claude-brain is a read-only live visualizer for Claude Code sessions. The web vi
 - Zoom by wheel, pinch, `+` `-` `0`; a tap must hit the right node at every zoom.
 - The diff (`drawDiff`) is a list on fibres: every changed file under its folder. It opens by itself only when the session ends while it is being watched, never when a page or view is opened (`pickedAt`).
 - The Claude scene (between the `CLAUDE SCENE` markers, CSS prefix `.sc-`) and the Processes panel both read `delegation(S, now)`; anything the events don't say shows as "unknown". Agents differ by number, kind and task, not colour. Only the short goal line and task descriptions appear there, never an answer's words.
+
+## Fleet, memory and opening
+- **Fleet in the web is one shared web** (between the `FLEET` markers): `teamOf` turns the states of all running sessions into one state that `drawNet` draws like any other. Never give it a renderer of its own, and never change a session's state from there (tested). In the prism and the brain it is a card per session.
+- Each Claude is a node `@s:c:<session>` with a number from `teamNumbers`, kept while it runs; its subagents are `1.2`. Sessions differ by number, never by colour. A shared tool is one node by name, a file one by project and path; every use and every call of every session is in it (tested).
+- `CLASH` (90 s) marks a file two Claudes edited. It says who edited, and never that it is a conflict. Goal lines go through `goalText`.
+- **Memory** (between the `MEMORY` markers) shows the notes `relay/src/memory.mjs` writes, one per session, kept `MEMORY_DAYS` (400). A note holds goal lines (140 characters), paths, counts, commit and PR titles and token use; never a reply, a command or a file's content. Its "What was asked" list is, with the goal line, the only place outside the transcript panel where words of a prompt stand. `step` must give the same note whether events come one by one or are folded later (tested).
+- **Opening**: a page reads the short heads from `/sessions` and downloads the events only of sessions it shows or that run. The `OPENING` block is the same in `viewer.html` and `chip.html` (tested). A session that is only a head carries `s.note`; ask `need(s)` for the rest and never count from a head what the events must say.
+- On a phone the subagents' lines (`rosterOf`) take about a third of the picture at most in ordinary swarms: who runs keeps its words, who has just finished is a number and a mark, nobody is left out.
 
 ## Fibres
 - Every link is one `fibre()`, made only from real calls (`X.uses`), the same curve both ways, so lights stay on it. It tapers and ends in a bulb `GAP` short of the next node: a synapse. When a light arrives, a few grains cross the gap (`leaps`).

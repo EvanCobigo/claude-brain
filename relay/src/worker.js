@@ -7,6 +7,8 @@
 //
 // Optional variable: PUSH_SUBJECT, a contact (https: or mailto:) the push services see with every alert (see alerts.mjs).
 //
+// Optional variable: MEMORY_DAYS, how long the short note of a session is kept (see memory.mjs; 400 by default, 0: only as long as its events).
+//
 // Events live in one SQLite-backed Durable Object and are kept for 7 days.
 
 import { DurableObject } from "cloudflare:workers";
@@ -16,6 +18,7 @@ import { cspFor } from "./csp.mjs";
 import { answer, pageOf } from "./page.mjs";
 import * as db from "./store.mjs";
 import { ACTIONS, Alerts, MAX_BODY } from "./alerts.mjs";
+import { Memory, sqlNotes } from "./memory.mjs";
 import { appFile } from "./sw.mjs";
 
 const MAX_BODY_BYTES = 1_000_000;
@@ -25,14 +28,16 @@ export class Store extends DurableObject {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     db.init(this.sql);
+    this.memory = new Memory({ store: sqlNotes(this.sql), days: env.MEMORY_DAYS === undefined || env.MEMORY_DAYS === "" ? undefined : env.MEMORY_DAYS, events: db.RETENTION_SECONDS });
     this.alerts = new Alerts({ kv: db.sqlKv(this.sql), subject: env.PUSH_SUBJECT, setAlarm: (ms) => { Promise.resolve(ctx.storage.setAlarm(ms)).catch(() => {}); } });
   }
 
-  append(rows) { const n = db.append(this.sql, rows); this.alerts.append(rows); return n; }   // alerts never throw, and only the alarm sends
+  append(rows) { const n = db.append(this.sql, rows); this.memory.append(n); this.alerts.append(rows); return n; }   // alerts never throw, and only the alarm sends
   async alarm() { try { await this.alerts.run(); } catch (err) { console.error("alarm:", err?.name); } }
   push(action, text) { return this.alerts.request(action, text); }
   read(since, limit, session) { return db.read(this.sql, since, limit, session); }   // the answer's JSON text
-  sessions() { return db.sessions(this.sql); }
+  sessions() { return this.memory.sessions(); }
+  notes() { return this.memory.notes(); }
 }
 
 function bearer(request) {
@@ -97,9 +102,10 @@ export default {
       return json({ stored: n });
     }
 
-    if (request.method === "GET" && (url.pathname === "/events" || url.pathname === "/sessions")) {
+    if (request.method === "GET" && ["/events", "/sessions", "/memory"].includes(url.pathname)) {
       if (!env.READ_KEY || !same(bearer(request), env.READ_KEY)) return json({ error: "unauthorized" }, 401);
-      if (url.pathname === "/sessions") return json({ sessions: await store.sessions() });
+      if (url.pathname === "/sessions") return jsonText(await store.sessions());
+      if (url.pathname === "/memory") return jsonText(await store.notes());
       const { since, limit } = db.pageArgs(url.searchParams);
       return jsonText(await store.read(since, limit, url.searchParams.get("session") || ""));
     }
