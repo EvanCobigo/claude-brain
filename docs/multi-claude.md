@@ -1,6 +1,6 @@
 # Proposal: several live Claudes in one chip
 
-**Status:** a proposal, nothing of it is built. It answers: how can the chip show every Claude that is running now, at once, instead of one picked session?
+**Status:** the chip's board is still a proposal, nothing of it is built. Since 2.0 the web view does show several Claudes at once (its **fleet**, see the README), and that gave first answers to the questions at the end: one shared picture, sessions of all projects together with their folders kept apart, and numbers instead of names. This page answers for the board: how can the chip show every Claude that is running now, at once, instead of one picked session?
 
 ## What you would see
 
