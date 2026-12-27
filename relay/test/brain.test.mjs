@@ -29,7 +29,7 @@ test("the files of a folder stand by it, and no two cells in one place", () => {
   const S = D.api.build(session(day(400, 5), "near")), N = draw(D, S), pts = [...N.at].filter(([k]) => k[0] !== "@").map(([k, q]) => [k, q.tx, q.ty, q.tz]); let same = 0; for (let i = 0; i < pts.length; i++) for (let j = 0; j < i; j++) if (Math.hypot(pts[i][1] - pts[j][1], pts[i][2] - pts[j][2], pts[i][3] - pts[j][3]) < .003) same++; assert.equal(same, 0);
 });
 test("a cell keeps its own branches, thinner at every fork; an axon ends in more bulbs the more it is used", () => {
-  const T = D.get("CELLS.tree('f:a.rs', 'file', 3)"); assert.equal(D.get("CELLS.tree('f:a.rs', 'file', 3)"), T); assert.notDeepEqual(plain(T.tips), plain(D.get("CELLS.tree('f:b.rs', 'file', 3)").tips)); for (const s of T.segs) assert.ok(s[5] <= s[4] + 1e-9, "never thicker further out"); for (const p of T.tips) assert.ok(Math.hypot(...p) < 1.8); for (const v of T.data) assert.ok(Number.isFinite(v));
+  const T = D.get("CELLS.tree('f:a.rs', 'file', 3)"); assert.equal(D.get("CELLS.tree('f:a.rs', 'file', 3)"), T); assert.notDeepEqual(plain(T.tips), plain(D.get("CELLS.tree('f:b.rs', 'file', 3)").tips)); for (let i = 0; i < T.data.length; i += 20) assert.ok(T.data[i + 7] <= T.data[i + 3] + 1e-6, "never thicker further out"); for (const p of T.tips) assert.ok(Math.hypot(...p) < 1.8); for (const v of T.data) assert.ok(Number.isFinite(v));
   const S = D.api.build(session([pre(100, "Read", { file_path: "/r/a/one.rs" }, "1"), ...Array.from({ length: 9 }, (_, i) => pre(101 + i, "Read", { file_path: "/r/b/two.rs" }, "b" + i))], "use")), N = draw(D, S, 120); D.ctx.__N = N; const [one, two] = D.get(`(() => { const B = brainCells(webIndex(__S), __N, 1), f = (n) => __N.syn.find((e) => e.b.endsWith(n)); return ["one.rs", "two.rs"].map((n) => { const e = f(n), x = brainAxon(B, e.a, e.b, 1); return [x.twigs.length, x.r]; }); })()`); assert.ok(two[0] > one[0] && two[1] > one[1]);
 });
 test("the engraving is cut in small steps, so the page never stands still for it", () => {
@@ -37,8 +37,20 @@ test("the engraving is cut in small steps, so the page never stands still for it
 });
 test("connections come first: the surface is painted before the cells, the cells before the connections, and only its far side", () => {
   const html = fs.readFileSync(new URL("../src/viewer.html", import.meta.url), "utf8"), i = html.indexOf("function paint()"), code = html.slice(i, html.indexOf("function end()", i)), order = ["use(P.wall)", "use(P.line)", "use(P.rim)", "use(P.cell)", "use(P.body)", "use(P.axon)", "use(P.light)"].map((k) => { assert.equal(code.split(k).length, 2, k + " once"); return code.indexOf(k); });
-  assert.deepEqual(order, order.slice().sort((a, b) => a - b)); assert.match(code, /depthFunc\(gl\.GREATER\)/); assert.match(code, /cullFace\(gl\.FRONT\)/); assert.match(html, /Copyright \(C\) 1993-2009 Louis Collins/);
+  assert.deepEqual(order, order.slice().sort((a, b) => a - b)); assert.match(code, /depthFunc\(gl\.GREATER\)/); assert.match(code, /cullFace\(gl\.FRONT\)/); assert.match(html, /smoothstep\(\.75,1\.25,K\.w\)\)/, "a connection at work lies in front of the idle ones"); assert.match(html, /Copyright \(C\) 1993-2009 Louis Collins/);
 });
 test("without WebGL the brain is drawn flat, with the same cells to tap", () => {
   const S = D.api.build(session(day(40), "flat")); draw(D, S); assert.equal(D.get("PIC.ok"), false); assert.equal(D.get("PIC.hidden"), true); const hits = new Set(D.get("nodeHits").map((h) => h[3] ? h[3].key : "@" + h[5])); for (const n of S.layers.sets[1].nodes) assert.ok(hits.has(n.key), n.key); assert.ok(hits.has("@main"));
+});
+test("opened early or late, before or after a look at another view: the same brain", () => {
+  const e = day(150), t = 400, where = (N) => new Map([...N.at].filter(([k]) => !k.startsWith("@z")).map(([k, q]) => [k, [q.tx, q.ty, q.tz]])), all = where(draw(D, D.api.build(session(e, "once")), t)), sess = session([], "bits"); let N, S;
+  for (let i = 0; i < 12; i++) { sess.events.push(...session(e.slice(e.length * i / 12, e.length * (i + 1) / 12), "bits").events); const p = S && S.phys; S = D.api.build(sess); if (p) S.phys = p; N = draw(D, S, 100 + 25 * i); } const bits = where(N); assert.equal(bits.size, all.size);
+  let far = 0; for (const [k, v] of all) { const w = bits.get(k); assert.ok(w, k); if (Math.hypot(v[0] - w[0], v[1] - w[1], v[2] - w[2]) > .03) far++; } assert.ok(far < all.size * .1, `${far} of ${all.size} stand elsewhere`);
+});
+test("a crowd only takes a cell's finest branches, one cell after another", () => {
+  const [a, b, n] = D.get(`(() => { const f = (T) => T.segs.map((s) => s.d.map((v) => v.toFixed(6)).join()), ids = Array.from({ length: 200 }, (_, i) => "f:x" + i + ".rs"), rich = (m) => ids.map((k) => CELLS.richOf(k, "file", m)); let most = 0; for (let m = 30; m < 400; m++) { const p = rich(m), q = rich(m + 1); most = Math.max(most, p.filter((v, i) => v !== q[i]).length); } return [f(CELLS.tree("f:a.rs", "file", 4)), f(CELLS.tree("f:a.rs", "file", 3)), most]; })()`);
+  assert.ok(b.length < a.length); for (const s of b) assert.ok(a.includes(s)); assert.ok(n < 14, `${n} of 200 at once`);
+});
+test("what has gone takes its connections along", () => {
+  const S = D.api.build(session([pre(100, "Read", { file_path: "/r/a/one.rs" }, "1"), pre(101, "Read", { file_path: "/r/a/two.rs" }, "2"), pre(103, "Bash", { command: "rm a/two.rs" }, "3")], "gone")); let N = draw(D, S, 102); assert.ok(N.syn.some((e) => e.b.endsWith("two.rs"))); for (let i = 0; i < 90; i++) N = draw(D, S, 103 + i / 9); assert.equal(N.at.get("f:a/two.rs")?.ta ?? 0, 0);
 });
