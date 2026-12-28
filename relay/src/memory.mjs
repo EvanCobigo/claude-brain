@@ -100,7 +100,8 @@ export class Memory {
   }
   append(n) { try { this.due += n; if (this.due >= FOLD_EVERY) this.fold(); } catch (err) { console.error("memory:", err?.name); } }   // storing an event never fails because of a note
 
-  // GET /sessions: every session whose events are still here, newest first, and the number of the last event they cover: a page polls on from there
+  // GET /sessions: every session whose events are still here, newest first, and the number of the last event they cover: a page polls on from there. With
+  // each go its tokens by hour and model (`use`, as in the memory), so a page knows what it cost without its events
   sessions() { const { at, behind } = this.fold(), from = this.now() - this.events; return `{"sessions":[${this.store.heads(from).join(",")}],"head":${at},"behind":${behind}}`; }
   // GET /memory: all notes, newest first. `events`: a session younger than this many seconds can still be opened
   notes() { const { behind } = this.fold(); return `{"notes":[${this.store.bodies().join(",")}],"events":${Number.isFinite(this.events) ? this.events : 1e12},"behind":${behind}}`; }
@@ -115,12 +116,12 @@ export function sqlNotes(sql) {
     after: (s, n) => sql.exec("SELECT seq, ts, session, body FROM events WHERE seq > ? ORDER BY seq LIMIT ?", s, n),
     load: (id) => { const r = row("SELECT h, b, o FROM notes WHERE session = ?", id)[0]; return r ? { h: JSON.parse(r.h), b: JSON.parse(r.b), o: JSON.parse(r.o) } : null; },
     save: (id, N) => { sql.exec("INSERT INTO notes (session, last, h, b, o) VALUES (?, ?, ?, ?, ?) ON CONFLICT (session) DO UPDATE SET last = excluded.last, h = excluded.h, b = excluded.b, o = excluded.o", id, N.h.last, JSON.stringify(N.h), JSON.stringify(N.b), JSON.stringify(N.o)); },
-    heads: (from) => row("SELECT h FROM notes WHERE last >= ? ORDER BY last DESC", from).map(col("h")), bodies: () => row("SELECT b FROM notes ORDER BY last DESC").map(col("b")), drop: (t) => { sql.exec("DELETE FROM notes WHERE last < ?", t); },
+    heads: (from) => row("SELECT h, json_extract(b, '$.use') AS u FROM notes WHERE last >= ? ORDER BY last DESC", from).map((r) => `${r.h.slice(0, -1)},"use":${r.u || "[]"}}`), bodies: () => row("SELECT b FROM notes ORDER BY last DESC").map(col("b")), drop: (t) => { sql.exec("DELETE FROM notes WHERE last < ?", t); },
   };
 }
 // the same without a database, over the dev relay's list of events (rows[i] has seq i + 1)
 export function listNotes(rows, m = new Map()) {
   let at = 0; const all = () => [...m.values()].map((t) => JSON.parse(t)).sort((a, b) => b.h.last - a.h.last);
   return { at: () => at, setAt: (s) => { at = s; }, *after(s, n) { for (let i = s; i < rows.length && i < s + n; i++) yield rows[i]; }, load: (id) => m.has(id) ? JSON.parse(m.get(id)) : null, save: (id, N) => { m.set(id, JSON.stringify(N)); },
-    heads: (from) => all().filter((N) => N.h.last >= from).map((N) => JSON.stringify(N.h)), bodies: () => all().map((N) => JSON.stringify(N.b)), drop: (t) => { for (const [id, v] of m) if (JSON.parse(v).h.last < t) m.delete(id); } };
+    heads: (from) => all().filter((N) => N.h.last >= from).map((N) => JSON.stringify({ ...N.h, use: N.b.use })), bodies: () => all().map((N) => JSON.stringify(N.b)), drop: (t) => { for (const [id, v] of m) if (JSON.parse(v).h.last < t) m.delete(id); } };
 }

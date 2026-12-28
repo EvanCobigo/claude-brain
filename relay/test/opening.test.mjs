@@ -22,6 +22,15 @@ function relay(now = () => T) {
 function reader(R) { const known = new Map(), got = new Map(), O = opening({ get: R.get, known: (h) => known.set(h.session, h), fill: (id, rows) => got.set(id, rows.map((r) => r.seq)), add: (id, r) => got.get(id).push(r.seq) }); return { O, known, got }; }
 const all = (R, id) => R.rows.filter((r) => r.session === id).map((r) => r.seq);
 
+const M = new Function("price", block("viewer.html") + "\nreturn { LIST_USD, noteUsd, rowUsd, inMenu, dateOf };")(() => [5, 25, .5]);
+test("the session menu: what runs or is on the screen, and of the past only what cost more than $10, by its date", () => {
+  const past = (usd) => ({ id: "x", usd }); assert.equal(M.LIST_USD, 10); assert.ok(!M.inMenu(past(10), "y", false)); assert.ok(!M.inMenu({ id: "x" }, "y", false)); assert.ok(M.inMenu(past(10.01), "y", false)); assert.ok(M.inMenu(past(0), "y", true), "it runs or waits"); assert.ok(M.inMenu(past(0), "x", false), "the one you look at");
+  const d = new Date(new Date().getFullYear(), 11, 28, 14, 5).getTime() / 1000; assert.match(M.dateOf(d), /^28 Dec.* 14:05$/); assert.match(M.dateOf(d - 86400 * 800), /20\d\d/, "another year is named");
+});
+test("the menu's costs: a note says as much as the events do", () => {
+  const R = relay(), use = (session, i, more) => { const e = { hook_event_name: "Usage", message_id: "m" + i, model: "claude-opus-5-5", input: 1000 + i, output: 2000, cache_read: 50000, cache_write_5m: 700, cache_write_1h: 30, ...more }; R.post(session, e); return e; }; let sum = 0; for (let i = 0; i < 40; i++) { sum += M.rowUsd(use("a", i)); use("b", "b" + i); }
+  const h = JSON.parse(R.memory.sessions()).sessions.find((x) => x.session === "a"); assert.ok(Math.abs(M.noteUsd(h) - sum) < 1e-9 && sum > 1, `${M.noteUsd(h)} ${sum}`); assert.equal(M.noteUsd({}), 0, "a relay that does not send it yet");
+});
 test("opening: only the notes, then only what is asked for", async () => {
   const R = relay(); for (let i = 0; i < 300; i++) R.post("abc"[i % 3]); const { O, known, got } = reader(R);
   await O.start(); assert.deepEqual([...known.keys()].sort(), ["a", "b", "c"]); assert.equal(got.size, 0); assert.equal(known.get("a").events, 100);

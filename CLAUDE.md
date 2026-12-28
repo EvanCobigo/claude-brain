@@ -3,21 +3,21 @@
 claude-brain is a read-only live visualizer for Claude Code sessions. The web viewer (relay/src/viewer.html), fed through the relay, is the only view, for desktop browsers and iPhone. The Rust code collects events (hooks, transcript reading, relay) and is changed only for that. The PC terminal view and the Windows exe are frozen: don't change or rebuild them. It never steers Claude.
 
 ## Baseline
-- The viewer has three views of one session, picked in the view switch and saved as `cbLook`: **web** (default; flat, or as planes in space with the **3D** button, saved as `cbDeep`), **prism** (PR #9's prism: its layers, placement and slow turn, `git show 2b25b19:relay/src/viewer.html`) and **brain** (the whole session as one brain).
-- One renderer draws all of them (`drawNet`); only the placement differs (`viewOf()`: flat, deep, prism, brain). A change to how a node, a fibre or a state looks is made once and shows everywhere.
+- The viewer has three views of one session and the **office**, a room with all recent ones (see "The office"), picked in the view switch and saved as `cbLook`: **web** (default; flat, or as planes in space with the **3D** button, saved as `cbDeep`), **prism** (PR #9's prism: its layers, placement and slow turn, `git show 2b25b19:relay/src/viewer.html`) and **brain** (the whole session as one brain).
+- One renderer draws web, prism and brain (`drawNet`); only the placement differs (`viewOf()`: flat, deep, prism, brain). A change to how a node, a fibre or a state looks is made once and shows everywhere.
 - **Everything is on the page.** No caps, no "N more", no folding, in the pictures and in the panels (the only limit is the technical ceiling of 3000 nodes a layer, 1200 on a phone). When it gets crowded, things get smaller, closer or take another column; names may give way to each other, nodes never do. A test checks that every node can be tapped in every view.
 - Relationships look like neurons: connections are fibres (see "Fibres"). In web and prism nodes stay plain dots; whole nerve cells are only in the brain. The user asked for exactly this split.
 - Tapping a node shows its last five actions and there is no hover handler.
 
 ## One design on every page
-- Web, 3D, prism, brain, fleet, diff, the Claude scene, the key page, the chip's board, factory, rooms and walk are one product. The same top bar (view switch, session, meters, panels button), the same side panel, the same buttons, font and sizes, sharp corners, thin lines, a filled button means on.
+- Web, 3D, prism, brain, office, fleet, diff, the Claude scene, the key page, the chip's board, factory, rooms and walk are one product. The same top bar (view switch, session, meters, panels button), the same side panel, the same buttons, font and sizes, sharp corners, thin lines, a filled button means on.
 - The tokens in `:root` of `viewer.html` and `chip.html` are equal (a test in `relay.test.mjs` compares them and the view switch). Change both or neither.
 - Colour means one layer, everywhere: Claude and subagents green, tools amber, files lilac, you blue, failure red. The chip's kinds (`COL`) are shades within those families. Everything else is a neutral tinted green; no other blue or violet.
 - The view switch links across pages by hash (`/#v=brain`, `/chip#v=factory`).
 
 ## Always
 - Every feature goes in the web viewer and works in a desktop browser and on iPhone, in the one design above.
-- Counts are per session (keyed by session_id): tokens, dollars, "+N" gains, cost per prompt, cache meter, the context bar and every panel (timeline, report, latency, cost by tool) follow the session being viewed. Only the fleet view, the memory, the 5-hour gauge and the limit warning sum across sessions; the attention badge and notifications cover every running session (flags, not counts).
+- Counts are per session (keyed by session_id): tokens, dollars, "+N" gains, cost per prompt, cache meter, the context bar and every panel (timeline, report, latency, cost by tool) follow the session being viewed. Only the fleet view, the office, the memory, the 5-hour gauge and the limit warning sum across sessions; the attention badge and notifications cover every running session (flags, not counts).
 - Anything estimated (5-hour gauge, learned limit, limit warning, bloom difficulty, cost by tool) is labelled as an estimate, and the method is in the README.
 - Motion is calm: the prism, the brain and the 3D web turn slowly (`#spin` stops it, a drag turns it by hand, reduced motion stops it); ambient mode replays the day dimmed when no session is running.
 
@@ -39,12 +39,22 @@ claude-brain is a read-only live visualizer for Claude Code sessions. The web vi
 - Each Claude is a node `@s:c:<session>` with a number from `teamNumbers`, kept while it runs; its subagents are `1.2`. Sessions differ by number, never by colour. A shared tool is one node by name, a file one by project and path; every use and every call of every session is in it (tested).
 - `CLASH` (90 s) marks a file two Claudes edited. It says who edited, and never that it is a conflict. Goal lines go through `goalText`.
 - **Memory** (between the `MEMORY` markers) shows the notes `relay/src/memory.mjs` writes, one per session, kept `MEMORY_DAYS` (400). A note holds goal lines (140 characters), paths, counts, commit and PR titles and token use; never a reply, a command or a file's content. Its "What was asked" list is, with the goal line, the only place outside the transcript panel where words of a prompt stand. `step` must give the same note whether events come one by one or are folded later (tested).
+- **The session menu** (viewer, chip and compare) holds what runs, waits or is on the screen, and of the past only what cost more than `LIST_USD` ($10), told by its date, never by an id (`inMenu`, `dateOf`; the user asked for that). A session that is only a head gets its cost from the head's `use`.
 - **Opening**: a page reads the short heads from `/sessions` and downloads the events only of sessions it shows or that run. The `OPENING` block is the same in `viewer.html` and `chip.html` (tested). A session that is only a head carries `s.note`; ask `need(s)` for the rest and never count from a head what the events must say.
 - On a phone the subagents' lines (`rosterOf`) take about a third of the picture at most in ordinary swarms: who runs keeps its words, who has just finished is a number and a mark, nobody is left out.
 
 ## Fibres
 - Every link is one `fibre()`, made only from real calls (`X.uses`), the same curve both ways, so lights stay on it. It tapers and ends in a bulb `GAP` short of the next node: a synapse. When a light arrives, a few grains cross the gap (`leaps`).
 - Reinforcement: a fibre gets thicker and brighter with its number of uses and fades back with time since the last one; in the brain it also grows more bulbs. Never thicken a fibre for any other reason.
+
+- **Echoes** (between the `ECHOES` markers; the user asked for them): after a use, a similar way near it (same kind, used before it) lights up faintly (`echoPick`, `stepEchoes`). They are the one light that stands for no action, so they stay slower and weaker than a real one, run only on fibres that are there, are counted nowhere, thicken nothing, and are off in the cards and with reduced motion (tested).
+
+## The office
+- Between the `OFFICE` markers: a low-poly office in the manner of Severance (the user asked for that): white walls, green carpet, islands of four desks, a corridor with a lift. It is the only view that shows every recent session at once: who runs, waits, was active in the last 24 h, and at least the newest four (`officeList`), none left out.
+- Everything that moves or differs stands for something in the events (`officeState`): pose (`handOf`, `POSE`), terminal figures (tokens of the latest steps), boxes (todos), lilac sheets (files changed), lamp, the light over an island, subagents behind the desk, walking in and out. The room, furniture and clock are only the place. Never add a person, a gesture or a paper that stands for nothing.
+- Colours are the layers': Claude's suits green, subagents a lighter green, files lilac, waiting blue, failure red; the rest is neutral tinted green. Of words only the goal line (`goalText`) and what is done now.
+- A desk is kept while its session is in the room (`officeSeats`). A tap goes to it and makes it the session of the panels; no plate covers a face, and every desk can be tapped (tested).
+- `shaper` makes triangles, `ROOM` paints them (WebGL 2, canvas `#room` under `#net`), `officeFlat` paints the same ones without it. What stands still is made again only when a desk changes; at rest it draws four times a second.
 
 ## The brain
 - Everything that is a node elsewhere is a nerve cell here: body, nucleus, branching dendrites (`tree()`, more with more links) and an axon to whatever it really worked with. A region of the brain is a layer or a zone; its name stands outside the outline. Claude's own cells (thinking, plan, context, speech) stand for values the events hold.
