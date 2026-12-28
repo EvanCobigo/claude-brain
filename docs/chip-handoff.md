@@ -25,7 +25,7 @@ The user picked sketch **E · chip** from the five factory prototypes in `relay/
 - **Subagents:** each one gets a numbered green chip around Claude with a sign saying what it does now. Its signals go from its chip to the block and back (`tubeWay()` keeps them off Claude's chip); only the task and the answer travel between it and whoever started it. `stuck(S, now)` flags the ones that look stuck.
 - **Panels:**
   - Top bar:
-    - session picker (goes to a session that is at work when the shown one is over; a pick is kept while something goes on in it)
+    - session picker (goes to a session that is at work when the shown one is over; a pick is kept while something goes on in it; of past sessions it lists only those over $10, by date)
     - model, tokens, dollars with a fading `+$0.03`, and `of $40` with `?budget=40`
     - context bar (same window rule as `viewer.html`)
     - cache meter, which flags a sudden drop for 90 s

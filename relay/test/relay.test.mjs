@@ -177,5 +177,5 @@ test("dev relay: the same pages and events as the worker", async (t) => {
 test("one design on every page: the viewer and the chip pages share their colours, their view switch and their tokens", () => {
   const V = fs.readFileSync(new URL("../src/viewer.html", import.meta.url), "utf8"), C = fs.readFileSync(new URL("../src/chip.html", import.meta.url), "utf8"), token = (s, k) => (s.match(new RegExp(`--${k}:(#[0-9a-f]+|\\d+px)`)) || [])[1];
   for (const [a, b] of [["bg", "mask"], ["panel", "panel"], ["raise", "raise"], ["line", "line"], ["hot", "silk"], ["text", "text"], ["dim", "dim"], ["red", "red"], ["c", "green"], ["y", "wait"], ["side", "side"]]) { assert.ok(token(V, a), a); assert.equal(token(C, b), token(V, a), `--${a}`); }
-  const nav = (s) => [...s.match(/<nav id="views"[^>]*>(.*?)<\/nav>/s)[1].matchAll(/>([a-z]+)<\/(?:a|button)>/g)].map((m) => m[1]); assert.deepEqual(nav(V), ["web", "prism", "brain", "board", "factory", "rooms", "walk"]); assert.deepEqual(nav(C), nav(V));
+  const nav = (s) => [...s.match(/<nav id="views"[^>]*>(.*?)<\/nav>/s)[1].matchAll(/>([a-z]+)<\/(?:a|button)>/g)].map((m) => m[1]); assert.deepEqual(nav(V), ["web", "prism", "brain", "office", "board", "factory", "rooms", "walk"]); assert.deepEqual(nav(C), nav(V));
 });

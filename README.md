@@ -2,11 +2,21 @@
 
 **The web viewer is the only view going forward.** `relay/src/viewer.html`, fed through the relay, works in a desktop browser and on an iPhone. The PC terminal view and `claude-brain.exe` are frozen: not changed or rebuilt, and the sections below that describe them are the old design. The Rust code is changed only where it collects data for the web viewer (hooks, transcript reading, relay, the demo).
 
-**One session, seven views, one design.** The switch at the top left (at the bottom on a phone) goes from **web** to **prism**, **brain**, **board**, **factory**, **rooms** and **walk**. All of them share the same bars, panels, buttons and colours: Claude and its subagents are green, tools amber, files lilac, you are blue, and red is a failure. The first three are drawn by `relay/src/viewer.html`, the last four by `relay/src/chip.html` ([The chip view](#the-chip-view-chip)).
+**Eight views, one design.** The switch at the top left (at the bottom on a phone) goes from **web** to **prism**, **brain**, **office**, **board**, **factory**, **rooms** and **walk**. All of them share the same bars, panels, buttons and colours: Claude and its subagents are green, tools amber, files lilac, you are blue, and red is a failure. They show one session, except the office, which shows all recent ones. The first four are drawn by `relay/src/viewer.html`, the last four by `relay/src/chip.html` ([The chip view](#the-chip-view-chip)).
 
 ![Web, web in 3D, prism, brain, board, and PR #9's viewer on the same events](screenshots/views-desktop.png)
 
 ![The same on an iPhone](screenshots/views-iphone.png)
+
+### Newest
+
+- **Office.** A room with a desk for every recent session, so you see at a glance what each one is up to ([below](#the-office)).
+- **Idle pathways.** In the web, the prism and the brain a similar path nearby lights up faintly after something was used ([below](#web-prism-and-brain)).
+- **A shorter session menu.** Of the past sessions it keeps only those that cost more than $10, each with its date instead of its id ([below](#the-session-menu)).
+
+![The office, a visited desk and an idle pathway in the web, next to PR #9's viewer on the same events](screenshots/office-desktop-vs-pr9.png)
+
+![The same on an iPhone-size screen](screenshots/office-iphone-vs-pr9.png)
 
 ### New in 2.0
 
@@ -31,6 +41,7 @@
 - **Prism** is PR #9's prism: Claude on top, then tools, files and you, in the same places and with the same slow turn, now with the connections below. The sections "Added on top of PR #9", "Spires, …" and "More nodes on the files plane" describe its layers.
 - **Brain** is the whole session as one brain. Every node is a nerve cell with a body, a nucleus and branching dendrites, and its axon runs to whatever it really worked with. Each part of the work has its region: files, each kind of tool, subagents, what you said and gave, and Claude's own cells for thinking, the plan, the context and speech in the middle. The files of a folder open like a flower over the cortex outside it. The brain has the shape of a real one, engraved in fine lines, and you look into it from the open side: only its far wall is drawn, always behind the cells and the connections, so nothing of it ever covers a connection. Folds warm up where work is going on. It sways slowly; drag to look from any side, zoom in to see single cells and names. It is drawn with WebGL 2; a connection at work lies in front of the idle ones, so you can follow it from end to end. A device that can't keep up gets a coarser picture, never fewer cells, and a sharper one again when it can; a brain that stands still is drawn only twice a second, and a browser without WebGL 2 gets a flat version of the same. The shape comes from the Colin 27 average brain (© 1993-2009 Louis Collins, McConnell Brain Imaging Centre, Montreal Neurological Institute, McGill University; terms in `relay/LICENSE-brain-mesh.txt`).
 - **Connections work like synapses**, in all three. A fibre tapers and ends in a small bulb just short of the next node. A light runs along it for each action, and when it arrives a few grains cross the gap. What is used again and again is **reinforced**: its fibre gets thicker and brighter, and fades back when it isn't used. In the brain it also grows more bulbs. Only what happened makes a fibre.
+- **Idle pathways.** A moment after something was used, a similar path close to it lights up faintly: another file of that corner, another tool of that kind. Just after a use one comes about every second, at rest about every three seconds. They run only on fibres that are really there, slower and weaker than a real action, count nowhere, and are off with reduced motion.
 - **State** is told by marks and words, never by another hue: a dark centre is a folder or a file that was only read, a full one was edited; a ring closing in is a read, one running out a write, `✕` a failure. `?` shows the key.
 - **Zones.** Tools stand together by the work they are used for: Explore, Edit, Test, Build & run, Git, Connect, Web. A node changes zone only when another zone's share is clearly ahead, and at most every 12 s. Tap a zone's name (or keys `1` to `7`) for what runs there now and its last five actions.
 - **Subagents act directly**: their light goes from their own node to the tool or file and back. Claude is only touched when it hands over the task and when the answer returns. A finished one keeps its place for 20 s, then fades out of the picture in every view (on the board its chip sinks away); the panels and the Claude scene's finished list keep it, and one that still runs never goes. A background agent ends with its own `SubagentStop`, or with Claude Code's notice that the task ended when that was missed.
@@ -38,6 +49,23 @@
 - **Diff** lists every changed file under its folder with its added and removed lines. **Fleet** shows every running session: in the web all in one picture, in the prism and the brain side by side.
 - **Inside Claude.** Press Claude, a subagent, or a row in Processes: a full-screen page with what Claude does now, its last steps, goal, plan and context, and one lane per agent with its task, current action, a time bar of its calls, files, failures and cost. What the events don't say shows as "unknown". After you approve a permission, the agent reads "waiting for you" until that call ends, because no event marks the approval.
 - Shell words (`for`, `do`, `done`, `then`, brackets) are not counted as commands; the command inside a loop or condition is.
+
+### The office
+
+Press **office** (link: `/#v=office`). It is a low-poly office with white walls, a green carpet and one corridor to the lift, inspired by the series Severance. Every recent session has a desk there.
+
+- **Who has a desk**: every session that runs or waits for you, all that were active in the last 24 hours, and at least the newest four. There is no upper limit; the room grows by islands of four desks.
+- **What they do is what the session does.** They type while a command or an edit runs, hold up a page while they read or search, are on the phone while they use the web or a connector, hold a hand to the chin while Claude thinks, raise a hand when they wait for you, and sit still when it is your turn.
+- **Subagents** stand behind their Claude's desk, each with its number.
+- **On the desk**: the figures on the terminal are the tokens of the session's latest steps, the boxes under them its todo list, and each lilac sheet is a file it changed. The lamp on the terminal is green at work, blue when it waits for you and red after a failure.
+- **Coming and going**: a new session walks in from the lift, and an ended one walks out and leaves an empty chair. The light over an island is on while somebody there is at work.
+- **Tap a desk** to go there. A card shows the session's goal line, cost, subagents and last five actions, and the panels switch to that session. "see its web" opens it in the web. Tap the desk or the floor again to step back; keys `1` to `9` go to the Claude with that number.
+- Drag to look from another side, zoom as in the other views. Of what was said, only the goal line (the first 140 characters of a prompt) stands there. The office is always live, so it has no replay slider.
+- It is drawn with WebGL 2. Without it the same room is painted flat, and the terminals stay dark.
+
+### The session menu
+
+The menu in the top bar lists the sessions that run, those that wait for you, the one you are looking at, and past sessions that cost **more than $10**. Each line has the date and time of its last event, its cost and its goal (its project on the board). The board's menu and its compare list follow the same rule. Past sessions are there for as long as the relay keeps their events (7 days); the [memory](#memory) still lists every session, whatever it cost. Costs are worked out from tokens at list prices. The limit is `LIST_USD` in the `OPENING` block of `viewer.html` and `chip.html`.
 
 ### Several Claudes at once (fleet)
 
@@ -415,7 +443,7 @@ relay/
   src/memory.mjs   the short note of each session: what the pages open with and what the memory shows
   src/page.mjs     page headers, ETag and 304; src/csp.mjs the content security policy
   src/alerts.mjs   when to send a push, and to whom; src/webpush.mjs encryption and sending; src/sw.mjs manifest and service worker
-  src/viewer.html  web, prism, brain, fleet, diff and memory
+  src/viewer.html  web, prism, brain, office, fleet, diff and memory
   src/chip.html    the chip view
   dev-relay.mjs    the same relay locally, in memory
   demo-more.mjs    made-up sessions for the memory and the fleet (sends to this machine only)

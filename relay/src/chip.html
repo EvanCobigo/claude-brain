@@ -145,7 +145,7 @@
 
   @media (max-width:1560px) { .opt, #winb { display:none !important; } } @media (max-width:1240px) { .opt { display:none !important; } #sess { max-width:190px; } }
   @media (max-width:899px) { :root { --side:300px; } }
-  @media (max-width:980px) { .opt2 { display:none !important; } #top { gap:9px; } .mt { padding:0 9px; } }
+  @media (max-width:1300px) { .opt2 { display:none !important; } #top { gap:9px; } .mt { padding:0 9px; } } @media (max-width:1130px) { #views > * { padding:0 8px; } } @media (min-width:701px) and (max-width:960px) { #ctx, .opt3 { display:none !important; } .mt { padding:0 7px; } #views > * { padding:0 5px; } }
   @media (max-width:700px) { /* a phone: what you read on top, what you press at the bottom, panels as sheets over the bar */
     #top { height:auto; flex-wrap:wrap; gap:0 9px; padding:max(5px, env(safe-area-inset-top)) max(10px, var(--sr)) 0 max(10px, var(--sl)); }
     #who { flex:1; } #sess { font-size:16px; height:34px; border:0; max-width:none; flex:1; padding:0; } #attn { padding:8px 12px; } #sp { display:none; }
@@ -158,10 +158,11 @@
     #cam { bottom:calc(var(--bot,96px) + var(--sheet,0px) + 10px); flex-direction:column; } #cam button { min-width:40px; height:40px; margin:-1px 0 0; } #cin, #cout { display:none; } /* two fingers do that */
     #card button { min-height:38px; }
   }
+  @media (max-width:430px) { #views > * { font-size:11px !important; } } @media (max-width:350px) { #views { overflow-x:auto; } #views > * { flex:none; padding:0 5px; } }
   @media (prefers-reduced-motion:reduce) { #attn { animation:none; } #gain.go { animation-timing-function:step-end; } }
 </style></head><body>
 <header id="top">
-  <nav id="views"><a id="vweb" href="/#v=web">web</a><a id="vprism" href="/#v=prism">prism</a><a id="vbrain" href="/#v=brain">brain</a><button id="cboard" class="on" aria-pressed="true">board</button><button id="cfac" aria-pressed="false" title="look inside Claude">factory</button><button id="crooms" aria-expanded="false" title="all rooms: one tap and you are inside">rooms</button><button id="cwalk" aria-pressed="false" title="walk around inside the system">walk</button></nav>
+  <nav id="views"><a id="vweb" href="/#v=web">web</a><a id="vprism" href="/#v=prism">prism</a><a id="vbrain" href="/#v=brain">brain</a><a id="voffice" href="/#v=office">office</a><button id="cboard" class="on" aria-pressed="true">board</button><button id="cfac" aria-pressed="false" title="look inside Claude">factory</button><button id="crooms" aria-expanded="false" title="all rooms: one tap and you are inside">rooms</button><button id="cwalk" aria-pressed="false" title="walk around inside the system">walk</button></nav>
   <div id="who"><span id="mode">demo</span><select id="sess" title="session" aria-label="session"></select></div>
   <button id="attn" class="cut" hidden></button>
   <span id="sp"></span>
@@ -1441,7 +1442,7 @@ function checkPrompt(s, p) { // a prompt was just sent: would it pass the learne
 // ---------- Claude waits for you: a flag for every running session, whichever one is on the board
 function watchRow(s, e, ts) { // what is kept per session besides its events: 5-hour samples, limits, prompts' costs, what waits
   const k = e.hook_event_name, main = !e.agent_id || e.agent_id === "main", tool = String(e.tool_name || ""), id = e.tool_use_id;
-  if (k === "Usage") { if (e.model === "<synthetic>" || (e.message_id && s.seen.has(e.message_id))) return; if (e.message_id) s.seen.add(e.message_id); const n = (e.input || 0) + (e.output || 0) + (e.cache_write_5m || 0) + (e.cache_write_1h || 0) + (e.cache_read || 0); s.use.push([ts, n]); const p = s.asks[s.asks.length - 1]; if (p) p.tok += n; return; }
+  if (k === "Usage") { if (e.model === "<synthetic>" || (e.message_id && s.seen.has(e.message_id))) return; if (e.message_id) s.seen.add(e.message_id); s.usd += rowUsd(e); const n = (e.input || 0) + (e.output || 0) + (e.cache_write_5m || 0) + (e.cache_write_1h || 0) + (e.cache_read || 0); s.use.push([ts, n]); const p = s.asks[s.asks.length - 1]; if (p) p.tok += n; return; }
   if (k === "Limit") { s.limits.push({ ts, reset: typeof e.reset === "number" ? e.reset : null }); if (live) learnCeiling(); return; }
   if (k === "UserPromptSubmit" && main && !newsOf(e)) { s.ended = false; s.asks.push({ ts, w: promptWeight(String(e.prompt || "")), tok: 0 }); if (s.asks.length > 12) s.asks.shift(); if (live && Date.now() / 1000 - ts < 30) checkPrompt(s, s.asks[s.asks.length - 1]); }
   if (k === "PermissionRequest" && tool !== "AskUserQuestion") s.waits.set(id || "p:" + tool, { ts, tool, main, kind: "permission" });
@@ -1562,16 +1563,16 @@ function pinCard() {
 }
 
 // ---------- sessions and the feed. Events have running numbers that stay true when old ones are dropped: event n is s.events[n - s.off]
-const sessions = new Map(); let cur = null, pinned = false, live = false, selDirty = true;
+const sessions = new Map(); let cur = null, pinned = false, live = false;
 const PAUSE = 120, EV_SPARE = 6000, CKPT = 3000; // a pause is at most this long on the timeline; old events are dropped in batches; events between two saved models
-const newSes = (id) => ({ id, events: [], off: 0, at: [], sq: [], last: 0, root: "", ck: [], marks: [], markTo: 0, seen: new Set(), use: [], limits: [], asks: [], waits: new Map(), ended: false, turn: false });
+const newSes = (id) => ({ id, events: [], off: 0, at: [], sq: [], last: 0, root: "", ck: [], marks: [], markTo: 0, seen: new Set(), use: [], limits: [], asks: [], waits: new Map(), ended: false, turn: false, usd: 0 });
 let done = 0; // the next event of the session on the board that its live model has not seen
 function addRow(row, animate) {
   const e = row.event || {}, sid = String(e.session_id || "default"), ts = row.ts || Date.now() / 1000;
-  let s = sessions.get(sid); if (!s) { s = newSes(sid); sessions.set(sid, s); selDirty = true; }
+  let s = sessions.get(sid); if (!s) { s = newSes(sid); sessions.set(sid, s); }
   const n = s.at.length, t0 = n ? s.at[n - 1] : ts, t = Math.max(ts, t0); s.events.push(row); s.at.push(t); s.sq.push(n ? s.sq[n - 1] + Math.min(t - t0, PAUSE) : 0); // `at`: when; `sq`: the same with the pauses squeezed
   if (s.events.length >= EV_CAP + EV_SPARE) trim(s);
-  s.last = Math.max(s.last, ts); if (!s.root && e.cwd) { s.root = e.cwd; selDirty = true; } watchRow(s, e, ts); if (!e.agent_id || e.agent_id === "main") { const k = e.hook_event_name; if (k === "UserPromptSubmit" || k === "PreToolUse") { s.turn = true; s.ended = false; } else if (/^(Stop|StopFailure|Interrupt|SessionEnd)$/.test(k)) s.turn = false; if (k === "SessionEnd") s.ended = true; }
+  s.last = Math.max(s.last, ts); if (!s.root && e.cwd) { s.root = e.cwd; } watchRow(s, e, ts); if (!e.agent_id || e.agent_id === "main") { const k = e.hook_event_name; if (k === "UserPromptSubmit" || k === "PreToolUse") { s.turn = true; s.ended = false; } else if (/^(Stop|StopFailure|Interrupt|SessionEnd)$/.test(k)) s.turn = false; if (k === "SessionEnd") s.ended = true; }
   if (sid !== cur || s.filling) return; tline.dirty = true; if (job || RP) return; if (animate) lastLive = now; done = s.off + s.events.length; feed(s, done - 1, animate && !document.hidden);
 }
 function trim(s) { // in one batch, up to a saved model when there is one, so that going back still starts from the right counts
@@ -1615,9 +1616,10 @@ function show(sid) { // the session on the board: at once if it is short, else w
   if (RP) leaveReplay(); job = null; cur = sid; const s = sessions.get(sid) || newSes(sid); need(s); for (const x of sessions.values()) if (x !== s) x.ck = [];
   M = newModel(sid); waves.length = 0; card(null); track = null; done = s.off; tline.dirty = true; build(s, Infinity, (m, i) => { M = m; done = i; hud(); logDirty = true; tline.dirty = true; }, 50); hud(); logDirty = true; sessionList();
 }
+const goesOn = (s) => !s.ended && Date.now() / 1000 - s.last < (s.waits.size ? OPEN_ASKS : OPEN_NEAR), sesName = (s) => `${dateOf(s.last)} · ${aboutUsd(s.usd)} · ${base(s.root) || "session"}`; // told by its date, never by its id
 function sessionList() {
-  const t = Date.now() / 1000, html = [...sessions.values()].sort((a, b) => b.last - a.last).map((s) => `<option value="${esc(s.id)}"${s.id === cur ? " selected" : ""}>${s.waits.size && !s.ended ? "! " : ""}${esc(base(s.root) || "session")} · ${esc(s.id.slice(0, 6))} · ${ago(Math.max(0, t - s.last))} ago</option>`).join("");
-  selDirty = false; if (html !== said.sess) { said.sess = html; $("sess").innerHTML = html; }
+  const html = [...sessions.values()].filter((s) => inMenu(s, cur, goesOn(s))).sort((a, b) => b.last - a.last).map((s) => `<option value="${esc(s.id)}"${s.id === cur ? " selected" : ""}>${s.waits.size && !s.ended ? "! " : goesOn(s) ? "● " : "○ "}${esc(sesName(s))}</option>`).join("");
+  if (html !== said.sess) { said.sess = html; $("sess").innerHTML = html; }
 }
 $("sess").onchange = (ev) => { pinned = true; stay = null; touched = Date.now() / 1000; note1(null); show(ev.target.value); };
 // Which session is shown. A pick holds for as long as something goes on in it, or somebody is looking round in it; a session where nothing happens any more gives way to one that is at work
@@ -1635,11 +1637,11 @@ function follow() {
 }
 let beamIn = -9; // when the view jumped: the board shows it for a moment
 function note1(from) { // "now showing ...": where the view went and why, and the way back
-  jumped = from ? { from: from.id, till: Date.now() / 1000 + 15 } : null; show1("moved", !!from); if (!from) return; const s = sessions.get(cur); put("movedt", `now showing ${base(s.root) || "session"} · ${cur.slice(0, 6)}, ${!s.ended && Date.now() / 1000 - s.last < AT_WORK ? "which is at work" : "the newest one"}. ${base(from.root) || "The other"} · ${from.id.slice(0, 6)} ${from.ended ? "has ended" : "went quiet"}`);
+  jumped = from ? { from: from.id, till: Date.now() / 1000 + 15 } : null; show1("moved", !!from); if (!from) return; const s = sessions.get(cur); put("movedt", `now showing ${base(s.root) || "session"} · ${dateOf(s.last)}, ${!s.ended && Date.now() / 1000 - s.last < AT_WORK ? "which is at work" : "the newest one"}. ${base(from.root) || "The other"} · ${dateOf(from.last)} ${from.ended ? "has ended" : "went quiet"}`);
 }
 $("movedb").onclick = () => { const id = jumped?.from; note1(null); if (id && sessions.has(id)) { pinned = true; stay = id; show(id); } };
 for (const k of ["pointerdown", "keydown", "wheel"]) addEventListener(k, () => { touched = Date.now() / 1000; }, { passive: true, capture: true });
-setInterval(() => { if (document.hidden) return flags(); if (selDirty && document.activeElement !== $("sess")) sessionList(); hud(); flags(); }, 1000);
+setInterval(() => { if (document.hidden) return flags(); if (document.activeElement !== $("sess")) sessionList(); hud(); flags(); }, 1000);
 setInterval(() => { if (!document.hidden && document.activeElement !== $("sess")) sessionList(); }, 30000);
 
 // ---------- replay: the session as it was. A virtual clock runs over its events; what arrives meanwhile is kept and applied on the way back to live
@@ -1701,6 +1703,11 @@ function paintLine(s, c, w, h) {
 const OPEN_NEAR = 600, OPEN_ASKS = 86400, sidOf = (row) => String(row.event?.session_id || "default");
 const openFirst = (h, t) => h.ended == null && (t - h.last < OPEN_NEAR || (h.wait > 0 && t - h.last < OPEN_ASKS));   // it runs, or it waits for you: fetched without being asked for
 const noteUse = (h) => (h.tok || []).map(([slot, n]) => [slot * 300 + 150, n]);   // its tokens by five minutes, for the 5-hour gauge, while its events are not here
+// What stands in the session menu: what runs or waits for you, what is on the screen, and of the past only what cost more than LIST_USD. A past session is told by its date, never by an id
+const LIST_USD = 10, useUsd = ([, model, inp, out, read, w5, w1]) => { const [pi, po, pr] = price(model); return (inp * pi + out * po + w5 * pi * 1.25 + w1 * pi * 2 + read * pr) / 1e6; };
+const noteUsd = (h) => (h.use || []).reduce((a, u) => a + useUsd(u), 0), rowUsd = (e) => useUsd([0, e.model, e.input || 0, e.output || 0, e.cache_read || 0, e.cache_write_5m || 0, e.cache_write_1h || 0]);
+const inMenu = (s, shown, open) => open || s.id === shown || (s.usd || 0) > LIST_USD, aboutUsd = (x) => x >= 1 ? "$" + Math.round(x) : "<$1";   // whole dollars, so the menu does not change under your hand
+const dateOf = (() => { const f = [0, 1].map((y) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", ...(y ? { year: "numeric" } : {}) })); return (ts) => { const d = new Date(ts * 1000); return f[d.getFullYear() === new Date().getFullYear() ? 0 : 1].format(d); }; })();
 function opening({ get, known, fill, add }) {
   const have = new Map(), held = new Map(), busy = new Map(), want = new Set(); let since = 0;   // have: id -> the last event it was filled with; held: new events of a session that is not filled yet
   const hold = (id, row) => { const l = held.get(id); if (l) l.push(row); else held.set(id, [row]); };
@@ -1726,8 +1733,8 @@ function opening({ get, known, fill, add }) {
 }
 // ---- END OPENING ----
 let O = null; // what is downloaded; null in the demo
-function known(h) { let s = sessions.get(h.session); if (s?.events.length) return; if (!s) sessions.set(h.session, (s = newSes(h.session))); s.note = h; s.last = h.last; s.root = h.root; s.ended = h.ended != null; s.turn = h.turn > 0; s.use = noteUse(h); s.limits = h.lim.map((ts) => ({ ts, reset: null })); if (h.wait) s.waits.set("note", { ts: h.wait, tool: "", main: true, kind: "permission" }); selDirty = true; }
-function fill(id, rows) { const s = newSes(id), old = sessions.get(id); s.root = old?.root || ""; s.filling = true; sessions.set(id, s); for (const r of rows) addRow(r, false); s.filling = false; selDirty = true; if (old?.last > s.last) s.last = old.last; if (id === cur && !RP) show(id); } // `filling`: read in one go, then shown
+function known(h) { let s = sessions.get(h.session); if (s?.events.length) return; if (!s) sessions.set(h.session, (s = newSes(h.session))); s.note = h; s.last = h.last; s.root = h.root; s.ended = h.ended != null; s.turn = h.turn > 0; s.use = noteUse(h); s.usd = noteUsd(h); s.limits = h.lim.map((ts) => ({ ts, reset: null })); if (h.wait) s.waits.set("note", { ts: h.wait, tool: "", main: true, kind: "permission" }); }
+function fill(id, rows) { const s = newSes(id), old = sessions.get(id); s.root = old?.root || ""; s.filling = true; sessions.set(id, s); for (const r of rows) addRow(r, false); s.filling = false; if (old?.last > s.last) s.last = old.last; s.usd = Math.max(s.usd, old?.usd || 0); if (id === cur && !RP) show(id); } // `filling`: read in one go, then shown
 const need = (s) => { if (s?.note && O && !O.busy(s.id)) O.load(s.id, s.note.events).catch(() => {}); };
 const loading = (s) => { const b = s?.note && O?.busy(s.id); return b ? (b.n ? `loading ${b.n.toLocaleString("en-US")} of ${Math.max(b.n, b.of).toLocaleString("en-US")} events` : "loading its events") : ""; };
 async function poll(key) { // every second; less often while nobody looks, and slower and slower while the relay does not answer
@@ -4383,7 +4390,7 @@ MODS.push({
     if (!other || other === a || !sessions.has(other)) other = [...sessions.values()].filter((s) => s.id !== a).sort((x, y) => y.last - x.last)[0]?.id ?? null; // stays the same while others come and go
     return other;
   }
-  const nameOf = (s) => [...($("sess").options || [])].find((o) => o.value === s.id)?.textContent || `${base(s.root) || "session"} · ${s.id.slice(0, 6)}`; // as the page's own picker has it
+  const nameOf = (s) => (s.waits.size && !s.ended ? "! " : goesOn(s) ? "● " : "○ ") + sesName(s); // as in the page's own menu
 
   // ----- the rows: what is shown for each number, and the difference in words (B compared with A)
   const span = (s) => { s = Math.round(s); return s < 60 ? s + "s" : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m`; };
@@ -4437,7 +4444,7 @@ MODS.push({
     u.root.append(mk("div", "cmp-tools", swap, big), picks, mk("div", "cmp-fair", "Different tasks can't be ranked by these numbers. They only show what each session did."), u.note, table, slow); u.slowBox = slow; return u;
   }
   function options(sel, id, none) { // rewritten only when it would read differently, and never while it is open
-    const list = [...sessions.values()].sort((a, b) => b.last - a.last).map((s) => [s.id, nameOf(s)]); if (!id) list.unshift(["", none]);
+    const list = [...sessions.values()].filter((s) => s.id === id || inMenu(s, cur, goesOn(s))).sort((a, b) => b.last - a.last).map((s) => [s.id, nameOf(s)]); if (!id) list.unshift(["", none]);
     const sig = JSON.stringify([list, id]); if (sel.sig === sig || (document.activeElement === sel && sel.want === id && sel.n === list.length)) return;
     sel.sig = sig; sel.want = id; sel.n = list.length; sel.replaceChildren(...list.map(([v, t]) => { const o = mk("option", "", t); o.value = v; return o; })); sel.value = id || ""; sel.disabled = list.length < 2;
   }
@@ -4445,7 +4452,7 @@ MODS.push({
     if (!ui) return; const ids = [side(0), side(1)], got = ids.map((id) => (id == null ? {} : statsFor(id))), S = got.map((g) => g.s || null), wall = Date.now() / 1000;
     ids.forEach((id, i) => {
       options(ui.sel[i], id, sessions.size ? "no other session yet" : "no session yet"); const s = S[i], at = got[i].at;
-      put(ui.sub[i], (id ? id.slice(0, 6) + " · " : "") + (s ? STATE[s.state] + (/^(quiet|between|idle|ended)$/.test(s.state) ? ` · last event ${ago(Math.max(0, wall - s.last))} ago` : "") + (s.model ? " · " + s.model.replace(/^claude-/, "").replace(/-\d{8}$/, "") : "") : at != null ? `reading its events, ${Math.round(at * 100)}%` : "")); put(ui.part[i], partText(s));
+      put(ui.sub[i], (s ? STATE[s.state] + (/^(quiet|between|idle|ended)$/.test(s.state) ? ` · last event ${ago(Math.max(0, wall - s.last))} ago` : "") + (s.model ? " · " + s.model.replace(/^claude-/, "").replace(/-\d{8}$/, "") : "") : at != null ? `reading its events, ${Math.round(at * 100)}%` : "")); put(ui.part[i], partText(s));
     });
     put(ui.note, key && !live ? "Still loading events from the relay." : !ids[0] ? "No session has sent events yet." : !ids[1] ? "This page knows only one session. A second one shows up here once it has sent events." : ids[0] === ids[1] ? "The same session is chosen twice, so there is nothing to compare." : RP && ids.includes(cur) ? `Replay: ${"AB"[ids.indexOf(cur)]} is shown as it was at ${hhmm(clock())}.` : "");
     ui.note.hidden = !ui.note.textContent; ui.swap.disabled = !ids[1] || ids[0] === ids[1];
