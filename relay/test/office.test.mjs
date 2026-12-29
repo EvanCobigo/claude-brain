@@ -1,46 +1,87 @@
-// The office (the OFFICE block of viewer.html): who has a desk, what they are seen doing, and that everyone can be reached.
+// The office (the OFFICE block of viewer.html): one office for each session of the last ten hours, the rooms people go to, the parcels and the lift, and walking through it.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./harness.mjs";
 import { genSession } from "./gen.mjs";
 
-const names = "({ OFFICE, OFF, sessions, officeList, officeSeats, officePlan, alongWay, wayLong, officeState, officeSay, officeTap, officeGo, officeCard, handOf, POSE, drawOffice })", D = load(), g = D.get(names), T0 = Date.now() / 1000 - 30, H = 3600;
+const names = "({ OFFICE, OROOM, OFF, SIGNS, sessions, officeList, officeSlots, slotAt, officePlan, officeWalls, officeHits, officeWalkStep, officeWorld, officeStep, officeUp, officeDesks, whereIs, wayTo, wayLong, spotOf, roomOfCall, officeState, officeSay, officeTap, officeGo, officeWalk, officeCard, officeKey, furnish, shaper, litAt, lens, officeCam, drawOffice, SOUND, camera, setLook })", D = load(), g = D.get(names), T0 = Date.now() / 1000 - 30, H = 3600;
 const sess = (V, id, evs, root = "/w/shop") => { const s = V.api.newSession(id); s.root = root; s.events = evs.map(({ ts, event }) => ({ ts, event: { cwd: root, ...event, session_id: id } })); s.state = V.api.build(s); s.last = s.state.last; return s; };
 let n = 0; const ev = (hook_event_name, ts, more = {}) => ({ ts, event: { hook_event_name, ...more } }), ask = (prompt, ts) => ev("UserPromptSubmit", ts, { prompt }), pre = (tool_name, tool_input, ts, more = {}) => ev("PreToolUse", ts, { tool_name, tool_input, tool_use_id: "t" + ++n, ...more });
+const start = [ev("SessionStart", T0), ask("fix the cart", T0 + 1)];
 
-test("office: a desk for whoever runs, waits or was active in the last day, and for the newest four at least", () => {
-  const now = 1e6 * H, s = (id, ago, more = {}) => ({ id, last: now - ago, ended: now - ago, ...more }), ids = (l) => g.officeList(l, now).map((x) => x.id).join();
-  assert.equal(ids([]), ""); assert.equal(ids([1, 2, 3, 4, 5, 6].map((i) => s("o" + i, i * 100 * H))), "o1,o2,o3,o4", "old ones only: the newest four"); assert.equal(ids([1, 2, 3, 4, 5, 6].map((i) => s("d" + i, i * H))), "d1,d2,d3,d4,d5,d6", "all of the last day");
-  assert.equal(g.officeList(Array.from({ length: 60 }, (_, i) => s("m" + i, i * 60)), now).length, 60, "no cap");
+test("office: whoever runs, waits or had an event in the last ten hours has an office, nobody else", () => {
+  const now = Date.now() / 1000, s = (id, ago, more = {}) => ({ id, last: now - ago, ended: now - ago, ...more }), ids = (l) => g.officeList(l, now).map((x) => x.id).join();
+  assert.equal(g.OFFICE.hours, 10); assert.equal(ids([]), ""); assert.equal(ids([s("a", 9.9 * H), s("b", 10.1 * H), s("c", 60)]), "c,a"); assert.equal(ids([s("run", 100, { ended: null }), s("old", 11 * H)]), "run", "an old one is left out also when it is the only other");
+  assert.equal(ids([s("ask", 11 * H, { ended: null, note: { wait: now - 11 * H } })]), "ask", "one that waits for you stays"); assert.equal(g.officeList(Array.from({ length: 60 }, (_, i) => s("m" + i, i * 60)), now).length, 60, "no cap");
 });
-test("office: a desk is kept while its session is there, a new one takes a free desk, and no two share one", () => {
-  const seats = new Map(), L = (...ids) => ids.map((id) => ({ id, last: 1, ended: 1 })), of = () => [...seats].map(([k, v]) => k + v).sort().join();
-  g.officeSeats(seats, L("a", "b", "c")); assert.equal(of(), "a0,b1,c2"); g.officeSeats(seats, L("c", "a")); assert.equal(of(), "a0,c2"); g.officeSeats(seats, L("z", "c", "a", "y")); assert.equal(of(), "a0,c2,y3,z1"); assert.equal(new Set(seats.values()).size, 4);
+test("office: sessions of one repository stand together, the older first, and an office keeps its place", () => {
+  const s = (id, root, first) => ({ id, root, last: 1e6, note: { first } }), list = [s("a2", "/w/a", 20), s("b1", "/w/b", 5), s("a1", "/w/a", 10), s("b2", "/w/b", 9), s("a3", "/w/a", 30)], M = g.officeSlots(new Map(), list), of = (l) => l.map((x) => M.get(x)), dist = (x, y) => Math.abs(g.slotAt(M.get(x)).col - g.slotAt(M.get(y)).col);
+  assert.equal(new Set(M.values()).size, 5); assert.ok(of(["a1", "a2", "a3"]).every((k, i, l) => !i || k > l[i - 1]), "the older before the newer"); assert.ok(dist("a1", "a2") <= 1 && dist("a2", "a3") <= 1 && dist("b1", "b2") <= 2, String([...M]));
+  const was = new Map(M); g.officeSlots(M, list.filter((x) => x.id !== "a1").concat(s("c1", "/w/c", 40), s("b3", "/w/b", 50))); for (const [k, v] of was) if (k !== "a1") assert.equal(M.get(k), v, "nobody moves"); assert.equal(new Set(M.values()).size, 6); assert.ok(!M.has("a1"));
 });
-test("office: islands do not touch, desks lie inside the room, and every way leads from the lift through the door to the chair", () => {
-  for (const tall of [false, true]) for (let k = 1; k <= 90; k++) {
-    const P = g.officePlan(k, tall); assert.ok(P.n * 4 >= k && P.cols * P.rows >= P.n && P.cols * (P.rows - 1) < P.n, "no empty row");
-    for (let i = 0; i < k; i++) { const s = P.seat(i); assert.ok(Math.abs(s.x) + .8 < P.X && Math.abs(s.z) + 1.7 < P.Z, `desk ${i} of ${k}`); const w = P.way(i), end = g.alongWay(w, 1e9), start = g.alongWay(w, 0); assert.ok(end.over && !start.over); assert.ok(Math.hypot(end.x - s.x, end.z - s.z) < 1.4); assert.ok(start.x > P.X, "comes from outside");
-      for (let j = 1; j < w.length; j++) if ((w[j - 1][0] - P.X) * (w[j][0] - P.X) < 0) assert.ok(Math.abs(w[j][1] - P.dz) < .01, "through the door"); assert.ok(g.wayLong(w) / g.OFFICE.walk < 60, "a walk, not a journey"); }
-    const isles = Array.from({ length: P.n }, (_, i) => P.isle(i)); isles.forEach((a, i) => isles.slice(i + 1).forEach((b) => assert.ok(Math.abs(a[0] - b[0]) > 5 || Math.abs(a[1] - b[1]) > 5)));
-  }
+const crowd = [[1, 0], [2, 3], [7, 5], [23, 9], [38, 1], [5, 31]], planOf = (n, subs) => g.officePlan(Array.from({ length: n }, (_, i) => ({ id: "s" + i, k: i, desks: i % 2 ? 2 : Math.max(2, subs) })));
+test("office: offices do not overlap, a room lies in its office, and rooms have a light of their own", () => {
+  for (const [n, subs] of crowd) { const P = planOf(n, subs), over = (a, b) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > .01 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > .01; P.suites.forEach((a, i) => { P.suites.slice(i + 1).forEach((b) => assert.ok(!over(a.box, b.box), `${a.id} over ${b.id}`)); assert.ok(!over(a.box, P.you.box), "the block of the room upstairs is free"); assert.ok(!over(a.box, [P.x0, -g.OFFICE.hall, P.x1, g.OFFICE.hall]), "the hall is free");
+    assert.equal(a.rooms.filter((r) => r.id === "desk").length, a.desks); assert.ok(a.desks >= (i % 2 ? 2 : subs)); for (const id of ["library", "printroom", "testlab", "archive", "phones", "breakroom", "boss"]) assert.equal(a.rooms.filter((r) => r.id === id).length, 1, id);
+    a.rooms.forEach((r, j) => { assert.ok(r.box[0] >= a.box[0] - .01 && r.box[2] <= a.box[2] + .01 && r.box[1] >= a.box[1] - .01 && r.box[3] <= a.box[3] + .01, r.key); a.rooms.slice(j + 1).forEach((q) => assert.ok(!over(r.box, q.box), r.key + " " + q.key)); }); assert.ok(new Set(a.rooms.map((r) => r.light)).size > Math.min(40, a.rooms.length - 1)); }); }
 });
-test("office: what somebody is seen doing comes from the events", () => {
-  const at = (evs, t, more = {}) => g.officeState(Object.assign(sess(D, "a", evs), more), t), start = [ev("SessionStart", T0), ask("fix the cart", T0 + 1)];
-  let d = at([...start, pre("Edit", { file_path: "/w/shop/a.js", old_string: "a", new_string: "b" }, T0 + 2)], T0 + 5); assert.equal(d.mode + d.hand, "worktype"); assert.equal(d.goal, "fix the cart"); assert.equal(d.from, T0);
-  assert.equal(at([...start, pre("Read", { file_path: "/w/shop/a.js" }, T0 + 2)], T0 + 5).hand, "read"); assert.equal(at([...start, pre("WebFetch", { url: "https://example.org/x" }, T0 + 2)], T0 + 5).hand, "phone");
+test("office: every way leads through doors, never through a wall, from any room to any other, to the lift and out", () => {
+  const cross = (P, way) => { const walls = P.walls.filter((w) => w.y < 1 && w.lo < 1); for (let i = 1; i < way.length; i++) { const [a, b] = [way[i - 1], way[i]], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .04); for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n, w = walls.find(({ b }) => x > b[0] && x < b[2] && z > b[1] && z < b[3]); if (w) return `${i}: ${x.toFixed(2)},${z.toFixed(2)} in ${w.b.map((q) => q.toFixed(2))}`; } } return null; };
+  for (const [n, subs] of [[1, 0], [4, 5], [9, 3]]) { const P = planOf(n, subs); P.walls = g.officeWalls(P); const A = P.suites[0], B = P.suites[n - 1]; for (const S of new Set([A, B])) for (const r of S.rooms) { const spots = g.OROOM[r.id].spots.length + 3; for (let i = 0; i < spots; i++) { const from = { r, i };
+    for (const [what, to] of [["boss", { r: A.boss, i: 0 }], ["own", { r: S.boss, i: 0 }], ["library", { r: B.rooms[0], i: 1 }], ["lift", { lift: i }], ["out", { out: 1 }]]) { if (to.r === r) continue; const way = g.wayTo(P, from, to), bad = cross(P, way); assert.equal(bad, null, `${r.key} ${i} -> ${what}`); assert.ok(way.every((p) => p.every(Number.isFinite))); const e = way.at(-1); if (to.r) { const s = g.spotOf(to.r, to.i), q = to.r.f.at(s.a, s.b); assert.ok(Math.hypot(e[0] - q[0], e[1] - q[1]) < .01); } } } } }
+});
+test("office: each kind of work has its room", () => {
+  const room = (tool, input) => { const s = sess(D, "r", [...start, pre(tool, input, T0 + 2)]), c = s.state.calls.at(-1); return g.roomOfCall(c).join(); }, f = { file_path: "/w/shop/a.js" };
+  assert.equal(room("Read", f), "library,reach"); assert.equal(room("Edit", { ...f, old_string: "a", new_string: "b" }), "desk,type"); assert.equal(room("Write", { ...f, content: "a" }), "desk,type"); assert.equal(room("Grep", { pattern: "x" }), "printroom,copy"); assert.equal(room("Glob", { pattern: "*.js" }), "printroom,copy"); assert.equal(room("Bash", { command: "rg total src" }), "printroom,copy"); assert.equal(room("Bash", { command: "cat a.js" }), "library,reach");
+  assert.equal(room("Bash", { command: "cargo build" }), "desk,type"); assert.equal(room("Bash", { command: "npm test" }), "testlab,check"); assert.equal(room("Bash", { command: "git commit -m x" }), "archive,file"); assert.equal(room("WebFetch", { url: "https://example.org" }), "phones,phone"); assert.equal(room("mcp__linear__list", {}), "phones,phone");
+});
+test("office: what a session is up to comes from its events", () => {
+  const at = (evs, t, more = {}) => g.officeState(Object.assign(sess(D, "a", evs), more), t); let d = at([...start, pre("Edit", { file_path: "/w/shop/a.js", old_string: "a", new_string: "b" }, T0 + 2)], T0 + 5); assert.equal(d.mode, "work"); assert.equal(d.goal, "fix the cart"); assert.equal(d.start, T0); assert.equal(d.given, T0 + 1); assert.equal(d.info.files, 1); assert.equal(d.sent, 0);
   d = at([...start, pre("Bash", { command: "git push" }, T0 + 2), ev("PermissionRequest", T0 + 3, { tool_name: "Bash", tool_input: { command: "git push" } })], T0 + 5); assert.equal(d.mode, "wait"); assert.match(g.officeSay(d), /waiting on you/);
-  assert.equal(at([...start, ev("Stop", T0 + 4)], T0 + 9).mode, "rest"); d = at([...start, ev("SessionEnd", T0 + 4)], T0 + 9, { ended: T0 + 4 }); assert.equal(d.mode, "gone"); assert.equal(d.to, T0 + 4);
-  for (const m of ["type", "read", "phone", "think", "rest", "wait"]) assert.equal(g.POSE[m].length, g.POSE.stand.length);
+  d = at([...start, ev("Stop", T0 + 4)], T0 + 9); assert.equal(d.mode, "rest"); assert.equal(d.answered, T0 + 4); assert.equal(d.sent, 1); d = at([...start, ev("SessionEnd", T0 + 4)], T0 + 9, { ended: T0 + 4 }); assert.equal(d.mode, "gone");
 });
-test("office: every subagent stands at its desk", () => {
-  const evs = [ev("SessionStart", T0), ask("review", T0 + 1)]; for (let i = 0; i < 23; i++) evs.push(ev("SubagentStart", T0 + 2 + i * .1, { agent_id: "g" + i, agent_type: "Explore" }), pre("Read", { file_path: `/w/shop/${i}.js` }, T0 + 5 + i * .1, { agent_id: "g" + i, agent_type: "Explore" }));
-  const d = g.officeState(sess(D, "a", evs), T0 + 12); assert.equal(d.subs.length, 23); assert.equal(new Set(d.subs.map((a) => a.n)).size, 23);
+// one session played from T0 on, a step of 1/20 s: see(world, plan, t) after every step
+function play(evs, secs, see, { from = 0, step = .05, me = null } = {}) {
+  const W = g.officeWorld(), desks = new Map(); let P = null, sig = ""; for (let i = 0; i * step < secs; i++) { const t = T0 + from + i * step, s = sess(D, "a", evs.filter((e) => e.ts <= t)); if (!s.state.calls && !s.events.length) continue; const d = g.officeState(s, t); g.officeDesks(desks, d.subs); const n = Math.max(2, ...[...desks.values()].map((k) => k + 1)); if (sig !== "" + n) { sig = "" + n; P = g.officePlan([{ id: "a", k: 0, desks: n }]); P.walls = g.officeWalls(P); } g.officeStep(W, P, [{ d, desks }], t, 100 + i * step, step, false, me); see(W, P, t, d); } return W;
+}
+const sub = (id, ts, more = {}) => ev("SubagentStart", ts, { agent_id: id, agent_type: "Explore", ...more });
+test("office: a subagent walks to the library for a file, then to its own desk, carries its parcel to the lift and rests in the break room", () => {
+  const evs = [...start, sub("g1", T0 + 2), pre("Read", { file_path: "/w/shop/a.js" }, T0 + 5, { agent_id: "g1", tool_use_id: "read" }), ev("PostToolUse", T0 + 5.4, { tool_name: "Read", tool_input: { file_path: "/w/shop/a.js" }, tool_response: {}, agent_id: "g1", tool_use_id: "read" }), ev("SubagentStop", T0 + 30, { agent_id: "g1" })], seen = [], carried = new Set(); let up = 0, drop = 0, last = null, dings = 0;
+  play(evs, 80, (W, P, t, d) => { const p = W.men.get("a|g1"); for (const q of W.sounds) if (q[0] === "ding") dings++; drop = Math.max(drop, W.drops.size); if (!p) return; if (last) assert.ok(Math.hypot(p.x - last[0], p.z - last[1]) < .3, "nobody jumps"); last = [p.x, p.z]; const bad = P.walls.find((w) => w.y < 1 && w.lo < 1 && p.x > w.b[0] && p.x < w.b[2] && p.z > w.b[1] && p.z < w.b[3]); assert.ok(!bad, "not through a wall"); if (p.carry) carried.add(p.carry); const w = p.there && p.at?.r ? p.at.r.id : p.there && p.at?.lift != null ? "lift" : null; if (w && seen.at(-1) !== w) seen.push(w); up = Math.max(up, g.officeUp(W, d)); }, { step: .1 });
+  const way = seen.join(" "); assert.match(way, /library.*desk.*lift.*breakroom/, way); for (const k of ["book", "parcel", "cup"]) assert.ok(carried.has(k), k); assert.ok(drop >= 1, "what it was given fell onto its desk"); assert.equal(up, 1, "the parcel arrived upstairs"); assert.ok(dings >= 2, "the lift says ding when it leaves and when it is there");
+});
+test("office: the boss brings the answer to the lift, and a prompt falls onto the desk", () => {
+  let given = 0, stage = new Set(), up = 0; play([...start, ev("Stop", T0 + 12)], 50, (W, P, t, d) => { for (const q of W.drops.values()) if (q.you) { given++; assert.equal(q.room, P.suites[0].boss.key); } const p = W.men.get("a|main"); if (p?.stage) stage.add(p.stage); up = g.officeUp(W, d); }, { step: .1 }); assert.ok(given > 0); assert.ok(stage.has("bring") && stage.has("put")); assert.equal(up, 1);
+});
+test("office: opened in the middle of things, everybody is where they belong at once", () => {
+  const evs = [...start]; for (let i = 0; i < 23; i++) evs.push(sub("g" + i, T0 + 2 + i * .1), pre("Read", { file_path: `/w/shop/${i}.js` }, T0 + 5 + i * .1, { agent_id: "g" + i })); let first = true;
+  play(evs, .3, (W, P, t, d) => { if (!first) return; first = false; assert.equal(d.subs.length, 23); assert.equal(W.men.size, 24); assert.equal(W.sounds.length, 0); const at = [...W.men.values()].filter((p) => !p.boss).map((p) => p.x.toFixed(2) + "," + p.z.toFixed(2)); assert.equal(new Set(at).size, 23, "no two stand in one place"); }, { from: 12 });
+});
+test("office: when an office gets more rooms, everybody moves with theirs", () => {
+  const evs = [...start]; for (let i = 0; i < 7; i++) evs.push(sub("g" + i, T0 + 3 + i)); let grew = new Set(), checked = 0;
+  play(evs, 25, (W, P) => { grew.add(P.suites[0].rows); for (const p of W.men.values()) if (p.there && p.at?.r) { checked++; assert.equal(g.whereIs(P, p.x, p.z).room?.key, p.at.r.key, p.key); } }, { step: .1 }); assert.ok(grew.size > 2 && checked > 100);
+});
+test("office: on foot nobody gets through a wall or into the furniture, and every room can be entered", () => {
+  const P = planOf(3, 4); P.walls = g.officeWalls(P); g.OFF.rooms.clear(); for (const r of [P.you, ...P.suites.flatMap((s) => s.rooms)]) { const blocks = []; g.furnish(g.shaper(), r.id, r.f, { files: 30, edited: 4, searches: 5, tests: [{ ok: true }], commits: 3, calls: 2, busy: 0, at: 0, seed: 3, live: true, n: 12 }, { block: (a, b, c, d) => { const p = r.f.at(a, b), s = r.f.at(c, d); blocks.push([Math.min(p[0], s[0]), Math.min(p[1], s[1]), Math.max(p[0], s[0]), Math.max(p[1], s[1])]); }, sign: () => [0, 0, 1, 1] }); g.OFF.rooms.set(r.key, { blocks }); }
+  const walk = (x, z, tx, tz, up = false, secs = 40) => { const k = g.OFF.walk = { x, z, up, y: up ? g.OFFICE.up : 0, yaw: Math.atan2(tx - x, tz - z), pitch: 0, vx: 0, vz: 0, turn: 0, gone: 0, bob: 0 }; g.OFF.keys.clear(); g.OFF.keys.add("w"); for (let i = 0; i < secs * 30 && Math.hypot(k.x - tx, k.z - tz) > .25; i++) { k.yaw = Math.atan2(tx - k.x, tz - k.z); g.officeWalkStep(P, 1 / 30, 100 + i / 30); assert.ok(!g.officeHits(P, k.x, k.z, k.up, .1), "stands clear"); } g.OFF.keys.clear(); return Math.hypot(k.x - tx, k.z - tz) < .26; };
+  for (const S of P.suites) { const [hx, hz] = S.F.at(0, -1.2), [cx, cz] = S.F.at(0, 1); assert.ok(walk(hx, hz, cx, cz), "into the office"); for (const r of S.rooms) { const [, v] = S.F.back(r.f.x, r.f.z), [dx, dz] = S.F.at(0, r.id === "boss" ? v - .6 : v), [ix, iz] = r.f.at(0, .55); assert.ok(walk(dx, dz, ix, iz, false, 4), "into " + r.key); assert.equal(g.whereIs(P, g.OFF.walk.x, g.OFF.walk.z).room?.key, r.key); } }
+  assert.ok(!walk(-3, 0, -3, -9, false, 4), "not through the wall of the hall"); assert.ok(!walk(-3, 0, -200, 0, false, 40), "nor out at its end"); assert.equal(g.whereIs(P, 0, -g.OFFICE.hall - 1).lift, true); g.OFF.walk = null; g.OFF.rooms.clear();
+});
+test("office: the lift opens for who walks up to it, takes them upstairs and lets them out in the room of the user", () => {
+  const me = { x: 0, z: -1.2, up: false }, W = g.officeWorld(), P = planOf(1, 0); let t = 0; const run = (s, done) => { for (let i = 0; i < s * 20 && !done(); i++) { t += .05; g.officeStep(W, P, [], T0 + t, 100 + t, .05, false, me); } return done(); };
+  assert.ok(run(3, () => W.lift.d0 > .95), "the doors open"); me.z = -g.OFFICE.hall - 1; assert.ok(run(12, () => { me.up = W.lift.y > .5; return W.lift.phase === "top" && W.lift.d1 > .9; }), "up, and the doors open there"); me.z = P.you.box[3] - 3; me.up = true; assert.ok(run(8, () => W.lift.d1 === 0), "and close again");
+});
+test("turning by drag is inverse: what is near goes against the hand, in the prism, the brain, the 3D web and the office", () => {
+  const src = D.get("start").toString(); assert.match(src, /dragA = drag\.a - dx \* \.008; dragT = drag\.t - dy \* \.008/);
+  for (const mode of ["prism", "brain", "deep"]) { const near = D.get(`(() => { const N = camera("${mode}", .3, 0, 1000, 800).N; const at = (a, t) => { dragT = t; const q = camera("${mode}", .3, a, 1000, 800).turn(N); dragT = 0; return q; }; return [at(0, 0), at(-.2, 0), at(0, -.2)]; })()`); assert.ok(near[1][0] < near[0][0] - .05, mode + ": a drag to the right moves what is near to the left"); assert.ok(near[2][1] < near[0][1] - .05, mode + ": a drag down moves it up"); }
+  const cam = (a) => { D.get(`(dragA = ${a}, 0)`); const c = g.officeCam(planOf(1, 0), 1000, 700, { w: 950, h: 680 }, null, null); D.get("(dragA = 0)"); return c; }, a = cam(0), b = cam(-.2), v = g.lens(a), front = [a.x + 5 * Math.sin(a.yaw), 0, a.z + 5 * Math.cos(a.yaw)], shift = g.lens({ ...b, K: a.K, ox: a.ox }).to(front)[0] - v.to(front)[0]; assert.ok(shift < -1, `a drag to the right moves what is near to the left: ${shift}`);
 });
 for (const phone of [false, true]) test(`office: every session is there and can be tapped${phone ? " on a phone" : ""}, also in a crowd, and no prompt or answer stands there beyond its goal line`, () => {
-  const V = load({ phone }), h = V.get(names), [W, Hh] = phone ? [390, 560] : [1080, 800], now = Date.now() / 1000, said = [], fill = V.ctx.CanvasRenderingContext2D?.prototype;
-  for (const many of [1, 6, 40]) {
-    h.sessions.clear(); h.OFF.seats.clear(); h.OFF.cam = null; const secret = "the reply says pineapple"; for (let i = 0; i < many; i++) { const e = genSession(i + 1, 60, { files: 10, t0: now - 500 }); const s = sess(V, "s" + i, [ask("tidy page " + i + " and more".repeat(20) + " pineapple", now - 501), ...e, ev("AssistantText", now - 2, { text: secret })]); s.last = now - i; h.sessions.set(s.id, s); }
-    h.officeGo(null); for (let i = 0; i < 3; i++) h.drawOffice(W, Hh, .05); assert.equal(h.OFF.desks.length, many); const got = new Set(); for (const [x, y, id] of h.OFF.hits) { assert.ok(Number.isFinite(x) && Number.isFinite(y)); if (x >= 0 && x <= W && y >= 0 && y <= Hh) { const hit = h.officeTap(x, y); if (hit) got.add(hit); } } for (const { d } of h.OFF.desks) assert.ok(got.has(d.id), `${d.id} of ${many}`);
-    for (const { d } of h.OFF.desks) { h.officeGo(d.id); const html = h.officeCard(now); assert.ok(!/pineapple/.test(html)); assert.ok(html.includes("see its web")); } for (const { d } of h.OFF.desks) assert.ok(d.goal.length <= 140 && !/pineapple/.test(d.goal + d.text)); }
+  const V = load({ phone }), h = V.get(names), [W, Hh] = phone ? [390, 560] : [1080, 800], now = Date.now() / 1000;
+  for (const many of [1, 6, 38]) {
+    h.sessions.clear(); h.OFF.slots.clear(); h.OFF.cam = null; const secret = "the reply says pineapple"; for (let i = 0; i < many; i++) { const e = genSession(i + 1, 40, { files: 10, t0: now - 500 }), s = sess(V, "s" + i, [ask("tidy page " + i + " and make it quick", now - 501), ...e, ev("Stop", now - 1, { last_assistant_message: secret })], "/w/r" + i % 5); s.last = now - i; h.sessions.set(s.id, s); }
+    h.officeGo(null); for (let i = 0; i < 3; i++) h.drawOffice(W, Hh, .05); assert.equal(h.OFF.offices.length, many); const got = new Set(); for (const [x, y] of h.OFF.hits) { assert.ok(Number.isFinite(x) && Number.isFinite(y)); } for (let y = 4; y < Hh; y += 7) for (let x = 4; x < W; x += 7) { const q = h.officeTap(x, y); if (q) got.add(q.id); } assert.equal(got.size, many, "every office can be tapped");
+    for (const [i, { d }] of h.OFF.offices.entries()) { h.officeGo(d.id); if (i < 8) h.drawOffice(W, Hh, .05); const html = h.officeCard(now); assert.ok(!/pineapple/.test(html)); assert.ok(html.includes("see its web")); assert.ok(d.goal.length <= 140 && !/pineapple/.test(d.goal + d.text)); } assert.ok(![...h.SIGNS.at.keys()].some((k) => /pineapple/.test(k)));
+  }
 });
+test("office: silent, and in no trouble, where there is no sound", () => { g.SOUND.wake(); g.SOUND.ear(0, 1, 0, 0, 1); for (const k of ["key", "space", "page", "print", "ding", "thud", "doors", "drawer", "pour", "step", "knob", "ring", "pick"]) g.SOUND[k](0, 0, 0, 1); g.SOUND.hum(.3); g.SOUND.rest(); });

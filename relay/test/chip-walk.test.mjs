@@ -6,14 +6,17 @@ import fs from "node:fs";
 
 const errors = [];
 function load(calm = false) {
-  const src = fs.readFileSync(new URL("../src/chip.html", import.meta.url), "utf8").match(/<script>([\s\S]*)<\/script>/)[1], store = new Map();
+  const src = fs.readFileSync(new URL("../src/chip.html", import.meta.url), "utf8").match(/<script>([\s\S]*)<\/script>/)[1], store = new Map(), hand = {}, keys = [];
   const stub = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === "offsetHeight" ? 40 : stub()), apply: () => stub(), set: () => true });
+  const canvas = () => new Proxy(function () {}, { get: (t, k) => (k === "addEventListener" ? (type, f) => (hand[type] ??= f) : stub()[k]), set: () => true }); // the board's canvas is the first that listens
   const con = { ...console, error: (...a) => errors.push(a.map((x) => x?.stack || String(x)).join(" ")) }, clock = { t: 1e6 }, D = class extends Date { static now() { return clock.t * 1000; } };
-  const ctx = vm.createContext({ document: { getElementById: stub, createElement: stub, body: stub(), documentElement: stub(), activeElement: null }, location: { hash: "", search: "", pathname: "/chip" }, localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) }, history: { replaceState() {} }, matchMedia: () => ({ matches: calm }),
-    innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1, addEventListener() {}, setTimeout() {}, setInterval() {}, requestAnimationFrame() {}, performance: { now: () => 0 }, URLSearchParams, URL, Date: D, Math, console: con, fetch: async () => ({}) });
+  const ctx = vm.createContext({ document: { getElementById: stub, createElement: (tag) => (tag === "canvas" ? canvas() : stub()), body: stub(), documentElement: stub(), activeElement: null }, location: { hash: "", search: "", pathname: "/chip" }, localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) }, history: { replaceState() {} }, matchMedia: () => ({ matches: calm }),
+    innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1, addEventListener(type, f) { if (type === "keydown") keys.push(f); }, setTimeout() {}, setInterval() {}, requestAnimationFrame() {}, performance: { now: () => 0 }, URLSearchParams, URL, Date: D, Math, console: con, fetch: async () => ({}) });
   const api = vm.runInContext(src + "\n;({ ROOMS, DEPOT, MODS, tubeWay, setDetail, tune, ghLink, addRow, show, frame, goInside, openRoom, proj, balls, trucks, get aim() { return aim; }, get detail() { return detail; }, get lvl() { return lvl; }, get inside() { return inside; }, get room() { return room; }, get GUEST() { return GUEST; }, get M() { return M; } })", ctx);
   let ms = 0, n = 0; const run = (k) => { for (let i = 0; i < k; i++) { ms += 40; clock.t += .04; api.frame(ms); } }, ev = (o) => api.addRow({ seq: ++n, ts: clock.t, event: { session_id: "s", cwd: "/r", ...o } }, true);
-  return { api, run, ev, clock, store, mod: (id) => api.MODS.find((m) => m.id === id) };
+  const drag = (dx, dy) => { const at = (k, n) => hand[k]({ pointerId: 1, button: 0, clientX: 600 + dx * n, clientY: 400 + dy * n, preventDefault() {} }); at("pointerdown", 0); at("pointermove", .2); at("pointermove", 1); at("pointerup", 1); };
+  const key = (k) => { for (const f of keys) f({ key: k, target: null, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} }); };
+  return { api, run, ev, drag, key, clock, store, mod: (id) => api.MODS.find((m) => m.id === id) };
 }
 
 test("the tubes join every room and every agent, along the ring and never across Claude's chip", () => {
@@ -48,4 +51,24 @@ for (const calm of [false, true]) test("walk mode: through a door, by tube, into
   for (const id of ["search", "you", "hall", "coins", "agent:ag", "files"]) { W.ride(id); if (!calm) assert.equal(W.at, "ride"); run(calm ? 5 : 130); assert.equal(W.at, id); run(60); assert.ok(W.free(W.me.a, W.me.b), id); W.act(); run(5); }
   W.goIn("hall"); run(30); W.keys.add("w"); W.goOut(); W.keys.clear(); assert.equal(W.at, ""); run(60); assert.equal(C.inside, 0); assert.ok(W.free(W.me.a, W.me.b)); W.act(); run(30); assert.equal(W.at, "hall");
   C.openRoom("web"); run(5); assert.equal(W.at, "web", "you come along when a room is opened another way"); W.stop(); assert.equal(C.GUEST, null); run(20); assert.deepEqual(errors, []);
+});
+test("a drag turns the other way round: on the board, in the hall and in a room the near side goes against the hand, and the arrow keys agree", () => {
+  const { api: C, ev, run, drag, key } = load(); C.show("s"); ev({ hook_event_name: "UserPromptSubmit", prompt: "hi" }); run(5);
+  const moves = (act) => { Object.assign(C.aim, { yaw: 0, tilt: 0 }); run(150); const o = C.room ? [C.room.u, C.room.v].map((x) => (typeof x === "function" ? x()[0] : x)) : [0, 0], d = .1 / C.aim.zoom, q = [o[0] + d, o[1] + d], a = C.proj(...q); act(); run(150); const b = C.proj(...q); return [b[0] - a[0], b[1] - a[1]]; };
+  for (const [name, go] of [["board", () => C.goInside(false)], ["hall", () => C.goInside(true)], ["room", () => C.openRoom("shell")]]) {
+    go(); run(150);
+    for (const [how, right, left, down, up] of [["drag", () => drag(120, 0), () => drag(-120, 0), () => drag(0, 60), () => drag(0, -60)], ["key", () => key("ArrowRight"), () => key("ArrowLeft"), () => key("ArrowDown"), () => key("ArrowUp")]]) {
+      assert.ok(moves(right)[0] < -1, `${name}, ${how} right: the near side goes left`); assert.ok(moves(left)[0] > 1, `${name}, ${how} left: the near side goes right`);
+      assert.ok(moves(down)[1] < -1, `${name}, ${how} down: the near side goes up`); assert.ok(moves(up)[1] > 1, `${name}, ${how} up: the near side goes down`);
+    }
+  }
+  assert.deepEqual(errors, []);
+});
+test("on foot a drag to the right looks right, and a drag down looks down", () => {
+  const { api: C, ev, run, drag, mod } = load(), W = mod("walk")._; C.show("s"); ev({ hook_event_name: "UserPromptSubmit", prompt: "hi" }); run(5); W.start(); run(60);
+  for (const at of ["", "hall"]) {
+    if (at) { W.goIn(at); run(60); } const look = () => [C.GUEST.yaw, C.GUEST.pitch]; let a = look(); const right = [-Math.sin(a[0]), Math.cos(a[0])]; drag(120, 0); let b = look(); // to the right of where you looked: the eye's own right (`eyeCam`)
+    assert.ok(Math.cos(b[0]) * right[0] + Math.sin(b[0]) * right[1] > .05, "right"); assert.equal(b[1], a[1]); a = b; drag(0, 60); b = look(); assert.ok(b[1] < a[1] - .02, "down"); assert.equal(b[0], a[0]);
+  }
+  W.stop(); assert.deepEqual(errors, []);
 });
