@@ -69,7 +69,7 @@ Press **office** (link: `/#v=office`). It is a low-poly office with grey partiti
 | Archive | git: a drawer is pulled out, the folder put in or taken out | a folder for each commit, in one of 36 drawers |
 | Phones | web and connectors | a plug for each call |
 | Own desk | edits, commands, thinking | typing, a hand at the chin, hands in the lap |
-| Break room | a subagent that is done rests there for a minute and a half, then goes home | |
+| Break room | a subagent that is done rests there for a minute and a half, then goes home; never before its work is finished | |
 
 - **Errands.** Claude hands most of its calls on. For every one, also a background command, somebody comes in, goes to the room for it, stays until it is over and lays a sheet on Claude's desk. There are at most five of them in an office; further calls wait for one who is free. Subagents and the accountant don't count.
 - **The accountant** fetches the files Claude reads: the very book from its place in the library, a look into it, then on to Claude's desk. What Claude is done with is carried back to its place.
@@ -91,7 +91,7 @@ Press **office** (link: `/#v=office`). It is a low-poly office with grey partiti
 An old cash register stands beside the desk in each of Claude's cubicles. Its window and the page in it show what the session had cost when the page was printed; the popup has the cost right now. When the cost has gone up by a cent or more, it rings softly, tears off the old page, which flies away, and prints a new one with the new total and what was added.
 
 - **It is an estimate**, and the register, its page and its popup say so: the tokens of every model call the session reports, times the list price of the model (input, output, cache read, cache write). It is the same number as in the top bar.
-- **One page at a time**, at most one a minute in the whole office, over all sessions together. What a session spends in between comes together on its next page, and the session that has waited longest is next.
+- **One page at a time**, at most one a minute in the whole office, over all sessions together. What is spent in between is added to the next ring: then every register that has something to print does so, and only one is heard.
 - What was spent before you opened the office is simply there; nothing rings for it. With reduced motion the page just changes.
 
 #### Things to use

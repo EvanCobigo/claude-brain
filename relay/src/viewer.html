@@ -5033,16 +5033,16 @@ function officeLift(M, P, W, h) {
 // what flies from the cabin onto the shelves upstairs
 function officeFlights(M, P, W, now, total) { M.lit = YOU_LIT; const n = Math.max(1, total + W.flights.length), z0 = OFFICE.wall + .03; W.flights.forEach((q, i) => { const e = (now - q.t0) / 1.4, at = (y, dz) => P.up.f([q.from ? -q.from[0] : 0, y, z0 - (q.from ? q.from[1] : -.6) + dz]); if (e < 0) { if (q.from) officeBox(M, ...at(OFFICE.up + .002, 0), 0, 1, O_KRAFT); return; } const k = Math.min(1, e), g = k * k * (3 - 2 * k), [a, b, c, s = 1] = OROOM.you.shelves(Math.min(1199, total + i), n), p = P.you.f([a, b, c]), f = at(OFFICE.up + .3, 0); officeBox(M, f[0] + (p[0] - f[0]) * g, f[1] + (p[1] - f[1]) * g + Math.sin(g * Math.PI) * .7, f[2] + (p[2] - f[2]) * g, P.you.f.th * g, 1 + (s - 1) * g, O_KRAFT); }); }
 // ---- the cash register ---- what it prints. M: id -> { cur, prev: the page in it and the one torn off { n, total, gain, at }, t0: when the last print began, log: every page since this one was opened }.
-// list: [{ id, usd, ready }]. A page is printed when the cost has gone up by a cent or more, one at a time in the whole office and never sooner than TILL_EVERY after the last one, whosever it was (M.rang): what comes meanwhile stands on the session's next page together, and who has waited longest (due) is next.
+// list: [{ id, usd, ready }]. A page is printed when the cost has gone up by a cent or more, and never sooner than TILL_EVERY after the last ring in the whole office (M.rang): what comes meanwhile stands on the next page together. Then every register that has something to print prints at once, and only the one that took in most is heard.
 // What was spent before anybody looked is simply there. Gives back what is to be heard: [id, sound]
 const TILL_EVERY = 60, TILL_SAYS = [[0, "till"], [.06, "tear"], [.3, "flap"], [.75, "reel"], [2.33, "shut"]];
 function tillStep(M, list, t, now, calm = false) {
-  const says = [], ids = new Set(list.map((x) => x.id)); let next = null; for (const id of M.keys()) if (!ids.has(id)) M.delete(id);
+  const says = [], ids = new Set(list.map((x) => x.id)); const due = []; for (const id of M.keys()) if (!ids.has(id)) M.delete(id);
   for (const { id, usd, ready } of list) {
-    let q = M.get(id); if (!q) M.set(id, q = { cur: null, prev: null, t0: -99, said: 9, held: true, log: [], uv: {} }); if (!ready || q.held || usd < q.cur.total - .004) { q.held = !ready; q.cur = { n: q.cur ? q.cur.n : 0, total: usd, gain: 0, at: t }; q.due = null; continue; }
-    if (usd - q.cur.total > .0099) { q.due ??= now; if (!next || q.due < next.q.due) next = { q, usd }; }
+    let q = M.get(id); if (!q) M.set(id, q = { cur: null, prev: null, t0: -99, said: 9, held: true, log: [], uv: {} }); if (!ready || q.held || usd < q.cur.total - .004) { q.held = !ready; q.cur = { n: q.cur ? q.cur.n : 0, total: usd, gain: 0, at: t }; continue; }
+    if (usd - q.cur.total > .0099) due.push({ q, usd });
   }
-  if (next && now - (M.rang ?? -99) >= TILL_EVERY) { const { q, usd } = next; q.prev = q.cur; q.cur = { n: q.cur.n + 1, total: usd, gain: usd - q.cur.total, at: t }; q.log.push(q.cur); q.t0 = M.rang = now; q.said = 0; q.due = null; }
+  if (due.length && now - (M.rang ?? -99) >= TILL_EVERY) { const most = Math.max(...due.map((x) => x.usd - x.q.cur.total)); M.rang = now; let rung = false; for (const { q, usd } of due) { const gain = usd - q.cur.total, rings = !rung && gain >= most; if (rings) rung = true; q.prev = q.cur; q.cur = { n: q.cur.n + 1, total: usd, gain, at: t }; q.log.push(q.cur); q.t0 = now; q.said = rings ? 0 : 9; } }
   for (const { id } of list) {
     const q = M.get(id); if (q.held) continue;
     while (q.said < TILL_SAYS.length && now - q.t0 >= TILL_SAYS[q.said][0]) { const w = TILL_SAYS[q.said++][1]; if (w === "till" || (!calm && (q.prev.total > 0 || w === "reel" || w === "shut"))) says.push([id, w]); }
