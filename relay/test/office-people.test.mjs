@@ -50,3 +50,6 @@ test("people: a page opened in the middle shows only what runs now, and a quiet 
 test("people: with a long busy session everybody stays close to the events", () => {
   const evs = [...start]; for (let i = 0; i < 120; i++) evs.push(...(i % 4 === 3 ? call("Edit", { ...file("e" + i % 7), old_string: "a", new_string: "b" }, T0 + 3 + i) : i % 4 ? call("Read", file("r" + i % 30), T0 + 3 + i) : call("Grep", { pattern: "p" + i }, T0 + 3 + i))); const o = watch(evs, 330, { step: .1 }), q = o.world.staff.get("a"); assert.equal(q.self.length + q.todo.length + q.reads.length + q.papers.length, 0, "all of it is done a while after the last event"); assert.equal(o.jumps, 0);
 });
+test("people: also with a job always waiting, Claude reads in between what lies on its desk", () => {
+  const evs = [...start]; for (let i = 0; i < 60; i++) evs.push(...call(i % 2 ? "Edit" : "Grep", i % 2 ? { ...file("e" + i % 5), old_string: "a", new_string: "b" } : { pattern: "p" + i }, T0 + 3 + i * 1.5)); let most = 0, busy = 0; const o = watch(evs, 90, { step: .1, see: (W, P, t) => { const q = W.staff.get("a"); most = Math.max(most, q.papers.length); if (t < T0 + 88 && /skim/.test(W.men.get("a|main").act)) busy++; } }); assert.ok(busy > 10, "it reads while the work goes on"); assert.ok(most < 20, `${most} sheets lay there at most`); assert.ok(o.binned >= 1, "and throws it away");
+});

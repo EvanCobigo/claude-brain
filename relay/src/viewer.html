@@ -3354,13 +3354,14 @@ function officeStaff(W, S, d, men, t, now, jump) {
   }
   // Claude: first what matters, then what lies on the desk, all of it at once
   const boss = men.find((p) => p.boss); if (boss && !boss.plan.length && !boss.stage && !boss.give) {
-    const j = q.self.shift(); if (j) { const at = { say: j.say, n: j.n };
+    const pile = q.papers.length + q.books.filter((x) => !x.used).length, home = boss.there && boss.at && boss.at.r === S.boss, due = pile > 0 && boss.jobs > 0 && (home || pile > 2);   // after every job it looks at what came in, however much there is still to do
+    const j = due ? null : q.self.shift(); if (j) { boss.jobs = 1; const at = { say: j.say, n: j.n };
       if (j.kind === "edit") { const ks = j.books.filter((k) => !j.fresh.includes(k) && !here(k) && !held(k)).slice(0, OFF_TRIP); boss.plan = [...ks.map((k) => ({ ...at, room: "library", i: 100 + k, act: "reach", to: "book", fresh: j.fresh, then: () => { boss.books = [...(boss.books || []), k]; } })), { ...at, room: "boss", at: [0], act: "type", has: null, fresh: j.fresh, until: () => over(j.ids), begin: () => { boss.books = []; for (const k of new Set([...ks, ...j.fresh])) if (!here(k)) q.books.push({ k, used: true, t: now }); for (const k of j.books) { const b = here(k); if (b) { b.used = true; b.t = now; } } } }]; }
       else if (j.kind === "commit") boss.plan = [{ ...at, room: "boss", at: [0], act: "take", to: "folder" }, { ...at, room: "archive", i: 100 + drawerOf(Math.max(0, j.drawer)), folder: Math.max(0, j.drawer), unfiled: true, act: "file", to: null }];
       else if (j.kind === "push") boss.plan = [...(j.drawer >= 0 ? [{ ...at, room: "archive", i: 100 + drawerOf(j.drawer), folder: j.drawer, act: "pull", to: "folder", then: () => { boss.loose = j.drawer; } }] : []), { ...at, room: "phones", act: "phone", has: "phone", to: null, until: () => over(j.ids), then: () => { boss.loose = null; } }];
       else if (j.kind === "fail") boss.plan = [{ ...at, room: j.room, act: "grab", to: "paper", say: "fetches what failed: " + j.say }, { ...at, room: "boss", at: [0], act: "skim", keep: true, hold: 3.4 }, { ...at, room: "boss", at: [0], act: "toss", keep: true, to: null, then: () => { q.binned++; } }];
       else boss.plan = [{ ...at, room: "boss", at: [0], act: "type", has: null, hold: 4 }]; }
-    else if (d.mode !== "wait" && boss.there && boss.at && boss.at.r === S.boss) { const b = q.books.filter((x) => !x.used), n = q.papers.reduce((a, x) => a + x.n, 0);
+    else if (due || d.mode !== "wait" && home) { boss.jobs = 0; const b = q.books.filter((x) => !x.used), n = q.papers.reduce((a, x) => a + x.n, 0);
       if (b.length) boss.plan.push({ room: "boss", at: [0], act: "read", has: "book", to: null, hold: 2.4 + .8 * Math.min(4, b.length), n: 1, say: "reads " + memN(b.length, "file"), then: () => { for (const x of b) { x.used = true; x.t = now; } } });
       if (n) { const many = q.papers.length > 1; boss.plan.push({ room: "boss", at: [0], act: "skim", has: many ? "stack" : "paper", hold: 2.8 + .5 * Math.min(5, q.papers.length), n: q.papers.length, say: "reads what came in", begin() { this.n = q.papers.length; q.papers.length = 0; } }, { room: "boss", at: [0], act: "toss", keep: true, to: null, say: "reads what came in", then: () => { q.binned++; } }); } }
   }
