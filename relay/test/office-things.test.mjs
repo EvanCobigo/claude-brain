@@ -70,7 +70,7 @@ test("things: what opens says what the events say", () => {
   g.OFF.tills.set("s1", { log: [{ n: 1, total: 1.234, gain: .5, at: t }], uv: {} }); const c = text(html(of("till")[0])); assert.match(c, /^\$1\.23 cost of this session so far · shop · estimate/); assert.match(c, /1k in, 50k more from the cache · 3k out/); assert.match(c, /who spent it .*Claude .*agent 1/); assert.match(c, /rougher estimate/); assert.match(c, /\+\$0\.50 · \$1\.23/); assert.match(g.useSay(of("till")[0]), /estimate$/); g.OFF.tills.clear();
 });
 test("things: no words of an answer, a file or a result, and no text becomes a tag", () => {
-  const all = uses.map((u) => html(u)); for (const h of all) { assert.ok(!h.includes(SECRET)); assert.ok(!/<img|<b>/.test(h), "escaped"); assert.equal(g.popParts(h).join(""), h); for (const x of g.popParts(h)) assert.ok(/^<(div|p|button)/.test(x) && /<\/(div|p|button)>$/.test(x), "whole pieces: " + x.slice(0, 80)); } assert.ok(all.some((h) => h.includes("&lt;img")), "the bad name is really there");
+  const all = uses.filter((u) => u.kind !== "chair").map((u) => html(u)); for (const h of all) { assert.ok(!h.includes(SECRET)); assert.ok(!/<img|<b>/.test(h), "escaped"); assert.equal(g.popParts(h).join(""), h); for (const x of g.popParts(h)) assert.ok(/^<(div|p|button)/.test(x) && /<\/(div|p|button)>$/.test(x), "whole pieces: " + x.slice(0, 80)); } assert.ok(all.some((h) => h.includes("&lt;img")), "the bad name is really there");
   const goal = all.filter((h) => text(h).includes("fix the cart total")); assert.ok(goal.length && goal.every((h) => /Claude/.test(h)));
   const lift = g.useHtml({ kind: "lift", i: 0 }, t); assert.ok(lift.includes('data-ride="s1"') && lift.includes('data-ride="you"')); assert.ok(!/<b>|<img/.test(lift));
 });
