@@ -3351,7 +3351,7 @@ const OFF_NONE = { files: 0, edited: 0, searches: 0, tests: [], commits: 0, call
 
 const turning = (turn) => LIMIT(1.35 - Math.abs(turn), .12, 1);   // how much of their speed is left to somebody who still has to turn that far: first round, then on, so that nobody walks sideways
 // ---- who walks where ---- W: what lasts from step to step { men, lifts: one for every house, top: whose is upstairs, drops, flights, sounds }. offices: [{ d: officeState, desks: Map(agent -> room) }]
-const officeWorld = () => ({ men: new Map(), chairs: new Map(), lifts: new Map(), top: null, drops: new Map(), flights: [], sounds: [], seen: new Map(), taken: new Map(), staff: new Map(), homes: new Map(), due: new Map(), knew: new Set(), t0: 0, born: 0, t: null });
+const officeWorld = () => ({ honours: new Map(), men: new Map(), chairs: new Map(), lifts: new Map(), top: null, drops: new Map(), flights: [], sounds: [], seen: new Map(), taken: new Map(), staff: new Map(), homes: new Map(), due: new Map(), knew: new Set(), t0: 0, born: 0, t: null });
 // ---- who comes in ---- Everybody who is new comes by a staff lift (`inn`): stands in its shut cabin, the doors open, and he walks out to his place. Whoever leaves goes the same way back, and is gone only when the doors are shut again. At once in place are those who were there before anybody looked.
 // homes: session -> { late: it came while somebody looked, t0, load }, due: who waits for a cabin, knew: every subagent that was ever here, t0 and born: when somebody began to look (time of the events, clock of the page)
 const OFF_YOUNG = 25, OFF_LOOK = 3, OFF_SIT = 40;   // seconds: what began longer ago than that was there before; while a page has just been opened; how long somebody without a task sits at his desk before he leaves
@@ -3521,7 +3521,7 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
     else { const left = Math.abs(L.to - L.y); L.v = LIMIT((L.v || 0) + dt * .5, .05, Math.min(.42, .05 + left * 1.6)); L.y = ease(L.y, L.to, L.v); if (L.y === L.to) { L.phase = L.to ? "top" : "down"; L.last = now; L.inAt = inside ? now + 4 : null; ding(L.to, .6); if (L.to) for (const [i, q] of L.load.splice(0).entries()) W.flights.push({ sid: q.sid, boss: q.boss, t0: now + .7 + i * .35, from: [q.dx, q.dz] }); else W.top = null; } }
   }
   W.flights = W.flights.filter((q) => { if (now - q.t0 < 1.5) return true; const n = W.seen.get(q.sid) || 0; W.seen.set(q.sid, n + 1); return false; });
-  W.stir = [...W.lifts.values()].some((L) => L.phase === "go" || (L.d0 > 0 && L.d0 < 1) || (L.d1 > 0 && L.d1 < 1)) || W.flights.length > 0 || W.drops.size > 0 || W.swing === now || [...W.men.values()].some((p) => p.way || p.stage || p.ride || p.leaving || (p.sit && !p.there)); return W;
+  W.stir = [...W.lifts.values()].some((L) => L.phase === "go" || (L.d0 > 0 && L.d0 < 1) || (L.d1 > 0 && L.d1 < 1)) || W.flights.length > 0 || W.drops.size > 0 || W.swing === now || [...W.men.values()].some((p) => p.way || p.stage || p.ride || p.leaving || (p.sit && !p.there)); if (officeHonourStep(W, offices, t, now, jump, calm)) W.stir = true; return W;
 }
 // how many parcels of a session lie upstairs: what it finished, without what is still on its way
 const officeUp = (W, d) => { let n = d.sent; const m = (q) => q.sid === d.id; for (const p of W.men.values()) if (m(p) && (p.give || p.stage)) n--; for (const L of W.lifts.values()) n -= L.load.filter(m).length; return Math.max(0, n - W.flights.filter(m).length); };
@@ -4205,6 +4205,14 @@ const { PERSON_ACTS, PERSON_CUES, PERSON_SEATED, chairSwing, drawPerson, keyHit,
     seat: { long: 1e9, still: 0, feet: [.085, 0, .085, 0], body: [at(0, 0, UP)], head: [[0, 0, .1, 0, 0]], L: [at(0, 0, HANG)], R: [at(0, 0, HANG)] },
     go: { long: 1e9, still: 0, feet: [.075, 0, .075, 0], body: [at(0, 0, UP)], head: [[0, 0, .05, 0, 0]], L: [at(0, 0, HANG)], R: [at(0, 0, HANG)] },
   };
+  // the little ceremony (`officeHonourStep`): a hand to the pocket, what comes out of it held up and looked at with a lowering head, and back into the pocket. `two`: a certificate needs both hands, a balloon's string one. In a chair and on foot
+  for (const sat of [0, 1]) for (const two of [0, 1]) {
+    const B = sat ? SIT : UP, rest = sat ? [.1, .735, .24, .3, .1, 1.45, .68, .45] : HANG, pocket = sat ? [.2, .66, .08, .2, -1.0, 1.2, .3, .8] : POCKET, up = two ? [.105, sat ? .93 : 1.09, .27, .1, .3, 1.1, .45, .5] : [.17, sat ? .93 : 1.12, .25, .1, 0, 1.45, .8, .45];
+    const go = (held) => [at(0, 0, rest), at(.7, .55, pocket), at(1.45, .7, held), at(3.3, .2, held), at(3.95, .6, pocket), at(4.4, .4, rest)];
+    FILM["laud" + (two ? "card" : "loon") + (sat ? "sat" : "")] = { long: 100, sit: sat, still: 2.2, feet: sat ? [.11, .40, .1, .46] : [.1, .02, .1, -.03], body: [at(0, 0, B), at(1.45, .7, B, [, , , B[3] - .02]), at(3.2, .9, B, [, , , B[3] + .08]), at(4.4, .8, B)],
+      head: two ? [[0, 0, .1, 0, 0], [.7, .4, .3, -.2, 0], [1.5, .6, .2, 0, .07], [2.9, .6, .44, 0, -.07], [3.7, .5, .3, -.15, 0], [4.4, .5, .08, 0, 0]] : [[0, 0, .1, 0, 0], [.7, .4, .3, -.2, 0], [1.8, .8, -.3, -.1, 0], [2.6, .3, -.3, -.1, 0], [3.6, .7, .42, -.1, -.06], [4.4, .6, .08, 0, 0]],
+      L: two ? go(up).map((r, i) => i === 1 ? at(.7, .55, rest) : i === 4 ? at(3.95, .6, rest) : r) : [at(0, 0, rest)], R: go(up) };
+  }
   const acts = Object.keys(FILM).filter((k) => k !== "go" && k !== "seat"), cues = Object.fromEntries(acts.map((k) => [k, { long: FILM[k].long, lets: FILM[k].lets, takes: FILM[k].takes, cues: FILM[k].cues || (FILM[k].turns || []).map((t) => [t + .1, "page"]) }])), seated = new Set(acts.filter((k) => FILM[k].sit));
   // what is carried while walking or standing: which hands are busy, and where the thing is
   const LOAD = {
@@ -4605,6 +4613,8 @@ const SOUND = (() => {
     tear: { len: .5, loud: .2, n: 3, f(d, sr, v) { const l = .24 + v * .03; wind(d, sr, 0, l, (t) => (.35 + .65 * t / l) * (.6 + .4 * Math.sin(t * 310 + v)) * soft(t, .01, .03, l), (t) => 1700 + 2300 * t / l, .9); for (let i = 0; i < 14; i++) hit(d, sr, rnd() * l, .2 + rnd() * .3, 2200 + rnd() * 1800, 1.8, .0016); wind(d, sr, l, .18, (t) => .3 * Math.exp(-t / .05), () => 1300, .8); } },
     // the sheet sails away: a few slow beats of air
     flap: { len: 1.5, loud: .10, n: 3, f(d, sr, v) { for (let i = 0; i < 6; i++) { const at = .04 + i * (.2 + v * .012) + rnd() * .03, a = .8 * Math.exp(-i * .3); wind(d, sr, at, .15, (t) => a * Math.pow(Math.sin(Math.PI * cl(t / .15, 0, 1)), 1.6), (t) => 700 + 900 * Math.sin(Math.PI * cl(t / .15, 0, 1)), .8); } } },
+    // a certificate or a balloon: two small notes, the second lower and sagging a little, as from a toy that is running down
+    honour: { len: .95, loud: .06, n: 3, f(d, sr, v) { const p = 1 + (v - 1) * .006; tone(d, sr, .02, .6, 392 * p, .13, 392 * p, .012); tone(d, sr, .27, .55, 311 * p, .2, 294 * p, .016); tone(d, sr, .27, .06, 622 * p, .1, 588 * p, .02); wind(d, sr, .3, .35, (t) => .06 * Math.sin(Math.PI * cl(t / .35, 0, 1)), () => 700, .9); } },
     // two light taps on your shoulder: cloth, nothing else
     pat: { len: .6, loud: .3, n: 3, f(d, sr, v) { for (const [t, a] of [[0, .9], [.3 + v * .012, .7]]) { hit(d, sr, t, a, 240 + v * 14, 1.3, .022); wind(d, sr, t, .07, (x) => a * .5 * Math.pow(Math.sin(Math.PI * cl(x / .07, 0, 1)), 1.4), () => 520, .8); tone(d, sr, t, a * .5, 96, .035, 74, .003); } } },
     // somebody speaks, and no word of it can be made out: one soft syllable behind a hand
@@ -4666,7 +4676,7 @@ const SOUND = (() => {
     wake, rest, hum, ear(x, y, z, yaw, gain = 1, where = null) { E.where = where; E.at = where ? where(num(x), num(y, 1.6), num(z)) : null; E.x = num(x); E.y = num(y, 1.6); E.z = num(z); E.yaw = num(yaw); E.gain = cl(num(gain, 1), 0, 1.5); },
     key(x, y, z, seed = 0, boss = true) { press("down", "up", x, y, z, seed, boss ? 1 : OTHERS); }, space(x, y, z, seed = 0) { press("bar", "barup", x, y, z, seed, 1); },
     ding(x, y, z) { play("ding", x, y, z, { far: 3, big: true, wobble: 0, gap: .25, wet: LIFT_WET }); }, thud(x, y, z) { play("thud", x, y, z, { far: 1.6, wobble: .08 }); }, doors(x, y, z) { play("doors", x, y, z, { far: 2, big: true, gap: .2, wet: LIFT_WET }); },
-    pat(x, y, z) { play("pat", x, y, z, { wobble: .05 }); }, murmur(x, y, z, voice) { play("murmur", x, y, z, { far: 1.4, gap: .05, rate: voice }); },
+    pat(x, y, z) { play("pat", x, y, z, { wobble: .05 }); }, honour(x, y, z) { play("honour", x, y, z, { wobble: .01, gap: 3 }); }, murmur(x, y, z, voice) { play("murmur", x, y, z, { far: 1.4, gap: .05, rate: voice }); },
         page(x, y, z) { play("page", x, y, z, { wobble: .1 }); }, print(x, y, z) { play("print", x, y, z, { wobble: .02 }); }, drawer(x, y, z) { play("drawer", x, y, z, { wobble: .06 }); }, pour(x, y, z) { play("pour", x, y, z); }, step(x, y, z, own) { const w = own ? E.at : E.where && E.where(num(x), num(y), num(z)); foot = !foot; play(w && w.hard ? "tap" : "step", x, y, z, { own, far: .6, k: (own ? .42 : .8) * (.5 + rnd() * .6) * (foot ? 1 : .85), wobble: .14 }); }, knob(x, y, z) { play("knob", x, y, z, { wobble: .06 }); }, ring(x, y, z) { play("ring", x, y, z, { gap: 1.5, wobble: .01 }); }, pick(x, y, z) { play("pick", x, y, z, { wobble: .08 }); },
     till(x, y, z) { play("till", x, y, z, { far: 2.4, big: true, gap: 1, wobble: .015, k: TILL_K }); }, shut(x, y, z, k = TILL_K) { play("shut", x, y, z, { wobble: .05, k }); }, reel(x, y, z) { play("reel", x, y, z, { wobble: .05, k: TILL_K }); }, tear(x, y, z) { play("tear", x, y, z, { wobble: .08, k: TILL_K }); }, flap(x, y, z) { play("flap", x, y, z, { wobble: .1, k: TILL_K }); }, buzz(x, y, z) { play("buzz", x, y, z, { far: 2, gap: 4, wobble: .04 }); }, hand(x, y, z) { play("hand", x, y, z, { gap: .4, wobble: .02 }); }, open() { play("open", 0, 0, 0, { own: true, wobble: .04 }); }, close() { play("close", 0, 0, 0, { own: true, wobble: .04 }); },
     get names() { return Object.keys(MAKE); }, sample, loud: (k) => MAKE[k].loud, get motor() { return MOTOR; },   // for the bench: one sound as plain samples
@@ -5097,8 +5107,8 @@ function drawOffice(W, H, dt) {
   // the people
   const heads = OFF.heads; heads.clear(); SOUND.ear(OFF.walk ? OFF.walk.x : C.x, OFF.walk ? OFF.walk.y + OFF_FOOT : C.y, OFF.walk ? OFF.walk.z : C.z, OFF.walk ? OFF.walk.yaw : C.yaw + Math.PI, OFF.walk ? 1 : LIMIT(16 / C.D, .12, .8) * Math.min(1.4, V.z), OFF.walk ? (x, y, z) => officeSpace(P, x, y, z) : null); for (const p of men) {
     const far = foot && Math.hypot(p.x - eye[0], p.z - eye[2]) > 45, px = far ? 0 : big(p.x, 1, p.z), spot = p.there && p.at && p.at.r && spotOf(p.at.r, p.at.beside ? -1 - p.at.i : p.at.i), sit = spot && spot.sit; if (p.act === "type" && p.there && !p.at?.beside) { const o = { ...PERSON0, x: p.x, y: 0, z: p.z, face: p.face, act: p.act, since: now - p.since, now, dt, fig: p.fig, seed: p.seed }; if (keyHit(o)) SOUND.key(p.x, .8, p.z, p.seed, p.boss); }
-    if (px < 1.5) { p.head = [p.x, 1.45, p.z]; heads.set(p.key, p.head); continue; } M.lit = p.room ? p.room.light : p.suite && whereIs(P, p.x, p.z).suite ? p.suite.base : 0; const tapped = p.tap != null && now - p.tap < 1.7, act0 = p.sit && !p.there ? "seat" : p.way ? "stand" : (p.act === "rest" || p.act === "think" || p.act === "wait" || p.act === "read" || p.act === "type" || (p.at?.beside && PERSON_SEATED.has(p.act))) && !sit ? "stand" : p.act, talks = OFF.who === p.key && !p.way && !p.ride, yours = foot && (talks || p.at?.beside) ? Math.atan2(eye[0] - p.x, eye[2] - p.z) : null, act = tapped ? "tap" : talks && act0 === "stand" && !p.carry ? "nod" : act0, face = yours != null && talks && act0 === "stand" && !p.at?.beside && !p.stage ? yours : p.face;
-    const q = drawPerson(M, { x: p.x, y: 0, z: p.z, face, look: yours, act, since: tapped ? now - p.tap : now - p.since, now, dt: Math.min(dt, .1), walk: p.way && !p.sit ? p.walk : null, down: p.sit ? p.down : null, pace: p.pace, carry: p.carry, fig: p.fig, seed: p.seed, n: p.act === "read" && p.role === "boss" ? 1 : p.carry === "book" && p.books.length ? p.books.length : p.count || 1, hand: spot && (p.folder != null && (p.act === "file" || p.act === "pull") ? commitSpot(p.at.r, p.folder).hand : spot.hand), goal: p.act === "put" ? p.goal : null, you: p.you, kind: p.role, size: OFF_TALL * (p.boss ? 1.03 : .97), fade: 1, calm, detail: px > 120 ? 2 : px > 34 ? 1 : 0, fail: p.fail || 0 }); p.head = q.head; heads.set(p.key, q.head); if (px > 9 && !(p.act === "rest" && p.there && !p.boss)) OFF.stir = OFF.stir || !calm && (p.live || px > 60); }
+    if (px < 1.5) { p.head = [p.x, 1.45, p.z]; heads.set(p.key, p.head); continue; } M.lit = p.room ? p.room.light : p.suite && whereIs(P, p.x, p.z).suite ? p.suite.base : 0; const tapped = p.tap != null && now - p.tap < 1.7, act0 = p.sit && !p.there ? "seat" : p.way ? "stand" : (p.act === "rest" || p.act === "think" || p.act === "wait" || p.act === "read" || p.act === "type" || (p.at?.beside && PERSON_SEATED.has(p.act))) && !sit ? "stand" : p.act, talks = OFF.who === p.key && !p.way && !p.ride, yours = foot && (talks || p.at?.beside) ? Math.atan2(eye[0] - p.x, eye[2] - p.z) : null, act = tapped ? "tap" : talks && act0 === "stand" && !p.carry ? "nod" : act0, face = yours != null && talks && act0 === "stand" && !p.at?.beside && !p.stage ? yours : p.face, hon = tapped ? null : officeHonour(OFF.world, p, now, calm);
+    const q = drawPerson(M, { x: p.x, y: 0, z: p.z, face, look: hon ? null : yours, act: hon ? honourAct(hon, sit) : act, since: hon ? hon.u : tapped ? now - p.tap : now - p.since, now, dt: Math.min(dt, .1), walk: p.way && !p.sit ? p.walk : null, down: p.sit ? p.down : null, pace: p.pace, carry: hon ? null : p.carry, fig: p.fig, seed: p.seed, n: p.act === "read" && p.role === "boss" ? 1 : p.carry === "book" && p.books.length ? p.books.length : p.count || 1, hand: spot && (p.folder != null && (p.act === "file" || p.act === "pull") ? commitSpot(p.at.r, p.folder).hand : spot.hand), goal: p.act === "put" ? p.goal : null, you: p.you, kind: p.role, size: OFF_TALL * (p.boss ? 1.03 : .97), fade: 1, calm, detail: px > 120 ? 2 : px > 34 ? 1 : 0, fail: p.fail || 0 }); p.head = q.head; heads.set(p.key, q.head); if (hon) drawHonour(M, hon, q.hand, face, gl ? signOf : null); if (px > 9 && !(p.act === "rest" && p.there && !p.boss)) OFF.stir = OFF.stir || !calm && (p.live || px > 60); }
   // parcels on desks, the lift and what it carries
   for (const q of OFF.world.drops.values()) { const r = P.rooms.get(q.room), e = t - q.t0, s = e > 12.6 ? Math.max(.01, 1 - (e - 12.6) / 1.2) : 1, w = inRoom(r, OROOM[r.id].drop); M.lit = r.light; drawParcel(M, ...w, r.f.th, s, big(...w) > 120 ? 2 : 1, q.you); M.shade(w[0], w[2], .3, .26, .35 * s, w[1] + .002); }
   for (const h of [P.house, ...P.house.inns]) officeLift(M, P, OFF.world, h); officeFlights(M, P, OFF.world, now, total);
@@ -5115,6 +5125,49 @@ function drawOffice(W, H, dt) {
   } else officeFlat(W, H, [OFF.shell, ...flat, M], at, (i) => OFF.lit.get(Math.round(i)) ?? .6, eye);
   if (OFF.walk) officeHud(W, H, P, byId, men, at, now, small, mine); else { officeWords(W, H, offices, at, v, now, small, S, P, men); officeLine(offices, W, H, small); }
   officeSpeak(W, H, at, now, small, byId); officeHint(W, H, now, small); if (dark) { ctx.fillStyle = `rgba(4,8,6,${dark})`; ctx.fillRect(0, 0, W, H); }
+}
+// ---- hollow rewards ---- A subagent that ended by itself (`good`) gets a small, slightly sad ceremony: a framed certificate or one balloon, out of the pocket and back into it, a few seconds. Only subagents: Claude's own tasks
+// are every call it makes, and a certificate every few seconds would be noise. Only one that was seen at work (never from events that were over before anybody looked, nor across a time jump), never more than one at a time in an office,
+// and at most one waiting behind it: who finishes meanwhile gets none. It starts when the task's parcel has gone up and the person stands or sits still, wherever that is
+const OFF_HONOUR = { secs: 4.4, gap: 20, within: 75, wait: 1 };   // seconds it lasts; between two of them; how long after the end it may still come; how many may wait behind the running one
+const honourKind = (id) => Number(fnv(String(id)) % 2n) ? "balloon" : "certificate";   // by the task's own id: the same task, the same reward
+function officeHonourStep(W, offices, t, now, jump, calm) {
+  if (jump) W.honours.clear(); let stir = false;
+  for (const { d } of offices) {
+    let h = W.honours.get(d.id); if (!h) W.honours.set(d.id, h = { ran: new Set(), due: [], on: null, last: -1e9 });
+    for (const a of d.subs) {
+      if (a.ended == null) { h.ran.add(a.id); h.due = h.due.filter((x) => x.id !== a.id); if (h.on && h.on.id === a.id) { h.on = null; stir = true; } }   // at work (again)
+      else if (h.ran.delete(a.id) && a.good && t - a.ended < OFF_HONOUR.within && h.due.length + (h.on ? 1 : 0) <= OFF_HONOUR.wait) h.due.push({ id: a.id, ended: a.ended, task: a.task });
+    }
+    h.due = h.due.filter((x) => { const a = d.subs.find((q) => q.id === x.id); return (!a || a.good) && t - x.ended < OFF_HONOUR.within && W.men.has(d.id + "|" + x.id); });
+    if (h.on && (now - h.on.t0 >= OFF_HONOUR.secs || !W.men.has(h.on.key))) { h.on = null; stir = true; }
+    if (!h.on && now - h.last >= OFF_HONOUR.gap) {
+      const i = h.due.findIndex((x) => { const p = W.men.get(d.id + "|" + x.id); return p && p.brought && p.there && !p.way && !p.stage && !p.leaving && !p.plan.length && p.at && p.at.r && !p.at.beside; });
+      if (i >= 0) { const [x] = h.due.splice(i, 1), p = W.men.get(d.id + "|" + x.id); h.on = { key: p.key, id: x.id, kind: honourKind(x.id), task: x.task, t0: now }; h.last = now; W.sounds.push(["honour", p.x, 1.2, p.z]); stir = true; }
+    }
+    if (h.on && !calm) stir = true;
+  }
+  for (const k of W.honours.keys()) if (!offices.some((o) => o.d.id === k)) W.honours.delete(k);
+  return stir;
+}
+// what this person has in the hands now, or null. u: seconds into the ceremony; with `calm` it stands still at the moment it is held up
+function officeHonour(W, p, now, calm) { const h = W.honours.get(p.sid), q = h && h.on; return q && q.key === p.key && p.there && !p.way ? { ...q, u: calm ? 2.2 : now - q.t0, calm } : null; }
+const honourAct = (q, sit) => "laud" + (q.kind === "balloon" ? "loon" : "card") + (sit ? "sat" : "");
+// the thing itself, by the right hand of whoever holds it (`hand`, their place and where they face). sign(lines, opts) gives the words as a picture, null without a graphics card: then the sheet stays blank
+function drawHonour(M, q, hand, face, sign) {
+  const u = q.u, span = (a, b) => { const k = LIMIT((u - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); }, fx = Math.sin(face), fz = Math.cos(face), lx = Math.cos(face), lz = -Math.sin(face);
+  if (u < .72 || u > 3.95) return;   // in the pocket
+  if (q.kind === "certificate") {
+    const k = span(.72, 1.45) * (1 - span(3.3, 3.95)), x = hand[0] + lx * .09 * k + fx * .012, y = hand[1] + .03, z = hand[2] + lz * .09 * k + fz * .012, f = frameAt(x, y, z, face), wood = [.17, .27, .21], w = .095, h = .068, e = .012;
+    M.box(-w, -h, -.012, w, h, -.004, [.93, .96, .93], f); M.box(-w, h - e, -.004, w, h, .012, wood, f); M.box(-w, -h, -.004, w, -h + e, .012, wood, f); M.box(-w, -h + e, -.004, -w + e, h - e, .012, wood, f); M.box(w - e, -h + e, -.004, w, h - e, .012, wood, f);
+    if (sign) { const name = String(q.task || "a task"), words = sign(["CERTIFICATE OF", "COMPLETION", name.length > 26 ? name.slice(0, 25) + "…" : name], { w: .17, h: .11, px: 1500, ink: "#123126", ground: "#eef5ee" }), W = w - e, H = h - e; M.pic(f([-W, -H, .002]), f([W, -H, .002]), f([W, H, .002]), f([-W, H, .002]), words, 6); }
+    M.box(w - e - .03, -h + e + .004, .003, w - e - .012, -h + e + .022, .006, [.24, .62, .46], f);   // a seal
+  } else {
+    const rise = span(.8, 1.9), sag = span(2.8, 3.55), back = span(3.55, 3.95), R = .095 * (.3 + .7 * span(.75, 1.6)) * (1 - .45 * sag) * (1 - .8 * back), L = (.05 + .42 * rise) * (1 - back), sway = q.calm ? 0 : Math.sin(u * 2.3) * .025 * (1 - sag);
+    const cx = hand[0] + lx * (sway - L * .4 * sag) + fx * L * .15 * sag, cz = hand[2] + lz * (sway - L * .4 * sag) + fz * L * .15 * sag, cy = hand[1] + L * (1 - .95 * sag) + R * (1 - .4 * sag) + .01, flat = 1 - .5 * sag, green = [.56, .85, .66];
+    M.limb(hand, [cx, cy - R * 1.1 * flat, cz], .0025, .0025, .0025, .0025, [.82, .9, .84], 3);
+    M.turned([[-1.15, .14], [-.85, .6], [-.3, .97], [.35, .92], [.8, .55], [1, .08]].map(([y, r]) => [y * R * flat, r * R]), green, 9, frameAt(cx, cy, cz, face));
+  }
 }
 const OFF_TALL = .9;   // people are a tenth shorter than they were made; what they do at the furniture is measured in the room (`fitRoom`)
 const PERSON0 = { walk: null, pace: 0, carry: null, kind: "sub", size: 1, fade: 1, calm: false, detail: 0, fail: 0 };
