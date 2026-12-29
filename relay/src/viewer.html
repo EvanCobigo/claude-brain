@@ -216,7 +216,7 @@
 <div id="app" hidden>
   <div id="v2" data-tab="work">
     <header id="v2top">
-      <nav id="views" aria-label="views"><button id="vweb" type="button" title="the network, flat, read from left to right">web</button><button id="vprism" type="button" title="the same network in the hexagonal prism">prism</button><button id="vbrain" type="button" title="the same network as the neurons of a brain">brain</button><button id="voffice" type="button" title="an open floor for every running session">office</button><a href="/chip">board</a><a href="/chip#v=factory">factory</a><a href="/chip#v=rooms">rooms</a><a href="/chip#v=walk">walk</a></nav>
+      <nav id="views" aria-label="views"><button id="vweb" type="button" title="the network, flat, read from left to right">web</button><button id="vprism" type="button" title="the same network in the hexagonal prism">prism</button><button id="vbrain" type="button" title="the same network as the neurons of a brain">brain</button><button id="voffice" type="button" title="a building with an office for every running session">office</button><a href="/chip">board</a><a href="/chip#v=factory">factory</a><a href="/chip#v=rooms">rooms</a><a href="/chip#v=walk">walk</a></nav>
       <div id="who"><span id="mode" data-s="live">live</span><select id="session" aria-label="session"></select></div>
       <span id="sp" class="grow"></span>
       <div id="meters">
@@ -3136,8 +3136,8 @@ function drawFleet(W, H, wall) {
 }
 
 // ==== OFFICE: a floor for every session that is running (what stands where and who does what is pure: tested by relay/test/office.test.mjs) ====
-// Every repository has its own ground, set apart from the others, with one or more houses on it. A house has a small lobby with the front door and a lift, and one large open floor on each side of it, each for one
-// session. On an open floor the main Claude, the boss, has a large cubicle in the middle, the subagents have rows of small ones behind it, and a room for each kind of work opens off the two sides. Whoever makes a call
+// It is one building. In its middle stands a tower with the lobby round it and the room of the user on top; from the lobby a hallway leads to both sides, a stretch of it for each repository, and every session has
+// an office off it: a main room for the assistants, a room for each kind of work off its two sides, and at the far end an office for the main Claude, the boss, and one for every subagent. Whoever makes a call
 // walks to its room: books are the files, the copier is for searches, the lab for tests, the archive for git, the telephones for the web and connectors, and commands and edits are
 // typed at one's own desk. Work that arrives falls onto the desk as a parcel. Finished work is carried to the lift, which takes it up to the room of the user, and a subagent that is
 // done rests in the break room. People lag a little behind the events and skip what is over before they get there; nobody does anything that no event says, except to walk.
@@ -3256,7 +3256,7 @@ const AJAR = new Map(), officeAjar = (key, info, now, calm) => { const o = drawe
 const doorOf = (r) => r.left == null ? [r.f.at(0, -.5)] : [r.f.at(0, -OFFICE.wall - .5), r.f.at(0, .6)];
 // does the way from p to q lead through this box, or so close to it as e?
 function cuts(b, p, q, e = 0) { let t0 = 0, t1 = 1; for (const i of [0, 1]) { const d = q[i] - p[i], lo = b[i] - e, hi = b[i + 2] + e; if (Math.abs(d) < 1e-9) { if (p[i] <= lo || p[i] >= hi) return false; continue; } const a = (lo - p[i]) / d, c = (hi - p[i]) / d; t0 = Math.max(t0, Math.min(a, c)); t1 = Math.min(t1, Math.max(a, c)); if (t0 >= t1 - 1e-9) return false; } return true; }
-// the shortest way across an open floor, round everything that stands there: from corner to corner. p, q and what comes back: [u, v] in the floor's own frame
+// the shortest way across a main room, round everything that stands there: from corner to corner. p, q and what comes back: [u, v] in the floor's own frame
 function openWay(S, p, q) {
   const near = .32, wide = .46, box = S.stands, H = OFFICE, free = (a, b, but) => !box.some((s) => !but.includes(s) && cuts(s, a, b, near)), at = (a) => box.filter((s) => a[0] > s[0] - near && a[0] < s[2] + near && a[1] > s[1] - near && a[1] < s[3] + near);
   if (!S.net) { const l = box.flatMap(([a, b, c, d]) => [[a - wide, b - wide], [c + wide, b - wide], [a - wide, d + wide], [c + wide, d + wide]]).filter((a) => Math.abs(a[0]) < H.half - .3 && a[1] > .3 && a[1] < S.end - .3 && !at(a).length); S.net = { l, to: l.map((a, i) => l.flatMap((b, j) => i !== j && free(a, b, []) ? [[j, Math.hypot(a[0] - b[0], a[1] - b[1])]] : [])) }; }
@@ -3706,7 +3706,7 @@ const OFIT = (() => {
   const LAMP = { library: [0, .76, 2.92, OPI], desk: [-.62, .75, 4.2, OPI - .5], pool: [-.62, .75, 2.3, OPI - .5], boss: [1.14, .774, 2.56, .15], you: [4.52, .77, 7.5, .3] }, lampOf = (f, id) => OPUT(f, ...LAMP[id]);
   const COPIER = [1.77, 0, 1.95, -OPI / 2], LASER = [-1.77, 0, 1.45, OPI / 2], LINER = [-1.77, 0, 2.7, OPI / 2], SCOPES = [[-1.4, .904, 1.86, OPI / 2], [-1.4, .904, 3.02, OPI / 2], [.82, .904, 4.15, OPI]], CHAMBER = [1.77, 0, 2.45, -OPI / 2], RACK = [1.77, 0, 1.25, -OPI / 2], GLOBE = [0, .98, 2.2], COFFEE = [-1.72, .9, 1.55, OPI / 2], DRAW = CASES;
   const booth = (i) => [[1.1, -1.1, 0][i], 0, 4.57, OPI];
-  // ---- groups on an open floor ---- T: the frame in the middle of one; u, v: where that is on the floor
+  // ---- groups on the floor ---- T: the frame in the middle of one; u, v: where that is on the floor
   const LAY = {
     easy(m, M, kit, u, v) { const T = OPUT(M, -.25, 0, 0), a = u - .25; flat(m, T, -.68, -1.1, 1.08, 1.12, .0085, OMIX(C.rug, C.rugEdge, .25)); flat(m, T, -.6, -1.02, 1.0, 1.04, .013, OMIX(C.rug, C.rugEdge, .5)); for (const [b, y] of [[-.35, OPI / 2 + .12], [.55, OPI / 2 - .12]]) { const g = OPUT(T, -.45, .0, b, y); shade(m, g, -.45, 0, .45, .9, .4); sofa(m, g, .78, 1, C.cloth); } block(kit, a, v, 0, -.6, -.8, .4, 1.0); const t = OPUT(T, .72, 0, .1); shade(m, t, -.35, -.35, .35, .35, .4); m.turned([[0, .16], [.02, .15], [.03, .025], [.4, .025], [.41, .22], [.43, .24]], C.cream, 9, t); block(kit, a, v, 0, .48, -.14, .96, .34); cup(m, OPUT(t, .06, .43, .05), C.white); },
     talk(m, T, kit, u, v) { flat(m, T, -1.2, -1.2, 1.2, 1.2, .0085, OMIX(C.rug, C.rugEdge, .25)); flat(m, T, -1.12, -1.12, 1.12, 1.12, .013, OMIX(C.rug, C.rugEdge, .5)); shade(m, T, -.95, -.95, .95, .95, .5); m.turned([[0, .34], [.04, .3], [.06, .08], [.68, .06], [.71, .3]], C.panel, 10, T); m.turned([[.71, .62], [.735, .66], [.76, .66]], C.cream, 18, T); block(kit, u, v, 0, -.62, -.62, .62, .62); for (let i = 0; i < 4; i++) { const q = i * OPI / 2 + .785, a = Math.sin(q) * .95, b = Math.cos(q) * .95; seat(m, OPUT(T, a, .0, b, q + OPI), C.cloth); block(kit, u + a, v + b, 0, -.25, -.25, .25, .25); } m.turned([[.76, .09], [.8, .14], [.83, .16]], C.glass, 9, T); disc(m, T, 0, .834, 0, .14, 9, C.panel); },
