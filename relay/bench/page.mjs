@@ -3,7 +3,7 @@ import { spawn } from "node:child_process"; import { createRequire } from "node:
 const req = createRequire(import.meta.url), playwright = () => { try { return req("playwright"); } catch { return req(execSync("npm root -g").toString().trim() + "/playwright"); } };
 export const T0 = 1.79e9;
 export async function relay(kind, port, views = {}) {
-  const p = spawn(process.execPath, [new URL("../dev-relay.mjs", import.meta.url).pathname, port, ...Object.entries(views).map(([k, v]) => k + "=" + v)], { stdio: ["ignore", "pipe", "inherit"] }), base = "http://127.0.0.1:" + port; await new Promise((ok) => p.stdout.once("data", ok));
+  const p = spawn(process.execPath, [new URL("../dev-relay.mjs", import.meta.url).pathname, port, ...Object.entries(views).map(([k, v]) => k + "=" + v)], { stdio: ["ignore", "pipe", "ignore"] }), base = "http://127.0.0.1:" + port; await new Promise((ok) => p.stdout.once("data", ok));
   const post = (rows) => fetch(base + "/event", { method: "POST", headers: { Authorization: "Bearer x", "Content-Type": "application/json" }, body: JSON.stringify(rows) }), D = data(kind, T0); for (let i = 0; i < D.rows.length; i += 4000) await post(D.rows.slice(i, i + 4000)); return { base, post, next: D.next, rows: D.rows.length, stop: () => p.kill() };
 }
 export const browser = () => playwright().chromium.launch({ args: ["--enable-precise-memory-info", "--js-flags=--expose-gc", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"] });
@@ -25,4 +25,6 @@ export async function open(b, url, { phone = false, W = phone ? 390 : 1440, H = 
 }
 export const SCENES = {   // where one stands: run in the page
   above: () => { officeWalk(false); OFF.focus = null; }, office: () => { officeWalk(false); OFF.focus = OFF.plan.suites[0].id; }, hall: () => { OFF.focus = null; officeWalk(true); const S = OFF.plan.suites[0], [x, z] = S.F.at(0, -1); Object.assign(OFF.walk, { x, z, yaw: Math.PI / 2 * (S.F.x > 0 ? 1 : -1) }); }, inside: () => { OFF.focus = null; officeWalk(true); const S = OFF.plan.suites[0], [x, z] = S.F.at(0, .8); Object.assign(OFF.walk, { x, z, yaw: S.th }); } };
+// a picture of the page as it is now (the page's own frames stand still, so the browser is asked for it directly)
+export async function shot(p) { p.cdp ||= await p.context().newCDPSession(p); return (await p.cdp.send("Page.captureScreenshot", { format: "png" })).data; }
 export async function settle(p, scene, n = 40, dt = 50) { await p.evaluate(() => { const m = __b.mute; __b.mute = true; for (let i = 0; i < 200 && !(OFF.plan && OFF.plan.suites.length); i++) __b.step(50); __b.mute = m; }); await p.evaluate(`(${SCENES[scene]})()`); await p.evaluate(([n, dt]) => { __b.mute = true; for (let i = 0; i < n; i++) __b.step(dt); __b.mute = false; __b.step(dt); }, [n, dt]); }
