@@ -5048,7 +5048,10 @@ float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 // on foot (cut 1) it is dim and uneven, with a little fog down the halls, darker corners and film grain; from above (cut 0) it stays clear. Signs and screens lose almost nothing of their light.
 // glow: the picture of light on the floor plan, taken a little in front of a wall; flick: a lamp that stutters (x, z, how much); screen: size, pixels a point, the grain's seed (0: none); hotAt, hotIs: the box round what you can use
 float fog(float k){ return cut*(1.-exp(-pow(distance(P,eye)*.040,1.35)))*k; }
-vec3 lens(vec3 c, float k){ vec2 q=gl_FragCoord.xy/screen.xy-.5; c*=1.-cut*k*.85*dot(q,q); if(screen.w>0.){ float g=hash(floor(gl_FragCoord.xy/screen.z)+screen.w)-.5; c+=g*.046*cut*k*(1.-.55*dot(c,vec3(.33))); } return c; }
+// the colours of an old camera: lamps a little green and yellow, whites that never get quite white, blacks that never get quite black, and cold shadows. What has a strong colour of its own (green, lilac, blue, red, amber: the layers) keeps most of it. From above only a trace of all this, on signs and screens (small k) too
+vec3 grade(vec3 c, float k){ float a=k*mix(.12,1.,cut), l=dot(c,vec3(.30,.59,.11)), hi=max(c.r,max(c.g,c.b)), own=smoothstep(.16,.50,(hi-min(c.r,min(c.g,c.b)))/(hi+.04)), dk=1.-min(1.,l*1.7);
+  vec3 g=c*mix(vec3(1.),vec3(1.045,1.035,.90),smoothstep(.06,.55,l)*(1.-.85*own)); g=g*(1.-.13*l*(1.-own))+vec3(.006,.014,.026)*dk*dk+.010; return mix(c,g,a); }
+vec3 lens(vec3 c, float k){ c=grade(c,k); vec2 q=gl_FragCoord.xy/screen.xy-.5; c*=1.-cut*k*.85*dot(q,q); if(screen.w>0.){ float g=hash(floor(gl_FragCoord.xy/screen.z)+screen.w)-.5; c+=g*.046*cut*k*(1.-.55*dot(c,vec3(.33))); } return c; }
 vec3 far(vec3 c, float k){ return lens(mix(c,vec3(.17,.225,.19),fog(k)),k); }
 // soft shadows in the corners (officeNooks): b.x hides the floor, b.y the ceiling. A wall takes what stands before it a little way off, without its own share, so only the corner beside it counts, and has its own darker foot and top; from above it all shows less
 float nook(vec2 b, vec3 n, float y){ float k=0.;
