@@ -52,11 +52,13 @@
 
 ### The office
 
-Press **office** (link: `/#v=office`). It is a low-poly office building with white walls and green carpet, inspired by the series Severance. One long hall joins the offices; each session has its own.
+Press **office** (link: `/#v=office`). It is a low-poly office building with white walls and green carpet, inspired by the series Severance. In the middle is a lobby with the lift. Each repository has a wing of its own, and each session an office in it.
 
-- **Who has an office:** every session that runs or waits for you, and every one whose last event is less than ten hours old. Sessions of one repository stand next to each other, the older first. The plate beside each way in says the repository, when the session started and what it is for. An office keeps its place while its session is there.
-- **The boss room** at the end of each office is the main Claude's. Its terminal shows the tokens of the latest steps, the wall the goal, what is done now and the todo list as boxes.
-- **The small rooms** before it are the subagents', one each. With more subagents the office gets more rooms.
+- **Who has an office:** every session that runs or waits for you, and every one whose last event is less than ten hours old. The older sessions of a repository are nearer to the lobby. The plate beside each way in says the repository, when the session started and what it is for. An office keeps its place while its session is there.
+- **Wings.** A connecting corridor leads from the lobby to each wing, with the repository's name over both its doorways, on a mat behind it and on the board in the lobby. More wings lie behind the first ones, left and right in turn. No two offices share a wall.
+- **Size.** An office has as many small rooms as it has had subagents. Its other rooms get deeper with what was done there, in steps of 40 cm up to a limit: the library with files (from 16 on, at most 2 m), the print room with searches (8), the test lab with test runs (8), the archive with commits (4), the phones with calls (4), the break room with subagents (3), Claude's room with all calls (50, at most 1.2 m). The same session always gives the same office, and when it grows, the rooms that are there stay where they are.
+- **The boss room**, first on the left in each office, is the main Claude's. Its terminal shows the tokens of the latest steps, the wall the goal, what is done now and the todo list as boxes.
+- **The small rooms** behind it are the subagents', one each. With more subagents the office gets more rooms at its far end.
 - **A room for each kind of work.** Whoever makes a call walks to its room:
 
 | Room | What brings somebody there | What you can count |
@@ -70,7 +72,7 @@ Press **office** (link: `/#v=office`). It is a low-poly office building with whi
 | Break room | a subagent that is done rests there for a minute and a half, then goes home | |
 
 - **Parcels.** Your prompt falls out of the air onto the boss's desk as a blue parcel, a subagent's task as a green one. Finished work is carried to the lift: the lift dings, goes up one floor and brings it to **YOU**, your own room. A parcel lies on its shelves for every turn that was answered and every subagent that finished.
-- **Walk.** Press **walk** and you are in the hall. `W A S D` or the arrows walk, `Q` `E` turn, shift is faster, drag looks round, Esc leads back. On a phone there is a pad for walking and a finger looks round. Signs over the hall, beside every office and over every door say where each way leads; the line at the top says where you are. Step into the lift and it takes you up to YOU.
+- **Walk.** Press **walk** and you are in the lobby. `W A S D` or the arrows walk, `Q` `E` turn, shift is faster, drag looks round, Esc leads back. On a phone there is a pad for walking and a finger looks round. Signs in the halls, beside every office and over every door say where each way leads; the line at the top says where you are. Step into the lift and it takes you up to YOU.
 - **Sound.** Keyboards, the copier, drawers, footsteps and the lift, louder the nearer you are. They start after your first tap or key press, because browsers ask for one, and the **sound** button turns them off.
 - **From above:** tap an office to go to it (its session becomes the one in the panels), tap a person to follow them and see their last five actions, tap outside to go back. `1` to `9` go to the running sessions by number.
 
