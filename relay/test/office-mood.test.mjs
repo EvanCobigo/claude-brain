@@ -1,6 +1,7 @@
 // The mood of the office: its lamps and the picture of light on the floor plan, the lamp that stutters now and then, the lobby, and the sounds as plain samples.
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { load } from "./harness.mjs";
 
 const D = load(), g = D.get("({ OFFICE, OROOM, OFF, officePlan, officeShell, officeLamps, officeGlow, officeFlicker, officeFilm, officeSpace, officeHits, officeWorld, wayTo, shaper, SOUND })");
@@ -44,3 +45,17 @@ test("mood: every sound is clean, soft at its end, not sharp, and never the same
     const s = share(l[0]); assert.ok(s < .34, `${n}: ${(s * 100).toFixed(0)} % above 5 kHz`); if (many[n]) { const f = l.map(tune); for (let i = 0; i < f.length; i++) for (let j = 0; j < i; j++) { const e = 20 * f[i].reduce((q, x, k) => q + Math.abs(x - f[j][k]), 0) / f[i].length; assert.ok(e > 2, `${n} ${i} sounds like ${j}: ${e.toFixed(1)} dB apart`); } } }
 });
 test("mood: silent, and in no trouble, where there is no sound", () => { assert.equal(g.SOUND.wake(), false); g.SOUND.ear(0, 1, 0, 0, 1, (x, y, z) => ({ key: "a", hall: 1, hard: true })); for (const k of ["till", "shut", "reel", "tear", "flap", "open", "close", "buzz", "hand", "step", "ding"]) g.SOUND[k](0, 0, 0, true); g.SOUND.hum(.8, 1, 1); g.SOUND.rest(); });
+test("mood: the others type more quietly than Claude, the register is faint, the air a bit louder", () => {
+  // a sound card that only notes what is joined to what, and how loud
+  const E = load(), S = E.get("SOUND"), html = fs.readFileSync(new URL("../src/viewer.html", import.meta.url), "utf8"), made = [], param = (v = 0) => ({ value: v, setTargetAtTime(x) { this.value = x; }, cancelScheduledValues() {}, setValueAtTime(x) { this.value = x; }, linearRampToValueAtTime(x) { this.value = x; } });
+  const node = (kind) => { const n = { kind, to: [], connect(o) { n.to.push(o); return o; }, disconnect() {}, start() {}, stop() {} }; for (const k of ["gain", "frequency", "Q", "pan", "playbackRate", "threshold", "knee", "ratio", "attack", "release"]) n[k] = param(1); made.push(n); return n; };
+  const card = { currentTime: 0, sampleRate: 8000, state: "running", destination: node("end"), createBuffer: (c, n, sr) => { const d = Array.from({ length: c }, () => new Float32Array(n)); return { length: n, duration: n / sr, getChannelData: (i) => d[i] }; } };
+  for (const k of ["Gain", "DynamicsCompressor", "Convolver", "BiquadFilter", "BufferSource", "Oscillator", "StereoPanner"]) card["create" + k] = () => node(k);
+  assert.ok(S.wake(card)); S.ear(0, 1, 0, 0, 1);
+  const loud = (f) => { card.currentTime += 5; const n = made.length; f(); const s = made.slice(n).find((x) => x.kind === "BufferSource"); assert.ok(s, "it is heard"); for (const x of made.slice(n)) x.onended?.(); return s.to[0].gain.value; }, mean = (f) => { let a = 0; for (let i = 0; i < 300; i++) a += loud(f); return a / 300; };
+  const k = mean(() => S.key(0, 1, 0, 3, false)) / mean(() => S.key(0, 1, 0, 3, true)); assert.ok(k > .36 && k < .44, "the others' keys: " + k.toFixed(2)); assert.ok(Math.abs(mean(() => S.key(0, 1, 0, 3, true)) - .49) < .03, "Claude's as before"); assert.match(html, /SOUND\.key\(p\.x, \.8, p\.z, p\.seed, p\.boss\)/);
+  for (const [n, was] of [["till", .34], ["tear", .2], ["flap", .1], ["reel", .15], ["shut", .3]]) assert.ok(Math.abs(loud(() => S[n](0, 1, 0)) / was - .2) < .01, n + ": a fifth"); assert.ok(Math.abs(loud(() => S.shut(0, 1, 0, 1)) - .3) < .01, "a filing drawer shuts as before");
+  const n = made.length; S.hum(1, 1, 0); const noise = made.slice(n).filter((x) => x.kind === "BufferSource"), way = (x) => x.kind === "Gain" && x.to.length ? x.gain.value * way(x.to[0]) : 1, out = S && made.find((x) => x.kind === "Gain" && x.to[0] === card.destination).gain.value;
+  assert.equal(noise.length, 2); for (const [s, was] of [[noise[0], .8 * .03], [noise[1], .6 * .03]]) { const now = way(s.to[0]) / out / was; assert.ok(now > 1.4 && now < 1.6, "the air: " + now.toFixed(2)); }
+  const motor = made.slice(n).find((x) => x.kind === "BiquadFilter").to[0].gain.value; assert.ok(Math.abs(motor - .03) < 1e-9, "the lift's motor as before");
+});
