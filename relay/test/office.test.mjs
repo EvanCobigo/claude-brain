@@ -74,7 +74,7 @@ test("office: the boss brings the answer to the lift, and a prompt falls onto th
 });
 test("office: opened in the middle of things, everybody is where they belong at once", () => {
   const evs = [...start]; for (let i = 0; i < 23; i++) evs.push(sub("g" + i, T0 + 2 + i * .1), pre("Read", { file_path: `/w/shop/${i}.js` }, T0 + 5 + i * .1, { agent_id: "g" + i })); let first = true;
-  play(evs, .3, (W, P, t, d) => { if (!first) return; first = false; assert.equal(d.subs.length, 23); assert.equal(W.men.size, 24); assert.equal(W.sounds.length, 0); const at = [...W.men.values()].filter((p) => !p.boss).map((p) => p.x.toFixed(2) + "," + p.z.toFixed(2)); assert.equal(new Set(at).size, 23, "no two stand in one place"); }, { from: 12 });
+  play(evs, .3, (W, P, t, d) => { if (!first) return; first = false; assert.equal(d.subs.length, 23); assert.equal(W.men.size, 25, "Claude, the accountant and 23 subagents"); assert.equal(W.sounds.length, 0); const at = [...W.men.values()].filter((p) => p.role === "sub").map((p) => p.x.toFixed(2) + "," + p.z.toFixed(2)); assert.equal(new Set(at).size, 23, "no two stand in one place"); }, { from: 12 });
 });
 test("office: when an office gets more rooms, everybody moves with theirs", () => {
   const evs = [...start]; for (let i = 0; i < 10; i++) evs.push(sub("g" + i, T0 + 3 + i)); let grew = new Set(), checked = 0;
