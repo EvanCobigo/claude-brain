@@ -10,13 +10,21 @@ test("cash register: the first sight is silent, a page for every rise, quick one
   const M = new Map(), one = (usd, now, ready = true, calm = false) => plain(g.tillStep(M, [{ id: "a", usd, ready }], 1000 + now, now, calm)).map((x) => x[1]);
   assert.deepEqual(one(5, 0, false), [], "still loading"); assert.deepEqual(one(12, 1), [], "what was spent before is simply there"); assert.equal(M.get("a").cur.total, 12); assert.equal(M.get("a").log.length, 0);
   assert.deepEqual(one(12.004, 2), [], "less than a cent"); assert.deepEqual(one(12.5, 3), ["till"], "it rings at once"); assert.equal(M.get("a").prev.total, 12, "the old page is the one torn off");
-  const said = [], pages = []; for (let t = 3.05; t < 16; t += .05) { const usd = 12.5 + (t > 3.5 ? .1 : 0) + (t > 4 ? .2 : 0) + (t > 5 ? .3 : 0); said.push(...one(usd, t).map((w) => [w, +t.toFixed(2)])); if (M.get("a").log.length !== pages.length) pages.push(M.get("a").cur); }
+  const said = [], pages = []; for (let t = 3.05; t < 70; t += .05) { const usd = 12.5 + (t > 3.5 ? .1 : 0) + (t > 4 ? .2 : 0) + (t > 5 ? .3 : 0); said.push(...one(usd, t).map((w) => [w, +t.toFixed(2)])); if (M.get("a").log.length !== pages.length) pages.push(M.get("a").cur); }
   assert.deepEqual(said.map((x) => x[0]), ["tear", "flap", "reel", "shut", "till", "tear", "flap", "reel", "shut"], "one page after the other"); assert.equal(M.get("a").log.length, 2, "three quick updates stand on one page"); assert.ok(Math.abs(M.get("a").cur.gain - .6) < 1e-9); assert.ok(Math.abs(M.get("a").log.reduce((a, p) => a + p.gain, 0) - (M.get("a").cur.total - 12)) < 1e-9, "the pages add up");
-  assert.ok(said[4][1] - 3 >= g.TILL_EVERY - .06, "never sooner than TILL_EVERY after the last"); assert.ok(g.TILL_SAYS.at(-1)[0] < g.TILL_EVERY, "a print is over before the next");
-  assert.deepEqual(one(3, 30), [], "a lower total is only shown"); assert.equal(M.get("a").cur.total, 3); assert.deepEqual(one(3, 31), []);
-  assert.deepEqual(one(9, 40, false), [], "loading again: silent"); assert.deepEqual(one(20, 41), []); assert.equal(M.get("a").cur.total, 20);
-  assert.deepEqual(one(21, 50, true, true), ["till"]); assert.deepEqual([...one(21, 51, true, true), ...one(21, 53, true, true)], [], "with reduced motion it rings, and the page is simply another");
-  g.tillStep(M, [{ id: "b", usd: 1, ready: true }], 1, 60); assert.deepEqual([...M.keys()], ["b"], "who has left takes the register along"); assert.deepEqual(plain(g.tillStep(M, [{ id: "b", usd: 1, ready: true }, { id: "c", usd: 40, ready: true }], 1, 70)), [], "another session's first sight is silent too");
+  assert.equal(g.TILL_EVERY, 60); assert.ok(said[4][1] - 3 >= g.TILL_EVERY - .06, "never sooner than TILL_EVERY after the last"); assert.ok(g.TILL_SAYS.at(-1)[0] < g.TILL_EVERY, "a print is over before the next");
+  assert.deepEqual(one(3, 80), [], "a lower total is only shown"); assert.equal(M.get("a").cur.total, 3); assert.deepEqual(one(3, 81), []);
+  assert.deepEqual(one(9, 90, false), [], "loading again: silent"); assert.deepEqual(one(20, 91), []); assert.equal(M.get("a").cur.total, 20);
+  assert.deepEqual(one(21, 130, true, true), ["till"]); assert.deepEqual([...one(21, 131, true, true), ...one(21, 133, true, true)], [], "with reduced motion it rings, and the page is simply another");
+  g.tillStep(M, [{ id: "b", usd: 1, ready: true }], 1, 140); assert.deepEqual([...M.keys()], ["b"], "who has left takes the register along"); assert.deepEqual(plain(g.tillStep(M, [{ id: "b", usd: 1, ready: true }, { id: "c", usd: 40, ready: true }], 1, 150)), [], "another session's first sight is silent too");
+});
+test("cash register: one ring a minute in the whole office, everybody in turn, and nothing is lost", () => {
+  const M = new Map(), ids = ["a", "b", "c"], usd = { a: 5, b: 50, c: .5 }, rate = { a: 1, b: .02, c: .1 }, rings = [], list = () => ids.map((id) => ({ id, usd: usd[id], ready: true })); g.tillStep(M, list(), 0, 0);
+  for (let t = 1; t <= 1200; t++) { for (const id of ids) usd[id] += rate[id]; for (const [id, w] of g.tillStep(M, list(), t, t)) if (w === "till") rings.push([id, t]); }
+  assert.ok(rings.length >= 19, "it does ring: " + rings.length); for (let i = 1; i < rings.length; i++) assert.ok(rings[i][1] - rings[i - 1][1] >= 60, `two rings ${rings[i][1] - rings[i - 1][1]} s apart`);
+  for (let i = 2; i < rings.length; i++) assert.equal(new Set(rings.slice(i - 2, i + 1).map((x) => x[0])).size, 3, "each in turn");
+  for (let t = 1201; t < 1500; t++) g.tillStep(M, list(), t, t);   // no more is spent: what is left is printed
+  for (const [id, was] of [["a", 5], ["b", 50], ["c", .5]]) { const q = M.get(id); assert.ok(Math.abs(q.cur.total - usd[id]) < .01, id); assert.ok(Math.abs(q.log.reduce((s, p) => s + p.gain, 0) - (q.cur.total - was)) < 1e-6, id + ": the pages add up"); }
 });
 test("cash register: the boss walks round it, at every spot and at every depth of the room", () => {
   for (const more of [0, .8, 2]) { const P = g.officePlan([{ id: "s", repo: "r0", k: 0, n: 0, desks: 1, more: { boss: more } }]), r = P.suites[0].boss, boxes = []; g.furnish(g.shaper(), "boss", r.f, { more: r.more || 0 }, { use: () => {}, block: (a0, b0, a1, b1) => boxes.push([a0, b0, a1, b1]) });
