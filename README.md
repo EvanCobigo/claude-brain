@@ -2,7 +2,7 @@
 
 **The web viewer is the only view going forward.** `relay/src/viewer.html`, fed through the relay, works in a desktop browser and on an iPhone. The PC terminal view and `claude-brain.exe` are frozen: not changed or rebuilt, and the sections below that describe them are the old design. The Rust code is changed only where it collects data for the web viewer (hooks, transcript reading, relay, the demo).
 
-**Eight views, one design.** The switch at the top left (at the bottom on a phone) goes from **web** to **prism**, **brain**, **office**, **board**, **factory**, **rooms** and **walk**. All of them share the same bars, panels, buttons and colours: Claude and its subagents are green, tools amber, files lilac, you are blue, and red is a failure. They show one session, except the office, which shows every one of the last ten hours. The first four are drawn by `relay/src/viewer.html`, the last four by `relay/src/chip.html` ([The chip view](#the-chip-view-chip)).
+**Eight views, one design.** The switch at the top left (at the bottom on a phone) goes from **web** to **prism**, **brain**, **office**, **board**, **factory**, **rooms** and **walk**. All of them share the same bars, panels, buttons and colours: Claude and its subagents are green, tools amber, files lilac, you are blue, and red is a failure. They show one session, except the office, which shows every one that is running. The first four are drawn by `relay/src/viewer.html`, the last four by `relay/src/chip.html` ([The chip view](#the-chip-view-chip)).
 
 ![Web, web in 3D, prism, brain, board, and PR #9's viewer on the same events](screenshots/views-desktop.png)
 
@@ -10,7 +10,7 @@
 
 ### Newest
 
-- **Office.** A building with an office for every session of the last ten hours: rooms for each kind of work, people who walk to them, a lift up to your own room, and you can walk through it yourself ([below](#the-office)).
+- **Office.** An open floor of cubicles for every running session, with rooms for each kind of work at its sides, people who walk to them, a lift up to your own room, and you can walk through it yourself ([below](#the-office)).
 - **Idle pathways.** In the web, the prism and the brain a similar path nearby lights up faintly after something was used ([below](#web-prism-and-brain)).
 - **A shorter session menu.** Of the past sessions it keeps only those that cost more than $10, each with its date instead of its id ([below](#the-session-menu)).
 
@@ -52,14 +52,14 @@
 
 ### The office
 
-Press **office** (link: `/#v=office`). It is a low-poly office building with white walls and green carpet, inspired by the series Severance. In the middle is a lobby with the lift. Each repository has a wing of its own, and each session an office in it.
+Press **office** (link: `/#v=office`). It is a low-poly office with grey partitions and green carpet, inspired by the series Severance. Each running session has one large open floor. In its middle is Claude's own cubicle, behind it the rows of cubicles for its subagents, and at both sides the rooms for each kind of work.
 
-- **Who has an office:** every session that runs or waits for you, and every one whose last event is less than ten hours old. The older sessions of a repository are nearer to the lobby. The plate beside each way in says the repository, when the session started and what it is for. An office keeps its place while its session is there.
-- **Wings.** A connecting corridor leads from the lobby to each wing, with the repository's name over both its doorways, on a mat behind it and on the board in the lobby. More wings lie behind the first ones, left and right in turn. No two offices share a wall.
-- **Size.** An office has as many small rooms as it has had subagents. Its other rooms get deeper with what was done there, in steps of 40 cm up to a limit: the library with files (from 16 on, at most 2 m), the print room with searches (8), the test lab with test runs (8), the archive with commits (4), the phones with calls (4), the break room with subagents (3), Claude's room with all calls (50, at most 1.2 m). The same session always gives the same office, and when it grows, the rooms that are there stay where they are.
-- **The boss room**, first on the left in each office, is the main Claude's. Its terminal shows the tokens of the latest steps, the wall the goal, what is done now and the todo list as boxes.
-- **The small rooms** behind it are the subagents', one each. With more subagents the office gets more rooms at its far end.
-- **A room for each kind of work.** Whoever makes a call walks to its room:
+- **Who has an office:** every session that is running or waits for you. One that has ended is gone, and so is one that fell silent. The plate beside each way in says the repository, when the session started and what it is for. An office keeps its place while its session is there.
+- **Repositories stand apart.** Each repository has its own ground, at least ten metres from the next, with its name on it. On it stand houses: a lobby with a lift and a front door, and one or two open floors, so two sessions of one repository share a lobby. You get from one house to another by lift.
+- **Size.** There are always at least four cubicles, and a new row of four whenever more subagents need one. The rooms at the sides get deeper with what was done there, in steps of 40 cm, at most 1.6 m: the library with files (from 16 on), the print room with searches (8), the test lab with test runs (8), the archive with commits (4), the phones with calls (4), the break room with subagents (3). The same session always gives the same office, and when it grows, everything in it stays where it is.
+- **Claude's cubicle** stands in the middle of the floor. Its terminal shows the tokens of the latest steps, the wall behind the desk the goal, what is done now and the todo list as boxes.
+- **The cubicles** behind it are the subagents', one each; a sign says whose it is, or that it is free.
+- **A room for each kind of work.** Library, print room and test lab are on the right, archive, phones and break room on the left, each with a wide doorway and a window onto the floor. Whoever makes a call walks to its room:
 
 | Room | What brings somebody there | What you can count |
 |---|---|---|
@@ -71,16 +71,17 @@ Press **office** (link: `/#v=office`). It is a low-poly office building with whi
 | Own desk | edits, commands, thinking | typing, a hand at the chin, hands in the lap |
 | Break room | a subagent that is done rests there for a minute and a half, then goes home | |
 
-- **Parcels.** Your prompt falls out of the air onto the boss's desk as a blue parcel, a subagent's task as a green one. Finished work is carried to the lift: the lift dings, goes up one floor and brings it to **YOU**, your own room. A parcel lies on its shelves for every turn that was answered and every subagent that finished.
-- **Walk.** Press **walk** and you are in the lobby. `W A S D` or the arrows walk, `Q` `E` turn, shift is faster, drag looks round, click (or `F`, Enter) uses what you point at, Esc leads back. On a phone there is a pad for walking, a finger looks round and a tap uses. Signs in the halls, beside every office and over every door say where each way leads; the line at the top says where you are. Step into the lift and it takes you up to YOU.
+- **At the desk.** Whoever gets up turns out with the chair, stands up and walks round the desk, and sits down the same way.
+- **Parcels.** Your prompt falls out of the air onto the boss's desk as a blue parcel, a subagent's task as a green one. Finished work is carried to the lift: the lift dings, goes up one floor and brings it to **YOU**, your own room: a large one with a desk, a window over the hills, easy chairs, a table, a model of the building and shelves, all free to walk round. A parcel lies on its shelves for every turn that was answered and every subagent that finished.
+- **Walk.** Press **walk** and you are in a lobby. `W A S D` or the arrows walk, `Q` `E` turn, shift is faster, drag looks round, click (or `F`, Enter) uses what you point at, Esc leads back. On a phone there is a pad for walking, a finger looks round and a tap uses. Signs in the lobby, over the floor and over every door say where each way leads; the line at the top says where you are. Step into the lift and it takes you up to YOU.
 - **Full screen.** The **full screen** button walks on the whole screen. With a mouse it takes the mouse: moving it turns your head, a small cross marks the middle, a click uses what is behind it. Esc gives the mouse back, a click on nothing takes it again, and a second Esc (or the ×) leaves the whole screen. In browsers that can't hold back Esc, the first one leaves at once. On an iPhone the pad and the finger stay; where Safari gives a page no full screen, the office fills the page instead, without the bars of the viewer.
-- **Light.** On foot it is dim and uneven: bright under a lamp, dark between two, about every third lamp in the halls weak (always the same ones), a little fog down the long halls, darker corners and faint film grain. Now and then, every half minute to minute and a half, one lamp in a hall near you stutters for less than a second. Signs, screens and lamps keep their light. From above it stays bright. With reduced motion there is no flicker and no grain.
-- **Sound.** Keyboards, the copier, drawers, doors, telephones, footsteps (carpet and hard floor sound different), the cash register and the lift, louder the nearer you are, duller behind a wall, with an echo in the halls and a low hum of the air. Everything is computed in the page, most sounds in several versions, and the same one never comes twice in a row. They start after your first tap or key press, because browsers ask for one, and the **sound** button turns them off.
+- **Light.** On foot it is dim and uneven: bright under a lamp, dark between two, a few of the lamps over the floor weak (always the same ones), a little fog in the distance, darker corners and faint film grain. Now and then, every half minute to minute and a half, one lamp near you stutters for less than a second. Signs, screens and lamps keep their light. From above it stays bright. With reduced motion there is no flicker and no grain.
+- **Sound.** Keyboards, the copier, drawers, doors, telephones, footsteps (carpet and hard floor sound different), the cash register and the lift, louder the nearer you are, duller behind a wall, with an echo in the lobby and a low hum of the air. Everything is computed in the page, most sounds in several versions, and the same one never comes twice in a row. They start after your first tap or key press, because browsers ask for one, and the **sound** button turns them off.
 - **From above:** tap an office to go to it (its session becomes the one in the panels), tap a person to follow them and see their last five actions, tap outside to go back. `1` to `9` go to the running sessions by number.
 
 #### The cash register
 
-An old cash register stands beside the desk in each boss room. Its window and the page in it show what the session has cost so far. When the cost goes up by a cent or more, it rings, tears off the old page, which flies away, and prints a new one with the new total and what was added.
+An old cash register stands beside the desk in each of Claude's cubicles. Its window and the page in it show what the session has cost so far. When the cost goes up by a cent or more, it rings, tears off the old page, which flies away, and prints a new one with the new total and what was added.
 
 - **It is an estimate**, and the register, its page and its popup say so: the tokens of every model call the session reports, times the list price of the model (input, output, cache read, cache write). It is the same number as in the top bar.
 - **One page at a time**, at most one every 4 seconds. What is spent in between comes together on the next page.
@@ -99,7 +100,7 @@ What you can use lights up a little and gets a short hint ("click · cash regist
 | Folder or cabinet in the archive | one commit with its files, or all commits of the session |
 | Telephones | the calls to the web and to connectors |
 | Cash register | the cost, tokens, cost per prompt, who spent it and on what (a rougher estimate), the pages printed since you opened the office |
-| Lift | a choice of where to go: YOU, the hall, any office |
+| Lift | a choice of where to go: YOU, the lobby, any office |
 
 The popups show only what the events hold: names, paths, commands, counts, commit titles, the goal line. Never what a file contains, and never the words of a reply.
 
