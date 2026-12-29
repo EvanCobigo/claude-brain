@@ -3210,7 +3210,7 @@ function openWay(S, p, q) {
 }
 // from a place { r, i }, or { r, x, z } somewhere in a room, or { x, z } on the open floor or, with hall, in the lobby, to a place { r, i }, to the lift { lift: n-th in the queue }, or out { out: 1 }. All of it in one suite and its lobby
 function wayTo(P, S, from, to) {
-  const L = S.house.lift.f, lane = [], w = []; const put = (p, soft) => { w.push(p); lane.push(!!soft); }, gate = (out) => { for (const v of out ? [.55, -1] : [-1, .55]) put(S.F.at(0, v), true); };
+  const L = S.house.lift.f, lane = [], w = []; const put = (p, soft) => { w.push(p); lane.push(!!soft); }, gate = (out) => { for (const v of out ? [.55, -1.5] : [-1.5, .55]) put(S.F.at(0, v), true); };
   if (from.r && from.i != null) toSpot(from.r, from.i).reverse().forEach((p) => put(p)); else put([from.x, from.z]); if (from.r && from.r === to.r) { toSpot(to.r, to.i).forEach((p) => put(p)); return w; }
   if (from.r) doorOf(from.r).reverse().forEach((p) => put(p, true)); else if (from.hall && to.r) gate(false);
   if (to.r || !from.hall) { const a = S.F.back(...w[w.length - 1]), q = to.r ? doorOf(to.r) : [S.F.at(0, .55)]; for (const p of openWay(S, a, S.F.back(...q[0]))) put(S.F.at(...p), true); if (to.r) { q.forEach((p) => put(p, true)); toSpot(to.r, to.i).forEach((p) => put(p)); } else gate(true); }
