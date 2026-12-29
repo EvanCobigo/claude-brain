@@ -1,9 +1,10 @@
 // More made-up data for the local dev relay, beside `claude-brain demo-feed`:
 //   node demo-more.mjs month [http://127.0.0.1:8787]   six weeks of finished sessions, for the memory view
 //   node demo-more.mjs three [http://127.0.0.1:8787]   three Claudes at work at the same time, two of them on the same files, for the fleet; until you stop it (Ctrl+C)
+//   node demo-more.mjs office [http://127.0.0.1:8787]  three Claudes at a natural pace, with subagents and background commands, and one that has gone home, for the office; until you stop it
 // It only sends to this machine.
 const [what = "month", base = "http://127.0.0.1:8787"] = process.argv.slice(2);
-if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(base) || !["month", "three"].includes(what)) { console.error("usage: node demo-more.mjs month|three [http://127.0.0.1:PORT]"); process.exit(1); }
+if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(base) || !["month", "three", "office"].includes(what)) { console.error("usage: node demo-more.mjs month|three|office [http://127.0.0.1:PORT]"); process.exit(1); }
 let seed = 11; const r = () => (seed = (seed * 48271) % 2147483647) / 2147483647, int = (n) => Math.floor(r() * n), one = (a) => a[int(a.length)];
 const post = (rows) => fetch(base + "/event", { method: "POST", headers: { Authorization: "Bearer x", "Content-Type": "application/json" }, body: JSON.stringify(rows) });
 const PROJECTS = {
@@ -35,6 +36,24 @@ if (what === "month") {
     const root = one(["/demo/oauth-api", "/demo/oauth-api", "/demo/shop-web", "/demo/shop-web", "/demo/notes"]), evs = session(root, Array.from({ length: 1 + int(4) }, () => one(PROJECTS[root][1]))), sid = `demo-${day}-${k}`, start = now - day * 86400 - 3600 * (1 + int(9)) - evs.at(-1)[0]; n++;
     await post(evs.map(([t, e]) => ({ ts: start + t, event: { session_id: sid, ...e } }))); } }
   console.log(`${n} sessions sent`);
+} else if (what === "office") {
+  const send = (sid, e, ts = Date.now() / 1000) => post([{ ts, event: { session_id: sid, ...e } }]), nap = (s) => new Promise((x) => setTimeout(x, s * 1000)), past = Date.now() / 1000 - 1500;
+  await post(session("/demo/notes", PROJECTS["/demo/notes"][1]).map(([t, e], i, l) => ({ ts: past + t - l.at(-1)[0], event: { session_id: "office-gone", ...e } })));   // it ended: it has no office
+  const work = async (sid, root, prompts, slow) => {
+    const files = PROJECTS[root][0].concat(Array.from({ length: 11 }, (_, i) => `src/part${i + 1}/index.ts`)).map((f) => root + "/" + f), ev = (e, ts) => send(sid, { cwd: root, ...e }, ts), usage = () => ev({ hook_event_name: "Usage", message_id: "dm" + ++id, model: "claude-opus-5-5", input: int(900), output: 300 + int(2500), cache_read: 30000 + int(90000), cache_write_5m: int(9000), cache_write_1h: 0 });
+    const call = async (tool_name, tool_input, tool_response = {}, secs = 1 + r() * 4, more = {}, kind = "PostToolUse") => { const tool_use_id = "d" + ++id; await ev({ hook_event_name: "PreToolUse", tool_name, tool_input, tool_use_id, ...more }); await nap(secs * slow); await ev({ hook_event_name: kind, tool_name, tool_input, tool_response, tool_use_id, ...more }); };
+    const read = (more) => call("Read", { file_path: one(files) }, "", undefined, more), helper = async (n) => { const agent = { agent_id: `${sid}-a${++id}`, agent_type: one(["Explore", "general-purpose"]) }; await ev({ hook_event_name: "SubagentStart", ...agent }); for (let i = 0; i < n; i++) { await (r() < .6 ? read(agent) : call("Grep", { pattern: one(["token", "session", "retry"]) }, { filenames: [one(files)] }, undefined, agent)); await nap(2 * slow); } await ev({ hook_event_name: "SubagentStop", ...agent }); };
+    // so that there is something on the shelves when the page is opened
+    let t = Date.now() / 1000 - 600; const old = [{ hook_event_name: "SessionStart", source: "startup" }, { hook_event_name: "Git", branch: "main", dirty: 0 }, { hook_event_name: "UserPromptSubmit", prompt: prompts[0] }]; for (const f of files.slice(0, 15)) { const tool_use_id = "d" + ++id, e = { tool_name: "Read", tool_input: { file_path: f }, tool_use_id }; old.push({ hook_event_name: "PreToolUse", ...e }, { hook_event_name: "PostToolUse", tool_response: "", ...e }); } await post(old.map((e) => ({ ts: t += 8, event: { session_id: sid, cwd: root, ...e } })));
+    for (let k = 1; ; k++) {
+      for (let i = 0; i < 4; i++) { await read(); if (r() < .5) await call("Grep", { pattern: "total" }, { filenames: [one(files)] }); await usage(); }
+      const team = [helper(6), helper(9)]; await call("Bash", { command: "npm run dev", run_in_background: true }, { backgroundTaskId: "bg" + ++id }, .3);
+      for (let i = 0; i < 3; i++) { const f = one(files); await call("Edit", { file_path: f, old_string: lines(2), new_string: lines(6) }); await usage(); await call("Bash", { command: "npm test" }, { stdout: r() < .3 ? "2 failed, 9 passed" : "11 passed" }, 6); }
+      if (r() < .5) await call("Bash", { command: "cat missing.txt" }, {}, 1, { error: "exit code 1" }, "PostToolUseFailure"); await call("WebFetch", { url: "https://example.org/docs" }, "ok", 5); await Promise.all(team);
+      await call("Bash", { command: `git commit -am "${prompts[k % prompts.length]}"` }, { stdout: `[main ${(0x1000000 + int(0xeffffff)).toString(16)}] ${prompts[k % prompts.length]}\n 2 files changed` }); await call("Bash", { command: "git push" }, { stdout: "main -> main" }); await ev({ hook_event_name: "Stop" }); await nap(20 * slow); await ev({ hook_event_name: "UserPromptSubmit", prompt: prompts[k % prompts.length] }); await nap(4 * slow);
+    }
+  };
+  console.log("three Claudes at a natural pace; stop with Ctrl+C"); await Promise.all([work("office-one", "/demo/oauth-api", PROJECTS["/demo/oauth-api"][1], 1), work("office-two", "/demo/oauth-api", PROJECTS["/demo/oauth-api"][1].slice(2), 1.4), work("office-three", "/demo/shop-web", PROJECTS["/demo/shop-web"][1], 1.2)]);
 } else {
   const TEAM = [["demo-one", "/demo/oauth-api", "rotate refresh tokens on every login"], ["demo-two", "/demo/oauth-api", "add rate limits to the login route"], ["demo-three", "/demo/shop-web", "make the checkout work on small phones"]], queue = TEAM.map(() => []);
   console.log("three Claudes at work; stop with Ctrl+C");
