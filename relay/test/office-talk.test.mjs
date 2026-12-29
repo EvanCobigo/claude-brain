@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./harness.mjs";
 
-const D = load(), g = D.get("({ OFF, OROOM, OPI, SEAT, MANNERS, officeTalk, officeState, officeDesks, officeMore, officePlan, officeWalls, officeWorld, officeStep, officeShell, officeSit, officeRise, officeWalkStep, officeHits, seatOf, seatTaken, spotOf, inRoom, inBox, cuts, furnish, shaper, boxOf, useSay, whereIs, sessions, drawPerson })"), T0 = Date.now() / 1000 - 60;
+const D = load(), g = D.get("({ OFF, OROOM, OPI, SEAT, MANNERS, officeTalk, officeState, officeDesks, officeMore, officePlan, officeWalls, officeWorld, officeStep, officeShell, officeSit, officeRise, officeRide, walled, officeWalkStep, officeHits, seatOf, seatTaken, spotOf, inRoom, inBox, cuts, furnish, shaper, boxOf, useSay, whereIs, sessions, drawPerson })"), T0 = Date.now() / 1000 - 60;
 let n = 0; const ev = (hook_event_name, ts, more = {}) => ({ ts, event: { hook_event_name, cwd: "/w/shop", session_id: "a", ...more } }), call = (tool_name, tool_input, ts, secs = .5, more = {}) => { const tool_use_id = "k" + ++n; return [ev("PreToolUse", ts, { tool_name, tool_input, tool_use_id, ...more }), ...(secs == null ? [] : [ev("PostToolUse", ts + secs, { tool_name, tool_input, tool_use_id, tool_response: {}, ...more })])]; };
 const start = [ev("SessionStart", T0), ev("UserPromptSubmit", T0 + 1, { prompt: "fix the cart total" })], state = (evs, t) => { const s = D.api.newSession("a"); s.root = "/w/shop"; s.events = evs.filter((e) => e.ts <= t); s.state = D.api.build(s); s.last = s.state.last; return g.officeState(s, t); };
 const planOf = (d, desks = g.officeDesks(d.crew)) => { const P = g.officePlan([{ id: "a", wing: "shop", k: 0, n: 0, desks: Math.max(1, desks.n), more: g.officeMore(d.info, d.crew.length) }]); P.walls = g.officeWalls(P); return P; };
@@ -15,6 +15,11 @@ test("talk: Claude says what it does now and the goal, in the words of the event
   const none = g.officeTalk(boss(), state([ev("SessionStart", T0)], T0 + 2), T0 + 2).says.join(" "); assert.match(none, /Nobody has given us a goal yet/); assert.ok(!/undefined|null|NaN/.test(none));
   const over = g.officeTalk(boss(), state([...start, ev("Stop", T0 + 5)], T0 + 9), T0 + 9); assert.match(over.says[0], /finished with my turn/); assert.equal(over.kind, "rest");
 });
+test("talk: what is done reads as a sentence", () => {
+  const says = (tool, input, more = {}) => g.officeTalk(boss(), state([...start, ...call(tool, input, T0 + 8, null, more)], T0 + 9), T0 + 9).says[0];
+  assert.match(says("Bash", { command: "npm test" }), /I am running npm test\./); assert.match(says("Bash", { command: "ping localhost" }), /I am running ping localhost\./); assert.match(says("Grep", { pattern: "total" }), /I am searching for total\./); assert.match(says("WebSearch", { query: "vat" }), /I am searching the web for vat\./); assert.match(says("mcp__github__list_issues", {}), /I am using github: list issues\./); assert.match(says("Edit", { file_path: "/w/shop/cart.js" }), /I am editing cart\.js\./);
+  for (const s of [says("AskUserQuestion", { questions: [] }), says("TodoWrite", { todos: [] }), says("Agent", { description: "look" })]) assert.match(s, /^Hello\. I am Claude\. I am [a-z]+ing\b.*\.$/, s);
+});
 test("talk: a subagent says its own task, who is done, stopped or without a task says so", () => {
   const sub = (more) => ev("SubagentStart", T0 + 3, { agent_id: "s1", agent_type: "Explore", ...more }), p = { key: "a|s1", id: "s1", sid: "a", role: "sub", plan: [], n: 1, seed: 3 }, ask = call("Agent", { description: "find the rounding bug", prompt: "SECRET words of the prompt", subagent_type: "Explore" }, T0 + 2.5, null);
   const evs = [...start, ...ask, sub(), ...call("Grep", { pattern: "round" }, T0 + 8, null, { agent_id: "s1" })], a = g.officeTalk(p, state(evs, T0 + 9), T0 + 9), all = a.says.join(" "); assert.match(all, /I am agent 1\. I am searching/); assert.match(all, /My task is: "find the rounding bug"\./); assert.equal(a.kind, "search"); assert.ok(!/SECRET/.test(JSON.stringify(a)), "never a prompt's words");
@@ -22,9 +27,9 @@ test("talk: a subagent says its own task, who is done, stopped or without a task
 });
 test("talk: assistants, the accountant and the messenger say what they were sent for; nothing is made up", () => {
   const d = state(start, T0 + 5), role = (r, more) => g.officeTalk({ key: "a|x", id: "x", sid: "a", role: r, plan: [], seed: 4, ...more }, d, T0 + 5);
-  const busy = role("temp", { busy: true, plan: [{}, {}], errand: [{ what: "test run", say: "npm test" }] }); assert.match(busy.says.join(" "), /one task for Claude\. It is this test run: npm test\./); assert.equal(busy.kind, "test");
+  const busy = role("temp", { busy: true, plan: [{}, {}], errand: [{ what: "test run", say: "npm test" }] }); assert.match(busy.says.join(" "), /one task for Claude\. It is this test run: npm test\./); const sent = (what, say) => role("temp", { busy: true, plan: [{}, {}], errand: [{ what, say }] }).says.join(" "); assert.match(sent("search", "searching total"), /It is this search: total\./); assert.match(sent("web", "fetching example.org"), /this visit to the web: example\.org\./); assert.equal(busy.kind, "test");
   const idle = role("temp", { plan: [], errand: [{ what: "search", say: "rg total" }] }); assert.match(idle.says.join(" "), /until I am needed again\. My last task was this search: rg total\./); assert.ok(!role("temp", {}).says.join(" ").includes("task was"), "no task: none is told");
-  assert.match(role("clerk", { tell: "", books: [] }).says[0], /accountant.*waiting until Claude needs a file/); assert.match(role("clerk", { plan: [{}], tell: "reading cart.js", books: [1] }).says[0], /reading cart\.js/); assert.match(role("post", { plan: [{}] }).says[0], /bringing Claude a prompt of yours/);
+  assert.match(role("clerk", { tell: "", books: [] }).says[0], /accountant.*waiting until Claude needs a file/); assert.match(role("clerk", { plan: [{}], tell: "reading cart.js", books: [1] }).says[0], /fetching what Claude reads: cart\.js\./); assert.match(role("post", { plan: [{}] }).says[0], /bringing Claude a prompt of yours/);
   assert.match(role("clerk", { there: true, at: { beside: true } }).says[0], /my chair/); for (const l of Object.values(g.MANNERS)) for (const x of l) assert.ok(!/\d/.test(x) && x.length < 80, "manners claim nothing: " + x);
   const a = busy.sig, b = role("temp", { busy: true, plan: [{}, {}], errand: [{ what: "test run", say: "npm test" }] }).sig; assert.equal(a, b, "the same work: the same words");
 });
@@ -49,4 +54,12 @@ test("chairs: who wants to sit where the visitor sits taps them once, waits besi
 });
 test("chairs: the tap is a hand that reaches a shoulder, twice, and nothing jumps", () => {
   const m = g.shaper(), fig = {}; let was = null, near = 0; for (let t = 0; t < 1.7; t += 1 / 60) { m.clear(); g.drawPerson(m, { x: 0, y: 0, z: 0, face: 0, act: "tap", since: t, now: t, dt: 1 / 60, fig, seed: 4, size: .87, kind: "sub", detail: 1, look: 0 }); const h = fig.out.hand; if (was) assert.ok(Math.hypot(h[0] - was[0], h[1] - was[1], h[2] - was[2]) * 60 < 5); was = h.slice(); if (h[2] > .4 && h[1] > .8 && h[1] < 1.15) near++; } assert.ok(near > 15, "it gets there");
+});
+test("chairs: every one can be sat in from this side of the walls, one stands up free on the same side, and a ride gets you up", () => {
+  const P = planOf(state(start, T0 + 5)); g.OFF.world = g.officeWorld(); g.OFF.plan = P; g.OFF.keys.clear(); g.OFF.rooms.clear(); let n = 0;
+  for (const u of chairs(P)) { const s = g.seatOf(P, u), up = !!(u.room && u.room.startsWith("you")); let k = null; for (let d = .55; d < 2.2 && !k; d += .15) for (let a = 0; a < 6.28 && !k; a += .2) { const x = s.x + Math.sin(a) * d, z = s.z + Math.cos(a) * d; if (g.officeHits(P, x, z, up)) continue; g.OFF.walk = { x, z, y: 0, up, yaw: 0, pitch: 0, vx: 0, vz: 0, turn: 0, gone: 0, bob: 0 }; if (g.officeSit(u)) k = g.OFF.walk; }
+    assert.ok(k, `${u.room} ${u.i} can be sat in`); n++; for (let i = 0; i < 60; i++) g.officeWalkStep(P, 1 / 60, i / 60); g.officeRise(P, k); for (let i = 0; i < 60; i++) g.officeWalkStep(P, 1 / 60, 1 + i / 60); assert.equal(k.sit, null); assert.ok(!g.officeHits(P, k.x, k.z, up), `${u.room} ${u.i}: free`); assert.ok(!g.walled(P, up, [s.x, s.z], [k.x, k.z]), `${u.room} ${u.i}: no wall between`); }
+  assert.ok(n > 45);
+  const u = chairs(P).find((x) => x.room === "a|boss" && x.i === 4), s = g.seatOf(P, u), wall = P.walls.find((q) => !q.trim && q.lo < 1 && !(q.y > 1)), far = [wall.b[0] - .3, (wall.b[1] + wall.b[3]) / 2], near = [wall.b[2] + .3, far[1]]; assert.ok(g.walled(P, false, far, near), "a wall stands between"); g.OFF.walk = { x: s.x + 30, z: s.z, y: 0, up: false, yaw: 0, pitch: 0, vx: 0, vz: 0 }; assert.equal(g.officeSit(u), false, "not through walls");
+  g.OFF.walk = { x: s.x, z: s.z, y: 0, up: false, yaw: 0, pitch: 0, vx: 0, vz: 0, low: .4, sit: { key: u.room, i: u.i, u, s: 1 } }; g.officeRide("you"); assert.equal(g.OFF.walk.sit, null); assert.equal(g.OFF.walk.low, 0); g.OFF.walk = null;
 });
