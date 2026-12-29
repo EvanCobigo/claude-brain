@@ -1,0 +1,26 @@
+{
+  "skills": {
+    "game-audio": {
+      "commit": "53676bd2a524989745ce7cbd4128c17e8a20dd3d",
+      "computedHash": "ca4bdca76187bf9f04f37c2ed5b3ec66b7b347c8e50c0d94a643201e139eb9d1",
+      "skillPath": "skills/game-audio/SKILL.md",
+      "source": "PlayableIntelligence/game-creator",
+      "sourceType": "github"
+    },
+    "procedural-gen": {
+      "commit": "07bce98d05ba2a91b191a1e5fc543d9ea53dc6d1",
+      "computedHash": "cfe3bf1295810197b1b4f97255fdd1b4ad785e768c49ccc9430b4d7ebb0708ab",
+      "skillPath": "skills/disciplines/procedural-gen/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
+    "shader-dev": {
+      "commit": "02853d885acb1abc157477ce00c4d98a8ed14a71",
+      "computedHash": "b53a0edfb0a519d41c8fc45f43b4008353bc883f91be7ee7d20cb92a148a0a91",
+      "skillPath": "skills/shader-dev/SKILL.md",
+      "source": "MiniMax-AI/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
