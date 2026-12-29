@@ -22,12 +22,12 @@ const watch = (evs, secs, opt = {}) => { const log = new Map(), out = { log, mos
   plan = P; out.most = Math.max(out.most, temps); const q = W.staff.get("a"); if (q) { out.binned = q.binned; out.papers = Math.max(out.papers, q.papers.length); } opt.see?.(W, P, t, d); }, { step: .1, ...opt }); return out; };
 const of = (o, who) => (o.log.get("a|" + who) || []).join(" ");
 
-test("people: a search or a test brings somebody in, who does it in its room, lays a paper on Claude's desk and leaves; Claude stays seated, reads it and throws it away", () => {
-  const o = watch([...start, ...call("Grep", { pattern: "x" }, T0 + 3), ...call("Bash", { command: "npm test" }, T0 + 5, 6)], 75); assert.equal(o.jumps, 0);
-  assert.match(of(o, "t1"), /printroom:copy.*boss:drop/); assert.match(of(o, "t2"), /testlab:check.*boss:drop/); assert.doesNotMatch(of(o, "main"), /library|printroom|testlab|archive|phones/); assert.match(of(o, "main"), /boss:skim boss:toss/); assert.ok(o.binned >= 1); assert.ok(o.carried.has("temp:paper")); assert.equal([...o.world.men.values()].filter((p) => p.role === "temp").length, 0, "they are gone again"); assert.equal(o.world.staff.get("a").papers.length, 0);
+test("people: a search or a test brings somebody in, who does it in its room, lays a paper on Claude's desk sits down at a desk of its own and leaves after a while; Claude stays seated, reads it and throws it away", () => {
+  const o = watch([...start, ...call("Grep", { pattern: "x" }, T0 + 3), ...call("Bash", { command: "npm test" }, T0 + 5, 6)], 150); assert.equal(o.jumps, 0);
+  assert.match(of(o, "t1"), /printroom:copy.*boss:drop.*pool:rest/); assert.match(of(o, "t2"), /testlab:check.*boss:drop.*pool:rest/); assert.doesNotMatch(of(o, "main"), /library|printroom|testlab|archive|phones/); assert.match(of(o, "main"), /boss:skim boss:toss/); assert.ok(o.binned >= 1); assert.ok(o.carried.has("temp:paper")); assert.equal([...o.world.men.values()].filter((p) => p.role === "temp").length, 0, "they are gone again"); assert.equal(o.world.staff.get("a").papers.length, 0);
 });
 test("people: never more than five at once, what comes then waits, and nothing is forgotten", () => {
-  const evs = [...start]; for (let i = 0; i < 24; i++) evs.push(...call(["Grep", "WebFetch", "Bash"][i % 3], [{ pattern: "p" + i }, { url: "https://example.org/" + i }, { command: "npm test" }][i % 3], T0 + 3 + i * .8, 1)); let sheets = 0, had = 0; const o = watch(evs, 170, { see: (W) => { const q = W.staff.get("a"), n = q.papers.reduce((a, x) => a + x.n, 0); if (n > had) sheets += n - had; had = n; } });
+  const evs = [...start]; for (let i = 0; i < 24; i++) evs.push(...call(["Grep", "WebFetch", "Bash"][i % 3], [{ pattern: "p" + i }, { url: "https://example.org/" + i }, { command: "npm test" }][i % 3], T0 + 3 + i * .8, 1)); let sheets = 0; const o = watch(evs, 170, { see: (W) => { const l = W.staff.get("a").papers; if (!l.seen) { l.seen = true; for (const x of l) sheets += x.n; l.push = (x) => { sheets += x.n; return Array.prototype.push.call(l, x); }; } } });
   assert.equal(o.most, g.OFF_TEMPS); assert.equal(sheets, 24, "every task ends as a paper on the desk"); assert.ok(o.binned >= 1 && o.binned < 24, "many papers are read together"); assert.equal(o.world.staff.get("a").todo.length, 0);
 });
 test("people: one who has a command in the background stays as long as it runs", () => {
@@ -46,7 +46,7 @@ test("people: Claude gets up itself for edits, commits, pushes and what failed",
 });
 test("people: a page opened in the middle shows only what runs now, and a quiet session has nobody but Claude and the accountant", () => {
   const evs = [...start]; for (let i = 0; i < 9; i++) evs.push(...call("Grep", { pattern: "p" + i }, T0 + 2 + i * .2)); evs.push(pre("Bash", { command: "npm test" }, T0 + 9)); let first = null; play(evs, .3, (W) => { first ||= [...W.men.values()].map((p) => `${p.role}:${p.there}`).sort().join(); }, { from: 12 }); assert.equal(first, "boss:true,clerk:true,temp:true");
-  const quiet = watch(start, 8); assert.equal(quiet.world.men.size, 2); assert.equal(quiet.most, 0);
+  const quiet = watch(start, 60); assert.equal(quiet.world.men.size, 2, "whoever brought the prompt has left"); assert.equal(quiet.most, 0);
 });
 test("people: with a long busy session everybody stays close to the events", () => {
   const evs = [...start]; for (let i = 0; i < 120; i++) evs.push(...(i % 4 === 3 ? call("Edit", { ...file("e" + i % 7), old_string: "a", new_string: "b" }, T0 + 3 + i) : i % 4 ? call("Read", file("r" + i % 30), T0 + 3 + i) : call("Grep", { pattern: "p" + i }, T0 + 3 + i))); const o = watch(evs, 380, { step: .1 }), q = o.world.staff.get("a"); assert.equal(q.self.length + q.todo.length + q.reads.length + q.papers.length, 0, "all of it is done a while after the last event"); assert.equal(o.jumps, 0);

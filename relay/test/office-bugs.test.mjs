@@ -8,7 +8,7 @@ const m = g.shaper(), base = { y: 0, carry: null, calm: false, detail: 1, fail: 
 const top = () => { let y = 0; for (let i = 0; i < m.n; i++) y = Math.max(y, m.d[i * 12 + 1]); return y; };
 
 test("people: nobody is ever small, whether they come, go, walk, stand or turn", () => {
-  for (const kind of ["boss", "sub", "temp", "clerk"]) for (const walk of [false, true]) {
+  for (const kind of ["boss", "sub", "temp", "clerk", "post"]) for (const walk of [false, true]) {
     const tall = [0, .05, .2, .5, .8, 1].map((fade) => { const fig = {}; let y = 0; for (let i = 0; i < 40; i++) { m.clear(); g.drawPerson(m, { ...base, kind, seed: 7, act: "stand", since: i / 20, now: 9 + i / 20, dt: .05, x: 0, z: walk ? i * .06 : 0, face: 0, walk: walk ? i * .06 : null, pace: walk ? 1.2 : 0, size: g.OFF_TALL, fig, fade }); y = Math.max(y, top()); } return y; });
     assert.ok(tall[5] > 1.4, kind); for (const y of tall) assert.ok(Math.abs(y - tall[5]) < .001, `${kind} ${walk ? "walking" : "standing"}: ${tall.map((q) => q.toFixed(2))}`);
   }
