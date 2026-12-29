@@ -5030,6 +5030,18 @@ function officeFar(m, P) {
 }
 // the number on every one of their doors: with the signs, because it is painted on their sheet
 function farPlates(m, P) { const w = .15, h = .1, uv = signOf(FAR.plate, { w, h, px: 420, ground: "#c9cdb6", ink: "#2a3a30" }); for (const q of P.far) q.lamps.forEach((_, i) => { for (const s of [-1, 1]) { const b = (i + .5) * FAR.step, g = OPUT(q.f, s * FAR.half, 0, b, -s * OPI / 2), z = .037; m.pic(g([-w / 2, 1.52, z]), g([w / 2, 1.52, z]), g([w / 2, 1.52 + h, z]), g([-w / 2, 1.52 + h, z]), uv, 20, [0, 0, b / FAR.long]); } }); }
+// ---- what the house says ---- a few framed sentences, a frame for the employee of the month with nobody in it, and a notice. Few and each only once: they are the building's, and stand for nothing in the events. They only show in the light that falls on them (kind 20), so they are never taken for a sign
+const MOTTOES = { right: ["PATIENCE IS", "A KIND OF WORK."], left: ["YOU ARE", "EXACTLY ON TIME."], halls: [["GRATITUDE IS MANDATORY", "AND FREELY GIVEN."], ["SMILE.", "IT IS NOTED."]], month: ["EMPLOYEE", "OF THE MONTH"], notice: ["THIS NOTICE", "HAS BEEN READ."] };
+function officeMottoes(m, P) {
+  const paper = "#e4e7d4", ink = "#23362c", wood = OMIX(OC2.deep, OC2.beigeDark, .3), mat = hexCol("#d3d8c2"), H = OFFICE; m.lit = 0;
+  const box = (g, x0, y0, z0, x1, y1, z1, col) => m.box(x0, y0, z0, x1, y1, z1, col, g, 0, col.map((c) => c * .85), 11), pic = (g, x0, y0, x1, y1, z, l, o) => m.pic(g([x0, y0, z]), g([x1, y0, z]), g([x1, y1, z]), g([x0, y1, z]), signOf(l, { w: x1 - x0, h: y1 - y0, px: 240, ground: paper, ink, ...o }), 20, [0, 1, 0]);
+  // g: the frame at the wall that looks into the room; w, h: how large it hangs, y: from where on
+  const frame = (g, w, h, y, e = .045, d = .04) => { const a = w / 2; for (const [k, l] of [[y, y + e], [y + h - e, y + h]]) box(g, -a, k, .004, a, l, d, wood); for (const s of [-1, 1]) box(g, s < 0 ? -a : a - e, y + e, .004, s < 0 ? -a + e : a, y + h - e, d, wood); box(g, -a + e, y + e, .004, a - e, y + h - e, .014, mat); };
+  const motto = (g, l) => { frame(g, 1.5, .86, 1.28); const row = Math.min(1.26 * .9 / (.61 * Math.max(...l.map((v) => v.length))), .13) / .74, rest = (.62 * .8 - 2 * row) / 2; pic(g, -.63, 1.4, .63, 2.02, .0165, ["", ...l, ""], { size: [rest, row, row, rest] }); }, out = P.house.b[2], z = P.core[3] - 1.4, side = (x, s, z) => frameAt(x, 0, z, s * Math.PI / 2);
+  motto(side(out, -1, z), MOTTOES.right); motto(side(-out, 1, z), MOTTOES.left); P.sites.slice(0, 2).forEach((t, i) => { const b = i & 1; motto(OPUT(frameAt(t.cols[0].x, 0, (b ? -1 : 1) * H.hall, b ? 0 : Math.PI), -3.9, 0, 0), MOTTOES.halls[i]); });
+  { const g = side(P.core[2], 1, 4), y = 1.12; frame(g, .84, 1.16, y); pic(g, -.34, y + .84, .34, y + 1.08, .0165, MOTTOES.month); box(g, -.27, y + .22, .014, .27, y + .8, .018, OMIX(mat, OC2.deep, .22)); box(g, -.16, y + .1, .014, .16, y + .16, .022, OC2.beigeDark); }   // no picture, and no name on the plate
+  { const g = side(-P.core[2], -1, 4); pic(g, -.15, 1.42, .15, 1.62, .006, MOTTOES.notice, { px: 420, ground: "#dfe3cd" }); }
+}
 // ---- signs ---- words on plates, painted once each on one sheet
 const SIGNS = { c: null, at: new Map(), x: 0, y: 0, h: 0, ver: 0, gen: 0, k: 1, W: 2048, H: 2048 };   // k: many offices share the sheet, so each word gets fewer pixels
 function signOf(lines, { w = 1, h = .3, ink = "#eaf5ed", ground = "#16241c", bold = true, align = "center", px = 150, size = null } = {}) {
@@ -5059,7 +5071,7 @@ function officeSigns(m, P, o) {
   for (const t of P.sites) { const s = t.side, Q = s * Math.PI / 2, text = signOf(name(t.key, 24), { w: 3.2, h: .4, px: 170, ground: G.pale, ink: "#17402f" }); plate(s * (t.x0 - H.wall - .04), OSIGN, 0, 3.2, .4, -Q, text); plate(s * (t.x0 + .04), OSIGN, 0, 2.2, .3, Q, signOf("LOBBY · LIFTS", { w: 2.2, h: .3, px: 200 }));
     const w = 3.4, d = 1, x = s * (t.x0 + 1.5), a = signOf(name(t.key, 24), { w, h: d, px: 150, ground: "#33584a", ink: "#eef7f0" }), p = (u, v) => [x + v * s, .012, u * s]; m.pic(p(-w / 2, -d / 2), p(w / 2, -d / 2), p(w / 2, d / 2), p(-w / 2, d / 2), a, 6, [1, 1, 1]); }
   for (const t of P.sites) { const w = Math.min(16, (t.box[2] - t.box[0]) * .6), d = 1.3, x = (t.box[0] + t.box[2]) / 2, z = t.box[3] + .85; m.pic([x - w / 2, -.112, z + d / 2], [x + w / 2, -.112, z + d / 2], [x + w / 2, -.112, z - d / 2], [x - w / 2, -.112, z - d / 2], signOf(name(t.key, 30), { w, h: d, px: 56, ground: "#1a2620", ink: "#a9c6b5" }), 6, [1, 1, 1]); }   // its name on the ground before it, for who looks from above
-  { const [x, z] = P.you.f.at(0, .04); plate(x, H.up + OSIGN, z, 1.1, .24, P.you.f.th, signOf("LIFT · LOBBY", { w: 1.1, h: .24, px: 200 })); } farPlates(m, P); return m;
+  { const [x, z] = P.you.f.at(0, .04); plate(x, H.up + OSIGN, z, 1.1, .24, P.you.f.th, signOf("LIFT · LOBBY", { w: 1.1, h: .24, px: 200 })); } farPlates(m, P); officeMottoes(m, P); return m;
 }
 // ---- on the page ---- the graphics card paints the triangles on the canvas #room under the page's own; words, and without WebGL 2 the whole building, stand on the 2D canvas
 const ROOM = (() => {
@@ -5080,7 +5092,7 @@ vec3 far(vec3 c, float k){ return lens(mix(c,vec3(.17,.225,.19),fog(k)),k); }
 // the small light on the sign of a Claude at work, each in its own time (K.x); the same as officeBeat
 float beat(){ float q=.5+.5*cos(3.14159265*now-6.2831853*K.x); return still>0.?1.:.12+.88*q*q*q; }
 float hot(){ vec3 q=P-hotAt.xyz; float s=sin(hotAt.w), g=cos(hotAt.w); q=vec3(q.x*g-q.z*s,q.y,q.x*s+q.z*g); return hotIs.x>0.&&all(lessThan(abs(q),hotIs))?1.:0.; }
-void main(){ vec3 n=normalize(N); vec2 at=(P.xz+n.xz*(kind==5||kind==11?.3/max(.3,length(n.xz)):0.)-glowAt.xy)*glowAt.zw, two=texture(glow,at).rg; float pool=mix(two.r,two.g,floorUp); pool*=1.-(1.-floorUp)*flick.z*smoothstep(3.4,.6,distance(P.xz,flick.xy));
+void main(){ vec3 n=normalize(N); vec2 at=(P.xz+n.xz*(kind==5||kind==11||kind==20?.3/max(.3,length(n.xz)):0.)-glowAt.xy)*glowAt.zw, two=texture(glow,at).rg; float pool=mix(two.r,two.g,floorUp); pool*=1.-(1.-floorUp)*flick.z*smoothstep(3.4,.6,distance(P.xz,flick.xy));
   // lights that follow you (officeFollowMap makes the picture): red is the light round a point of the ground floor, green each panel's own switch, for the panel numbered K.y-1. followAt: its corner, 1/size, on or not
   float sw=1.; if(followAt.w>0.){ float fa=followAt.w*cut; if(kind==9&&K.y>.5){ int i=int(K.y-.5); sw=mix(1.,.08+.92*texelFetch(follow,ivec2(i&127,i>>7),0).g,fa); } else pool*=mix(1.,.45+.55*texture(follow,(P.xz+n.xz*.25-followAt.xy)*followAt.z).r,fa*(1.-floorUp)); }
   float L=lit*mix(mix(1.,pool,.30),pool,cut);
@@ -5088,7 +5100,7 @@ void main(){ vec3 n=normalize(N); vec2 at=(P.xz+n.xz*(kind==5||kind==11?.3/max(.
   if(kind==19||kind==20&&C.g<.5){ float b=kind==19?K.y:C.b*${FAR.long.toFixed(1)}, q=.6*exp(-.9*max(b,0.)), dd=distance(P,eye); for(int i=0;i<4;i++){ float e=b-${(FAR.step / 2).toFixed(2)}-${FAR.step.toFixed(2)}*float(i); q+=FARK[i]*pow(1.+(e*e+.12*(${FAR.high.toFixed(2)}-Y))/1.6,-1.5); }
     float you=exp(-.34*dd), gl=max(1.12*q/(q+.13),1.1*you), l=.9*min(1.,q+.1+.3*you), own=kind==19?K.x:0.; if(just>0.){ o=vec4(C*C*own*(1.-fog(.6)),kind==20?1.:0.); return; } vec3 s=kind==20?texture(signs,K).rgb*(.25+.7*l):C*((.15+.72*l)*mix(.72,1.,.5+.5*n.y)*mix(.76,1.,smoothstep(0.,1.1,Y))+(.03+.30*l)*max(dot(n,normalize(vec3(.35,.8,.48))),0.))*mix(vec3(.84,1.,.84),vec3(1.),l);
     if(kind==19&&Y<.001) s*=1.+(hash(floor(P.xz*180.))-.5)*.16*clamp(1.4-length(fwidth(P.xz))*60.,0.,1.); o=vec4(lens(mix(s,vec3(.17,.225,.19),fog(1.))*gl+C*own,1.),1.); return; }
-  if(kind==20){ vec3 s=texture(signs,K).rgb; o=vec4(just>0.?vec3(0.):far(s*(.22+.72*L),1.),1.); return; }
+  if(kind==20){ vec3 s=texture(signs,K).rgb; o=vec4(just>0.?vec3(0.):far(s*(.22+.72*L)*mix(vec3(.82,1.,.88),vec3(1.),L),1.),1.); return; }
   // just: only what is light, for the halos (haze): lamps, what shines by itself, lit screens. Everything else is dark and hides what lies behind it; alpha marks what has to stay sharp, screens and signs
   if(just>0.){ bool on=kind==1&&C.r>=.5&&C.g>=.7; vec3 g=vec3(0.); if(kind==9){ g=C*(.18+.95*min(1.,pool*1.05)*(.35+.65*lit))*sw; g*=g; } else if(kind==3) g=C*C; else if(kind==12) g=C*beat(); else if(on){ g=texture(tubes,K).rgb; g*=g*1.5; } o=vec4(g*(1.-fog(.6)),on||kind==6||kind==8?1.:0.); return; }
   if(kind==12){ o=vec4(far(C*(.22+.78*beat()),.2),1.); return; }

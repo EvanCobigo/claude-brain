@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { load } from "./harness.mjs";
 import { fights } from "./mesh.mjs";
 
-const D = load(), g = D.get("({ OFFICE, FAR, OFF, OROOM, SIGNS, officePlan, officeWalls, officeShell, officeFar, officeSigns, officeHits, officeEndless, officeShift, officeWalkStep, officePlace, officeWorld, officeLamps, spotOf, wayTo, whereIs, shaper, inBox, cuts })"), V = 12;
+const D = load(), g = D.get("({ OFFICE, FAR, OFF, OROOM, SIGNS, officePlan, officeWalls, officeShell, officeFar, officeSigns, officeHits, officeEndless, officeShift, officeWalkStep, officePlace, officeWorld, officeLamps, spotOf, wayTo, whereIs, shaper, inBox, cuts, MOTTOES, officeMottoes })"), V = 12;
 const plan = (n, repos = 3, desks = 2) => g.officePlan(Array.from({ length: n }, (_, i) => ({ id: "s" + i, repo: "r" + i % repos, k: Math.floor(i / repos), n: i, desks: i ? i % 5 : desks, more: i % 2 ? { library: 1.6, breakroom: 1.6, archive: 1.6 } : {} })));
 const gap = (a, b) => Math.max(Math.max(a[0], b[0]) - Math.min(a[2], b[2]), Math.max(a[1], b[1]) - Math.min(a[3], b[3]));
 const corners = (m) => Array.from({ length: m.n }, (_, i) => [...m.d.slice(i * V, i * V + V)]);
@@ -43,4 +43,9 @@ test("halls: nothing lies in one plane there, with the building and its signs; f
 });
 test("halls: when the building grows, a visitor in one of them goes with it", () => {
   const A = plan(2, 2), B = plan(9, 2), move = g.officeShift(A, B); for (const q of A.far) { const o = B.far.find((x) => x.key === q.key), [x, z] = q.f.at(.3, 12), [dx, dz] = move(x, z), [a, b] = o.f.back(x + dx, z + dz); assert.ok(Math.abs(a - .3) < 1e-6 && Math.abs(b - 12) < 1e-6, q.key); }
+});
+test("mottoes: a few frames hang free on their walls, each only once, gone from above, with nobody in the frame of the month and no figure anywhere", () => {
+  for (const n of [1, 2, 30]) { const P = plan(n), a = g.shaper(); g.officeMottoes(a, P); const v = corners(a); assert.ok(v.every((c) => c[9] === 11 || c[9] === 20) && v.every((c) => c[1] > 1.1 && c[1] < 2.35)); assert.equal(v.filter((c) => c[9] === 20).length / 6, Math.min(2, P.sites.length) + 4); assert.ok(v.every((c) => P.halls.some((h) => g.inBox(h.b, c[0], c[2], .001))), "in the lobby and the hallway"); assert.equal(fights({ d: a.d, n: a.n }).length, 0);
+    const doors = g.officeWalls(P).filter((w) => w.trim && w.lo > 1); assert.ok(v.every((c) => !doors.some((w) => g.inBox(w.b, c[0], c[2], .1))), "beside every doorway"); }
+  const all = Object.values(g.MOTTOES).flat(2); assert.ok(all.every((l) => !/\d/.test(l)), "nothing that could be taken for a count"); assert.ok(g.MOTTOES.month.join(" ") === "EMPLOYEE OF THE MONTH");
 });
