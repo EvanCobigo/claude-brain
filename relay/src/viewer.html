@@ -5333,7 +5333,7 @@ function officeHonourStep(W, offices, t, now, jump, calm) {
 // ---- fissures ---- Extremely rarely somebody does not come by lift: a wall splits open, they walk out of the dark behind it, and it closes as if nothing had been. The lights flicker meanwhile. It is the one exception to the rule that everybody
 // new comes by lift, and it brings nobody whom the events don't bring anyway. Never with reduced motion (nobody rides then either), and one at a time
 const RIFT = 1 / 200, RIFT_KEY = "innrift", RIFT_DEEP = 1.2, RIFT_TALL = 2.6, RIFT_N = 14, RIFT_TIME = { wait: .6, open: 1.3, shut: 1.1, least: 3.6 };   // RIFT: the chance for each arrival; the name of the gap among the lifts; how deep the dark behind it is and how high the crack; at how many heights its edges are given; seconds: before it opens, to open, to close, and at least until it closes
-const riftLot = (key) => Number(fnv("a wall|" + key) % 1000003n) / 1000003 < RIFT;   // drawn once for each person: whoever waits for a cabin does not draw again
+const riftLot = (key) => Number(fnv("the wall|" + key) % 1000003n) / 1000003 < RIFT;   // drawn once for each person: whoever waits for a cabin does not draw again
 // is the wall at f a whole one, with free floor before it (b < 0) and nothing behind it (b > 0)?
 function riftFree(P, f) {
   const T = OFFICE.wall, box = (a0, b0, a1, b1) => P.rect(f, a0, b0, a1, b1), hits = (a, b, e = 0) => a[0] < b[2] - e && a[2] > b[0] + e && a[1] < b[3] - e && a[3] > b[1] + e, walls = (P.walls || (P.walls = officeWalls(P))).filter((w) => w.y < 1), back = box(-.95, T + .02, .95, T + RIFT_DEEP + .1), front = box(-.55, -1.15, .55, -.07), face = box(-.95, -.05, .95, -.02);
