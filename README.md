@@ -95,7 +95,7 @@ What you can use lights up a little and gets a short hint ("click · cash regist
 | Book (library, a subagent's shelf) | its file: name, folder, what kind of file it is by its name, how often it was read and edited, by whom, lines added and removed, functions touched, last actions |
 | Screen, or the wall in the boss room | what that Claude or subagent does right now: goal or task, current tool, the file or command, for how long, and its steps, the newest first |
 | Machines in the print room | the searches; the machine prints a sheet |
-| Board in the test lab | every test run and how it ended |
+| Board in the test lab | the latest test runs (up to ten) and how they ended |
 | Folder or cabinet in the archive | one commit with its files, or all commits of the session |
 | Telephones | the calls to the web and to connectors |
 | Cash register | the cost, tokens, cost per prompt, who spent it and on what (a rougher estimate), the pages printed since you opened the office |
