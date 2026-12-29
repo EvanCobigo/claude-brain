@@ -74,7 +74,7 @@ test("office: the boss brings the answer to the lift, and a prompt falls onto th
 });
 test("office: opened in the middle of things, everybody is where they belong at once", () => {
   const evs = [...start]; for (let i = 0; i < 23; i++) evs.push(sub("g" + i, T0 + 2 + i * .1), pre("Read", { file_path: `/w/shop/${i}.js` }, T0 + 5 + i * .1, { agent_id: "g" + i })); let first = true;
-  play(evs, .3, (W, P, t, d) => { if (!first) return; first = false; assert.equal(d.subs.length, 23); assert.equal(W.men.size, 24); assert.equal(W.sounds.length, 0); const at = [...W.men.values()].filter((p) => !p.boss).map((p) => p.x.toFixed(2) + "," + p.z.toFixed(2)); assert.equal(new Set(at).size, 23, "no two stand in one place"); }, { from: 12 });
+  play(evs, .3, (W, P, t, d) => { if (!first) return; first = false; assert.equal(d.subs.length, 23); assert.equal(W.men.size, 25, "Claude, the accountant and 23 subagents"); assert.equal(W.sounds.length, 0); const at = [...W.men.values()].filter((p) => p.role === "sub").map((p) => p.x.toFixed(2) + "," + p.z.toFixed(2)); assert.equal(new Set(at).size, 23, "no two stand in one place"); }, { from: 12 });
 });
 test("office: when an office gets more rooms, everybody moves with theirs", () => {
   const evs = [...start]; for (let i = 0; i < 10; i++) evs.push(sub("g" + i, T0 + 3 + i)); let grew = new Set(), checked = 0;
@@ -94,10 +94,10 @@ test("office: the lift opens for who walks up to it, takes them upstairs and let
 test("office: two lifts never stand upstairs at once, and everything that is sent arrives", () => {
   const W = g.officeWorld(), P = planOf(6, 0), hs = P.houses; assert.ok(hs.length >= 3); for (const h of hs) for (let i = 0; i < 2; i++) g.liftAt(W, h.key).load.push({ sid: h.suites[0].id, boss: true, dx: 0, dz: -.45 }); let t = 0, up = 0; for (let i = 0; i < 20 * 90; i++) { t += .05; g.officeStep(W, P, [], T0 + t, 100 + t, .05, false, null); up = Math.max(up, [...W.lifts.values()].filter((L) => L.y > 0).length); } assert.equal(up, 1); assert.equal([...W.seen.values()].reduce((a, b) => a + b, 0), hs.length * 2); assert.equal(W.top, null);
 });
-test("turning by drag is inverse: what is near goes against the hand, in the prism, the brain, the 3D web and the office", () => {
+test("turning by drag is inverse: what is near goes against the hand, in the prism, the brain and the 3D web; in the office it goes with the hand", () => {
   const src = D.get("start").toString(); assert.match(src, /dragA = drag\.a - dx \* \.008; dragT = drag\.t - dy \* \.008/);
   for (const mode of ["prism", "brain", "deep"]) { const near = D.get(`(() => { const N = camera("${mode}", .3, 0, 1000, 800).N; const at = (a, t) => { dragT = t; const q = camera("${mode}", .3, a, 1000, 800).turn(N); dragT = 0; return q; }; return [at(0, 0), at(-.2, 0), at(0, -.2)]; })()`); assert.ok(near[1][0] < near[0][0] - .05, mode + ": a drag to the right moves what is near to the left"); assert.ok(near[2][1] < near[0][1] - .05, mode + ": a drag down moves it up"); }
-  const cam = (a) => { D.get(`(dragA = ${a}, 0)`); const c = g.officeCam(planOf(1, 0), 1000, 700, { w: 950, h: 680 }, null, null); D.get("(dragA = 0)"); return c; }, a = cam(0), b = cam(-.2), v = g.lens(a), front = [a.x + 5 * Math.sin(a.yaw), 0, a.z + 5 * Math.cos(a.yaw)], shift = g.lens({ ...b, K: a.K, ox: a.ox }).to(front)[0] - v.to(front)[0]; assert.ok(shift < -1, `a drag to the right moves what is near to the left: ${shift}`);
+  const cam = (a) => { D.get(`(dragA = ${a}, 0)`); const c = g.officeCam(planOf(1, 0), 1000, 700, { w: 950, h: 680 }, null, null); D.get("(dragA = 0)"); return c; }, a = cam(0), b = cam(-.2), v = g.lens(a), front = [a.x + 5 * Math.sin(a.yaw), 0, a.z + 5 * Math.cos(a.yaw)], shift = g.lens({ ...b, K: a.K, ox: a.ox }).to(front)[0] - v.to(front)[0]; assert.ok(shift > 1, `a drag to the right moves what is near to the right: ${shift}`);
 });
 for (const phone of [false, true]) test(`office: every session is there and can be tapped${phone ? " on a phone" : ""}, also in a crowd, and no prompt or answer stands there beyond its goal line`, () => {
   const V = load({ phone }), h = V.get(names), [W, Hh] = phone ? [390, 560] : [1080, 800], now = Date.now() / 1000;

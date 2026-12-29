@@ -14,7 +14,7 @@
 - **Idle pathways.** In the web, the prism and the brain a similar path nearby lights up faintly after something was used ([below](#web-prism-and-brain)).
 - **A shorter session menu.** Of the past sessions it keeps only those that cost more than $10, each with its date instead of its id ([below](#the-session-menu)).
 
-![The office from above, one office and the hall on foot, next to PR #9's viewer on the same events](screenshots/office-desktop-vs-pr9.png)
+![The office from above, one office with its card open and Claude's desk on foot, next to PR #9's viewer on the same events](screenshots/office-desktop-vs-pr9.png)
 
 ![The same on an iPhone-size screen](screenshots/office-iphone-vs-pr9.png)
 
@@ -37,7 +37,7 @@
 ### Web, prism and brain
 
 - **Everything is on the page.** Every prompt, todo, approval, subagent, tool, folder and file has its own node that you can tap. Nothing is folded away or counted as "more"; a full layer takes another column and its nodes get smaller. When it is crowded, names give way to each other and those not in use turn faint, so zoom in or tap to read one. The only limit is a technical one: 3000 nodes a layer, 1200 on a phone.
-- **Web** (default) reads from left to right: what you gave, you, Claude, its subagents, the tools, the folders, the files. The **3D** button turns the same layers into planes in space, one behind the other. Drag to turn it; `⟳` stops or starts the slow turn. Turning is inverse in every view: what is near goes against the hand (drag right and it goes left, drag down and it goes up). Your choice is remembered.
+- **Web** (default) reads from left to right: what you gave, you, Claude, its subagents, the tools, the folders, the files. The **3D** button turns the same layers into planes in space, one behind the other. Drag to turn it; `⟳` stops or starts the slow turn. Turning is inverse in every view but the office seen from above: what is near goes against the hand (drag right and it goes left, drag down and it goes up). Your choice is remembered.
 - **Prism** is PR #9's prism: Claude on top, then tools, files and you, in the same places and with the same slow turn, now with the connections below. The sections "Added on top of PR #9", "Spires, …" and "More nodes on the files plane" describe its layers.
 - **Brain** is the whole session as one brain. Every node is a nerve cell with a body, a nucleus and branching dendrites, and its axon runs to whatever it really worked with. Each part of the work has its region: files, each kind of tool, subagents, what you said and gave, and Claude's own cells for thinking, the plan, the context and speech in the middle. The files of a folder open like a flower over the cortex outside it. The brain has the shape of a real one, engraved in fine lines, and you look into it from the open side: only its far wall is drawn, always behind the cells and the connections, so nothing of it ever covers a connection. Folds warm up where work is going on. It sways slowly; drag to look from any side, zoom in to see single cells and names. It is drawn with WebGL 2; a connection at work lies in front of the idle ones, so you can follow it from end to end. A device that can't keep up gets a coarser picture, never fewer cells, and a sharper one again when it can; a brain that stands still is drawn only twice a second, and a browser without WebGL 2 gets a flat version of the same. The shape comes from the Colin 27 average brain (© 1993-2009 Louis Collins, McConnell Brain Imaging Centre, Montreal Neurological Institute, McGill University; terms in `relay/LICENSE-brain-mesh.txt`).
 - **Connections work like synapses**, in all three. A fibre tapers and ends in a small bulb just short of the next node. A light runs along it for each action, and when it arrives a few grains cross the gap. What is used again and again is **reinforced**: its fibre gets thicker and brighter, and fades back when it isn't used. In the brain it also grows more bulbs. Only what happened makes a fibre.
@@ -63,21 +63,28 @@ Press **office** (link: `/#v=office`). It is a low-poly office with grey partiti
 
 | Room | What brings somebody there | What you can count |
 |---|---|---|
-| Library | reading a file; the book is carried back to the desk | a lilac book for each file, brighter once edited |
+| Library | reading a file: that very book is taken from its place, and a gap stays until it is back | a lilac book for each file the session read, edited or named in a command, brighter once edited |
 | Print room | searching (Grep, Glob, `rg`, `find`, `ls`) | a sheet for each search |
 | Test lab | running tests | a lamp for each of the last runs, green or red |
-| Archive | git | a folder for each commit |
+| Archive | git: a drawer is pulled out, the folder put in or taken out | a folder for each commit, in one of 36 drawers |
 | Phones | web and connectors | a plug for each call |
 | Own desk | edits, commands, thinking | typing, a hand at the chin, hands in the lap |
 | Break room | a subagent that is done rests there for a minute and a half, then goes home | |
 
+- **Errands.** Claude hands most of its calls on. For every one, also a background command, somebody comes in, goes to the room for it, stays until it is over and lays a sheet on Claude's desk. There are at most five of them in an office; further calls wait for one who is free. Subagents and the accountant don't count.
+- **The accountant** fetches the files Claude reads: the very book from its place in the library, a look into it, then on to Claude's desk. What Claude is done with is carried back to its place.
+- **Claude gets up itself** only for what matters: an edit (it takes the file from the library), a commit, a push, something that failed, and a parcel for you. Otherwise it reads what lies on its desk, several sheets at once if several came, crumples them and throws them into the bin beside the desk.
+- **Typing.** The fingers hit the keys, the keys go down, and every stroke changes one figure on that person's screen. Irregular clusters of figures light up faintly now and then. The figures mean nothing but the strokes.
 - **At the desk.** Whoever gets up turns out with the chair, stands up and walks round the desk, and sits down the same way.
 - **Parcels.** Your prompt falls out of the air onto the boss's desk as a blue parcel, a subagent's task as a green one. Finished work is carried to the lift: the lift dings, goes up one floor and brings it to **YOU**, your own room: a large one with a desk, a window over the hills, easy chairs, a table, a model of the building and shelves, all free to walk round. A parcel lies on its shelves for every turn that was answered and every subagent that finished.
 - **Walk.** Press **walk** and you are in a lobby. `W A S D` or the arrows walk, `Q` `E` turn, shift is faster, drag looks round, click (or `F`, Enter) uses what you point at, Esc leads back. On a phone there is a pad for walking, a finger looks round and a tap uses. Signs in the lobby, over the floor and over every door say where each way leads; the line at the top says where you are. Step into the lift and it takes you up to YOU.
 - **Full screen.** The **full screen** button walks on the whole screen. With a mouse it takes the mouse: moving it turns your head, a small cross marks the middle, a click uses what is behind it. Esc gives the mouse back, a click on nothing takes it again, and a second Esc (or the ×) leaves the whole screen. In browsers that can't hold back Esc, the first one leaves at once. On an iPhone the pad and the finger stay; where Safari gives a page no full screen, the office fills the page instead, without the bars of the viewer.
 - **Light.** On foot it is dim and uneven: bright under a lamp, dark between two, a few of the lamps over the floor weak (always the same ones), a little fog in the distance, darker corners and faint film grain. Now and then, every half minute to minute and a half, one lamp near you stutters for less than a second. Signs, screens and lamps keep their light. From above it stays bright. With reduced motion there is no flicker and no grain.
+- **Halos.** Lamps, screens and lit signs have a soft halo; their words stay sharp. A phone gets a cheaper version, and a device that can't keep up gets fewer pixels first and then no halos.
+- **Sign lights.** A small light flashes now and then on the signs of every Claude at work. One that waits has none. With reduced motion it burns steadily.
 - **Sound.** Keyboards, the copier, drawers, doors, telephones, footsteps (carpet and hard floor sound different), the cash register and the lift, louder the nearer you are, duller behind a wall, with an echo in the lobby and a low hum of the air. Everything is computed in the page, most sounds in several versions, and the same one never comes twice in a row. They start after your first tap or key press, because browsers ask for one, and the **sound** button turns them off.
-- **From above:** tap an office to go to it (its session becomes the one in the panels), tap a person to follow them and see their last five actions, tap outside to go back. `1` to `9` go to the running sessions by number.
+- **From above:** drag to the side and the picture turns with your hand round one fixed upright line; its tilt and size stay as they are. Tap an office to go to it (its session becomes the one in the panels), tap a person to follow them and see their last five actions, tap outside to go back. `1` to `9` go to the running sessions by number.
+- **The card of an office or a subagent** has a button with a count for its files, searches, tests, commits, calls out, commands, subagents, cost and steps. Press one and its list opens in the card, with filters by state and by whom. Each row unfolds: the whole command, path or address, who made the call, when, how long it took and how it ended. From there you get on to the file's book, the commit's folder or the agent. Esc or the back button goes one step back, × closes. Text fed into a command with `<<` is left out, because it is a file's content.
 
 #### The cash register
 
@@ -95,9 +102,10 @@ What you can use lights up a little and gets a short hint ("click · cash regist
 |---|---|
 | Book (library, a subagent's shelf) | its file: name, folder, what kind of file it is by its name, how often it was read and edited, by whom, lines added and removed, functions touched, last actions |
 | Screen, or the wall in the boss room | what that Claude or subagent does right now: goal or task, current tool, the file or command, for how long, and its steps, the newest first |
-| Machines in the print room | the searches; the machine prints a sheet |
-| Board in the test lab | the latest test runs (up to ten) and how they ended |
-| Folder or cabinet in the archive | one commit with its files, or all commits of the session |
+| Machines in the print room | all searches; the machine prints a sheet |
+| Board in the test lab | all test runs and how they ended |
+| Drawer in the archive | it slides open; the commits in it with their files, or that it is empty and which drawers are not |
+| Folder in an open drawer | one commit with its files |
 | Telephones | the calls to the web and to connectors |
 | Cash register | the cost, tokens, cost per prompt, who spent it and on what (a rougher estimate), the pages printed since you opened the office |
 | Lift | a choice of where to go: YOU, the lobby, any office |
