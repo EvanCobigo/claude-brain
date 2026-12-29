@@ -2,7 +2,7 @@
 
 **The web viewer is the only view going forward.** `relay/src/viewer.html`, fed through the relay, works in a desktop browser and on an iPhone. The PC terminal view and `claude-brain.exe` are frozen: not changed or rebuilt, and the sections below that describe them are the old design. The Rust code is changed only where it collects data for the web viewer (hooks, transcript reading, relay, the demo).
 
-**Eight views, one design.** The switch at the top left (at the bottom on a phone) goes from **web** to **prism**, **brain**, **office**, **board**, **factory**, **rooms** and **walk**. All of them share the same bars, panels, buttons and colours: Claude and its subagents are green, tools amber, files lilac, you are blue, and red is a failure. They show one session, except the office, which shows all recent ones. The first four are drawn by `relay/src/viewer.html`, the last four by `relay/src/chip.html` ([The chip view](#the-chip-view-chip)).
+**Eight views, one design.** The switch at the top left (at the bottom on a phone) goes from **web** to **prism**, **brain**, **office**, **board**, **factory**, **rooms** and **walk**. All of them share the same bars, panels, buttons and colours: Claude and its subagents are green, tools amber, files lilac, you are blue, and red is a failure. They show one session, except the office, which shows every one of the last ten hours. The first four are drawn by `relay/src/viewer.html`, the last four by `relay/src/chip.html` ([The chip view](#the-chip-view-chip)).
 
 ![Web, web in 3D, prism, brain, board, and PR #9's viewer on the same events](screenshots/views-desktop.png)
 
@@ -10,11 +10,11 @@
 
 ### Newest
 
-- **Office.** A room with a desk for every recent session, so you see at a glance what each one is up to ([below](#the-office)).
+- **Office.** A building with an office for every session of the last ten hours: rooms for each kind of work, people who walk to them, a lift up to your own room, and you can walk through it yourself ([below](#the-office)).
 - **Idle pathways.** In the web, the prism and the brain a similar path nearby lights up faintly after something was used ([below](#web-prism-and-brain)).
 - **A shorter session menu.** Of the past sessions it keeps only those that cost more than $10, each with its date instead of its id ([below](#the-session-menu)).
 
-![The office, a visited desk and an idle pathway in the web, next to PR #9's viewer on the same events](screenshots/office-desktop-vs-pr9.png)
+![The office from above, one office and the hall on foot, next to PR #9's viewer on the same events](screenshots/office-desktop-vs-pr9.png)
 
 ![The same on an iPhone-size screen](screenshots/office-iphone-vs-pr9.png)
 
@@ -37,7 +37,7 @@
 ### Web, prism and brain
 
 - **Everything is on the page.** Every prompt, todo, approval, subagent, tool, folder and file has its own node that you can tap. Nothing is folded away or counted as "more"; a full layer takes another column and its nodes get smaller. When it is crowded, names give way to each other and those not in use turn faint, so zoom in or tap to read one. The only limit is a technical one: 3000 nodes a layer, 1200 on a phone.
-- **Web** (default) reads from left to right: what you gave, you, Claude, its subagents, the tools, the folders, the files. The **3D** button turns the same layers into planes in space, one behind the other. Drag to turn it; `⟳` stops or starts the slow turn. Your choice is remembered.
+- **Web** (default) reads from left to right: what you gave, you, Claude, its subagents, the tools, the folders, the files. The **3D** button turns the same layers into planes in space, one behind the other. Drag to turn it; `⟳` stops or starts the slow turn. Turning is inverse in every view: what is near goes against the hand (drag right and it goes left, drag down and it goes up). Your choice is remembered.
 - **Prism** is PR #9's prism: Claude on top, then tools, files and you, in the same places and with the same slow turn, now with the connections below. The sections "Added on top of PR #9", "Spires, …" and "More nodes on the files plane" describe its layers.
 - **Brain** is the whole session as one brain. Every node is a nerve cell with a body, a nucleus and branching dendrites, and its axon runs to whatever it really worked with. Each part of the work has its region: files, each kind of tool, subagents, what you said and gave, and Claude's own cells for thinking, the plan, the context and speech in the middle. The files of a folder open like a flower over the cortex outside it. The brain has the shape of a real one, engraved in fine lines, and you look into it from the open side: only its far wall is drawn, always behind the cells and the connections, so nothing of it ever covers a connection. Folds warm up where work is going on. It sways slowly; drag to look from any side, zoom in to see single cells and names. It is drawn with WebGL 2; a connection at work lies in front of the idle ones, so you can follow it from end to end. A device that can't keep up gets a coarser picture, never fewer cells, and a sharper one again when it can; a brain that stands still is drawn only twice a second, and a browser without WebGL 2 gets a flat version of the same. The shape comes from the Colin 27 average brain (© 1993-2009 Louis Collins, McConnell Brain Imaging Centre, Montreal Neurological Institute, McGill University; terms in `relay/LICENSE-brain-mesh.txt`).
 - **Connections work like synapses**, in all three. A fibre tapers and ends in a small bulb just short of the next node. A light runs along it for each action, and when it arrives a few grains cross the gap. What is used again and again is **reinforced**: its fibre gets thicker and brighter, and fades back when it isn't used. In the brain it also grows more bulbs. Only what happened makes a fibre.
@@ -52,16 +52,29 @@
 
 ### The office
 
-Press **office** (link: `/#v=office`). It is a low-poly office with white walls, a green carpet and one corridor to the lift, inspired by the series Severance. Every recent session has a desk there.
+Press **office** (link: `/#v=office`). It is a low-poly office building with white walls and green carpet, inspired by the series Severance. One long hall joins the offices; each session has its own.
 
-- **Who has a desk**: every session that runs or waits for you, all that were active in the last 24 hours, and at least the newest four. There is no upper limit; the room grows by islands of four desks.
-- **What they do is what the session does.** They type while a command or an edit runs, hold up a page while they read or search, are on the phone while they use the web or a connector, hold a hand to the chin while Claude thinks, raise a hand when they wait for you, and sit still when it is your turn.
-- **Subagents** stand behind their Claude's desk, each with its number.
-- **On the desk**: the figures on the terminal are the tokens of the session's latest steps, the boxes under them its todo list, and each lilac sheet is a file it changed. The lamp on the terminal is green at work, blue when it waits for you and red after a failure.
-- **Coming and going**: a new session walks in from the lift, and an ended one walks out and leaves an empty chair. The light over an island is on while somebody there is at work.
-- **Tap a desk** to go there. A card shows the session's goal line, cost, subagents and last five actions, and the panels switch to that session. "see its web" opens it in the web. Tap the desk or the floor again to step back; keys `1` to `9` go to the Claude with that number.
-- Drag to look from another side, zoom as in the other views. Of what was said, only the goal line (the first 140 characters of a prompt) stands there. The office is always live, so it has no replay slider.
-- It is drawn with WebGL 2. Without it the same room is painted flat, and the terminals stay dark.
+- **Who has an office:** every session that runs or waits for you, and every one whose last event is less than ten hours old. Sessions of one repository stand next to each other, the older first. The plate beside each way in says the repository, when the session started and what it is for. An office keeps its place while its session is there.
+- **The boss room** at the end of each office is the main Claude's. Its terminal shows the tokens of the latest steps, the wall the goal, what is done now and the todo list as boxes.
+- **The small rooms** before it are the subagents', one each. With more subagents the office gets more rooms.
+- **A room for each kind of work.** Whoever makes a call walks to its room:
+
+| Room | What brings somebody there | What you can count |
+|---|---|---|
+| Library | reading a file; the book is carried back to the desk | a lilac book for each file, brighter once edited |
+| Print room | searching (Grep, Glob, `rg`, `find`, `ls`) | a sheet for each search |
+| Test lab | running tests | a lamp for each of the last runs, green or red |
+| Archive | git | a folder for each commit |
+| Phones | web and connectors | a plug for each call |
+| Own desk | edits, commands, thinking | typing, a hand at the chin, hands in the lap |
+| Break room | a subagent that is done rests there for a minute and a half, then goes home | |
+
+- **Parcels.** Your prompt falls out of the air onto the boss's desk as a blue parcel, a subagent's task as a green one. Finished work is carried to the lift: the lift dings, goes up one floor and brings it to **YOU**, your own room. A parcel lies on its shelves for every turn that was answered and every subagent that finished.
+- **Walk.** Press **walk** and you are in the hall. `W A S D` or the arrows walk, `Q` `E` turn, shift is faster, drag looks round, Esc leads back. On a phone there is a pad for walking and a finger looks round. Signs over the hall, beside every office and over every door say where each way leads; the line at the top says where you are. Step into the lift and it takes you up to YOU.
+- **Sound.** Keyboards, the copier, drawers, footsteps and the lift, louder the nearer you are. They start after your first tap or key press, because browsers ask for one, and the **sound** button turns them off.
+- **From above:** tap an office to go to it (its session becomes the one in the panels), tap a person to follow them and see their last five actions, tap outside to go back. `1` to `9` go to the running sessions by number.
+
+People walk a little behind the events and skip what is over before they would get there. The building, the furniture and the walk itself are only the place. Of what was said, only the goal line (the first 140 characters of a prompt) stands there. The office is always live, so it has no replay slider. With reduced motion nobody walks: people simply are where their work is. Without WebGL 2 it is drawn plainer, only from above.
 
 ### The session menu
 
