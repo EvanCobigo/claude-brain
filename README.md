@@ -14,7 +14,7 @@
 - **Idle pathways.** In the web, the prism and the brain a similar path nearby lights up faintly after something was used ([below](#web-prism-and-brain)).
 - **A shorter session menu.** Of the past sessions it keeps only those that cost more than $10, each with its date instead of its id ([below](#the-session-menu)).
 
-![The office from above, one office with its card open and Claude's desk on foot, next to PR #9's viewer on the same events](screenshots/office-desktop-vs-pr9.png)
+![The office from above, one office with its card open, the hallway and Claude's office on foot, next to PR #9's viewer on the same events](screenshots/office-desktop-vs-pr9.png)
 
 ![The same on an iPhone-size screen](screenshots/office-iphone-vs-pr9.png)
 
