@@ -56,10 +56,10 @@
   /* the lists of the office, the same in its card and in its popups: buttons with counts, a filter, rows that unfold */
   #nodecard:focus { outline:none; } #nodecard.offmenu { width:min(460px, calc(100% - 28px)); max-height:min(calc(100% - 60px), 640px); overscroll-behavior:contain; overflow-anchor:none; } #nodecard > button[data-away] { position:sticky; float:right; top:-11px; z-index:3; width:34px; height:34px; min-height:0; margin:-11px -13px 0 8px; padding:0; font-size:16px; background:var(--panel); border-width:0 0 1px 1px; } #nodecard > button[data-back] { margin:0 0 8px; } #nodecard > .cnt + button[data-back] { margin:8px 0 0; } #offbody > button[data-back] { margin:0 0 10px; }
   .cnt, .flt { display:flex; flex-wrap:wrap; gap:4px; background:var(--panel); } .cnt { position:sticky; top:-11px; z-index:2; margin:8px -13px 0; padding:4px 13px 8px; border-bottom:1px solid var(--line); } .flt { padding:7px 0; } #nodecard :is(.cnt, .flt) button, #offbody .flt button { flex:none; margin:0; padding:2px 8px; min-height:28px; white-space:nowrap; } :is(.cnt, .flt) i { font-style:normal; color:var(--dim); font-variant-numeric:tabular-nums; } :is(.cnt, .flt) .on i { color:inherit; }
-  .it { border-top:1px solid var(--line); } #offpop .it > .ir, #nodecard .it > .ir { display:flex; align-items:baseline; gap:10px; width:100%; min-height:28px; margin:0; padding:4px 2px; border:0; background:none; text-align:left; color:var(--dim); } .ir > span:first-child { flex:none; min-width:5em; font-variant-numeric:tabular-nums; } .ir > span:nth-child(2) { flex:1; min-width:0; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .ir > small { flex:none; font-size:11px; font-variant-numeric:tabular-nums; } .ir::after { content:"+"; flex:none; width:1ch; } .ir[aria-expanded="true"]::after { content:"−"; } .ir:focus-visible { outline-offset:-2px; }
+  .it { border-top:1px solid var(--line); content-visibility:auto; contain-intrinsic-size:auto 28px; /* a row out of sight is laid out when it is scrolled to */ } #offpop .it > .ir, #nodecard .it > .ir { display:flex; align-items:baseline; gap:10px; width:100%; min-height:28px; margin:0; padding:4px 2px; border:0; background:none; text-align:left; color:var(--dim); } .ir > span:first-child { flex:none; min-width:5em; font-variant-numeric:tabular-nums; } .ir > span:nth-child(2) { flex:1; min-width:0; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .ir > small { flex:none; font-size:11px; font-variant-numeric:tabular-nums; } .ir::after { content:"+"; flex:none; width:1ch; } .ir[aria-expanded="true"]::after { content:"−"; } .ir:focus-visible { outline-offset:-2px; }
   #offpop .it > .ir[aria-expanded="true"], #nodecard .it > .ir[aria-expanded="true"] { background:var(--raise); } .ir[aria-expanded="true"] > span:nth-child(2) { white-space:normal; overflow-wrap:anywhere; } .it.on .ir > span:nth-child(2) { color:var(--hot); } .it.bad .ir > span:nth-child(2) { color:var(--red); } @media (hover:hover) { #offpop .it > .ir:hover, #nodecard .it > .ir:hover { background:var(--raise); } }
   .dt { padding:5px 2px 9px 12px; border-left:2px solid var(--faint); } .dt > div { display:flex; gap:10px; padding:1px 0; } .dt > div > span:first-child { flex:none; width:6.4em; color:var(--dim); } .dt > div > span:last-child { min-width:0; overflow-wrap:anywhere; white-space:pre-wrap; } #offbody .dt button, #nodecard .dt button { margin:2px 6px 2px 0; min-height:26px; padding:1px 8px; max-width:100%; text-align:left; overflow-wrap:anywhere; } .dt button.f { color:var(--f); } .dt button.c { color:var(--c); }
-  @media (pointer:coarse), (max-width:700px) { #nodecard > button[data-away] { width:44px; height:44px; } #nodecard :is(.cnt, .flt) button, #offbody .flt button, #offpop .it > .ir, #nodecard .it > .ir, #offbody .dt button, #nodecard .dt button { min-height:40px; } :is(.it > .ir) { align-items:center !important; } #nodecard.open .cnt, .flt { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; overscroll-behavior-x:contain; } #nodecard.open .cnt { padding-right:56px; } }
+  @media (pointer:coarse), (max-width:700px) { #nodecard > button[data-away] { width:44px; height:44px; } #nodecard :is(.cnt, .flt) button, #offbody .flt button, #offpop .it > .ir, #nodecard .it > .ir, #offbody .dt button, #nodecard .dt button { min-height:40px; } .it { contain-intrinsic-size:auto 40px; } :is(.it > .ir) { align-items:center !important; } #nodecard.open .cnt, .flt { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; overscroll-behavior-x:contain; } #nodecard.open .cnt { padding-right:56px; } }
   #offpop.in { animation:offin .3s cubic-bezier(.2,.75,.2,1); } #offpop.out { animation:offin .17s ease-in reverse forwards; pointer-events:none; } @keyframes offin { from { opacity:.15; transform:translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(var(--s, .1)); } } @media (prefers-reduced-motion:reduce) { #offpop.in, #offpop.out { animation:none; } }
   #fullx { display:none; position:absolute; z-index:5; right:max(10px, var(--sr)); top:max(10px, env(safe-area-inset-top)); width:40px; height:40px; padding:0; font-size:18px; background:var(--panel); } #v2.full.full { position:fixed; inset:0; z-index:40; width:100%; height:100%; height:100dvh; grid-template:minmax(0,1fr) / minmax(0,1fr); grid-template-areas:"left"; background:var(--bg); } #v2.full :is(#v2top, #v2foot, #v2side, #v2lead) { display:none !important; } #v2.full #fullx { display:block; } #v2.full.held :is(#fullx, #cam) { display:none; } #v2.full.held #net { cursor:none; } #v2.full #footpad { bottom:calc(16px + env(safe-area-inset-bottom)); } #v2.full #cam { bottom:calc(8px + env(safe-area-inset-bottom)); } #v2.office.usable #net { cursor:pointer; }
   #v2:not(.office) :is(#walk, #sound, #full), #v2.office #bloom, #v2.office.onfoot #webkey, #v2.office.onfoot :is(#zin, #zout, #spin, #keybtn) { display:none; }
@@ -1830,8 +1830,8 @@ function refreshSessions() {
   const html = list.filter((s) => inMenu(s, current, isLive(s) || waitsOn(s))).map((s) => `<option value="${esc(s.id)}" ${s.id === current ? "selected" : ""}>${isLive(s) ? "● " : "○ "}${esc(dateOf(s.last || 0))} · ${aboutUsd(s.usd || 0)} · ${esc(oneLine(s.goalText || "no prompt yet", 48))}</option>`).join("");
   if (sel.dataset.html !== html) { sel.innerHTML = html; sel.dataset.html = html; }
   // Fleet cards need every running session's model, not just the picked one.
-  // What is new is read in small bites, so that a burst of events in many sessions never holds up a picture: the rest follows with the next ones (`catchUp`). The session on the screen comes first; when nobody looks there is nothing to hold up
-  { const t0 = performance.now(), until = document.hidden ? Infinity : t0 + BITE; behind = false; for (const s of [sessions.get(current), ...list]) if (s && ((isLive(s) && !s.note) || s.id === current)) { if (s.dirty || !s.state) stateOf(s, until); if (s.dirty) behind = true; } else if (s) s.inc = s.job = null; SPEED.took("reading new events", t0); }   // a session that has stopped keeps its state, not the means to go on
+  // What is new is read in small bites, so that a burst of events in many sessions never holds up a picture: the rest follows with the next ones (`catchUp`). One session a picture, because its new state is worked through in that picture too. The session on the screen comes first; when nobody looks there is nothing to hold up
+  { const t0 = performance.now(), until = document.hidden ? Infinity : t0 + BITE; let full = false; behind = false; for (const s of [sessions.get(current), ...list]) if (s && ((isLive(s) && !s.note) || s.id === current)) { if (!s.state || s.dirty && !full) { full = !!s.state && !document.hidden; stateOf(s, until); } if (s.dirty) behind = true; } else if (s) s.inc = s.job = null; SPEED.took("reading new events", t0); }   // a session that has stopped keeps its state, not the means to go on
   learnCeiling(); checkPrompts();
   const s = sessions.get(current);
   if (s && s.state) {
@@ -1884,6 +1884,10 @@ let chatShown = null;
 function setDiff(on) { diffOn = on; $("v2").classList.toggle("diffon", on); press("diff", on); }
 
 const setHtml = (id, html) => { const el = $(id); if (el.cbHtml !== html) { el.innerHTML = html; el.cbHtml = html; } };   // the same again would still make the browser lay the page out
+// the same for a list of rows (block elements): only the rows that changed are written, the others stay the very same ones
+const setRows = (id, html) => { const el = $(id); if (el.cbHtml !== html) { el.cbHtml = html; popWrite(el, html, null, html.split(/(?=<div class="(?:pr|file|t|hd|alert)[ "])/)); } };
+// A panel is written only while somebody can see it: its tab is picked and the side is open. setSide and goTab write it as they show it
+const paneOpen = (k) => !$("v2").classList.contains("shut") && $("v2").dataset.tab === k;
 // agents have a colour of their own only in the classic look; in the zoned one the number they carry in the graph tells them apart
 const agRGB = (S, id) => INK, agNo = (S, id) => id !== "main" && agentNo(S, id) ? agentNo(S, id) + " " : "";
 const tickRGB = (k) => k === "file" || k === "read" ? LAYER_COL.files : k === "agent" ? LAYER_COL.claude : k === "other" ? INK_DIM : LAYER_COL.tools;
@@ -1918,24 +1922,35 @@ function renderPanels() {
     const c = S.cache[S.cache.length - 1], el = $("cache"), drop = c && c.drop && now - c.ts < 90;
     el.className = drop ? "drop" : ""; el.textContent = !c ? "—" : drop ? `▼${Math.round(c.share * 100)}%←${Math.round(c.was * 100)}%` : `${Math.round(c.share * 100)}%`;
     el.title = "share of the last step's input that came from the prompt cache (cache reads out of all input)"; }
-  renderChat(S, now);
   // everything the relay received in the last rolling 5 hours, all sessions
   const BUCKETS = 20, buckets = new Array(BUCKETS).fill(0); let winTok = 0;
   for (const s of sessions.values()) for (const [t, n] of usageSamples(s)) if (t > now - 18000 && t <= now) { winTok += n; buckets[Math.min(BUCKETS - 1, Math.floor((t - (now - 18000)) / 18000 * BUCKETS))] += n; }
   const top = Math.max(1, ...buckets);
-  $("wintok").textContent = toks(winTok) + " tok"; $("wintop").textContent = toks(winTok); { const c = ceiling(); $("topbar5").hidden = !c; $("topfill5").style.width = c ? Math.min(100, winTok / c * 100).toFixed(1) + "%" : "0"; }
+  $("wintop").textContent = toks(winTok); { const c = ceiling(); $("topbar5").hidden = !c; $("topfill5").style.width = c ? Math.min(100, winTok / c * 100).toFixed(1) + "%" : "0"; }
+  // model, effort and git
+  setHtml("model", S.mainModel ? `<b>${esc(shortModel(S.mainModel))}${S.effort ? " · " + esc(S.effort) : ""}</b>` : "—");
+  $("git").textContent = (S.mainModel ? shortModel(S.mainModel) + (S.effort ? " · " + S.effort : "") + "   " : "") + (S.git ? `⎇ ${S.git.branch} · ${S.git.dirty ? S.git.dirty + " uncommitted" : "clean"}${S.git.pr ? " · PR #" + S.git.pr : ""}` : "");
+  win5.tok = winTok; win5.buckets = buckets; win5.top = top;
+  if (sceneOpen()) scRender();   // the scene when it is open (CLAUDE SCENE below)
+  renderTimeline(S, now); renderAttention(S); renderDrawer(); renderPane(S, now);
+}
+const win5 = { tok: 0, buckets: [], top: 1 };   // the last five hours, as the top bar had them last
+// the one tab of the side panel that is seen
+function renderPane(S = state, now = Date.now() / 1000 - LAG) {
+  if (!S) return; if (paneOpen("work")) paneWork(S, now); if (paneOpen("cost")) paneCost(S, now); if (paneOpen("talk")) { renderChat(S, now); renderTicker(S); } if (paneOpen("report")) renderReport(S, now);
+}
+function paneCost(S, now) {
+  const { tok: winTok, buckets, top } = win5;
+  $("wintok").textContent = toks(winTok) + " tok";
   { const c = ceiling(), el = $("winlimit");
     if (c) { const pct = winTok / c, fill = Math.round(Math.min(1, pct) * 20), col = pct >= 1 ? "var(--red)" : pct >= .8 ? "var(--amber)" : "var(--mid)";
       el.innerHTML = `<span style="color:${col}">${"█".repeat(fill)}<span style="color:var(--faint)">${"░".repeat(20 - fill)}</span> ~${Math.round(pct * 100)}% of est. limit</span> <span class="muted">(~${toks(c)} tok, ${ceilHits().length} hit${ceilHits().length === 1 ? "" : "s"})</span>`; }
     else el.innerHTML = '<span class="muted">limit not learned yet</span>'; }
   $("winbar").textContent = buckets.map((b) => b ? "▁▂▃▄▅▆▇█"[Math.min(7, Math.round(b / top * 7))] : "·").join("");
   // cost per prompt, newest first
-  setHtml("prompts", '<div class="pr hd"><span class="mk"></span><span class="t">prompt</span><span class="n">tok</span><span class="c">usd</span><span class="tm">time</span></div>' +
+  setRows("prompts", '<div class="pr hd"><span class="mk"></span><span class="t">prompt</span><span class="n">tok</span><span class="c">usd</span><span class="tm">time</span></div>' +
     (S.prompts.slice().reverse().map((p) => { const w = p.text.split(/\s+/), head = w.slice(0, 5).join(" ") + (w.length > 5 ? "…" : "");
       return `<div class="pr"><span class="mk">${p.compactions ? "⟲" : ""}</span><span class="t">${esc(head)}</span><span class="n">${toks(p.tokens)}</span><span class="c">${money(p.cost)}</span><span class="tm ${p.interrupted ? "bad" : p.done == null ? "run" : ""}">${mmss(p.done == null ? now - p.ts : p.done - p.ts)}</span></div>`; }).join("") || '<div class="muted">no prompts yet</div>'));
-  // model, effort and git
-  setHtml("model", S.mainModel ? `<b>${esc(shortModel(S.mainModel))}${S.effort ? " · " + esc(S.effort) : ""}</b>` : "—");
-  $("git").textContent = (S.mainModel ? shortModel(S.mainModel) + (S.effort ? " · " + S.effort : "") + "   " : "") + (S.git ? `⎇ ${S.git.branch} · ${S.git.dirty ? S.git.dirty + " uncommitted" : "clean"}${S.git.pr ? " · PR #" + S.git.pr : ""}` : "");
   const rows = [...S.usage.entries()].sort((a, b) => b[1].cost - a[1].cost);
   const label = (id) => id === "main" ? "main" : agNo(S, id) + `${S.agents.get(id)?.kind || "agent"}`;
   const colorOf = (id) => agRGB(S, id);
@@ -1945,24 +1960,24 @@ function renderPanels() {
       rows.map(([id, u]) => `<tr><td style="color:rgb(${colorOf(id)})">${esc(label(id))}</td><td>${toks(u.input)}</td><td>${toks(u.output)}</td><td>${toks(u.cached)}</td><td>${money(u.cost)}</td></tr>`).join("") +
       `<tr class="total"><td>total</td><td>${toks(sum.input)}</td><td>${toks(sum.output)}</td><td>${toks(sum.cached)}</td><td>${money(sum.cost)}</td></tr>`
     : `<tr><td class="muted">No token counts yet.</td></tr>`);
-  renderAgents(S, now); if (sceneOpen()) scRender();   // processes, and the scene when it is open (CLAUDE SCENE below)
+  renderCostSplit(S); renderLatency(S, now);
+}
+function paneWork(S, now) {
+  renderAgents(S, now);
   // hot files and tests: quiet by design
   const hot = [...S.heat.entries()].sort((a, b) => b[1].n - a[1].n || b[1].ts - a[1].ts), hmax = hot.length ? hot[0][1].n : 1;
-  setHtml("heat", hot.map(([p, h]) => `<div class="file" style="color:rgba(205,164,251,${(.5 + .5 * h.n / hmax).toFixed(2)})"><span>${esc(p)}</span><span>${h.edit ? "◆" : ""}${h.n}</span></div>`).join("") || '<span class="muted">No files yet.</span>');
-  setHtml("tests", S.tests.length ? '<div class="hd">tests</div>' + S.tests.slice().reverse().map((t) => {
+  setRows("heat", hot.map(([p, h]) => `<div class="file" style="color:rgba(205,164,251,${(.5 + .5 * h.n / hmax).toFixed(2)})"><span>${esc(p)}</span><span>${h.edit ? "◆" : ""}${h.n}</span></div>`).join("") || '<span class="muted">No files yet.</span>');
+  setRows("tests", S.tests.length ? '<div class="hd">tests</div>' + S.tests.slice().reverse().map((t) => {
     const c = t.passed === null ? "" : ` · ${t.passed}✓` + (t.failed ? ` ${t.failed}✗` : "");
     return `<div class="t ${t.ok === null ? "run" : t.ok ? "ok" : "bad"}">${t.ok === null ? "…" : t.ok ? "✓" : "✗"} ${esc(t.cmd)}${c}</div>`; }).join("") : "");
   // alerts
-  setHtml("alerts", S.alerts.slice().reverse().map((x) => {
+  setRows("alerts", S.alerts.slice().reverse().map((x) => {
     const a = S.agents.get(x.agent); const who = x.agent === "main" ? "main" : `${a?.kind || "agent"}`;
     return `<div class="alert"><span class="tag ${x.kind}">${x.kind === "stuck" ? "STUCK?" : x.kind.toUpperCase()}</span>${esc(hhmm(x.ts))} <b>${esc(who)}</b>: ${esc(x.msg)}</div>`;
   }).join("") || "No loops or conflicts.");
   // files
   const changed = S.neurons.filter((n) => n.edited).sort((a, b) => (b.plus + b.minus) - (a.plus + a.minus));
-  setHtml("files", changed.map((n) => `<div class="file"><span>${n.conflict ? "⚠️ " : ""}${esc(n.path)}</span><span><span class="plus">+${n.plus}</span> <span class="minus">-${n.minus}</span></span></div>`).join("") || "None yet.");
-  // ticker
-  renderTicker(S);
-  renderFeatures(S, now);
+  setRows("files", changed.map((n) => `<div class="file"><span>${n.conflict ? "⚠️ " : ""}${esc(n.path)}</span><span><span class="plus">+${n.plus}</span> <span class="minus">-${n.minus}</span></span></div>`).join("") || "None yet.");
 }
 function renderTicker(S) {
   const hits = searchQ ? searchHits(S, searchQ) : null, rows = (hits ? hits.ticker : S.ticker).slice(-30).reverse();
@@ -2056,7 +2071,6 @@ function renderDrawer() {
   const html = n.log.slice().reverse().map(([t, what, ag]) => `<div class="r ${/^✗/.test(what) ? "bad" : ""}"><span class="t">${esc(hhmmss(t))}</span><span class="a">${esc(who(ag))}</span><span class="w">${esc(what)}</span></div>`).join("");
   const el = $("drawlist"); if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
 }
-function renderFeatures(S, now) { renderTimeline(S, now); renderReport(S, now); renderLatency(S, now); renderCostSplit(S); renderAttention(S); renderDrawer(); }
 // export: a markdown summary to the clipboard, and the prism as a PNG
 async function copySummary() {
   if (!state) return; const md = summaryMd(state, current, Date.now() / 1000 - LAG), note = $("expnote");
@@ -5483,10 +5497,10 @@ function drawWall(c, d, w, h) {
 }
 // every terminal has its cell on one sheet; a few a frame are drawn again and sent. Two large cells at the top are the walls of the offices you are in or look at
 function officeTubes(list, now, calm, budget) {   // list: [{ key, d, wall }] in the order of their nearness
-  if (!ROOM.ok) return; const rows = Math.max(4, Math.pow(2, Math.ceil(Math.log2(Math.ceil((list.length + 8) / 8))))), W = 8 * TUBE[0], top = WALLPIC[1], H = top + rows * TUBE[1], new_ = ROOM.sheet(W, H); if (new_ || OFF.sheet !== ROOM.gen + ":" + H) { OFF.sheet = ROOM.gen + ":" + H; OFF.drawn.clear(); OFF.cells = new Map(); } const cells = OFF.cells, used = new Set(list.map((q) => q.key)); for (const [k] of cells) if (!used.has(k)) { cells.delete(k); OFF.drawn.delete(k); } const taken = new Set(cells.values()); let free = 0, wide = 0;
+  if (!ROOM.ok) return; const t0 = performance.now(), rows = Math.max(4, Math.pow(2, Math.ceil(Math.log2(Math.ceil((list.length + 8) / 8))))), W = 8 * TUBE[0], top = WALLPIC[1], H = top + rows * TUBE[1], new_ = ROOM.sheet(W, H); if (new_ || OFF.sheet !== ROOM.gen + ":" + H) { OFF.sheet = ROOM.gen + ":" + H; OFF.drawn.clear(); OFF.cells = new Map(); } const cells = OFF.cells, used = new Set(list.map((q) => q.key)); for (const [k] of cells) if (!used.has(k)) { cells.delete(k); OFF.drawn.delete(k); } const taken = new Set(cells.values()); let free = 0, wide = 0;
   if (!OFF.tube) { OFF.tube = document.createElement("canvas"); [OFF.tube.width, OFF.tube.height] = TUBE; OFF.big = document.createElement("canvas"); [OFF.big.width, OFF.big.height] = WALLPIC; }
   for (const q of list) { if (!cells.has(q.key)) { while (taken.has(free)) free++; taken.add(free); cells.set(q.key, free); } const n = cells.get(q.key), big = q.wall && wide < 2 ? wide++ : -1, d = q.d, on = !calm && (d.mode === "work" || d.mode === "think"), x = big >= 0 ? big * WALLPIC[0] : (n % 8) * TUBE[0], y = big >= 0 ? 0 : top + Math.floor(n / 8) * TUBE[1], [cw, ch] = big >= 0 ? WALLPIC : TUBE, id = big >= 0 ? "wall" + big : q.key;
-    q.uv = [(x + 1.5) / W, (y + 1.5) / H, (x + cw - 1.5) / W, (y + ch - 1.5) / H]; const sig = q.paint ? q.sig : [q.key, d.mode, d.text, d.no, d.fail > 0, d.todos.join(""), q.wall ? d.goal + d.info.files + "|" + d.info.commits + "|" + d.subs.length + "|" + money(d.usd) : (d.lines ? d.lines.map((l) => l.join("")).join("|") : d.steps.length + ":" + d.steps[d.steps.length - 1]), d.type ? "t" + (calm ? 0 : q.live ? strokes(...d.type).n + ":" + Math.floor(now * 2) : Math.floor(now / 3)) : on && !q.wall && q.near ? Math.floor(now * (d.lines ? 3.2 : 7)) : 0].join("|"); if (OFF.drawn.get(id) === sig || budget <= 0) continue; budget--; OFF.drawn.set(id, sig);
+    q.uv = [(x + 1.5) / W, (y + 1.5) / H, (x + cw - 1.5) / W, (y + ch - 1.5) / H]; const sig = q.paint ? q.sig : [q.key, d.mode, d.text, d.no, d.fail > 0, d.todos.join(""), q.wall ? d.goal + d.info.files + "|" + d.info.commits + "|" + d.subs.length + "|" + money(d.usd) : (d.lines ? d.lines.map((l) => l.join("")).join("|") : d.steps.length + ":" + d.steps[d.steps.length - 1]), d.type ? "t" + (calm ? 0 : q.live ? strokes(...d.type).n + ":" + Math.floor(now * 2) : Math.floor(now / 3)) : on && !q.wall && q.near ? Math.floor(now * (d.lines ? 3.2 : 7)) : 0].join("|"); if (OFF.drawn.get(id) === sig || budget <= 0) continue; budget = performance.now() - t0 > 3 ? 0 : budget - 1; OFF.drawn.set(id, sig);
     if (big >= 0) { drawWall(OFF.big.getContext("2d"), d, cw, ch); ROOM.cell(x, y, OFF.big); } else { const c = OFF.tube.getContext("2d"); if (q.paint) q.paint(c); else if (q.wall) drawWall(c, d, cw, ch); else drawTube(c, d, now, calm); ROOM.cell(x, y, OFF.tube); } }
   if (budget <= 0) OFF.stir = true;
 }
@@ -5574,6 +5588,8 @@ function officeAdopt(P, sig, many) {
   const old = OFF.plan; OFF.plan = P; OFF.planSig = sig; OFF.shellAt = null; OFF.signSig = ""; { const k = LIMIT(Math.sqrt(4 / many), .28, 1); if (k < SIGNS.k * .95) SIGNS.k = k; } for (const k of OFF.rooms.keys()) if (!P.rooms.has(k)) { OFF.rooms.delete(k); ROOM.drop(k); ROOM.drop(k + "~"); }
   if (old) { const move = officeShift(old, P), d = OFF.walk ? (OFF.walk.up ? [0, 0] : move(OFF.walk.x, OFF.walk.z)) : OFF.cam && OFF.focus && old.by.has(OFF.focus) ? move(...old.by.get(OFF.focus).F.at(0, 1)) : [0, 0]; if (OFF.cam) { OFF.cam.x += d[0]; OFF.cam.z += d[1]; } officeMove(OFF.world, move, OFF.walk); }
 }
+// How much of the picture the panels' sheet covers on a phone, seen from above: the building is shown in what is left. In the middle of the whole picture it would lie behind the sheet, and only the black round it would be seen
+function sheetOver(H) { if ($("v2").classList.contains("shut")) return 0; const a = $("v2side").getBoundingClientRect?.(), b = cv.getBoundingClientRect?.(); return a && b && a.height && a.left < b.right && a.top < b.bottom ? LIMIT(b.bottom - a.top, 0, H - 90) : 0; }
 function drawOffice(W, H, dt) {
   const now = performance.now() / 1000, wall = Date.now() / 1000, t = wall - LAG, calm = calmMotion.matches, small = W < 560, list = officeList([...sessions.values()]); officeSlots(OFF.slots, list); teamNumbers(TEAM.nos, list.filter(officeLive).map((s) => s.id).sort()); OFF.stir = false; for (const s of list) if (opened && s.note && now - (s.askedAt || -9) > 5) { s.askedAt = now; need(s); }   // whoever has an office is shown with its subagents, not only the session on the screen
  
@@ -5597,7 +5613,7 @@ function drawOffice(W, H, dt) {
   if (mine && mine.suite && (OFF.asked !== mine.suite.id || now - OFF.askedAt > 5)) { OFF.asked = mine.suite.id; OFF.askedAt = now; need(sessions.get(mine.suite.id)); }   // whoever walks into an office sees its books: they are in the events
   light(0, .9); light(YOU_LIT, .92); for (const S of P.suites) { light(S.base, .88); for (const r of S.rooms) if (r.left != null) light(r.light, inside.get(r.key) ? 1 : mine && mine.room === r ? .9 : .6); }
   // the camera glides between the whole building, one office, one person and your own eyes
-  const top = OFF.walk ? 0 : small ? 46 : 40, bot = OFF.walk ? 0 : small ? 52 : 34, SH = Math.max(60, H - top - bot), cx = W / 2, cy = top + SH / 2, S = OFF.focus && P.by.get(OFF.focus), man = OFF.who && OFF.world.men.get(OFF.who), want = officeCam(P, W, SH, { w: W * .95, h: SH * .97 }, S || null, man), C = OFF.cam || (OFF.cam = { ...want }); webBox = { cx, cy, hw: W * .46, hh: SH * .5 };
+  const over = small && !OFF.walk ? sheetOver(H) : 0, was = OFF.hid || 0, hid = OFF.hid = calm || OFF.walk || Math.abs(over - was) < 1 ? over : was + (over - was) * (1 - Math.exp(-dt * 11)), part = LIMIT(hid / 60, 0, 1); if (hid !== over) OFF.stir = true; const top = OFF.walk ? 0 : small ? 46 - 32 * part : 40, bot = OFF.walk ? 0 : small ? 52 - 42 * part + hid : 34, SH = Math.max(60, H - top - bot), cx = W / 2, cy = top + SH / 2, S = OFF.focus && P.by.get(OFF.focus), man = OFF.who && OFF.world.men.get(OFF.who), want = officeCam(P, W, SH, { w: W * .95, h: SH * .97 }, S || null, man), C = OFF.cam || (OFF.cam = { ...want }); webBox = { cx, cy, hw: W * .46, hh: SH * .5 };
   { const jump = calm || OFF.size !== W + "x" + H, arrived = OFF.walk && !OFF.gliding, in1 = OFF.walk ? now - (OFF.walk.since || now) : 0, e = jump || arrived ? 1 : 1 - Math.exp(-dt * (OFF.walk ? 4.2 + 9 * in1 * in1 : S || OFF.gliding ? 4.2 : 9)); OFF.size = W + "x" + H; let far = 0; for (const k of ["x", "y", "z", "pitch", "ox", "oy"]) { far = Math.max(far, Math.abs(want[k] - C[k]) / (k[0] === "o" ? 60 : 1)); C[k] += (want[k] - C[k]) * e; } const turn = Math.atan2(Math.sin(want.yaw - C.yaw), Math.cos(want.yaw - C.yaw)); C.yaw += turn * e; for (const k of ["D", "K"]) { far = Math.max(far, Math.abs(Math.log(want[k] / C[k]))); C[k] *= Math.pow(want[k] / C[k], e); } OFF.gliding = !arrived && (far > .02 || Math.abs(turn) > .02); if (OFF.gliding) OFF.stir = true; OFF.cut = OFF.walk ? LIMIT(1 - (C.D - 1) / 9, 0, 1) : LIMIT(1 - (C.D - .6) / 4, 0, 1); }
   OFF.bend = { k: gl && ROOM.bends ? lensPace(LENS, HAZE, small, OFF.cut, Math.min(dt, .1)) : 0, W, H };
   const V = OFF.walk ? { z: 1, x: 0, y: 0 } : view, v = lens(C), at = (p) => { const q = v.to(p), s = officeBent(cx + q[0] * V.z + V.x, cy + q[1] * V.z + V.y); return [s[0], s[1], q[2]]; }, foot = OFF.cut > .6, eye = v.eye, big = (x, y, z) => { const p = at([x, y, z]); return p[2] < .1 ? 0 : C.K * V.z / p[2]; }, seen = (b, y0, y1, pad = 0) => { let a = 0; for (let i = 0; i < 8; i++) { const p = at([b[i & 1 ? 2 : 0], i & 2 ? y1 : y0, b[i & 4 ? 3 : 1]]), w = p[2]; a |= w < .1 ? 16 : (p[0] < -pad ? 1 : 0); if (w >= .1) { if (p[0] >= -pad) a |= 32; if (p[0] <= W + pad) a |= 64; if (p[1] >= -pad) a |= 128; if (p[1] <= H + pad) a |= 256; } else if (i === 7 && !(a & 480)) return false; else a |= 0; } return (a & 16 && a & 480) || (a & 480) === 480; };
@@ -5918,7 +5934,13 @@ const ASKS = new WeakMap(); function askOf(s, c) {
 }
 const tookOf = (n) => n < 10 ? n.toFixed(1) + "s" : clockStr(n), itLine = (a, html) => `<div><span>${esc(a)}</span><span>${html}</span></div>`, agLink = (S, ag) => ag === "main" ? "Claude" : `<button type="button" class="c" data-ag="${esc(ag)}">${esc(whoIs(S, ag))}</button>`, bookLink = (S, k) => { const p = officeFiles(S)[k].path; return `<button type="button" class="f" data-file="${k}" title="${esc(p)}">${esc(base(p))}</button>`; };
 const itRow = (G, id, left, text, right, cls, more) => { const on = G.open.has(id); return `<div class="it ${cls}"><button type="button" class="ir" data-open="${esc(id)}" aria-expanded="${on}"><span>${esc(left)}</span><span>${esc(text)}</span><small>${esc(right)}</small></button>${on ? `<div class="dt">${more()}</div>` : ""}</div>`; };
+// The row of a call that is over and is not unfolded never changes: it is written once and used again, also in a list of thousands
+const OVER = new WeakMap();
 function callRow(c, q, t, G, who) {
+  const x = q.c; if (q.st === "run" || x.end == null || x.end > t || G.open.has(q.id)) return callRow1(c, q, t, G, who);
+  const k = `${q.id}|${q.st}|${who ? whoIs(c.S, x.ag) : ""}|${x.end}|${x.run ? `${x.run.ok}${x.run.passed}${x.run.failed}` : ""}`, m = OVER.get(x); if (m && m[0] === k) return m[1]; const h = callRow1(c, q, t, G, who); OVER.set(x, [k, h]); return h;
+}
+function callRow1(c, q, t, G, who) {
   const { S, s } = c, x = q.c, run = q.st === "run", r = x.run, sums = r ? [r.passed != null ? r.passed + " passed" : "", r.failed ? r.failed + " failed" : ""].filter(Boolean).join(", ") : "", past = x.end != null && x.end <= t, word = { ok: "ok", bad: "failed", cut: x.denied ? "you said no" : "interrupted", lost: "its end was not told", run: "still running" }[q.st];
   return itRow(G, q.id, hhmmss(x.start), `${{ bad: "✕ ", run: "▸ ", ok: x.test && r && r.ok ? "✓ " : "" }[q.st] || ""}${who ? whoIs(S, x.ag) + ": " : ""}${callText(x)}${x.test && sums ? " · " + sums : ""}`, run ? clockStr(Math.max(0, t - x.start)) : q.st === "cut" || q.st === "lost" ? word : tookOf(x.end - x.start), run ? "on" : q.st === "bad" ? "bad" : q.st === "ok" && x.test && r && r.ok ? "ok" : "", () => {
     const F = booksOf(S, x), hit = past && roomOfCall(x)[0] === "printroom" ? officeFiles(S).map((q, k) => k).filter((k) => !F.includes(k) && S.neurons[S.index.get(officeFiles(S)[k].path)]?.touches.some((y) => y.ts === x.end && y.agent === x.ag)) : [], g = x.z === "git" && past ? commitsOf(S).findIndex((y) => y.last === x.end) : -1, sub = [...S.agents.values()].find((a) => a.spawn === x.id && a.status !== "queued");
@@ -6028,11 +6050,11 @@ function morph(a, b) {
   for (const x of [...a.attributes]) if (!b.hasAttribute(x.name)) a.removeAttribute(x.name); for (const x of [...b.attributes]) if (a.getAttribute(x.name) !== x.value) a.setAttribute(x.name, x.value); const p = [...a.childNodes], q = [...b.childNodes]; q.forEach((e, i) => p[i] ? morph(p[i], e) : a.append(e)); for (const e of p.slice(q.length)) e.remove();
 }
 // hold: written because of a press, so what was pressed stays where it is; else what you read stays where it is
-function popWrite(B, h, hold) {
-  const was = WRITTEN.get(B) || [], l = popParts(h); if (l.length === was.length && l.every((x, i) => x === was[i])) return; WRITTEN.set(B, l); const K = B.children; if (!K || !was.length || K.length !== was.length) { B.innerHTML = h; return; }
+function popWrite(B, h, hold, l = popParts(h)) {   // hold null: a list that doesn't scroll by itself
+  const was = WRITTEN.get(B) || []; if (l.length === was.length && l.every((x, i) => x === was[i])) return; WRITTEN.set(B, l); const K = B.children; if (!K || !was.length || K.length !== was.length) { B.innerHTML = h; return; }
   const f = document.activeElement, key = f && f !== B && B.contains(f) ? btnKey(f) : null;
   let a = 0, z = 0; const n = Math.min(was.length, l.length); while (a < n && was[a] === l[a]) a++; while (z < n - a && was[was.length - 1 - z] === l[l.length - 1 - z]) z++;
-  const end = K[was.length - z] || null, top = B.scrollTop, stay = top > 0 && !hold ? [...K].slice(was.length - z).find((e) => e.offsetTop >= top) : null, at = stay ? stay.offsetTop : 0; const olds = [...K].slice(a, was.length - z), keys = olds.map(pieceKey), T = document.createElement("div"); T.innerHTML = l.slice(a, l.length - z).join(""); let i = 0;
+  const end = K[was.length - z] || null, top = hold === null ? 0 : B.scrollTop, stay = top > 0 && !hold ? [...K].slice(was.length - z).find((e) => e.offsetTop >= top) : null, at = stay ? stay.offsetTop : 0; const olds = [...K].slice(a, was.length - z), keys = olds.map(pieceKey), T = document.createElement("div"); T.innerHTML = l.slice(a, l.length - z).join(""); let i = 0;
   for (const e of [...T.children]) { const j = keys.indexOf(pieceKey(e), i); if (j < 0) { B.insertBefore(e, olds[i] || end); continue; } while (i < j) olds[i++].remove(); morph(olds[i++], e); } while (i < olds.length) olds[i++].remove(); if (stay) B.scrollTop = top + stay.offsetTop - at; else if (hold) B.scrollTop = top;
   if (key && !B.contains(f)) refocus(B, key);
 }
@@ -6296,10 +6318,10 @@ function setLook(k, space, first) {
   for (const s of sessions.values()) { const was = s.phys; s.phys = new Map(); s.phys.seeds = was?.net?.seeds || was?.seeds; s.phys.petals = was?.net?.petals || was?.petals; s.dirty = true; } refreshSessions(); renderPanels();
 }
 // the side panel: beside the picture on a wide screen, a sheet over its lower half on a phone
-function setSide(on) { $("v2").classList.toggle("shut", !on); press("panels", on); }
+function setSide(on) { $("v2").classList.toggle("shut", !on); press("panels", on); renderPane(); }
 function goTab(k) {
   if (!["work", "cost", "talk", "report"].includes(k)) k = "work"; $("v2").dataset.tab = k; localStorage.setItem("cbTab", k);
-  for (const b of document.querySelectorAll("#v2tabs button")) { b.classList.toggle("on", b.dataset.go === k); b.setAttribute("aria-pressed", String(b.dataset.go === k)); } $("v2rail").scrollTop = 0;
+  for (const b of document.querySelectorAll("#v2tabs button")) { b.classList.toggle("on", b.dataset.go === k); b.setAttribute("aria-pressed", String(b.dataset.go === k)); } $("v2rail").scrollTop = 0; renderPane();
   if (k === "talk") { const c = $("chatlist"); c.scrollTop = c.scrollHeight; }
 }
 
