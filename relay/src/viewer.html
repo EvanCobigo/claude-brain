@@ -4490,7 +4490,7 @@ float fog(float k){ return cut*(1.-exp(-pow(distance(P,eye)*.040,1.35)))*k; }
 vec3 lens(vec3 c, float k){ vec2 q=gl_FragCoord.xy/screen.xy-.5; c*=1.-cut*k*.85*dot(q,q); if(screen.w>0.){ float g=hash(floor(gl_FragCoord.xy/screen.z)+screen.w)-.5; c+=g*.046*cut*k*(1.-.55*dot(c,vec3(.33))); } return c; }
 vec3 far(vec3 c, float k){ return lens(mix(c,vec3(.17,.225,.19),fog(k)),k); }
 float hot(){ vec3 q=P-hotAt.xyz; float s=sin(hotAt.w), g=cos(hotAt.w); q=vec3(q.x*g-q.z*s,q.y,q.x*s+q.z*g); return hotIs.x>0.&&all(lessThan(abs(q),hotIs))?1.:0.; }
-void main(){ vec3 n=normalize(N); vec2 at=(P.xz+n.xz*(kind==5||kind==11?.14/max(.3,length(n.xz)):0.)-glowAt.xy)*glowAt.zw, two=texture(glow,at).rg; float pool=mix(two.r,two.g,floorUp); pool*=1.-(1.-floorUp)*flick.z*smoothstep(3.4,.6,distance(P.xz,flick.xy)); float L=lit*mix(mix(1.,pool,.30),pool,cut);
+void main(){ vec3 n=normalize(N); vec2 at=(P.xz+n.xz*(kind==5||kind==11?.3/max(.3,length(n.xz)):0.)-glowAt.xy)*glowAt.zw, two=texture(glow,at).rg; float pool=mix(two.r,two.g,floorUp); pool*=1.-(1.-floorUp)*flick.z*smoothstep(3.4,.6,distance(P.xz,flick.xy)); float L=lit*mix(mix(1.,pool,.30),pool,cut);
   if(kind==2){ float r=length(K); o=vec4(0.,.02,.01,C.r*smoothstep(1.,.15,r)); return; }
   if(kind==3){ o=vec4(C,1.); return; }
   if(kind==9){ o=vec4(far(C*mix(.35+.65*L,.18+.95*min(1.,pool*1.05)*(.35+.65*lit),cut),.55),1.); return; }
