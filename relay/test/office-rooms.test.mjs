@@ -1,10 +1,10 @@
-// The six rooms beside the open floor: what stands in them has real depth, stays out of everybody's way, and what can be counted is what the events say.
+// The rooms beside the open floor and the context room: what stands in them has real depth, stays out of everybody's way, and what can be counted is what the events say.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./harness.mjs";
 import { fights } from "./mesh.mjs";
 
-const D = load(), g = D.get("({ OFFICE, OROOM, furnish, stir, shaper })"), V = 12, ROOMS = g.OFFICE.tasks, STEPS = [0, 1, 2, 3, 4], same = (p) => p;
+const D = load(), g = D.get("({ OFFICE, OROOM, furnish, stir, shaper })"), V = 12, ROOMS = [...g.OFFICE.tasks, "context"], STEPS = [0, 1, 2, 3, 4], same = (p) => p;
 const info = (n, more = 0, x = {}) => ({ more, files: n, edited: n / 3 | 0, searches: n, tests: Array.from({ length: n / 3 | 0 }, (_, i) => ({ ok: i % 4 > 0 })), commits: n / 5 | 0, calls: n / 4 | 0, busy: 0, at: 0, seed: 4, live: true, n, ...x });
 const make = (id, inf) => { const m = g.shaper(), uses = [], blocks = []; g.furnish(m, id, same, inf, { use: (kind, f, b, i) => uses.push({ kind, i, p: f([(b[0] + b[3]) / 2, b[1], (b[2] + b[5]) / 2]) }), block: (...b) => blocks.push(b), sign: () => [0, 0, 1, 1] }); return { m, uses, blocks }; };
 const each = (m, see) => { for (let i = 0; i < m.n * V; i += V) see(m.d[i], m.d[i + 1], m.d[i + 2], m.d[i + 9]); }, SOFT = 2, gone = (k) => k === SOFT || (k >= 7 && k <= 9) || k === 11;
