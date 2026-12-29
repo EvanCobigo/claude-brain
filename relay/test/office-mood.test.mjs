@@ -4,36 +4,36 @@ import assert from "node:assert/strict";
 import { load } from "./harness.mjs";
 
 const D = load(), g = D.get("({ OFFICE, OROOM, OFF, officePlan, officeShell, officeLamps, officeGlow, officeFlicker, officeFilm, officeSpace, officeHits, officeWorld, wayTo, shaper, SOUND })");
-const plan = (n, desks = 2) => g.officePlan(Array.from({ length: n }, (_, i) => ({ id: "s" + i, wing: "r" + i % 3, k: Math.floor(i / 3), n: i, desks: i ? i % 4 : desks, more: i % 2 ? { library: .8, boss: .4 } : {} })));
+const plan = (n, desks = 2) => g.officePlan(Array.from({ length: n }, (_, i) => ({ id: "s" + i, repo: "r" + i % 3, k: Math.floor(i / 3), n: i, desks: i ? i % 4 : desks, more: i % 2 ? { library: .8 } : {} })));
 const at = (G, x, z, up = 0) => G.d[(Math.floor((z - G.z0) / G.S) * G.w + Math.floor((x - G.x0) / G.S)) * 4 + up] / 255;
 
 test("mood: the same building has the same lamps and the same light, and every space has some", () => {
   for (const [n, desks] of [[1, 0], [1, 12], [12, 3]]) {
     const P = plan(n, desks), Q = plan(n, desks), a = g.officeLamps(P), G = g.officeGlow(P), H = g.officeGlow(Q); assert.equal(JSON.stringify(g.officeLamps(Q)), JSON.stringify(a)); assert.equal(Buffer.compare(Buffer.from(G.d), Buffer.from(H.d)), 0);
     for (const q of a) assert.ok(q.k > .1 && q.k <= 1 && q.w > 0 && q.d > 0, "a lamp burns, weakly at least"); assert.ok(a.filter((q) => q.hall && q.k < .5).length < a.filter((q) => q.hall).length / 2, "most of the lamps in the halls are well");
-    for (const r of P.rooms.values()) { const up = r.id === "you" ? 1 : 0; let least = 1, sum = 0, m = 0; for (let x = r.box[0] + .3; x < r.box[2] - .2; x += .4) for (let z = r.box[1] + .3; z < r.box[3] - .2; z += .4) { const v = at(G, x, z, up); least = Math.min(least, v); sum += v; m++; } assert.ok(least > .38 && sum / m > .5, `${r.key}: ${least.toFixed(2)} at least, ${(sum / m).toFixed(2)} on average`); }
-    const halls = P.segs.map((s) => { const v = []; for (let x = s.b[0] + .3; x < s.b[2] - .3; x += .2) v.push(at(G, x, 0)); return v; }).flat(); assert.ok(Math.min(...halls) > .13 && Math.max(...halls) > .85 && Math.max(...halls) - Math.min(...halls) > .4, "the halls are uneven, and never quite dark");
+    for (const r of P.rooms.values()) { const up = r.id === "you" ? 1 : 0; let least = 1, sum = 0, m = 0; for (let x = r.box[0] + .3; x < r.box[2] - .2; x += .4) for (let z = r.box[1] + .3; z < r.box[3] - .2; z += .4) { const v = at(G, x, z, up); least = Math.min(least, v); sum += v; m++; } const open = r.left == null && !up; assert.ok(least > (open ? .29 : .38) && sum / m > .5, `${r.key}: ${least.toFixed(2)} at least, ${(sum / m).toFixed(2)} on average`); }
+    const lobby = P.houses.map((h) => { const v = []; for (let x = h.b[0] + .3; x < h.b[2] - .3; x += .2) v.push(at(G, x, h.z)); return v; }).flat(); assert.ok(Math.min(...lobby) > .13 && Math.max(...lobby) > .85 && Math.max(...lobby) - Math.min(...lobby) > .4, "a lobby is uneven, and never quite dark");
   }
 });
 test("mood: no light comes through a wall", () => {
-  const P = plan(6, 3), G = g.officeGlow(P), H = g.OFFICE.hall; let seen = 0;   // along a hall, a hand's breadth from its wall, it is never brighter than further out by more than the lamps make it
-  for (const s of P.segs.filter((q) => q.kind === "wing")) for (let x = s.b[0] + .5; x < s.b[2] - .5; x += .25) for (const e of [1, -1]) { const edge = at(G, x, e * (H - .02)), out = at(G, x, e * (H - .5)); assert.ok(edge <= out + .03, `at ${x.toFixed(1)}: ${edge.toFixed(2)} beside ${out.toFixed(2)}`); seen++; } assert.ok(seen > 100);
+  const P = plan(6, 3), G = g.officeGlow(P); let seen = 0;   // along the long walls of an open floor, a hand's breadth from the wall, it is never brighter than further in: the bright rooms behind it do not shine through
+  for (const S of P.suites) for (let v = .5; v < S.end - .5; v += .25) for (const e of [1, -1]) { const edge = at(G, ...S.F.at(e * (g.OFFICE.half - .02), v)), out = at(G, ...S.F.at(e * (g.OFFICE.half - .5), v)); assert.ok(edge <= out + .03, `${S.id} at ${v}: ${edge.toFixed(2)} beside ${out.toFixed(2)}`); seen++; } assert.ok(seen > 100);
 });
-test("mood: now and then one lamp in a hall stutters for a moment, and with reduced motion none does", () => {
-  const P = plan(9); P.lamps = g.officeLamps(P); const s = P.segs.find((q) => q.kind === "wing").b, W = { next: 0, l: null, t: 0 }, when = [], dt = 1 / 30; let was = false, on = 0;
-  for (let t = 0; t < 1800; t += dt) { const f = g.officeFlicker(P, s[0] + 6, 0, t, W); if (f) { on += dt; assert.ok(f[2] >= 0 && f[2] <= .86, "it never goes out altogether"); assert.ok(P.lamps.includes(f[3]) && f[3].hall && f[3].x === f[0]); const d = Math.hypot(f[0] - s[0] - 6, f[1]); assert.ok(d > 3 && d < 16, "near you, not above you"); if (!was) when.push(t); } was = !!f; }
+test("mood: now and then one lamp near you stutters for a moment, and with reduced motion none does", () => {
+  const P = plan(9); P.lamps = g.officeLamps(P); const c = P.suites[0].F.at(0, 5), W = { next: 0, l: null, t: 0 }, when = [], dt = 1 / 30; let was = false, on = 0;
+  for (let t = 0; t < 1800; t += dt) { const f = g.officeFlicker(P, ...c, t, W); if (f) { on += dt; assert.ok(f[2] >= 0 && f[2] <= .86, "it never goes out altogether"); assert.ok(P.lamps.includes(f[3]) && f[3].hall && f[3].x === f[0]); const d = Math.hypot(f[0] - c[0], f[1] - c[1]); assert.ok(d > 3 && d < 16, "near you, not above you"); if (!was) when.push(t); } was = !!f; }
   assert.ok(when.length >= 12 && when.length <= 54, when.length + " times in half an hour"); assert.ok(on / 1800 < .03, "it is rare"); when.forEach((t, i) => i && assert.ok(t - when[i - 1] > 30, "never twice in a row"));
   assert.ok(g.officeFilm({}, false, 0)); assert.ok(!g.officeFilm({}, true, 0), "reduced motion: no grain, no stutter"); assert.ok(!g.officeFilm(null, false, 0), "nor from above"); assert.ok(!g.officeFilm({}, false, 91000), "nor when nobody is about");
 });
 test("mood: the lobby's furniture is solid to a visitor and stands in nobody's way", () => {
-  for (const n of [1, 9]) { const P = plan(n); g.officeShell(g.shaper(), P); assert.ok(P.blocks.length >= 6); const hits = (x, z) => P.blocks.some((b) => x > b[0] - .25 && x < b[2] + .25 && z > b[1] - .25 && z < b[3] + .25);
-    for (const b of P.blocks) assert.ok(g.officeHits(P, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2, false), "nobody walks through it"); const A = P.suites[0], Z = P.suites[n - 1]; g.OFF.world ||= g.officeWorld();
-    for (const S of P.suites) for (const to of [{ lift: 0 }, { lift: 1 }, { lift: 4 }, { r: A.boss, i: 0 }, { r: Z.boss, i: 0 }]) { const way = g.wayTo(P, { r: S.boss, i: 0 }, to); for (let i = 1; i < way.length; i++) for (let k = 0; k <= 60; k++) { const [a, b] = [way[i - 1], way[i]], x = a[0] + (b[0] - a[0]) * k / 60, z = a[1] + (b[1] - a[1]) * k / 60; assert.ok(!hits(x, z), `a way through the furniture at ${x.toFixed(1)}, ${z.toFixed(1)}`); } }
-    for (const x of [-4, -2, 0, 2, 4]) for (const z of [-.6, 0, .6]) assert.ok(!hits(x, z), "the middle is free"); }
+  for (const n of [1, 9]) { const P = plan(n); g.officeShell(g.shaper(), P); g.OFF.world ||= g.officeWorld(); for (const h of P.houses) { assert.ok(h.blocks.length >= 3); const hits = (x, z) => h.blocks.some((b) => x > b[0] - .25 && x < b[2] + .25 && z > b[1] - .25 && z < b[3] + .25);
+    for (const b of h.blocks) assert.ok(g.officeHits(P, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2, false), "nobody walks through it");
+    for (const S of h.suites) for (const to of [{ lift: 0 }, { lift: 1 }, { lift: 4 }, { lift: 12 }, { out: 1 }]) { const way = g.wayTo(P, S, { r: S.boss, i: 0 }, to); for (let i = 1; i < way.length; i++) for (let k = 0; k <= 60; k++) { const [a, b] = [way[i - 1], way[i]], x = a[0] + (b[0] - a[0]) * k / 60, z = a[1] + (b[1] - a[1]) * k / 60; assert.ok(!hits(x, z), `a way through the furniture at ${x.toFixed(1)}, ${z.toFixed(1)}`); } }
+    for (const x of [-3, -1.5, 0, 1.5, 3]) for (const z of [-.6, 0, .6]) assert.ok(!hits(h.x + x, h.z + z), "the middle is free"); } }
 });
-test("mood: halls echo, rooms hardly do", () => {
-  const P = plan(3), S = P.suites[0], c = (b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], sp = (x, z, y = 1) => g.officeSpace(P, x, y, z), W = P.segs.find((q) => q.kind === "wing").b, hall = sp(...c(W)), way = sp(...S.F.at(0, 2)), room = sp(...c(S.rooms.find((r) => r.id === "library").box));
-  assert.ok(hall.hall > .9 && way.hall > .3 && way.hall < hall.hall && room.hall < .1); assert.equal(new Set([hall.key, way.key, room.key]).size, 3, "three spaces"); assert.ok(hall.hard && !room.hard, "tiles and carpet");
+test("mood: a lobby echoes, an open floor less, rooms hardly at all", () => {
+  const P = plan(3), S = P.suites[0], c = (b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], sp = (x, z, y = 1) => g.officeSpace(P, x, y, z), hall = sp(S.house.x, S.house.z), way = sp(...S.F.at(0, 1)), room = sp(...c(S.rooms.find((r) => r.id === "library").box));
+  assert.ok(hall.hall > .7 && way.hall >= .3 && way.hall < hall.hall && room.hall < .1); assert.equal(new Set([hall.key, way.key, room.key]).size, 3, "three spaces"); assert.ok(hall.hard && !room.hard, "tiles and carpet");
 });
 test("mood: every sound is clean, soft at its end, not sharp, and never the same twice", () => {
   const sr = 24000, many = { down: 8, up: 6, step: 8, tap: 8, print: 4, doors: 3, page: 4, ring: 3 }; assert.equal(g.SOUND.sample("no such thing", 0, sr).length, 0);
