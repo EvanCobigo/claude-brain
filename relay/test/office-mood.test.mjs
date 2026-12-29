@@ -57,5 +57,5 @@ test("mood: the others type more quietly than Claude, the register is faint, the
   for (const [n, was] of [["till", .34], ["tear", .2], ["flap", .1], ["reel", .15], ["shut", .3]]) assert.ok(Math.abs(loud(() => S[n](0, 1, 0)) / was - .2) < .01, n + ": a fifth"); assert.ok(Math.abs(loud(() => S.shut(0, 1, 0, 1)) - .3) < .01, "a filing drawer shuts as before");
   const n = made.length; S.hum(1, 1, 0); const noise = made.slice(n).filter((x) => x.kind === "BufferSource"), way = (x) => x.kind === "Gain" && x.to.length ? x.gain.value * way(x.to[0]) : 1, out = S && made.find((x) => x.kind === "Gain" && x.to[0] === card.destination).gain.value;
   assert.equal(noise.length, 2); for (const [s, was] of [[noise[0], .8 * .03], [noise[1], .6 * .03]]) { const now = way(s.to[0]) / out / was; assert.ok(now > 1.4 && now < 1.6, "the air: " + now.toFixed(2)); }
-  const motor = made.slice(n).find((x) => x.kind === "BiquadFilter").to[0].gain.value; assert.ok(Math.abs(motor - .03) < 1e-9, "the lift's motor as before");
+  const motor = made.slice(n).find((x) => x.kind === "BiquadFilter").to[0].gain.value; assert.ok(Math.abs(motor - g.SOUND.motor) < 1e-9 && motor < .012, "the lift's motor clearly quieter than it was (.03)");
 });
