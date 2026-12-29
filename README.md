@@ -59,7 +59,7 @@ Press **office** (link: `/#v=office`). It is a low-poly office with grey partiti
 - **One session's offices** lie side by side behind one way in: a main room, the rooms for each kind of work off its two sides, **Claude's own office** at the far end, and a closed office with a door for every subagent beside and behind it. Claude's terminal shows the tokens of the latest steps, the wall behind its desk the goal, what is done now and the todo list as boxes. A sign over each door says whose office it is, or that it is free.
 - **The main room** is for the assistants: the accountant and those who do one task each have their desks there, between low partitions.
 - **Size.** There are always at least four offices for subagents, and four more whenever they are needed, further back. The rooms at the sides get deeper with what was done there, in steps of 40 cm, at most 1.6 m: the library with files (from 16 on), the print room with searches (8), the test lab with test runs (8), the archive with commits (4), the phones with calls (4), the break room with subagents (3). The same session always gives the same office, and when it grows, everything in it stays where it is.
-- **A room for each kind of work.** Library, print room and test lab are on the right, archive, phones and break room on the left, each with a wide doorway and a window onto the main room. Whoever makes a call walks to its room:
+- **A room for each kind of work.** Library, print room and test lab are on the left as you come in, archive, phones and break room on the right, each with a wide doorway and a window onto the main room. Whoever makes a call walks to its room:
 
 | Room | What brings somebody there | What you can count |
 |---|---|---|
