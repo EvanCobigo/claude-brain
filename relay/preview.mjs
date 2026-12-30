@@ -28,5 +28,8 @@ for (const [i, repo] of ["books", "mail", "maps", "games"].entries()) {
 </body>`;
 swap("</body>", extra);
 
+swap("<title>claude-brain</title>", `<title>claude-brain office preview</title>
+<meta name="claude:search" content="A preview of the claude-brain office view: a low-poly office building where made-up Claude Code sessions run. Drag to turn it, zoom, walk about and tap things.">`);
+
 writeFileSync(out, page);
 console.log(out, Math.round(page.length / 1024) + " KB");
