@@ -5,8 +5,8 @@ import { load } from "./harness.mjs";
 
 const D = load(), g = D.get("({ OFF_LAMP, FOLLOW, lampFollows, officeFollowWant, officeFollow, officeFollowMap, officeBuzz, officeLights, officePlan, officeLamps, officeShell, shaper, OV, OFF, SOUND })");
 // a long hall along z: a panel every 3.4 m, and one in a room beside it
-const lamp = (z, o = {}) => ({ x: 0, z, w: .6, d: .2, y: 3, lit: 0, b: [-2, -60, 2, 60], k: 1, hall: true, ...o });
-const hall = () => [...Array.from({ length: 30 }, (_, i) => lamp(-49.3 + i * 3.4)), lamp(0, { x: 4, hall: false, b: [2, -2, 6, 2] })];
+const lamp = (z, o = {}) => ({ x: 0, z, w: .6, d: .2, y: 3, lit: 0, b: [-2, -60, 2, 60], k: 1, hall: true, way: true, ...o });
+const hall = () => [...Array.from({ length: 30 }, (_, i) => lamp(-49.3 + i * 3.4)), lamp(0, { x: 4, hall: false, way: false, b: [2, -2, 6, 2] })];
 const me = (z, vz = 0, yaw = 0) => ({ x: 0, z, vx: 0, vz, yaw });
 const on = (F, lamps) => lamps.map((q, i) => [q, F.on[i]]).filter(([q, v]) => v && q.hall).map(([q]) => q.z);
 
@@ -75,4 +75,10 @@ test("buzz: silent before the first tap, not on foot and with sound off", () => 
   assert.ok(amp.gain.value > .005 && amp.gain.value < .03, "quiet: " + amp.gain.value); const loud = amp.gain.value; S.mains(.3); assert.ok(amp.gain.value < loud); S.mains(0); assert.equal(amp.gain.value, 0, "off when not on foot");
   S.on = false; n = made.length; S.mains(1); assert.equal(made.length, n); assert.equal(amp.gain.value, 0, "sound off");
   const t = S.sample("tick", 0, 24000), u = S.sample("tick", 1, 24000); assert.ok(t.length < 24000 * .1 && S.loud("tick") < .06); assert.notEqual(t.join(), u.join());
+});
+
+test("follow: in a built office only the hallways' panels ever go off, never a room's or the lobby's", () => {
+  const P = g.officePlan([{ id: "s", repo: "shop", k: 0, n: 0, desks: 2, more: {} }]), L = g.officeLamps(P), ways = P.halls.filter((q) => q.way);
+  assert.ok(L.some(g.lampFollows), "the hallways' panels follow"); for (const q of L.filter(g.lampFollows)) assert.ok(ways.some((h) => h.floor.join() === q.b.join()), "a panel that follows hangs in a hallway");
+  const F = g.officeFollow({}, L, me(500), null, 0, 1 / 30, false); L.forEach((q, i) => { if (!g.lampFollows(q)) assert.equal(F.on[i], 1); });
 });

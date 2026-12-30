@@ -22,7 +22,7 @@ test("mood: no light comes through a wall", () => {
 });
 test("mood: now and then one lamp near you stutters for a moment, and with reduced motion none does", () => {
   const P = plan(9); P.lamps = g.officeLamps(P); const c = P.suites[0].F.at(0, 5), W = { next: 0, l: null, t: 0 }, when = [], dt = 1 / 30; let was = false, on = 0;
-  for (let t = 0; t < 1800; t += dt) { const f = g.officeFlicker(P, ...c, t, W); if (f) { on += dt; assert.ok(f[2] >= 0 && f[2] <= .86, "it never goes out altogether"); assert.ok(P.lamps.includes(f[3]) && f[3].hall && f[3].x === f[0]); const d = Math.hypot(f[0] - c[0], f[1] - c[1]); assert.ok(d > 3 && d < 16, "near you, not above you"); if (!was) when.push(t); } was = !!f; }
+  for (let t = 0; t < 1800; t += dt) { const f = g.officeFlicker(P, ...c, t, W); if (f) { on += dt; assert.ok(f[2] >= 0 && f[2] <= .86, "it never goes out altogether"); assert.ok(P.lamps.includes(f[3]) && f[3].way && f[3].x === f[0]); const d = Math.hypot(f[0] - c[0], f[1] - c[1]); assert.ok(d > 3 && d < 16, "near you, not above you"); if (!was) when.push(t); } was = !!f; }
   assert.ok(when.length >= 12 && when.length <= 54, when.length + " times in half an hour"); assert.ok(on / 1800 < .03, "it is rare"); when.forEach((t, i) => i && assert.ok(t - when[i - 1] > 30, "never twice in a row"));
   assert.ok(g.officeFilm({}, false, 0)); assert.ok(!g.officeFilm({}, true, 0), "reduced motion: no grain, no stutter"); assert.ok(!g.officeFilm(null, false, 0), "nor from above"); assert.ok(!g.officeFilm({}, false, 91000), "nor when nobody is about");
 });

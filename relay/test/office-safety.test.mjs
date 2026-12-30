@@ -25,7 +25,7 @@ test("safety: who finishes together is one red, and the reds of all offices lie 
 
 // the worst there can be, for minutes: walls open one after the other, many offices end their turns, the visitor runs to and fro under the panels, and a lamp stutters as often as it ever may
 for (const offices of [1, 2, 4, 12]) test(`safety: everything at once with ${offices} office${offices > 1 ? "s" : ""}, never three flashes in a second`, () => {
-  const P = g.officePlan(Array.from({ length: offices }, (_, k) => ({ id: "s" + k, repo: "shop", k, n: k, desks: 2, more: {} }))); P.walls = g.officeWalls(P); const lamps = P.lamps = g.officeLamps(P), hall = lamps.filter((q) => q.hall && q.y < 4), mid = hall[Math.floor(hall.length / 2)];
+  const P = g.officePlan(Array.from({ length: offices }, (_, k) => ({ id: "s" + k, repo: "shop", k, n: k, desks: 2, more: {} }))); P.walls = g.officeWalls(P); const lamps = P.lamps = g.officeLamps(P), hall = lamps.filter((q) => q.way && q.y < 4), mid = hall[Math.floor(hall.length / 2)];
   const W = { reds: new Map() }, F = {}, flick = { next: 0, l: null, t: 0 }, red = [], all = [], me = { x: mid.x, z: mid.z, vx: 0, vz: 0, yaw: Math.PI / 2 }; let rift = null, next = 2, turn = 1, stutters = 0, rifts = 0, way = 1, until = 0;
   for (let i = 0; i < 240 * FPS; i++) {
     const now = 100 + i * DT, s = i * DT;

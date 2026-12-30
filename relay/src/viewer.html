@@ -3338,7 +3338,7 @@ function officePlan(offices, repos) {
   // the tower: half its width, and where its front and its back are
   const X = OROOM.you.A / 2 + T, Z = (OROOM.you.B + H.deep + 3 * T) / 2, out = X + H.flank, ends = [out + T, out + T], half = T / 2, wide = LAND.cols * H.pitch + H.link; P.core = [-X, -Z, X, Z]; P.up = { f: frameAt(0, 0, Z, Math.PI) };
   const h = P.house = { key: "house", x: 0, z: Z + H.front / 2, suites: P.suites, sites: P.sites, b: [-out, Z, out, Z + H.front], lift: P.up, inns: [1, -1].map((s, i) => ({ key: "inn" + i, side: s, lift: { f: frameAt(s * X, 0, 0, -s * Math.PI / 2) } })) }; P.houses = [h];
-  const hall = (b, floor, site = null) => P.halls.push({ b, floor, site, light: 0 }); hall(h.b, [-out - half, Z - half, out + half, Z + H.front + half]);
+  const hall = (b, floor, site = null, way = false) => P.halls.push({ b, floor, site, way, light: 0 }); hall(h.b, [-out - half, Z - half, out + half, Z + H.front + half]);
   for (const s of [1, -1]) hall(s > 0 ? [X, -H.hall - 1.2, out, Z] : [-out, -H.hall - 1.2, -X, Z], s > 0 ? [X - half, -H.hall - 1.2 - half, out + half, Z - half] : [-out - half, -H.hall - 1.2 - half, -X + half, Z - half]);
   // the offices and their places. Whoever needs one more than there are gets the lowest free one
   const homes = (repos || [...new Set(all.map((o) => o.repo))]).map((q, i) => typeof q === "string" ? { key: q, name: q, at: [i] } : { ...q, at: q.at.slice() }), used = new Set(homes.flatMap((q) => q.at)), put = (place, o) => { const side = place & 1 ? -1 : 1, x0 = out + T + (place >> 1) * wide; P.sites.push({ place, side, x0, suites: [], cols: [], hub: null, reserve: [], ...o }); return P.sites[P.sites.length - 1]; };
@@ -3349,7 +3349,7 @@ function officePlan(offices, repos) {
   // the hallway, to the last office that stands on each side. A place before it that stands empty is hallway and nothing else
   [1, -1].forEach((s, e) => { const mine = P.sites.filter((t) => t.side === s), n = Math.max(-1, ...mine.map((t) => t.place >> 1)); for (let i = 0; i <= n; i++) {
     const site = mine.find((t) => t.place >> 1 === i) || null, x0 = out + T + i * wide, from = i ? x0 - H.link : x0, x1 = x0 + (i === n ? site.last + 1 : LAND.cols) * H.pitch, a = i ? from : from - half, b = [Math.min(s * (from - T), s * x1), -H.hall, Math.max(s * (from - T), s * x1), H.hall], floor = [Math.min(s * a, s * x1), -H.hall - half, Math.max(s * a, s * x1), H.hall + half]; if (i === n) { if (s > 0) floor[2] += half; else floor[0] -= half; ends[e] = x1; }   // the last floor reaches under the wall at the end
-    hall(b, floor, site); const cols = Array.from({ length: Math.round((x1 - x0) / H.pitch) }, (_, c) => ({ x: s * (x0 + (c + .5) * H.pitch), i: c, hub: false, has: [false, false] })); P.segs.push({ side: s, i, x0, x1, from, site, cols }); if (site) { site.x1 = x1; site.cols = cols; }
+    hall(b, floor, site, true); const cols = Array.from({ length: Math.round((x1 - x0) / H.pitch) }, (_, c) => ({ x: s * (x0 + (c + .5) * H.pitch), i: c, hub: false, has: [false, false] })); P.segs.push({ side: s, i, x0, x1, from, site, cols }); if (site) { site.x1 = x1; site.cols = cols; }
   } });
   for (const site of P.sites) {
     const e = site.side > 0 ? 0 : 1, s = site.side, at = (c) => s * (site.x0 + (c + .5) * H.pitch); if (site.key === site.repo) officeHub(P, site, at(LAND.hub), room);
@@ -5348,7 +5348,7 @@ function officeLamps(P) {
   const H = OFFICE, half = H.wall / 2, L = H.high - .02, out = [], add = (x, z, w, d, y, lit, b, k, hall) => out.push({ x, z, w, d, y, lit, b, k, hall }), wide = (b) => [b[0] - half, b[1] - half, b[2] + half, b[3] + half];
   // over a large floor in even rows; a few of them are weak
   const field = (f, a0, b0, a1, b1, da, db, w, d, y, lit, b, hall) => { const n = Math.max(1, Math.round((a1 - a0) / da)), m = Math.max(1, Math.round((b1 - b0) / db)); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const [x, z] = f.at(a0 + (i + .5) * (a1 - a0) / n, b0 + (j + .5) * (b1 - b0) / m), r = lampHash(x - f.x + i, z - f.z + j), t = Math.abs(Math.sin(f.th)) > .5; add(x, z, t ? d : w, t ? w : d, y, lit, b, hall && r < .16 ? .3 + r * 1.5 : hall ? .85 + .15 * r : 1, hall); } };
-  const O = frameAt(0, 0, 0, 0); for (const q of P.halls) field(O, ...q.b, 3.4, 3.2, q.site ? .75 : .62, q.site ? .3 : .62, L, 0, q.floor, true);
+  const O = frameAt(0, 0, 0, 0); for (const q of P.halls) { const n = out.length; field(O, ...q.b, 3.4, 3.2, q.site ? .75 : .62, q.site ? .3 : .62, L, 0, q.floor, true); if (q.way) for (const l of out.slice(n)) l.way = true; }   // way: a hallway's own, the only lights that ever go on and off
   { for (const S of P.all) { S.parts.forEach((b, i) => field(O, ...b, i ? 2.4 : 3, 2.9, .62, .2, L, S.base, S.floors[i], true)); for (const q of S.rooms) if (q.id === "tanks") field(q.f, -q.A / 2, 0, q.A / 2, q.B, 2.8, 2.9, .62, .62, L, q.light, q.box, false); else if (q.id === "library") field(q.f, -q.A / 2, 0, q.A / 2, q.B, 3.5, 3.2, .62, q.stage > 1 ? .3 : .62, q.high - .02, q.light, q.box, false); else if (q.left != null) { const far = q.id === "breakroom" ? Math.ceil(q.B / 4.7) : q.B > 6 ? 2 : 1; for (let j = 0; j < far; j++) { const [x, z] = q.f.at(0, q.B * (j + .5) / far); add(x, z, .62, .62, L, q.light, q.box, 1, false); } } } }
   { const q = P.you; field(q.f, -q.A / 2, 0, q.A / 2, q.B, 4.8, 5.4, .62, .62, H.up + L, YOU_LIT, q.box, false); } return out;
 }
@@ -5380,16 +5380,16 @@ function officeThings(G, key, box, blocks, y) {
 }
 // grain and stuttering lamps: only on foot, never with reduced motion, and only while you are about
 const officeFilm = (walk, calm, idle) => !!walk && !calm && idle < 90000;
-// a lamp in a hall that stutters, for less than a second, now and then (one flash: what happens between going out and coming back is too little to count as another, so that it may meet the red of a finished turn): one near you, only on foot and never with reduced motion. Gives [x, z, how much is gone] or null
+// a lamp in a hallway that stutters, for less than a second, now and then (one flash: what happens between going out and coming back is too little to count as another, so that it may meet the red of a finished turn): one near you, only on foot and never with reduced motion. Gives [x, z, how much is gone] or null
 function officeFlicker(P, x, z, now, W = OFF.flick ||= { next: 0, l: null, t: 0 }) {
-  if (!W.next) W.next = now + 12; if (now > W.next) { const l = (P.lamps || []).filter((q) => q.hall && q.k > .5 && q.y < 4 && Math.hypot(q.x - x, q.z - z) > 3 && Math.hypot(q.x - x, q.z - z) < 16), r = lampHash(Math.floor(now), 3); W.next = now + 34 + 50 * lampHash(Math.floor(now), 5); W.l = l.length ? l[Math.floor(r * l.length)] : null; W.t = now; W.said = false; }
+  if (!W.next) W.next = now + 12; if (now > W.next) { const l = (P.lamps || []).filter((q) => q.way && q.k > .5 && q.y < 4 && Math.hypot(q.x - x, q.z - z) > 3 && Math.hypot(q.x - x, q.z - z) < 16), r = lampHash(Math.floor(now), 3); W.next = now + 34 + 50 * lampHash(Math.floor(now), 5); W.l = l.length ? l[Math.floor(r * l.length)] : null; W.t = now; W.said = false; }
   const e = now - W.t, l = W.l; if (!l || e > .9) return null; const a = e < .12 ? .84 : e < .26 ? .76 : e < .4 ? .85 : .5 * (1 - (e - .4) / .5); return [l.x, l.z, a, l];
 }
-// ---- lights that follow you ---- on foot the panels in the halls and main rooms switch on ahead of the visitor and off behind. Where one stands and which way one walks decide it, nothing else, so standing still changes nothing.
+// ---- lights that follow you ---- on foot the panels in the hallways switch on ahead of the visitor and off behind. Where one stands and which way one walks decide it, nothing else, so standing still changes nothing.
 // near: always lit round you; reach, back and wide: how far ahead, how far behind and how widely a panel comes on; keep...: the same, further out, before a burning one goes off (so a step to and fro decides nothing);
 // hold: seconds a panel stays as it is before it may change again, so it can never go on and off more than once a second; on, off, calm: how long the soft change takes (calm: with reduced motion, slowly)
 const OFF_LAMP = { near: 2.4, reach: 10, back: 1, wide: 3, keepNear: 3.4, keepReach: 12, keepBack: 2.6, keepWide: 4.6, hold: .7, on: .2, off: .5, calm: 1.8 };
-const lampFollows = (q) => q.hall && q.y < 4;   // the rooms off the halls keep their light, and so does everything upstairs
+const lampFollows = (q) => !!q.way && q.y < 4;   // every room keeps its light, the lobby too, and so does everything upstairs
 function officeFollowWant(q, x, z, hx, hz, was) {
   const L = OFF_LAMP, dx = q.x - x, dz = q.z - z, a = dx * hx + dz * hz, s = Math.abs(dx * hz - dz * hx), d = Math.hypot(dx, dz);
   return d < (was ? L.keepNear : L.near) || (a > -(was ? L.keepBack : L.back) && a < (was ? L.keepReach : L.reach) && s < Math.max(0, a) * 1.1 + (was ? L.keepWide : L.wide));
