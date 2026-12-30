@@ -3535,7 +3535,7 @@ function wayTo(P, S, from, to) {
   if (A && A !== D) { cross(A, last(), A.F.at(0, .55)); put(A.F.at(0, .55), true); put(A.F.at(0, -1.2), true); }
   if (D && D !== A) { const g = D.F.at(0, -1.2); hallWay(P, last(), g).forEach((p) => put(p)); put(g, true); put(D.F.at(0, .55), true); }
   if (to.r) { const q = doorOf(to.r); if (D) cross(D, last(), q[0]); else hallWay(P, last(), q[0]).forEach((p) => put(p)); q.forEach((p) => put(p, true)); toSpot(to.r, to.i).forEach((p) => put(p)); }
-  else { const n = to.lift || 0, e = to.wait != null ? [N.at(...innGate(to.wait))] : to.slot != null ? [N.at(0, -.6), N.at(...innSlot(to.slot))] : to.out ? [N.at(0, -.7), N.at(0, OFFICE.wall + 1)] : [L.at([0, 1, -1, 2, -2][n % 5] * .55, (n ? -.97 : LIFT_AT) - Math.floor(n / 5) * .55)]; hallWay(P, last(), e[0]).forEach((p) => put(p)); e.forEach((p) => put(p)); }
+  else { const n = to.lift || 0, e = to.wait != null ? [N.at(...innGate(to.wait))] : to.slot != null ? [N.at(0, -.6), N.at(...innSlot(to.slot))] : to.out ? [N.at(0, -.7), N.at(0, OFFICE.wall + 1)] : n ? [L.at([0, 1, -1, 2, -2][n % 5] * .55, -.97 - Math.floor(n / 5) * .55)] : [L.at(0, -.7), L.at(0, LIFT_AT)]; hallWay(P, last(), e[0]).forEach((p) => put(p)); e.forEach((p) => put(p)); }
   return w.map((p, i) => { if (!lane[i] || !i || i === w.length - 1) return p; const a = w[i - 1], b = w[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [p[0] - dz / l * .14, p[1] + dx / l * .14]; });
 }
 // ---- swivel chairs ---- a place with `out` has one: how far it rolls (a, b) and how far it turns before anybody can get up. The last point of its `via` is where one stands in front of it then, SEAT.reach from its middle
@@ -4495,7 +4495,7 @@ const OFIT = (() => {
       if (more) { box(m, f, -.3, 0, 4.575, 1.79, .96, 4.635, C.cream, C.panel, "d"); block(kit, .745, 4.605, 0, -1.045, -.03, 1.045, .03); }
       for (let i = 0; i < more; i++) { const b = restAt(i), T = OPUT(f, .7, 0, b); m.turned([[.0, .24], [.03, .22]], C.steelDark, 10, T); rod(m, T, [0, .03, 0], [0, .7, 0], .035, C.steel, 7); m.turned([[.7, .37], [.715, .4], [.745, .4]], C.cream, 14, T); shade(m, T, -.6, -.6, .6, .6, .55); block(kit, .7, b, 0, -.4, -.4, .4, .4); pile(m, OPUT(T, .08, .745, .05, .4 + i), .16, .22, 3, .008, 8, [C.glass, C.card]); }
       for (const [x, w] of [[.46, .07], [1.06, .07]]) { box(m, f, x - w, .46, 3.78, x + w, .58, 3.95, C.steel, C.steelDark, "d"); }   // a small tray between two seats, for the cups
-      for (let i = 0; i < more; i++) for (const b of [restAt(i) - .02, restAt(i) + .77]) { const g = OPUT(f, -1.44, 0, b); m.turned([[0, .07], [.02, .06]], C.steelDark, 8, g); rod(m, g, [0, .02, 0], [0, .54, 0], .012, C.steel, 5); m.turned([[.54, .085], [.56, .09]], C.cream, 10, g); block(kit, -1.44, b, 0, -.09, -.09, .09, .09); }
+      for (let i = 0; i < more; i++) for (const b of [restAt(i) - .02, restAt(i) + .77]) { const g = OPUT(f, -1.44, 0, b); disc(m, g, 0, .024, 0, .07, 6, C.steelDark); rod(m, g, [0, .024, 0], [0, .54, 0], .013, C.steel, 3); m.turned([[.54, .085], [.56, .09]], C.cream, 7, g); block(kit, -1.44, b, 0, -.09, -.09, .09, .09); }
       for (const s of OROOM.breakroom.spots.slice(10, 10 + more * REST.seats)) { seat(m, OPUT(f, s.a, 0, s.b, s.face), C.cloth); block(kit, s.a, s.b, s.face, -.21, -.225, .21, .21); }
       plant(m, OPUT(f, -1.4, 0, 4.2), 1.5, 1.2); block(kit, -1.4, 4.2, 0, -.18, -.18, .18, .18); bin(m, OPUT(f, -1.55, 0, .5), C.panel, 4);
     },
