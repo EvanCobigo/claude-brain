@@ -304,7 +304,7 @@ const oneLine = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); ret
 const rel = (root, p) => { p = String(p || ""); return root && p.startsWith(root + "/") ? p.slice(root.length + 1) : p; };
 const money = (x) => "$" + (x >= 100 ? x.toFixed(0) : x.toFixed(2));
 const toks = (n) => n >= 1e9 ? (n / 1e9).toFixed(1) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(Math.round(n));
-const two = (n) => String(n).padStart(2, "0"), hhmm = (t, short) => { const d = new Date(t * 1000); return two(d.getHours()) + ":" + two(d.getMinutes()) + (short === true ? "" : ":" + two(d.getSeconds())); };
+const clockFmt = [{}, { second: "2-digit" }].map((o) => new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true, ...o })), hhmm = (t, short) => { const d = new Date(t * 1000); return isNaN(d) ? "Invalid Date" : clockFmt[short === true ? 0 : 1].format(d).replace(/\u202f/g, " "); };
 const ago = (s) => s < 60 ? Math.round(s) + "s" : s < 3600 ? Math.round(s / 60) + "m" : Math.round(s / 3600) + "h";
 const hash = (s) => { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
 const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }, memo = (make) => { const by = new Map(); return (hex, a) => { const q = a > 1 ? 100 : a > 0 ? Math.round(a * 100) : 0; let l = by.get(hex); if (!l) by.set(hex, (l = [])); return l[q] || (l[q] = make(rgb(hex), q / 100)); }; }; // colours are asked for thousands of times a frame: each is written once
@@ -1709,7 +1709,7 @@ const noteUse = (h) => (h.tok || []).map(([slot, n]) => [slot * 300 + 150, n]); 
 const LIST_USD = 10, useUsd = ([, model, inp, out, read, w5, w1]) => { const [pi, po, pr] = price(model); return (inp * pi + out * po + w5 * pi * 1.25 + w1 * pi * 2 + read * pr) / 1e6; };
 const noteUsd = (h) => (h.use || []).reduce((a, u) => a + useUsd(u), 0), rowUsd = (e) => useUsd([0, e.model, e.input || 0, e.output || 0, e.cache_read || 0, e.cache_write_5m || 0, e.cache_write_1h || 0]);
 const inMenu = (s, shown, open) => open || s.id === shown || (s.usd || 0) > LIST_USD, aboutUsd = (x) => x >= 1 ? "$" + Math.round(x) : "<$1";   // whole dollars, so the menu does not change under your hand
-const dateOf = (() => { const f = [0, 1].map((y) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", ...(y ? { year: "numeric" } : {}) })); return (ts) => { const d = new Date(ts * 1000); return f[d.getFullYear() === new Date().getFullYear() ? 0 : 1].format(d); }; })();
+const dateOf = (() => { const f = [0, 1].map((y) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", ...(y ? { year: "numeric" } : {}) })), t = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true }); return (ts) => { const d = new Date(ts * 1000); return f[d.getFullYear() === new Date().getFullYear() ? 0 : 1].format(d) + ", " + t.format(d).replace(/\u202f/g, " "); }; })();
 function opening({ get, known, fill, add }) {
   const have = new Map(), held = new Map(), busy = new Map(), want = new Set(); let since = 0;   // have: id -> the last event it was filled with; held: new events of a session that is not filled yet
   const hold = (id, row) => { const l = held.get(id); if (l) l.push(row); else held.set(id, [row]); };
@@ -4397,7 +4397,7 @@ MODS.push({
   // ----- the rows: what is shown for each number, and the difference in words (B compared with A)
   const span = (s) => { s = Math.round(s); return s < 60 ? s + "s" : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m`; };
   const num = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ","), pct = (x) => (x > 0 && x < .01 ? "<1%" : Math.round(x * 100) + "%"), cents = (x) => (x >= 100 ? Math.round(x) : Math.round(x * 100) / 100);
-  const when = (t) => { const d = new Date(t * 1000), day = d.toDateString() === new Date().toDateString() ? "" : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " "; return day + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); };
+  const when = (t) => { const d = new Date(t * 1000), day = d.toDateString() === new Date().toDateString() ? "" : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " "; return day + hhmm(t, true); };
   const usd = (x) => (x > 0 && x < .005 ? "<$0.01" : money(x));
   const F = { // [as text, the difference d = b - a in words]
     usd: [usd, (a, b) => { const d = cents(b) - cents(a); return Math.abs(d) < .005 ? (a === b ? "the same" : "about the same") : money(Math.abs(d)) + (d > 0 ? " more" : " less"); }],
@@ -5200,7 +5200,7 @@ const makeRoom = (() => {
     let top = null; for (const c of cols) { c.rate = c.tok * 3600 / width; if (!top || c.rate > top.rate) top = c; } const mid = cols.filter((c) => c.tok).map((c) => c.rate).sort((a, b) => a - b)[Math.floor(cols.filter((c) => c.tok).length / 2)] || 0, who = top && Object.entries(top.rooms).sort((a, b) => b[1] - a[1])[0];
     return { cols, width, top, who: who ? who[0] : "", share: who && top.tok ? who[1] / top.tok : 0, spike: !!top && cols.length > 2 && top.rate > mid * 1.8 };
   }
-  const hm = (t) => String(hhmm(t)).slice(0, 5), span = (w) => (w < 3600 ? w / 60 + " min" : w < 86400 ? w / 3600 + " h" : "1 day"), roomOf = (id) => NAME[id] || id;
+  const hm = (t) => hhmm(t, true), span = (w) => (w < 3600 ? w / 60 + " min" : w < 86400 ? w / 3600 + " h" : "1 day"), roomOf = (id) => NAME[id] || id;
   const saysSpike = (c) => (!c.top?.tok ? "No tokens counted yet." : `${c.spike ? "Spike" : "Busiest"} at ${hm(c.top.t)}: ${toks(c.top.rate)} an hour, mostly ${roomOf(c.who)} (~${Math.round(c.share * 100)}%, estimate)`);
   const worth = (n) => { let w = 1000; while (n / w > 160) w *= 10; return w; }, coinsOf = (S) => { const w = worth(M.tokens); return [Math.floor(M.tokens / w), w]; }; // one coin is worth 1k tokens, or 10k, 100k ... so that at most 160 lie there
   // the bank. A vault one can walk into, in the corner behind a round steel door; a screw press next to it; scales, a counter with a brass grille, and the lobby at the door. The way of the tokens of one

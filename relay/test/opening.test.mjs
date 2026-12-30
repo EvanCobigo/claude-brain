@@ -25,7 +25,7 @@ const all = (R, id) => R.rows.filter((r) => r.session === id).map((r) => r.seq);
 const M = new Function("price", block("viewer.html") + "\nreturn { LIST_USD, noteUsd, rowUsd, inMenu, dateOf };")(() => [5, 25, .5]);
 test("the session menu: what runs or is on the screen, and of the past only what cost more than $10, by its date", () => {
   const past = (usd) => ({ id: "x", usd }); assert.equal(M.LIST_USD, 10); assert.ok(!M.inMenu(past(10), "y", false)); assert.ok(!M.inMenu({ id: "x" }, "y", false)); assert.ok(M.inMenu(past(10.01), "y", false)); assert.ok(M.inMenu(past(0), "y", true), "it runs or waits"); assert.ok(M.inMenu(past(0), "x", false), "the one you look at");
-  const d = new Date(new Date().getFullYear(), 11, 28, 14, 5).getTime() / 1000; assert.match(M.dateOf(d), /^28 Dec.* 14:05$/); assert.match(M.dateOf(d - 86400 * 800), /20\d\d/, "another year is named");
+  const d = new Date(new Date().getFullYear(), 11, 28, 14, 5).getTime() / 1000; assert.match(M.dateOf(d), /^28 Dec.* 2:05 PM$/); assert.match(M.dateOf(d - 86400 * 800), /20\d\d/, "another year is named");
 });
 test("the menu's costs: a note says as much as the events do", () => {
   const R = relay(), use = (session, i, more) => { const e = { hook_event_name: "Usage", message_id: "m" + i, model: "claude-opus-5-5", input: 1000 + i, output: 2000, cache_read: 50000, cache_write_5m: 700, cache_write_1h: 30, ...more }; R.post(session, e); return e; }; let sum = 0; for (let i = 0; i < 40; i++) { sum += M.rowUsd(use("a", i)); use("b", "b" + i); }
