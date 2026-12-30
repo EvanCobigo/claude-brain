@@ -19,10 +19,16 @@ const label = ("PREVIEW " + step).trim().replace(/[<>&]/g, "");
 const extra = `<div style="position:fixed;left:8px;bottom:8px;z-index:99;font:12px monospace;color:#cfe8d6;background:#0a100c;border:1px solid #3a5a46;padding:3px 7px;pointer-events:none">${label}</div>
 <script>
 SIMR.speed = 5; simStart();
+// Synthetic usage keeps the glass and the liquid visible even in a new simulation.
+const fillTank = (session_id,cwd,input) => take(sessOf(session_id),{ts:Date.now()/1000,event:{
+  hook_event_name:"Usage", session_id,cwd,input,output:320,cache_read:0,cache_write_5m:0,
+  cache_write_1h:0,model:"claude-opus-5-5",message_id:"preview-"+session_id
+}});
+fillTank(SIMR.id,"/sim/shop",134000);
 for (const [i, repo] of ["books", "mail", "maps", "games"].entries()) {
   const id = "sim-" + repo, list = simEvents(16, 7 + i, id), from = Date.now() / 1000 - 30; let at = 0;
   const feed = () => { const t = (Date.now() / 1000 - from) * (1 + i / 4); let n = 0; while (at < list.length && list[at].ts <= t) { take(sessOf(id), { ts: Date.now() / 1000, event: JSON.parse(JSON.stringify(list[at++].event).replaceAll("/sim/shop", "/sim/" + repo)) }); n++; } if (n) refreshSessions(); };
-  feed(); setInterval(feed, 250);
+  feed(); fillTank(id,"/sim/"+repo,45000+i*38000); setInterval(feed, 250);
 }
 // One more, in which Claude itself keeps its assistants busy: long command lines, searches, files, a subagent now and then. A break takes one minute here.
 if (typeof BREAK === "object") BREAK.secs = 60;
@@ -31,7 +37,7 @@ if (typeof BREAK === "object") BREAK.secs = 60;
   const call = (tool_name, tool_input, secs, more = {}) => { const u = { tool_name, tool_input, tool_use_id: "day" + ++n, ...more }; ev("PreToolUse", u); setTimeout(() => { ev("PostToolUse", { ...u, tool_response: {} }); refreshSessions(); }, secs * 1000); };
   const sh = (command, secs = 5) => () => call("Bash", { command }, secs), read = (f) => () => call("Read", { file_path: cwd + "/src/" + f }, 1), agent = () => { const agent_id = "day-ag" + n; ev("SubagentStart", { agent_id, agent_type: "Explore" }); setTimeout(() => call("Grep", { pattern: "total" }, 3, { agent_id }), 4000); setTimeout(() => { ev("SubagentStop", { agent_id, agent_type: "Explore", last_assistant_message: "Done." }); refreshSessions(); }, 26000); };
   const day = [sh("cd /sim/daily && NODE_ENV=test npm test -- --watch=false 2>&1 | tail -20"), () => { sh("grep -rn 'total' src | head -40", 2)(); sh("cd web; FOO=1 cargo build --release", 6)(); sh("curl -s https://example.org/a?b=c | jq .", 3)(); }, read("cart.js"), agent, sh("ls -la src/deep/folder", 1), () => call("Edit", { file_path: cwd + "/src/cart.js", old_string: "a", new_string: "b" }, 1), sh("sed -i 's/a/b/' src/deep/viewer.html && echo ok"), () => { agent(); setTimeout(agent, 50); sh("npm run lint -- --fix", 4)(); }];
-  ev("SessionStart", { source: "startup" }); ev("UserPromptSubmit", { prompt: "keep the shop in order" }); let i = 0; const next = () => { day[i++ % day.length](); refreshSessions(); }; setTimeout(next, 4000); setInterval(next, 12000);
+  ev("SessionStart", { source: "startup" }); ev("UserPromptSubmit", { prompt: "keep the shop in order" }); fillTank(id,cwd,92000); let i = 0; const next = () => { day[i++ % day.length](); refreshSessions(); }; setTimeout(next, 4000); setInterval(next, 12000);
   for (const [delay, prompt] of [[16000,"check the cart total"],[16600,"verify the shipping fee"]]) setTimeout(() => { ev("UserPromptSubmit",{prompt}); refreshSessions(); }, delay);
 }
 </script>

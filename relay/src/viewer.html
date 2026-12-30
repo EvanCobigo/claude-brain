@@ -254,6 +254,7 @@
   #offpop[data-form=term] #offline { font:inherit; background:none;border:0;padding:4px 0; }
   #offpop[data-form=term] .st { background:#a6deba;color:#07271d }
   #offpop[data-form=term] #offbody { font:inherit; background:none;border:0; padding:0; white-space:pre; overflow:hidden; outline:none; touch-action:none; user-select:none; }
+  #v2.office #offpop[data-form=term] #offbody:focus-visible { outline:none }
   #offpop[data-form=term] #offbody > div { height:20px;line-height:20px;overflow:hidden; }
   #offpop[data-form=term] .selected { background:#19513e;color:#dafbdf; }
   @media(prefers-reduced-motion:reduce){ #offpop[data-form=term].in,#offline .ask b {animation:none} }
@@ -6914,7 +6915,7 @@ const termDecode = s => s.replace(/&(amp|lt|gt|quot);/g,(_,k)=>({amp:"&",lt:"<",
 function termRows(html,cols) {
   const rows=[]; let text="",act=null,tone="",prefix="";
   function emit(){
-    let line=prefix+text.trim().replace(/\s+/g," ");
+    let line=prefix+text.replace(/[▸○●✓✕◂]/g," ").trim().replace(/\s+/g," ");
     if(line) {
       const n=cols-2;
       while(line.length>n) {
@@ -6971,7 +6972,7 @@ function gridDraw(p) {
     tail.innerHTML=controls;g.controls=controls;
     if(B.clientHeight!==previous) return gridDraw(p);
   }
-  const pos=$("offpos"), status=(g.i+1)+"/"+g.rows.length;
+  const pos=$("offpos"), status=Math.min(g.i+1,g.rows.length)+"/"+g.rows.length;
   if(pos && pos.textContent!==status) pos.textContent=status;
 }
 function gridRefresh(p) {
