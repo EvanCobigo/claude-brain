@@ -13,7 +13,7 @@ import { fights } from "./mesh.mjs";
 
 // what comes out of the page has other array prototypes: compare what is in it
 const flat = (v) => v === undefined ? v : JSON.parse(JSON.stringify(v)), assert = { ...strict, deepEqual: (a, b, m) => strict.deepEqual(flat(a), flat(b), m) };
-const D = load(), g = D.get(`({ ${NAMES}, OFF, TEAM, LEDGER, MARKS, bookMarks, homeMarks, markLetter, markIcon, bookPast, becameOf, newLook, useHtml, useSay, menuClick, ledgerTake, officeLedger, fnNames })`), T = 1_800_000_000;
+const D = load(), g = D.get(`({ ${NAMES}, OFF, TEAM, LEDGER, MARKS, bookMarks, homeMarks, markLetter, markIcon, bookPast, becameOf, newLook, useHtml, useSay, menuClick, ledgerTake, officeLedger, fnNames, officePoint, officeStacks })`), T = 1_800_000_000;
 const text = (h) => h.replace(/<svg.*?<\/svg>/g, "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
 const stateOf = (e) => Object.assign(D.api.build(D.api.newSession("a")), { offHome: { e, root: "", top: "" } });
 // a relay, and what a page sees of it
@@ -105,6 +105,11 @@ test("popup: the bookmarks switch between the branches", () => {
   assert.match(at(), /in other/, "the last change first"); assert.doesNotMatch(at(), /<b>/); assert.equal((at().match(/data-br=/g) || []).length, 2); assert.equal((at().match(/aria-pressed="true"/g) || []).length, 1);
   g.OFF.pop = { u: { kind: "book", i: 0, sid: "a" }, first: {}, back: [], G }; g.menuClick({ dataset: { br: "one" } }, true); g.OFF.pop = null; assert.equal(G.br, "one"); assert.match(at(), /data-br="one" aria-pressed="true"/); assert.doesNotMatch(at(), /in other/);
   assert.match(g.becameOf({ g: [T, "merged", "main"] }), /^merged into main, /); assert.match(g.becameOf({ g: [T, "same", "@abc"] }), /as it was/); assert.match(g.becameOf({ n: [["x", T]] }), /open, also in x/);
+});
+
+test("popup: a book on the shelf can be pointed at, though the shelves are drawn in stacks", () => {
+  const r = room(g, books(g, paths(300)), null, 300), F = g.OFF, was = { ...F }; r.key = "x|library"; r.left = 0; r.f = { at: (a, b) => [a, b] }; const l = g.officeStacks(r); assert.ok(l.length > 1); F.rooms = new Map([[r.key, { uses: [] }], ...l.map((q, i) => [q.key, { uses: [{ kind: "book", i, at: [0, 1, 0], is: [1, 1, 1], yaw: 0 }] }])]);
+  Object.assign(F, { walk: { x: 0, z: 0 }, pop: null, gliding: false, cam: null, hits: [], mouse: null }); g.officePoint({ house: {}, by: new Map() }, 9, 9, null, null, null, true, { room: r, suite: {} }, 4, 4); assert.deepEqual(F.uses.map((u) => u.i), l.map((_, i) => i)); Object.assign(F, was);
 });
 
 test("library: bookmarks and the glow lie in no other plane, near and far, and thousands of books stay quick", () => {
