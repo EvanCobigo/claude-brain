@@ -546,6 +546,75 @@ class Repository(unittest.TestCase):
             f.write("[core]\n\trepositoryformatversion = 0\n")
         self.assertEqual(later(700)["repo"], b["repo"], "no remote any more")
 
+    def test_the_work_on_a_branch(self):
+        """What git says of a change: open, committed, taken back, deleted, merged (also squashed), and a branch that is gone."""
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        env = dict(os.environ, GIT_AUTHOR_NAME="a", GIT_AUTHOR_EMAIL="a@b", GIT_COMMITTER_NAME="a", GIT_COMMITTER_EMAIL="a@b", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+        top, sub, tree, state = (os.path.join(tmp, d) for d in ("one", "one/sub", "tree", "state"))
+        git = lambda *a, d=top: subprocess.run(("git",) + a, cwd=d, env=env, check=True, capture_output=True, text=True).stdout.strip()
+        os.makedirs(sub)
+        os.mkdir(state)
+
+        def put(path, text, d=top):
+            with open(os.path.join(d, path), "w") as f:
+                f.write(text)
+
+        def ask(d=sub, state=state):
+            file = os.path.join(state, "git.json")
+            if os.path.exists(file):
+                with open(file) as f:
+                    last = json.load(f)
+                with open(file, "w") as f:
+                    json.dump(dict(last, t=0), f)
+            return self.hook.git_event(d, "s", state)["event"].get("work")
+
+        git("init", "-q", "-b", "main")
+        put("a.txt", "SECRET\n"), put("sub/b.txt", "1\n"), put(".gitignore", "*.log\n")
+        git("add", "."), git("commit", "-qm", "one")
+        w = ask()
+        self.assertEqual((w["base"], w["files"]), ("@" + w["head"], []))
+        self.assertEqual(set(ask()), {"at", "is"}, "nothing new is said in short")
+        put("a.txt", "2\n")
+        self.assertEqual(ask()["files"], ["*a.txt"])
+        git("checkout", "-qb", "feat"), put("sub/n é.txt", "x"), put("x.log", "x")
+        w = ask()
+        self.assertEqual((w["base"], w["files"]), ("main", ["*a.txt", "*sub/n é.txt"]))
+        git("commit", "-qam", "two"), os.remove(os.path.join(sub, "b.txt"))
+        w = ask()
+        self.assertEqual(w["files"], [" a.txt", "-sub/b.txt", "*sub/n é.txt"])
+        self.assertNotIn("SECRET", json.dumps(w))
+        self.assertIn(w["head"], w["has"])
+        self.assertNotIn(w["head"], w["into"])
+        git("checkout", "--", "sub/b.txt"), put("a.txt", "SECRET\n")
+        self.assertEqual(ask()["files"], ["*sub/n é.txt"], "taken back")
+        git("checkout", "--", "a.txt")
+        # another branch, in a worktree of its own, holds it once it is merged there
+        git("worktree", "add", "-q", "-b", "other", tree, "main")
+        two = os.path.join(tmp, "two")
+        os.mkdir(two)
+        self.assertNotIn(w["head"], ask(tree, two)["has"])
+        git("merge", "-q", "--no-ff", "-m", "m", "feat", d=tree)
+        self.assertIn(w["head"], ask(tree, two)["has"])
+        # the default branch: squashed, then merged for real
+        git("checkout", "-q", "main"), git("merge", "-q", "--squash", "feat"), git("commit", "-qm", "three"), git("checkout", "-q", "feat")
+        self.assertEqual(ask()["files"], ["*sub/n é.txt", "=a.txt"])
+        git("checkout", "-q", "main"), git("merge", "-q", "-m", "m", "feat"), git("checkout", "-q", "feat")
+        w = ask()
+        self.assertEqual(w["files"], ["*sub/n é.txt"])
+        self.assertIn(w["head"], w["into"])
+        git("checkout", "-q", "main"), git("branch", "-D", "feat")
+        self.assertEqual(ask()["lost"], ["feat"])
+        # too many to say: then the list says so
+        for i in range(400):
+            put("f%d" % i, "")
+        w = ask()
+        self.assertTrue(w["more"] and len(w["files"]) == self.hook.WORK_FILES)
+        git("checkout", "-q", "--detach")
+        self.assertIsNone(ask(), "no branch, no work on one")
+        for cmd, is_ in (("git merge feat", True), ("cd x && gh pr merge 4", True), ("ls digit", False)):
+            self.assertEqual(self.hook.moves({"tool_name": "Bash", "tool_input": {"command": cmd}}), is_)
+
 
 if __name__ == "__main__":
     unittest.main()

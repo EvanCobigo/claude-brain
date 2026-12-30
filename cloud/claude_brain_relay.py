@@ -26,6 +26,7 @@ first asked with an empty POST, which stores nothing, and gets the events once i
 """
 
 import glob
+import hashlib
 import json
 import os
 import re
@@ -663,13 +664,95 @@ def repo_name(url):
     return (host.lower() + "/" + path)[:200]
 
 
-def git_event(cwd, session, folder):
-    """Branch, uncommitted files, which repository and checkout it is, and open PR (if `gh` is installed), at most every 20 s."""
+WORK_FILES, WORK_CHARS, WORK_TIPS = 300, 20000, 40
+
+
+def git_work(cwd, branch, last):
+    """What git says of the work on this branch, so that the relay can tell when a change is merged or gone: the head, which
+    branch tips it holds (`has`) and the default branch holds (`into`), and the paths that differ from the default branch.
+    A path has a mark before it: " " committed, "*" not yet, "-" deleted, "=" the default branch has it just like this.
+    On the default branch itself, or without one, it is compared with the head first seen here (base "@<commit>").
+    Paths, branch names and commit ids only, never a file's content. None when git can't say; `more`: the list was cut."""
+    def git(*cmd):
+        r = subprocess.run(("git",) + cmd, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, timeout=max(0.1, left(GIT_BY)), env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"))
+        return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+
+    def refs(*args):
+        return [x.split() for x in (git("for-each-ref", *args) or "").splitlines()]
+
+    def tips(of):
+        return [x[0] for x in refs("--merged", of, "--sort=-committerdate", "--count=%d" % WORK_TIPS, "--format=%(objectname:short=12)", "refs/heads", "refs/remotes") if x]
+
+    def differ(*cmd):
+        out = git("-c", "diff.relative=false", "diff", "--name-status", "-z", "--no-renames", "--ignore-submodules", "--no-ext-diff", *cmd)
+        if out is None:
+            return None
+        out = out.split("\0")
+        return dict(zip(out[1::2], out[0::2]))
+
+    at, head = time.time(), (git("rev-parse", "HEAD") or "").strip()
+    if not head:
+        return None
+    known = {x[0]: x[1:] for x in refs("--format=%(refname) %(objectname) %(symref)", "refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master")}
+    points = known.get("refs/remotes/origin/HEAD", [])[1:]
+    main = points[0][len("refs/remotes/origin/"):] if points else next((n for n in ("main", "master") if any(k.endswith("/" + n) for k in known)), None)
+    ends = sorted(refs("--format=%(objectname) %(refname)", "refs/remotes/origin/" + main, "refs/heads/" + main), key=lambda x: "/heads/" in x[1]) if main else []
+    ends = list(dict.fromkeys(x[0] for x in ends))
+    start = (git("merge-base", "HEAD", ends[0]) or "").strip() if ends and branch != main else ""
+    first = last.setdefault("from", {})
+    if start:
+        base = main
+    else:
+        start = first.setdefault(branch, head)
+        base = "@" + start[:12]
+        while len(first) > 20:
+            first.pop(next(iter(first)))
+    diff, open_ = differ(start), differ("HEAD")
+    if diff is None and start != head and base[0] == "@":  # the history was rewritten and cleaned up: begin again
+        start = first[branch] = head
+        base, diff = "@" + start[:12], differ(start)
+    new = git("ls-files", "--others", "--exclude-standard", "-z", "--full-name", ":/")
+    if diff is None or open_ is None or new is None:
+        return None
+    same = set()
+    if base[0] != "@":
+        for e in ends:
+            d = differ(e)
+            if d is None:
+                return None
+            same |= set(diff) - set(d)
+    new = [p for p in new.split("\0") if p]
+    marks = [("=" if p in same else "-" if s == "D" and p not in new else "*" if p in open_ else " ") + p for p, s in diff.items()] + ["*" + p for p in new if p not in diff]
+    files, size = [], 0
+    for m in sorted(marks, key=lambda m: m[0] == "="):
+        size += len(m) + 4
+        if len(files) >= WORK_FILES or size > WORK_CHARS:
+            break
+        files.append(m)
+    been = [b for b in last.get("been", []) if b != branch]
+    there = {x[0].split("/", 2 if x[0].startswith("refs/heads/") else 3)[-1] for x in refs("--format=%(refname)", "refs/heads", "refs/remotes")} if been else set()
+    lost = [b for b in been if b not in there]
+    last["been"] = (been + [branch])[-20:]
+    work = {"head": head[:12], "base": base, "has": tips("HEAD"), "into": list(dict.fromkeys(t for e in ends for t in tips(e)))[:2 * WORK_TIPS], "files": files}
+    if len(files) < len(marks):
+        work["more"] = True
+    if lost:
+        work["lost"] = lost
+    work["is"] = hashlib.sha1(json.dumps(work, sort_keys=True).encode()).hexdigest()[:12]
+    if work["is"] == last.get("is") and at - last.get("is_t", 0) < 600:  # nothing new: the short word for it, and the whole again after a while, in case one never came
+        return {"at": at, "is": work["is"]}
+    last.update(is_t=at, **{"is": work["is"]})
+    return dict(work, at=at)
+
+
+def git_event(cwd, session, folder, soon=False):
+    """Branch, uncommitted files, which repository and checkout it is, what became of the work on the branch, and open PR
+    (if `gh` is installed), at most every 20 s, or right away (`soon`) after a command that may have changed the branch."""
     if not folder or not cwd:
         return None
     state_path = os.path.join(folder, "git.json")
     last = read_json(state_path)
-    if time.time() - last.get("t", 0) < 20:
+    if time.time() - last.get("t", 0) < (2 if soon else 20):
         return None
 
     def run(*cmd):
@@ -706,6 +789,17 @@ def git_event(cwd, session, folder):
         for k in ("repo", "top"):
             if last.get(k):
                 ev[k] = last[k]
+        # In a very large checkout that takes long: then not so often. An answer that never came says nothing
+        if not ev["branch"].startswith("detached") and time.time() - last.get("work_t", 0) > 30 * last.get("work_s", 0):
+            t0 = time.monotonic()
+            try:
+                work = git_work(cwd, branch, last)
+                if work:
+                    ev["work"] = work
+            except Exception:
+                pass
+            took = time.monotonic() - t0
+            last.update(work_t=time.time(), work_s=took if took > 1 else 0)
     except Exception:
         return None
     finally:
@@ -844,6 +938,12 @@ def settle(transcript):
         pass
 
 
+def moves(event):
+    """A finished command with git or gh in it: it may have changed the branch, merged it or taken a change back."""
+    x = event.get("tool_input")
+    return event.get("tool_name") == "Bash" and isinstance(x, dict) and re.search(r"\b(git|gh)\b", str(x.get("command"))) is not None
+
+
 def main():
     if os.environ.get("CLAUDE_CODE_REMOTE") != "true" and os.environ.get("CLAUDE_BRAIN_LOCAL") != "1":
         return
@@ -862,7 +962,7 @@ def main():
     if not spool.add(own, at):
         spool.loose = spool.lines(own)
     more = collect(spool, transcript, session, READ_BY)
-    git = git_event(event.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR"), session, folder)
+    git = git_event(event.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR"), session, folder, kind == "PostToolUse" and moves(event))
     if git:
         spool.add([git], time.time_ns())
     key = os.environ.get("CLAUDE_BRAIN_KEY")
