@@ -135,5 +135,6 @@ test("signs: raised letters, each made once, with sides and a shadow near and on
   g.officeSigns(g.shaper(), P, { by: new Map(P.suites.map((s, i) => [s.id, { id: s.id, no: i, project: "my-repository-with-a-very-long-name", branch: long, start: 1.7e9, goal: "look", mode: "work" }])), desks: new Map(), said }, groups);
   assert.ok(said.some((q) => q.t.endsWith(long)), "the whole branch name"); assert.ok(said.some((q) => q.t === "LIFT · YOU"));
   let near = 0, little = 0; for (const q of groups.values()) { near += q.near.n; little += q.far.n; } assert.ok(near > 0 && little * 3 < near);
+  for (const q of groups.values()) for (const m of [q.near, q.far]) for (let i = 0; i < m.n; i++) { const [x, y, z] = m.d.slice(i * 12, i * 12 + 3); assert.ok(said.some((s) => Math.hypot(s.x - x, s.z - z) <= s.w / 2 + .2 && y >= s.y - .02 && y <= s.y + s.h + .02), "a letter stands on its plate"); }
   for (const q of said) for (const l of g.lettersOf(q.t.split("   "), q.w, q.h)) { assert.ok((l.text.length * 6 - 1) * l.cell <= q.w + 1e-9, l.text + " fits across"); assert.ok(l.y >= -q.h / 2 - 1e-9 && l.y + 7 * l.cell <= q.h / 2 + 1e-9, l.text + " fits upright"); }
 });
