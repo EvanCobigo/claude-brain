@@ -1,0 +1,18 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { load } from "./harness.mjs";
+const g=load().get("({drawTube, KEY_PATCH, strokes, fieldPulse})");
+test("each physical key has a repeatable distinct patch and overlapping hits fade",()=>{
+  assert.equal(new Set(g.KEY_PATCH.map(a=>a.join())).size,45);
+  const list=g.strokes(9,0).list, s=g.strokes(9,list[0].t);
+  assert.deepEqual([...g.fieldPulse(s)].flatMap((x,i)=>x?[i]:[]),[...g.KEY_PATCH[list[0].k]].sort((a,b)=>a-b));
+  assert.ok(g.fieldPulse({...s,t:s.t+.6}).every(x=>!x));
+  assert.ok(g.fieldPulse(g.strokes(9,list[1].t)).some(x=>x>0&&x<1));
+});
+test("the idle monitor drifts, conveys no information and holds still with motion reduced",()=>{
+  const frame=(t,calm,type)=>{const data=[], c={save(){},restore(){},fillRect(){},fillText(...v){data.push(v)}};
+    g.drawTube(c,{seed:78,type,text:"private",goal:"private",lines:[["private"]]},t,calm);
+    assert.ok(data.length && data.every(([n])=>/^\d$/.test(n)));return data;};
+  assert.notDeepEqual(frame(2,false),frame(3,false));
+  assert.deepEqual(frame(2,true,[7,4]),frame(8,true));
+});

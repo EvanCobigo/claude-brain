@@ -36,5 +36,5 @@ test("murmur: the hands glide to the keys, from burst to pause and back", () => 
 });
 test("murmur: their screens show figures and nothing else", () => {
   const words = [], c = new Proxy({}, { get: (_, k) => k === "fillText" ? (s) => words.push(s) : k === "createRadialGradient" ? () => ({ addColorStop() {} }) : k === "measureText" ? () => ({ width: 1 }) : () => {}, set: () => true });
-  g.drawTube(c, { ...g.FIGURES, type: [5, 6] }, 1, false); assert.ok(words.length > 20); assert.ok(words.every((w) => /^\d$/.test(w)), words.join("")); words.length = 0; g.drawTube(c, g.FIGURES, 1, false); assert.equal(words.length, 0);
+  g.drawTube(c, { ...g.FIGURES, type: [5, 6] }, 1, false); assert.ok(words.length > 20); assert.ok(words.every((w) => /^\d$/.test(w)), words.join("")); words.length = 0; g.drawTube(c, g.FIGURES, 1, false); assert.ok(words.length > 20 && words.every(w => /^\d$/.test(w)));
 });

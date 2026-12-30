@@ -6040,9 +6040,28 @@ const TUBE = [256, 208], WALLPIC = [1024, 592];
 // The screen of whoever types: a field of figures. The figures stand for the strokes and for nothing else: every stroke changes exactly one of them, and what is typed is never shown.
 // Here and there a cluster of them lights up faintly, wanders off and goes out while another comes. From the seed alone, so the same moment always shows the same field
 const FIELD = { cols: 13, rows: 7, slots: 3, long: 26 }, FIELDS = new Map(), CLUSTERS = new Map(), fieldRnd = (a, b, c) => { let n = Math.imul((a * 73856093 ^ b * 19349663 ^ c * 83492791) | 0, 0x85ebca6b); n = Math.imul(n ^ (n >>> 15), 0xc2b2ae35); return ((n ^ (n >>> 13)) >>> 0) / 4294967296; };
-function fieldAt(seed, n) {   // the figures after n strokes; last: which one the latest changed
-  let q = FIELDS.get(seed); if (!q || q.n > n) { if (FIELDS.size > 60) FIELDS.clear(); FIELDS.set(seed, q = { n: 0, last: -1, d: Uint8Array.from({ length: FIELD.cols * FIELD.rows }, (_, i) => fieldRnd(seed, i, 1) * 10) }); }
-  while (q.n < n) { q.n++; q.last = Math.floor(fieldRnd(seed, q.n, 2) * q.d.length); q.d[q.last] = (q.d[q.last] + 1 + Math.floor(fieldRnd(seed, q.n, 3) * 9)) % 10; } return q;
+// The 45 physical keys each have a stable, irregular neighbourhood.
+const KEY_PATCH = CAPS.map((_, k) => {
+  const at = (17 + k * 37) % 91, wide = k === 32 || k === 44;
+  const dist = i => (i % 13 - at % 13) ** 2 + (Math.floor(i / 13) - Math.floor(at / 13)) ** 2 * (.6 + fieldRnd(1,k,4)) + fieldRnd(k,i,5) * 1.4;
+  return Array.from({length:91}, (_,i) => i).sort((a,b) => dist(a)-dist(b)).slice(0,wide ? 12 : 5 + k % 6);
+});
+function fieldAt(seed,n) {
+  let q = FIELDS.get(seed);
+  if (!q || q.n > n) {
+    if (FIELDS.size > 60) FIELDS.clear();
+    FIELDS.set(seed,q = {n:0, d:Uint8Array.from({length:91},(_,i)=>fieldRnd(seed,i,1)*10)});
+  }
+  // Ten repeats of a keyboard score restore every digit, even after a long absence.
+  if (q.n < n) {
+    const list = typedOf(seed), period = list.length * 10;
+    q.n += Math.floor((n-q.n)/period)*period;
+    while(q.n < n) {
+      const k = list[q.n++ % list.length].k;
+      for(const i of KEY_PATCH[k]) q.d[i] = (q.d[i]+1+(i+k)%9)%10;
+    }
+  }
+  return q;
 }
 function clusterOf(seed, slot, round) {   // the way of one cluster: cells in the order in which they light up, each beside one of the last, more to one side than to the others. `size` of them are lit at a time, and never as a straight-edged block
   const key = seed * 64 + slot + "|" + round, had = CLUSTERS.get(key); if (had) return had; const { cols, rows, long } = FIELD; let way, size = 6 + Math.floor(fieldRnd(seed, slot, round * 7 + 5) * 7);
@@ -6053,20 +6072,39 @@ function clusterOf(seed, slot, round) {   // the way of one cluster: cells in th
 function fieldLit(seed, sec) {   // how bright each figure of the field is lit, 0 to 1
   const lit = new Float32Array(FIELD.cols * FIELD.rows); for (let j = 0; j < FIELD.slots; j++) { const life = 7 + j * 2.3, p = sec / life + fieldRnd(seed, j, 4), round = Math.floor(p), u = p - round, { way, size } = clusterOf(seed, j, round), env = LIMIT(Math.min(u, 1 - u) * 5, 0, 1), from = u * (way.length - size); for (let i = Math.floor(from); i < Math.min(way.length, from + size); i++) { const k = env * LIMIT(i - from + 1, 0, 1) * LIMIT(from + size - i, 0, 1); lit[way[i]] = Math.max(lit[way[i]], k); } } return lit;
 }
-function drawField(c, x, y, w, h, type, col, now, calm) {
-  const { cols, rows } = FIELD, [seed, since] = type, n = strokes(seed, since).n, F = fieldAt(seed, n), lit = fieldLit(seed, calm ? 0 : since), sx = w / cols, sy = h / rows, ox = calm ? 0 : Math.sin(since * .31) * 1.6, oy = calm ? 0 : Math.cos(since * .23) * 1.2; c.textAlign = "center";
-  for (let i = 0; i < F.d.length; i++) { const k = lit[i], hot = i === F.last && !calm, a = since * .9 + i * 1.7, q = calm ? 0 : .5 + k * 1.2; c.font = `${hot ? 700 : 500} ${hot ? 19 : 15.5 + k * 2}px ui-monospace, Menlo, Consolas, monospace`; c.fillStyle = rgba(col, hot ? .95 : .36 + .32 * k); c.fillText(F.d[i], x + (i % cols + .5) * sx + ox + Math.sin(a) * q, y + (Math.floor(i / cols) + .5) * sy + oy + Math.cos(a * .8) * q); }
+function fieldPulse(S) {
+  const heat = new Float32Array(91);
+  for(let j=S.i-1; j>=0; --j) {
+    const hit=S.list[j], age=S.t-hit.t;
+    if(age>.55) break;
+    const ids=KEY_PATCH[hit.k];
+    for(let a=0;a<ids.length;a++) {
+      const u=age-(hit.kind==="key"?0:a*.012);
+      if(u>=0) heat[ids[a]]=Math.max(heat[ids[a]], Math.max(0,1-u*2)**2);
+    }
+  }
+  return heat;
 }
-// one terminal: what is done there. The boss's shows the tokens of its latest steps as a field of figures and its todo list as boxes, a subagent's its latest calls
-const FIGURES = { mode: "rest", bare: true, text: "", todos: [], steps: [] };
-function drawTube(c, d, now, calm) {
-  const x = 0, y = 0, [w, h] = TUBE, C = LAYER_COL.claude, on = d.mode === "work" || d.mode === "think", col = d.fail > 0 ? [255, 122, 107] : d.mode === "wait" ? LAYER_COL.you : C, k = on || d.mode === "wait" ? 1 : .5, font = (px, b) => { c.font = `${b ? 700 : 500} ${px}px ui-monospace, Menlo, Consolas, monospace`; };
-  c.save(); const g = c.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * .75); g.addColorStop(0, "#0c2a22"); g.addColorStop(1, "#04110d"); c.fillStyle = g; c.fillRect(0, 0, w, h); c.textBaseline = "middle"; c.textAlign = "left"; if (d.mode === "off") return c.restore();
-  if (d.bare) { if (d.type) drawField(c, 8, 12, w - 16, h - 20, d.type, col, now, calm); return c.restore(); } font(19, true); c.fillStyle = rgba(col, k); c.fillText(fit(`${d.no ?? ""} ${OFF_MARK[d.mode] || ""} ${d.text}`.trim(), 21), x + 12, y + 20); c.fillRect(x + 12, y + 35, w - 24, 1.5);
-  if (d.type) drawField(c, 8, 41, w - 16, h - 41 - (d.todos.length ? 30 : 8), d.type, col, now, calm);
-  else if (d.lines) { font(16); d.lines.slice(-7).forEach((s, i, l) => { const last = i === l.length - 1; c.fillStyle = rgba(s[1] ? [255, 122, 107] : col, last ? k : k * .62); c.fillText(fit((last && on ? "> " : "  ") + s[0], 24), 12, 56 + i * 21); }); if (on && !calm && now * 1.6 % 1 < .55) { c.fillStyle = rgba(col, k); c.fillRect(14, 50 + d.lines.slice(-7).length * 21, 10, 15); } }
-  else { const digits = d.steps.map((n) => String(Math.round(n)).padStart(7, "0")).join("") || "", cols = 12, rows = 6, from = Math.max(0, digits.length - cols * rows), last = digits.length - 7; c.textAlign = "center"; for (let i = from; i < digits.length; i++) { const q = i - from, cx = q % cols, cy = Math.floor(q / cols), hot = i >= last && on, a = calm || !on ? 0 : now * 1.1 + q * 1.7, px = x + 22 + cx * 19.3 + Math.sin(a) * 1.6, py = y + 53 + cy * 21 + Math.cos(a * .8) * 1.6; font(hot ? 23 : 16, hot); c.fillStyle = rgba(col, (hot ? 1 : .62) * k); c.fillText(digits[i], px, py); } }
-  boxes(c, d.todos, 12, h - 24, w - 24, 12, col, k); c.restore();
+function drawField(c,x,y,w,h,type,col,now,calm,seed,far) {
+  const S=!calm && type && strokes(...type), F=fieldAt(S?type[0]:seed,S?S.n:0);
+  const t=calm?0:now, heat=S && !far && fieldPulse(S), lit=!far && fieldLit(seed,t);
+  const sx=w/FIELD.cols, sy=h/FIELD.rows, phase=fieldRnd(seed,2,9)*63;
+  c.textAlign="center";
+  for(let i=0;i<91;i+=far?2:1) {
+    const a=i%13,b=Math.floor(i/13), u=phase+t*.57-a*.41+b*.32;
+    const glow=far?0:lit[i], hot=heat?heat[i]:0, wave=Math.sin(u);
+    const dx=far?0:Math.sin(u*.71+t*.13)*(1.5+glow*2.4), dy=far?0:Math.cos(i*1.91+t*.67+phase)*(1+glow);
+    c.font=(far?19:16+Math.round(glow+hot*3))+"px ui-monospace, Menlo, Consolas, monospace";
+    c.fillStyle=rgba(col,Math.min(.96,.46+.075*wave+.19*glow+.4*hot));
+    c.fillText(F.d[i],x+(a+.5)*sx+dx,y+(b+.5)*sy+dy);
+  }
+}
+const FIGURES = { seed:0 };
+function drawTube(c,d,now,calm) {
+  const [w,h]=TUBE;
+  c.save(); c.fillStyle="#071e18"; c.fillRect(0,0,w,h); c.textBaseline="middle";
+  drawField(c,8,10,w-16,h-20,d.type,LAYER_COL.claude,now,calm,d.seed||0,d.far);
+  c.restore();
 }
 function boxes(c, todos, x, y, w, h, col, k) { const n = todos.length; if (!n) return; const bw = Math.min(h * 3.3, w / n); todos.forEach((s, i) => { const bx = x + i * bw, W = Math.max(1.5, bw - h * .33); c.strokeStyle = rgba(col, .8 * k); c.lineWidth = h / 8; c.strokeRect(bx + .75, y, W - 1.5, h); if (s !== "pending") { c.fillStyle = rgba(col, .85 * k); c.fillRect(bx + .75, y, (W - 1.5) * (s === "completed" ? 1 : .5), h); } }); }
 // the wall in the boss's room: the goal, what is done now, the todo list, and what the work came to so far
@@ -6080,7 +6118,9 @@ function officeTubes(list, now, calm, budget) {   // list: [{ key, d, wall }] in
   if (!ROOM.ok) return; const t0 = performance.now(), rows = Math.max(4, Math.pow(2, Math.ceil(Math.log2(Math.ceil((list.length + 8) / 8))))), W = 8 * TUBE[0], top = WALLPIC[1], H = top + rows * TUBE[1], new_ = ROOM.sheet(W, H); if (new_ || OFF.sheet !== ROOM.gen + ":" + H) { OFF.sheet = ROOM.gen + ":" + H; OFF.drawn.clear(); OFF.cells = new Map(); } const cells = OFF.cells, used = new Set(list.map((q) => q.key)); for (const [k] of cells) if (!used.has(k)) { cells.delete(k); OFF.drawn.delete(k); } const taken = new Set(cells.values()); let free = 0, wide = 0;
   if (!OFF.tube) { OFF.tube = document.createElement("canvas"); [OFF.tube.width, OFF.tube.height] = TUBE; OFF.big = document.createElement("canvas"); [OFF.big.width, OFF.big.height] = WALLPIC; }
   for (const q of list) { if (!cells.has(q.key)) { while (taken.has(free)) free++; taken.add(free); cells.set(q.key, free); } const n = cells.get(q.key), big = q.wall && wide < 2 ? wide++ : -1, d = q.d, on = !calm && (d.mode === "work" || d.mode === "think"), x = big >= 0 ? big * WALLPIC[0] : (n % 8) * TUBE[0], y = big >= 0 ? 0 : top + Math.floor(n / 8) * TUBE[1], [cw, ch] = big >= 0 ? WALLPIC : TUBE, id = big >= 0 ? "wall" + big : q.key;
-    q.uv = [(x + 1.5) / W, (y + 1.5) / H, (x + cw - 1.5) / W, (y + ch - 1.5) / H]; const sig = q.paint ? q.sig : [q.key, d.mode, d.text, d.no, d.fail > 0, d.todos.join(""), q.wall ? d.goal + d.info.files + "|" + d.info.commits + "|" + d.subs.length + "|" + money(d.usd) : (d.lines ? d.lines.map((l) => l.join("")).join("|") : d.steps.length + ":" + d.steps[d.steps.length - 1]), d.type ? "t" + (calm ? 0 : q.live ? strokes(...d.type).n + ":" + Math.floor(now * 2) : Math.floor(now / 3)) : on && !q.wall && q.near ? Math.floor(now * (d.lines ? 3.2 : 7)) : 0].join("|"); if (OFF.drawn.get(id) === sig || budget <= 0) continue; budget = performance.now() - t0 > 3 ? 0 : budget - 1; OFF.drawn.set(id, sig);
+    q.uv = [(x + 1.5) / W, (y + 1.5) / H, (x + cw - 1.5) / W, (y + ch - 1.5) / H]; const sig = q.paint ? q.sig : q.wall ? [q.key,d.mode,d.text,d.no,d.fail>0,d.todos.join(""),d.goal,d.info.files,d.info.commits,d.subs.length,money(d.usd)].join("|") :
+      calm ? "still" : d.far ? "far" : (d.type ? strokes(...d.type).n+"@"+Math.floor(now*16) : "idle"+Math.floor(now*6));
+    if (OFF.drawn.get(id) === sig || budget <= 0) continue; budget = performance.now() - t0 > 3 ? 0 : budget - 1; OFF.drawn.set(id, sig);
     if (big >= 0) { drawWall(OFF.big.getContext("2d"), d, cw, ch); ROOM.cell(x, y, OFF.big); } else { const c = OFF.tube.getContext("2d"); if (q.paint) q.paint(c); else if (q.wall) drawWall(c, d, cw, ch); else drawTube(c, d, now, calm); ROOM.cell(x, y, OFF.tube); } }
   if (budget <= 0) OFF.stir = true;
 }
@@ -6246,10 +6286,20 @@ function drawOffice(W, H, dt) {
   // the terminals and the walls
   { const order = offices.slice().sort((a, b) => (b.d.id === OFF.focus) - (a.d.id === OFF.focus) || (mine && mine.suite ? (b.d.id === mine.suite.id) - (a.d.id === mine.suite.id) : 0) || Math.hypot(P.by.get(a.d.id).boss.f.x - eye[0], P.by.get(a.d.id).boss.f.z - eye[2]) - Math.hypot(P.by.get(b.d.id).boss.f.x - eye[0], P.by.get(b.d.id).boss.f.z - eye[2])), cells = [], size0 = (p) => foot ? C.K * V.z / Math.max(.4, Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])) : big(...p); let pages = 0, desks = 0; for (const o of order) { const Q = P.by.get(o.d.id), own = Q.id === o.d.id, size = (p) => foot ? C.K * V.z / Math.max(.4, Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])) : big(...p), px = size(Q.boss.f([0, 1, 2])); if (px < 5 && foot) continue; if (own) { const q = OFF.tills.get(o.d.id); if (q) q.uv = {}; const at = inRoom(Q.boss, [1.64, 1.1, 2.85]), big1 = size(at); if (q && q.cur && big1 > (foot ? 60 : 130) && pages < 3) { pages++; const d = o.d, one = (k, p, f) => cells.push({ key: k + d.id, d, r: Q.boss, paint: (c) => f(c, p, d), sig: k + p.n + "|" + money(p.total) + d.project, page: [q.uv, k] }); one("now", q.cur, drawPage); one("sum", q.cur, drawSum); if (q.prev && now - q.t0 < 3) one("was", q.prev, drawPage); } } { const q = own && OFF.world.staff.get(o.d.id), S = sessions.get(o.d.id)?.state; if (q) { q.uv = {}; if (S && S.layers && (q.papers.length || q.books.length) && size(inRoom(Q.boss, [.8, .8, 2.7])) > (foot ? 90 : 200) && desks++ < 2) for (const x of deskCells(q, officeFiles(S), o.d.info.eds || "")) cells.push({ key: "k" + x.k + o.d.id, d: o.d, r: Q.boss, paint: x.paint, sig: x.k + "|" + x.sig, page: [q.uv, x.k] }); } }
          { const r = P.rooms.get(o.d.id + "|context"), at = r && inRoom(r, [0, 1.95, 1.3]), q = OFF.tanks.get(o.d.id); if (r && size(at) > (foot ? 24 : 60)) { const l = tankWords(o.d.context, q && (q.t0 != null || o.d.context.compacts.at(-1)?.t > t), bayName(o.d)); cells.push({ key: "c" + o.d.id, d: o.d, r, paint: (c) => drawTank(c, l), sig: l.join("|") }); } }
-         if (own && px > (foot ? 40 : 90)) for (const p of men) if (p.sid === o.d.id && p.murmur && p.there && p.sit) cells.push({ key: "m" + p.key, r: p.at.r, near: px > 60, d: FIGURES });   // the screen of whoever types without an errand: figures that mean nothing
-         if (!own) continue; const c = { key: "w" + o.d.id, d: o.d, wall: true, r: Q.boss, near: px > 34 }, b = { key: "t" + o.d.id, d: o.d, r: Q.boss, near: px > 34 }; cells.push(c, b); for (const a of o.d.subs) { const r = P.rooms.get(`${o.d.id}|desk${o.desks.get(a.id)}`), s = sessions.get(o.d.id).state; if (r) cells.push({ key: `t${o.d.id}|${a.id}`, r, near: px > 34, d: { mode: a.ended != null ? "rest" : a.state === "working" ? "work" : /^waiting on/.test(a.text) ? "wait" : "think", text: a.text, no: a.n, fail: a.state === "failed" ? 1 : 0, todos: [], steps: [], lines: (webIndex(s).callsOf.get(a.id) || []).filter((x) => x.start <= t).slice(-7).map((x) => [callText(x), x.fail && x.end <= t]) } }); } }
-    for (const c of cells) { const T = !c.wall && !c.page && busy.get(c.r.key)?.type; if (T) { c.d = { ...c.d, type: T }; c.px = c.near ? size0(c.r.f([0, 1, 2])) : 0; } } cells.filter((c) => c.px).sort((a, b) => b.px - a.px).slice(0, small ? 1 : 2).forEach((c) => { c.live = true; });   // only the nearest one or two follow every stroke; the others are drawn again every few seconds
-    { const tb = performance.now(); officeTubes(cells, now, calm, small ? 4 : 7); SPEED.took("writing on the screens", tb); } if (gl) for (const c of cells) { if (c.page) { c.page[0][c.page[1]] = OFF.drawn.has(c.key) ? c.uv : null; continue; } const o = OROOM[c.r.id], q = c.wall ? o.wall : o.screens; if (q && c.uv) { const p = q.map((x) => inRoom(c.r, x)); M.pic(p[0], p[1], p[2], p[3], c.uv, 1, [1, 1, 1]); } } }
+         if (own) cells.push({key:"w"+o.d.id,d:o.d,wall:true,r:Q.boss,near:px>34});
+    }
+    // Only the monitor quad and the typing clock enter a computer cell.
+    const monitors=[];
+    for(const r of all) {
+      if(!Object.hasOwn(OTERM,r.id)) continue;
+      const corners=OROOM[r.id].screens, a=inRoom(r,corners[0]), b=inRoom(r,corners[2]);
+      if(!seen([Math.min(a[0],b[0]),Math.min(a[2],b[2]),Math.max(a[0],b[0]),Math.max(a[2],b[2])],a[1],b[1],6) || sight && !sight.sees(a,b)) continue;
+      const px=size0(a); if(px<10) continue;
+      let seed=17; for(const ch of r.key) seed=Math.imul(seed,31)+ch.charCodeAt(0)|0;
+      monitors.push({key:"monitor:"+r.key,r,px,d:{seed,type:busy.get(r.key)?.type,far:px<80}});
+    }
+    cells.push(...monitors.sort((a,b)=>b.px-a.px));
+    { const tb = performance.now(); officeTubes(cells, now, calm, small ? 4 : 7); SPEED.took("writing on the screens", tb); } if (gl) for (const c of cells) { if (c.page) { c.page[0][c.page[1]] = OFF.drawn.has(c.key) ? c.uv : null; continue; } const o = OROOM[c.r.id], q = c.wall ? o.wall : o.screens; if (q && c.uv && (c.paint || c.wall || OFF.drawn.has(c.key))) { const p = q.map((x) => inRoom(c.r, x)); M.pic(p[0], p[1], p[2], p[3], c.uv, 1, [1, 1, 1]); } } }
   for (const [what, x, y, z, more, by] of OFF.world.sounds) { if (what === "step") { if (!OFF.walk || Math.hypot(x - eye[0], z - eye[2]) > 9) continue; } SOUND.as(by, () => SOUND[what === "pick" ? "pick" : what]?.(x, y, z, more === undefined ? false : more)); } officeNoise(men, now, dt);
   officePoint(P, W, H, v, C, at, foot, mine, cx, cy); officePopStep(now);
   if (gl) {
