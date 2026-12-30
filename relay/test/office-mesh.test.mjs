@@ -9,7 +9,7 @@ const plan = (n, desks, deep) => g.officePlan(Array.from({ length: n }, (_, i) =
 const none = (m, what, skip) => { const f = fights({ d: m.d, n: m.n }, { skip }); assert.equal(f.length, 0, `${what}: ${f.length} overlaps, the first ${JSON.stringify(f[0])}`); };
 const add = (a, b) => { const m = { n: a.n + b.n, d: new Float32Array((a.n + b.n) * V) }; m.d.set(a.d.slice(0, a.n * V)); m.d.set(b.d.slice(0, b.n * V), a.n * V); return m; };
 // as it is seen from above: walls cut at 1 m, no ceilings, signs or headers (what the shader does)
-const above = (m) => { const c = { n: m.n, d: Float32Array.from(m.d.slice(0, m.n * V)) }; for (let i = 0; i < c.n * V; i += V) { const k = c.d[i + 9]; if (k === 4 || k === 5) c.d[i + 1] = c.d[i + 11] + Math.min(c.d[i + 1] - c.d[i + 11], 1); } return c; }, foot0 = (k) => k === SOFT || k === 13, gone = (k) => k === SOFT || (k >= 7 && k <= 9) || k === 11;
+const above = (m) => { const c = { n: m.n, d: Float32Array.from(m.d.slice(0, m.n * V)) }; for (let i = 0; i < c.n * V; i += V) { const k = c.d[i + 9]; if (k === 4 || k === 5) c.d[i + 1] = c.d[i + 11] + Math.min(c.d[i + 1] - c.d[i + 11], 1); } return c; }, foot0 = (k) => k === SOFT || k === 13, gone = (k) => k === SOFT || (k >= 7 && k <= 9) || k === 11 || k === 21;
 
 test("mesh: the detector finds what overlaps, and only that", () => {
   const q = (m, x, y, z, s = 1) => m.quad([x, y, z + s], [x + s, y, z + s], [x + s, y, z], [x, y, z], [1, 1, 1], 0, [0, 1, 0]), of = (f) => { const m = g.shaper(); f(m); return fights({ d: m.d, n: m.n }).length; };
@@ -49,4 +49,14 @@ test("mesh: a window stays open: a board, a frame and thin bars, with depth; par
 test("mesh: a post stands where a partition ends, once at a corner, and none at a wall", () => {
   const t = .03, walls = [{ b: [-1, -.1, 5, 0], y: 0, lo: 0, hi: 3.1, set: 1 }], part = (...b) => walls.push({ b, y: 0, lo: 0, hi: 1.45, set: 1, part: true }); part(0, 2 - t, 3, 2 + t); part(0, 2 - t, 2 * t, 4); part(3 - 2 * t, 2 - t, 3, 4); part(1.5 - t, 2 + t, 1.5 + t, 3.8); part(4 - t, 0, 4 + t, 1.6); part(3.5, 1 - t, 4.5, 1 + t);
   const posts = g.officePosts(walls), at = (x, z) => posts.filter((p) => Math.hypot((p.b[0] + p.b[2]) / 2 - x, (p.b[1] + p.b[3]) / 2 - z) < .06).length; assert.equal(at(t, 2), 1, "one at a corner"); assert.equal(at(3 - t, 2), 1); assert.equal(at(t, 4 - t), 1, "at a free end"); assert.equal(at(1.5, 3.8 - t), 1); assert.equal(at(1.5, 2 + t), 0, "none where it meets another"); assert.equal(at(4, t), 0, "none at a wall"); assert.equal(at(4, 1), 0, "none at a crossing"); assert.equal(at(4, 1.6 - t), 1); assert.equal(posts.length, 8); for (const p of posts) assert.ok(p.post && p.hi > 1.45 && p.set === 1);
+});
+test("rooms of subagents: each has its own look, kept as long as it is there, a hint of its kind, and nothing lies in the same place", () => {
+  const { deskLook } = D.get("OFIT"), kinds = ["Explore", "Plan", "code-reviewer", "general-purpose"], whos = Array.from({ length: 48 }, (_, i) => ({ id: "toolu_" + i, kind: kinds[i % 4] })), seen = new Set(), sides = new Set();
+  for (const w of whos) {
+    const L = deskLook(w); assert.deepEqual(deskLook({ ...w }), L); seen.add(JSON.stringify({ ...L, seed: 0 })); sides.add(L.side);
+    const m = g.shaper(), blocks = []; g.furnish(m, "desk", (p) => p, { look: w, files: 0, edited: 0, searches: 0, tests: [], commits: 0, calls: 0, done: 0, busy: 0, more: 0, seed: 7 }, { block: (...b) => blocks.push(b), sign: () => [0, 0, 1, 1] });
+    none(m, `desk of ${w.kind} ${w.id} (${L.side}, ${L.top})`, (k) => k === SOFT);
+  }
+  assert.ok(seen.size > 40, "rooms differ: " + seen.size); assert.ok(sides.size >= 6, "every kind of thing along the wall: " + [...sides]);
+  assert.equal(deskLook(whos[0]).side, "books"); assert.equal(deskLook(whos[0]).fill, 1); assert.equal(deskLook(whos[1]).side, "chart"); assert.equal(deskLook(whos[2]).side, "chest");
 });

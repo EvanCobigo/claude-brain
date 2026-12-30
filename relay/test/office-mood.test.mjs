@@ -59,3 +59,15 @@ test("mood: the others type more quietly than Claude, the register is faint, the
   assert.equal(noise.length, 2); for (const [s, was] of [[noise[0], .8 * .03], [noise[1], .6 * .03]]) { const now = way(s.to[0]) / out / was; assert.ok(now > 1.4 && now < 1.6, "the air: " + now.toFixed(2)); }
   const motor = made.slice(n).find((x) => x.kind === "BiquadFilter").to[0].gain.value; assert.ok(Math.abs(motor - g.SOUND.motor) < 1e-9 && motor < .012, "the lift's motor clearly quieter than it was (.03)");
 });
+test("volume: a page turns at 15%, and those who are no agents make their other sounds at 70%", () => {
+  const E = load(), S = E.get("SOUND"), html = fs.readFileSync(new URL("../src/viewer.html", import.meta.url), "utf8"), made = [], param = (v = 0) => ({ value: v, setTargetAtTime() {}, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {} });
+  const node = (kind) => { const n = { kind, to: [], connect(o) { n.to.push(o); return o; }, disconnect() {}, start() {}, stop() {} }; for (const k of ["gain", "frequency", "Q", "pan", "playbackRate", "threshold", "knee", "ratio", "attack", "release"]) n[k] = param(1); made.push(n); return n; };
+  const card = { currentTime: 0, sampleRate: 8000, state: "running", destination: node("end"), createBuffer: (c, n, sr) => { const d = Array.from({ length: c }, () => new Float32Array(n)); return { length: n, duration: n / sr, getChannelData: (i) => d[i] }; } };
+  for (const k of ["Gain", "DynamicsCompressor", "Convolver", "BiquadFilter", "BufferSource", "Oscillator", "StereoPanner"]) card["create" + k] = () => node(k);
+  assert.ok(S.wake(card)); S.ear(0, 1, 0, 0, 1);
+  const loud = (who, f) => { card.currentTime += 5; const n = made.length; S.as(who, f); const s = made.slice(n).find((x) => x.kind === "BufferSource"); assert.ok(s, "it is heard"); for (const x of made.slice(n)) x.onended?.(); return s.to[0].gain.value; }, near = (a, b, what) => assert.ok(Math.abs(a - b) < .002, what + ": " + a);
+  const boss = { boss: true }, sub = {};
+  for (const who of [null, boss, sub, { role: "temp" }, { role: "clerk" }, { role: "post" }]) near(loud(who, () => S.page(0, 1, 0)), .26 * .15, "a page " + who?.role);
+  for (const [k, was] of [["drawer", S.loud("drawer")], ["print", S.loud("print")], ["step", null]]) { const mean = (who) => { let a = 0; for (let i = 0; i < 300; i++) a += loud(who, () => S[k](0, 1, 0)); return a / 300; }, full = was == null ? mean(sub) : loud(sub, () => S[k](0, 1, 0)); if (was != null) near(loud(boss, () => S[k](0, 1, 0)), was, k); for (const role of ["temp", "clerk", "post"]) { const q = (was == null ? mean({ role }) : loud({ role }, () => S[k](0, 1, 0))) / full; assert.ok(was == null ? q > .64 && q < .76 : Math.abs(q - .7) < .01, k + " " + role + ": " + q); } if (was != null) near(loud(null, () => S[k](0, 1, 0)), was, "back to full"); }
+  for (const way of ["SOUND.as(p, () => SOUND.key(", "SOUND.as(p, f)", "SOUND.as(p, () => SOUND.murmur(", "SOUND.as(by, "]) assert.ok(html.includes(way), way);
+});
