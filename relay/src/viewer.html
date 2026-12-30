@@ -48,6 +48,8 @@
   #webkey .m { display:none; color:var(--text); } #v2.key #webkey { background:var(--panel); border:1px solid var(--line); padding:8px 11px; } #v2.key #webkey .m { display:block; } #webkey .m span { margin-right:16px; display:inline-block; }
   #cam { position:absolute; right:12px; bottom:12px; z-index:3; display:flex; } #cam button { min-width:34px; height:34px; padding:0; margin-left:-1px; background:var(--panel); font-size:14px; } #cam button.on { background:var(--hot); } #v2.fleeton #cam, #v2.fleeton #webkey, #v2.diffon #webkey, #v2.fleetweb #v2lead, #v2.office:not(.diffon) #v2lead, #v2.office:not(.diffon) #tag, #v2.office:not(.diffon) #webkey .n { display:none; } #v2:not(.office) #webkey .o, #v2.office.diffon #webkey .o { display:none; }
   #nodecard { position:absolute; left:14px; bottom:44px; z-index:4; width:min(400px, calc(100% - 28px)); max-height:calc(100% - 60px); overflow-y:auto; background:var(--panel); border:1px solid var(--faint); padding:11px 13px; } #nodecard .h { color:var(--hot); font-size:13px; overflow-wrap:anywhere; } #nodecard .s { color:var(--dim); font-size:11px; margin-top:6px; } #nodecard .r { display:flex; gap:10px; padding:1px 0; color:var(--dim); } #nodecard .r span:first-child { flex:none; min-width:4.6em; } #nodecard .r span:last-child { color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } #nodecard .r.on span:last-child { color:var(--hot); } #nodecard button { margin-top:8px; }
+  #simbox { position:absolute; left:8px; top:58px; z-index:3; padding:7px 8px; font-size:11px; line-height:1.5; max-width:calc(100% - 16px); background:var(--bg); border:1px solid var(--line); color:var(--text); }
+  #simbox[hidden] { display:none; } #simbox div { display:flex; gap:4px; margin-top:5px; } #simbox button { min-width:40px; min-height:28px; font-size:11px; } #simbox p { margin:6px 0 0; display:grid; grid-template-columns:auto auto; gap:0 12px; font-variant-numeric:tabular-nums; } #simbox i { font-style:normal; color:var(--hot); }
   #speedbox { position:absolute; left:8px; top:58px; z-index:3; padding:5px 8px; font-size:11px; line-height:1.5; max-width:min(420px, calc(100% - 16px)); background:var(--bg); border:1px solid var(--line); color:var(--text); pointer-events:none; font-variant-numeric:tabular-nums; }
   #softnote { position:absolute; left:50%; bottom:64px; transform:translateX(-50%); z-index:4; width:min(460px, calc(100% - 24px)); padding:10px 12px; background:var(--panel); border:1px solid var(--red); color:var(--text); font-size:12px; line-height:1.5; } #softnote b { color:var(--red); } #softnote p { margin:4px 0 8px; } #v2:not(.office) #softnote { display:none; }
   #footpad { position:absolute; display:none; left:max(16px, var(--sl)); bottom:16px; z-index:3; width:112px; height:112px; border:1px solid var(--dim); background:var(--panel); opacity:.8; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; } #footknob { position:absolute; left:50%; top:50%; width:44px; height:44px; margin:-22px; background:var(--hot); } @media (pointer:coarse), (max-width:700px) { #v2.office.onfoot #footpad { display:block; } #v2.office.onfoot #compactTag { left:50%; bottom:142px; transform:translateX(-50%); } }
@@ -205,7 +207,7 @@
   @media (prefers-reduced-motion: reduce) { #scene *, #scene, #agents * { animation:none !important; transition:none !important; } }
   /* ==== END CLAUDE SCENE ==== */
   /* ==== OFFICE UI ==== the office has a look of its own, and only there (everything hangs on .office): what you steer with is dark green enamel, what you read is a printed form, a computer is an old terminal, and what opens at a thing looks like that thing. Only the tokens change, so each rule above still holds */
-  #v2.office :is(#v2top, #v2foot, #cam, #fullx, #footpad, #webkey, #speedbox), #offpop[data-form="lift"], #offpop[data-form="lamps"], #offpop[data-form="gauge"] { /* enamel */ --bg:#10241a; --panel:#18382a; --raise:#214736; --line:#3a6450; --text:#dbe8da; --hot:#f3f8ec; --mid:#b9d0bb; --dim:#a4c0aa; --faint:#4b7a62; --red:#ffa596; --c:#5fe0b6; --t:#f2b061; --f:#d9bafc; --y:#9ab8ff; --amber:var(--hot); --accent:var(--text); color:var(--text); }
+  #v2.office :is(#v2top, #v2foot, #cam, #fullx, #footpad, #webkey, #speedbox, #simbox), #offpop[data-form="lift"], #offpop[data-form="lamps"], #offpop[data-form="gauge"] { /* enamel */ --bg:#10241a; --panel:#18382a; --raise:#214736; --line:#3a6450; --text:#dbe8da; --hot:#f3f8ec; --mid:#b9d0bb; --dim:#a4c0aa; --faint:#4b7a62; --red:#ffa596; --c:#5fe0b6; --t:#f2b061; --f:#d9bafc; --y:#9ab8ff; --amber:var(--hot); --accent:var(--text); color:var(--text); }
   #v2.office :is(#v2side, #mem, #nodecard, #compactTag, #warnTag, #softnote), #offpop { /* paper */ --bg:#edf1e6; --panel:#e4eadc; --raise:#d3ddcb; --line:#b4c3b0; --text:#21392b; --hot:#0c2216; --mid:#3c5a48; --dim:#456050; --faint:#8fa78f; --red:#a8261a; --c:#0a6a4c; --t:#874a00; --f:#6a3da6; --y:#2450b8; --amber:var(--t); --accent:var(--text); color:var(--text); }
   #offpop[data-form="term"] { /* phosphor */ --bg:#03100a; --panel:#04130c; --raise:#0c2c1b; --line:#1d4c32; --text:#8cf0b0; --hot:#dcffe6; --mid:#7bd79c; --dim:#62bd85; --faint:#2f7049; --red:#ff9382; --c:#8cf0b0; --t:#8cf0b0; --f:#8cf0b0; --y:#8cf0b0; }
   #v2.office :is(#v2side, #mem, #nodecard), #offpop { scrollbar-color:var(--faint) transparent; } #v2.office :is(#v2side, #mem) { color-scheme:light; } #v2.office #mem { background:var(--bg); }
@@ -278,7 +280,7 @@
         <div id="tline" hidden role="img" aria-label="turn timeline: one tick per tool call; tap one to replay that moment"></div><div id="tlcap"></div>
       </div>
       <div id="v2stage">
-        <div id="stage"><canvas id="gl" aria-hidden="true" hidden></canvas><canvas id="room" aria-hidden="true" hidden></canvas><canvas id="net"></canvas><div id="tag"><span id="loopTag" hidden>LOOP?</span><span id="stallTag" hidden></span><span id="waitTag" hidden>AWAITING INPUT</span></div><span id="compactTag" hidden>CONTEXT COMPACTED</span><div id="warnTag" hidden></div><div id="speedbox" hidden><div id="sp1"></div><div id="sp2"></div><div id="sp3"></div><div id="sp4"></div><div id="sp5"></div></div><div id="softnote" role="alert" hidden><b>Slow: your graphics card is not used</b><p id="softwhy"></p><button id="softoff" type="button">close</button></div><div id="nodecard" tabindex="-1" hidden></div></div>
+        <div id="stage"><canvas id="gl" aria-hidden="true" hidden></canvas><canvas id="room" aria-hidden="true" hidden></canvas><canvas id="net"></canvas><div id="simbox" aria-label="simulation" hidden><b>SIMULATED</b><div><button id="simp5">5</button><button id="simp16">16</button><button id="simp60">60</button><button id="simp200">200</button></div><div><button id="sims1">1x</button><button id="sims5">5x</button><button id="sims20">20x</button></div><div><button id="simgo">Start</button><button id="simpause">Pause</button><button id="simstop">Stop</button></div><p><span>running <i id="sim-running">0</i></span> <span>waiting <i id="sim-waiting">0</i></span> <span>done <i id="sim-done">0</i></span> <span>failed <i id="sim-failed">0</i></span></p></div><div id="tag"><span id="loopTag" hidden>LOOP?</span><span id="stallTag" hidden></span><span id="waitTag" hidden>AWAITING INPUT</span></div><span id="compactTag" hidden>CONTEXT COMPACTED</span><div id="warnTag" hidden></div><div id="speedbox" hidden><div id="sp1"></div><div id="sp2"></div><div id="sp3"></div><div id="sp4"></div><div id="sp5"></div></div><div id="softnote" role="alert" hidden><b>Slow: your graphics card is not used</b><p id="softwhy"></p><button id="softoff" type="button">close</button></div><div id="nodecard" tabindex="-1" hidden></div></div>
         <div id="offpop" role="dialog" hidden><button id="offclose" type="button" title="close (Esc)" aria-label="close">×</button><div id="offbar"></div><div id="offline"></div><div id="offbody" tabindex="0"></div><div id="offkeys" role="group" aria-label="what this terminal can show"></div></div><button id="fullx" type="button" title="leave the whole screen" aria-label="leave the whole screen">×</button>
         <div id="footpad" role="application" aria-label="walk: drag to move"><i id="footknob"></i></div>
         <div id="webkey" aria-label="key"><div class="k m"><span>claude-brain 2.0</span></div><div class="k"><i class="c"></i>Claude and subagents <i class="t"></i>tools <i class="f"></i>files <i class="y"></i>you</div><div class="k m n"><span>● edited</span><span>○ folder, or only read</span><span>ring closing in: read</span><span>ring running out: written</span><span>✕ failed</span><span>ringed: waiting or open</span><span>numbered: a subagent</span><span>in the fleet: 1 is a Claude, 1.2 its second subagent; numbers after a name say who used it; two rings: two Claudes edit it at once</span><span>small dots round a node: its flags, patterns, functions, tests, commits</span><span>thick fibre: used often; faint: long ago</span><span>a light running along: at work now</span><span>a faint, slow one: an echo; a similar way near by was just used, nothing was called</span><span>in the brain: each cell is a node, a dark nucleus a folder or a file only read; more bulbs at a fibre’s end, more use; folds that light up: that part of the work is under way; the engraved surface and the outline are only its shape</span></div><div class="k m o"><span>an open floor: a session that is running; each repository on ground of its own; the more a session has done, the larger its rooms</span><span>the large cubicle in the middle: Claude; the small ones behind it: its subagents</span><span>library: a file is read (a book each, brighter once edited) · copier: a search · lab: tests, a lamp for each run · archive: git, a folder for each commit · telephones: the web and connectors · at one’s own desk: edits and commands</span><span>who is new comes out of a staff lift, who leaves goes back in · a blue parcel: a prompt of yours, brought to Claude (blue cap: a messenger); a green one: a task handed over; carried to the lift in the lobby: finished work, on its way up to you</span><span>break room: a subagent that is done · hand up: waiting on you · hands in the lap: your turn</span><span>figures on a terminal: the tokens of its latest steps; boxes: its todo list</span><span>cash register: what the session has cost, an estimate; a new page: the cost went up</span><span>what lights up when you point at it can be used: books, screens, machines, telephones, folders, the lift</span><span>people walk a little behind the events; the building and its furniture are only the place</span></div></div>
@@ -1739,6 +1741,7 @@ const pollWait = () => pollFails ? Math.min(30000, POLL_MS * 2 ** pollFails) : d
 function wake() { if (document.hidden) return; pollFails = 0; refreshSessions() || renderPanels(); poll(); }
 function sayMode() { const m = $("mode"), v = rp ? "replay" : pollFails ? "offline" : "live"; if (m.dataset.s !== v) { m.dataset.s = v; m.textContent = v; } }
 const GET = async (path) => {
+  if (SIM) throw new Error("simulation");
   const r = await fetch(path, { headers: { Authorization: "Bearer " + key }, cache: "no-store" });
   if (r.status === 401) { localStorage.removeItem("cbKey"); location.reload(); throw new Error("key"); }
   if (!r.ok) throw new Error(r.status); return r.json();
@@ -1758,7 +1761,7 @@ const need = (s) => { if (s && s.note && !O.busy(s.id)) O.load(s.id, s.note.even
 const loading = (s) => { const b = s && s.note && O.busy(s.id); return b ? b.n ? `loading ${b.n.toLocaleString("en-US")} of ${Math.max(b.n, b.of).toLocaleString("en-US")} events` : "loading its events" : ""; };
 let opened = false;
 async function poll() {
-  if (polling) return; polling = true; clearTimeout(pollT); let reached = false;
+  if (SIM || polling) return; polling = true; clearTimeout(pollT); let reached = false;
   try {
     if (!opened) {   // the notes first, then the session on the screen, then the others that run
       const list = await O.start(); opened = true; refreshSessions(); need(sessions.get(current)); const t = Date.now() / 1000; for (const h of list) if (openFirst(h, t)) need(sessions.get(h.session));
@@ -1776,6 +1779,7 @@ const median = (a) => { if (!a.length) return null; const v = a.slice().sort((x,
 const ceiling = () => median(ceilHits().map((h) => h[1]));
 function windowAt(t) { let n = 0; for (const s of sessions.values()) for (const [ts, k] of usageSamples(s)) if (ts > t - 18000 && ts <= t) n += k; return n; }
 function learnCeiling() {
+  if (SIM) return;
   const hits = ceilHits(); let changed = false;
   for (const s of sessions.values()) for (const ts of (usageSamples(s), s.limits)) {
     if (hits.some((h) => Math.abs(h[0] - ts) < 60)) continue;
@@ -2056,7 +2060,7 @@ function renderAttention(S) {
   const title = all.length ? `(${all.length}) ${all[0][1].kind === "wait" ? "waiting" : all[0][1].kind === "limit" ? "limit" : "failing"} · claude-brain` : "claude-brain";
   if (document.title !== title) document.title = title;
   if (notifyOn && canNotify() && Notification.permission === "granted") for (const [s, a] of all) { const k = s.id + "|" + a.key; if (notified.has(k)) continue; notified.add(k);
-    if (nowReal - (s.last || 0) < 120) try { new Notification("claude-brain", { body: `${oneLine(s.goalText || s.id, 40)}: ${a.text}`, tag: k }); } catch (e) {} }
+    if (!SIM && nowReal - (s.last || 0) < 120) try { new Notification("claude-brain", { body: `${oneLine(s.goalText || s.id, 40)}: ${a.text}`, tag: k }); } catch (e) {} }
   else for (const [s, a] of all) notified.add(s.id + "|" + a.key);   // turning notifications on later does not replay old reasons
 }
 function setNotify(on) {
@@ -7030,6 +7034,85 @@ function renderAgents(S, now) {
 }
 // ==== END CLAUDE SCENE ====
 
+// ==== SIMULATION ==== /#v=office&sim: a made-up ultracode run. No relay, no key, no real session, no notification, no learned limit.
+let SIM = false;
+const SIM_PRESETS = { 5: [5, 5], 16: [16, 16], 60: [60, 16], 200: [200, 64] };   // agents, of them at once
+// the whole run as [{ ts (seconds from its start), event }], in order; the same preset and seed give the same run
+function simEvents(preset, seed = 1, id = "sim") {
+  const [all, most] = SIM_PRESETS[preset] || SIM_PRESETS[5], out = []; let a = (seed >>> 0) || 1, n = 0;
+  const rnd = () => { a = (a + 0x6d2b79f5) | 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+  const pick = (l) => l[Math.floor(rnd() * l.length)], areas = ["auth", "cart", "search", "billing", "mail", "admin", "api", "db"], file = () => `/sim/shop/src/${pick(areas)}/${pick(["mod", "routes", "model", "store", "check"])}.rs`;
+  const ev = (ts, hook_event_name, more = {}) => out.push({ ts, n: out.length, event: { hook_event_name, session_id: id, cwd: "/sim/shop", ...more } });
+  // one call: asked for at ts, answered `secs` later
+  const call = (ts, secs, tool_name, tool_input, ag, tool_response = {}) => { const u = { tool_name, tool_input, tool_use_id: `${id}-t${++n}`, ...ag }; ev(ts, "PreToolUse", u); ev(ts + secs, "PostToolUse", { ...u, tool_response }); return ts + secs; };
+  ev(0, "SessionStart", { source: "startup" }); ev(1, "UserPromptSubmit", { prompt: "ultracode: move every route to the new auth middleware, with tests" });
+  call(2, 1, "Grep", { pattern: "fn handler" });
+  const free = Array.from({ length: most }, (_, i) => 4 + i * .4); let last = 4;   // when each place is free for the next one
+  for (let i = 0; i < all; i++) {
+    let p = 0; for (let j = 1; j < free.length; j++) if (free[j] < free[p]) p = j;
+    const kind = pick(["Explore", "general-purpose", "Plan"]), desc = `${pick(["Move", "Check", "Test", "Map"])} the ${pick(areas)} routes`, tuid = `${id}-a${i}`, ag = { agent_id: `${id}-ag${i}`, agent_type: kind };
+    const input = { subagent_type: kind, description: desc, prompt: desc }; let t = free[p];
+    ev(t, "PreToolUse", { tool_name: "Agent", tool_input: input, tool_use_id: tuid }); ev(t + .2, "SubagentStart", { parent_tool_use_id: tuid, ...ag });
+    const wait = () => 1 + rnd() * 4, secs = () => 1 + rnd() * 3, f = file();
+    t = call(t + wait(), secs(), "Grep", { pattern: "authorize" }, ag, { filenames: [f] });   // explore
+    for (let k = 1 + Math.floor(rnd() * 3); k > 0; k--) t = call(t + wait(), secs(), "Read", { file_path: k > 1 ? file() : f }, ag);
+    for (let k = 1 + Math.floor(rnd() * 3); k > 0; k--) t = call(t + wait(), secs(), "Edit", { file_path: k > 1 ? file() : f, old_string: "fn old() {}\n", new_string: "fn check() {}\n" }, ag);
+    t = call(t + wait(), 3 + rnd() * 6, "Bash", { command: "cargo test --quiet" }, ag, { stdout: "test result: ok" }) + wait();   // test
+    const fail = rnd() < .05, msg = fail ? "Could not finish: a migration conflict." : "Done.";
+    ev(t, "SubagentStop", { last_assistant_message: msg, ...ag }); ev(t + .2, fail ? "PostToolUseFailure" : "PostToolUse", { tool_name: "Agent", tool_input: input, tool_use_id: tuid, tool_response: msg, ...(fail ? { error: msg } : {}) });
+    free[p] = t + .5 + rnd(); last = Math.max(last, t + .2);
+  }
+  ev(call(last + 2, 6, "Bash", { command: "cargo test" }, {}, { stdout: "test result: ok" }) + 2, "Stop");
+  return out.sort((x, y) => x.ts - y.ts || x.n - y.n).map(({ ts, event }) => ({ ts, event }));
+}
+const SIMR = { preset: 5, speed: 1, seed: 1, run: 0, on: false, paused: false, id: null, list: [], at: 0, t: 0, last: 0, agents: new Map(), total: 0, said: "" };   // agents: id -> [its Agent call, running | done | failed]
+function simFeed(event) {
+  const e = event, k = e.hook_event_name;
+  if (k === "SubagentStart") SIMR.agents.set(e.agent_id, { type: e.agent_type, tuid: e.parent_tool_use_id, how: "running" });
+  else if (k === "SubagentStop" && SIMR.agents.has(e.agent_id)) SIMR.agents.get(e.agent_id).how = "done";
+  else if (k === "PostToolUseFailure" && e.tool_name === "Agent") for (const a of SIMR.agents.values()) if (a.tuid === e.tool_use_id) a.how = "failed";
+  take(sessOf(SIMR.id), { ts: Date.now() / 1000, event });
+}
+function simStart() {
+  if (SIMR.on) { SIMR.paused = false; SIMR.last = Date.now(); return simShow(); }
+  if (SIMR.id) simFeed({ hook_event_name: "SessionEnd", session_id: SIMR.id, cwd: "/sim/shop", reason: "other" });   // the last run's wing closes
+  SIMR.id = "sim" + ++SIMR.run; SIMR.list = simEvents(SIMR.preset, SIMR.seed++, SIMR.id); SIMR.total = SIM_PRESETS[SIMR.preset][0];
+  SIMR.agents.clear(); SIMR.at = SIMR.t = 0; SIMR.on = true; SIMR.paused = false; SIMR.last = Date.now(); simStep(); refreshSessions();
+}
+function simStep(now = Date.now()) {
+  if (!SIMR.on || SIMR.paused) return;
+  SIMR.t += Math.max(0, now - SIMR.last) / 1000 * SIMR.speed; SIMR.last = now;
+  while (SIMR.at < SIMR.list.length && SIMR.list[SIMR.at].ts <= SIMR.t) simFeed(SIMR.list[SIMR.at++].event);
+  if (SIMR.at >= SIMR.list.length) SIMR.on = false;
+  refreshSessions() || renderPanels(); simShow();
+}
+function simStop() {
+  if (!SIMR.on) return; SIMR.on = SIMR.paused = false;
+  const base = { session_id: SIMR.id, cwd: "/sim/shop" };
+  for (const [agent_id, a] of SIMR.agents) if (a.how === "running") {
+    simFeed({ ...base, hook_event_name: "SubagentStop", agent_id, agent_type: a.type, last_assistant_message: "Done." });
+    simFeed({ ...base, hook_event_name: "PostToolUse", tool_name: "Agent", tool_input: {}, tool_use_id: a.tuid, tool_response: "Done." });
+  }
+  simFeed({ ...base, hook_event_name: "Stop" }); refreshSessions() || renderPanels(); simShow();
+}
+function simCounts() { const c = { running: 0, waiting: 0, done: 0, failed: 0 }; for (const a of SIMR.agents.values()) c[a.how]++; c.waiting = SIMR.on ? SIMR.total - SIMR.agents.size : 0; return c; }
+function simShow() {
+  const c = simCounts(), say = JSON.stringify([c, SIMR.preset, SIMR.speed, SIMR.on, SIMR.paused]); if (say === SIMR.said) return; SIMR.said = say;
+  for (const k in c) $("sim-" + k).textContent = c[k];
+  for (const k in SIM_PRESETS) press("simp" + k, +k === SIMR.preset); for (const k of [1, 5, 20]) press("sims" + k, k === SIMR.speed);
+  press("simgo", SIMR.on && !SIMR.paused); press("simpause", SIMR.paused);
+}
+function simMode() {
+  $("simbox").hidden = false;
+  for (const k in SIM_PRESETS) $("simp" + k).onclick = () => { SIMR.preset = +k; simShow(); };
+  for (const k of [1, 5, 20]) $("sims" + k).onclick = () => { simStep(); SIMR.speed = k; simShow(); };
+  $("simgo").onclick = () => { if (SIMR.on && !SIMR.paused) return; simStart(); };
+  $("simpause").onclick = () => { if (!SIMR.on || SIMR.paused) return; simStep(); SIMR.paused = true; simShow(); };
+  $("simstop").onclick = simStop;
+  setInterval(simStep, 100); simShow();
+}
+// ==== END SIMULATION ====
+
 // ---------- start ----------
 function start() {
   $("gate").hidden = true; $("app").hidden = false;
@@ -7105,7 +7188,7 @@ function start() {
   setInterval(() => { refreshSessions() || renderPanels(); }, 2000);
   document.addEventListener("visibilitychange", wake); addEventListener("online", wake);
   requestAnimationFrame(frame);
-  poll();
+  if (SIM) simMode(); else poll();
 }
 (function init() {
   const m = location.hash.match(/key=([^&]+)/);
@@ -7113,10 +7196,11 @@ function start() {
   if (bm) localStorage.setItem("cbBudget", bm[1]);
   if (/[#&]rift\b/.test(location.hash)) officeRift(/rift=now/.test(location.hash));   // for testing: /#v=office&rift
   const vm = location.hash.match(/v=(web|prism|brain|office|memory|fleet)/), page = vm && /memory|fleet/.test(vm[1]) ? vm[1] : ""; if (vm && !page) look = vm[1];   // where the view switch of the chip page leads
-  if (m) localStorage.setItem("cbKey", decodeURIComponent(m[1])); if (m || vm) history.replaceState(null, "", location.pathname);
-  key = localStorage.getItem("cbKey") || "";
+  SIM = vm?.[1] === "office" && /[#&]sim\b/.test(location.hash);   // the address keeps saying it, so a reload stays in the simulation
+  if (m && !SIM) localStorage.setItem("cbKey", decodeURIComponent(m[1])); if (m || vm) history.replaceState(null, "", location.pathname + (SIM ? "#v=office&sim" : ""));
+  key = SIM ? "" : localStorage.getItem("cbKey") || "";
   const go = () => { start(); if (page === "memory") setMem(true); else if (page) setFleet(true); };
-  if (key) return go();
+  if (key || SIM) return go();
   $("gate").hidden = false;
   $("go").onclick = async () => {
     key = $("key").value.trim();
