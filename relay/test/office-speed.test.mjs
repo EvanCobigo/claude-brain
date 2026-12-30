@@ -9,7 +9,7 @@ function card() {
   const gl = new Proxy({}, { get(_, k) {
     if (typeof k !== "string") return undefined; if (/^[A-Z][A-Z0-9_]*$/.test(k)) { if (!names.has(k)) names.set(k, names.size + 1); return names.get(k); }
     if (/^draw(Arrays|Elements)/.test(k)) return () => { n.draws++; }; if (k === "getExtension") return (x) => x === "WEBGL_multi_draw" ? multi : null; if (k === "getParameter") return () => 4; if (k === "checkFramebufferStatus") return () => gl.FRAMEBUFFER_COMPLETE; if (k === "isContextLost") return () => false;
-    if (k === "bufferSubData") return (t, at, d) => { n.sent += d.byteLength; }; if (k === "bufferData") return (t, d) => { n.made++; n.sent += d.byteLength || 0; }; if (/^tex(Sub)?Image2D$/.test(k)) return () => { n.tex++; }; if (k === "linkProgram") return () => { n.programs++; }; if (k === "getInternalformatParameter") return () => [4]; if (/InfoLog$/.test(k)) return () => ""; return () => ({});
+    if (k === "bufferSubData") return (t, at, d, from, long) => { n.sent += long ? long * (d.BYTES_PER_ELEMENT || 1) : d.byteLength; }; if (k === "bufferData") return (t, d) => { n.made++; n.sent += d.byteLength || 0; }; if (/^tex(Sub)?Image2D$/.test(k)) return () => { n.tex++; }; if (k === "linkProgram") return () => { n.programs++; }; if (k === "getInternalformatParameter") return () => [4]; if (/InfoLog$/.test(k)) return () => ""; return () => ({});
   } });
   return { n, el: { style: {}, hidden: true, width: 0, height: 0, getContext: (k) => k === "webgl2" ? gl : null, addEventListener() {} } };
 }
@@ -31,7 +31,7 @@ test("speed: a picture of a full office is a dozen calls, also with many more se
 test("speed: what stands still is laid down once; in a picture only what moves is made and sent", () => {
   const o = office({ many: 8, subs: 6 }), { g } = o; o.draw(200, 50); const F = o.V.get("furnish"); let made = 0; o.V.ctx.furnish = (...a) => { made++; return F(...a); }; let most = 0, lays = 0; const S = g.ROOM.send; g.ROOM.send = (...a) => { lays++; return S(...a); };
   Object.assign(o.C.n, { sent: 0 }); for (let i = 0; i < 60; i++) { o.draw(); most = Math.max(most, g.OFF.live.n); } const men = g.OFF.world.men.size, kb = o.C.n.sent / 60 / 1024;
-  assert.ok(men >= 56, "everybody is there"); assert.equal(made, 0, "no room is furnished again"); assert.ok(lays / 60 < 4, `${lays / 60} pieces laid down a picture`); assert.ok(most / men < 5200, `${most / men} corners for each person`); assert.ok(kb / men < 260, `${kb / men} KB sent for each person`);
+  assert.ok(men >= 56, "everybody is there"); assert.equal(made, 0, "no room is furnished again"); assert.ok(lays / 60 < 4, `${lays / 60} pieces laid down a picture`); assert.ok(most / men < 5200, `${most / men} corners for each person`); assert.ok(kb / men < 50, `${kb / men} KB sent for each person`);
 });
 test("speed: a part of a room that says it looks the same does look the same", () => {
   const o = office({ many: 3, subs: 3 }), { g } = o, seen = new Map(); let same = 0, n = 0; const kinds = new Set();
