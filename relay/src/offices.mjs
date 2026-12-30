@@ -20,6 +20,8 @@ const NOTES = 200;                    // notes read in one go when the table is 
 const slash = (p) => String(p || "").replace(/\\/g, "/"), base = (p) => slash(p).replace(/\/+$/, "").split("/").pop();
 const folder = (p) => slash(p).replace(/\/+$/, "").replace(/^\/private(?=\/(tmp|var)\/)/, "").toLowerCase();   // one folder, however it is written
 const inside = (a, b) => a === b || b.startsWith(a + "/");
+// the folder of a path as a number, the same as in viewer.html: all that is kept of a book that is gone, so that those that came after it stay where they stand (the place of a book follows from the folders of all before it)
+export const dirKey = (path) => { const i = path.lastIndexOf("/"); let h = 2166136261; for (const c of i < 0 ? "" : path.slice(0, i)) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0; return h; };
 // a path as the whole repository calls it: from the top of the checkout, so a copy, a worktree and a session begun in a subfolder all mean the same book. The same in viewer.html
 export function bookPath(root, top, p) {
   p = slash(p).replace(/^\.\//, ""); root = slash(root).replace(/\/+$/, ""); top = slash(top).replace(/\/+$/, ""); const whole = /^(\/|[a-z]:\/|~)/i.test(p), low = p.toLowerCase();
@@ -114,13 +116,14 @@ export class Offices {
     return (s.o === o.id && s.top === top) || (was ? !is : same(top, o.repo) || (!is && same(repo, o.repo)));
   }
   // books of a session that began in a subfolder, from before its checkout was known
-  rename(s, o) { for (const r of this.list("b:" + o.id)) { const b = r.d; if (b.x || !b.s.every((q) => q[0] === s.i)) continue; const p = bookPath(s.root, s.top, b.p); if (p !== b.p) this.shift(b, o, o, p, r.t); } }
+  rename(s, o) { for (const r of this.list("b:" + o.id)) { const b = r.d; if (!b.s || !b.s.every((q) => q[0] === s.i)) continue; const p = bookPath(s.root, s.top, b.p); if (p !== b.p) this.shift(b, o, o, p, r.t); } }
+  gap(id, b) { this.put(`h:${id}:${b.k}`, "b:" + id, 9e12, { k: b.k, h: dirKey(b.p) }); }   // the empty place of book b
   shift(b, from, to, p, t) {
-    const k = `b:${to.id}:${p}`, had = this.get(k), q = had && !had.x ? had : { k: from === to ? b.k : to.books++, p, s: [] }; for (const x of b.s) { const y = q.s.find((y) => y[0] === x[0] && y[1] === x[1]); if (y) { y[2] = Math.min(y[2], x[2]); y[3] = Math.max(y[3], x[3]); y[4] += x[4]; y[5] += x[5]; } else q.s.push(x); }
+    const k = `b:${to.id}:${p}`, had = this.get(k); if (from === to && had && !had.x) this.gap(to.id, b); const q = had && !had.x ? had : { k: from === to ? b.k : to.books++, p, s: [] }; for (const x of b.s) { const y = q.s.find((y) => y[0] === x[0] && y[1] === x[1]); if (y) { y[2] = Math.min(y[2], x[2]); y[3] = Math.max(y[3], x[3]); y[4] += x[4]; y[5] += x[5]; } else q.s.push(x); }
     this.put(k, "b:" + to.id, t, q); this.put(`b:${from.id}:${b.p}`, "b:" + from.id, t, { p: b.p, x: 1 });
   }
   merge(a, b, ts) {
-    for (const r of this.list("b:" + a.id).sort((p, q) => p.d.k - q.d.k)) if (!r.d.x) this.shift(r.d, a, b, r.d.p, r.t);
+    for (const r of this.list("b:" + a.id).sort((p, q) => p.d.k - q.d.k)) if (r.d.s) this.shift(r.d, a, b, r.d.p, r.t);
     for (const r of this.list("c:" + a.id).sort((p, q) => p.d.k - q.d.k)) { const k = `c:${b.id}:${r.d.h}`; if (!this.get(k)) this.put(k, "c:" + b.id, r.t, { ...r.d, k: b.commits++ }); }
     for (const r of this.list("s")) if (r.d.o === a.id) { const s = this.get(r.k); s.o = b.id; s.w = null; this.put(r.k, "s", r.t, s); }
     for (const r of this.list("k")) if (r.d.o === a.id) this.key(r.k.slice(2), b.id); a.gone = b.id; a.at = null; a.more = []; this.keepOffice(a, 0); this.keepOffice(b, ts);
@@ -158,7 +161,13 @@ export class Offices {
     this.at = this.store.get("m")?.d || { v: 0, o: 0, s: 0, seq: 0, seq0: this.notes ? this.notes.at() : 0, notes: 0 }; this.rows = new Map(); let n = 0, chars = 0, behind = false;
     if (this.at.notes >= 0) { const l = this.notes ? this.notes.past(this.at.notes, NOTES) : []; for (const t of l) try { this.past(JSON.parse(t)); } catch { /* an odd note */ } this.at.notes = l.length < NOTES ? -1 : this.at.notes + l.length; behind = this.at.notes >= 0; n = l.length; }
     if (!behind) for (const r of this.events(this.at.seq, most + 1)) { if (n >= most || chars >= FOLD_CHARS) { behind = true; break; } try { this.step(r.seq, r.ts, r.session, r.body); } catch { /* an event of an odd shape says nothing */ } this.at.seq = r.seq; n++; chars += r.body.length; }
-    if (n || !this.swept) { this.flush(); this.store.put({ k: "m", g: "m", t: 9e12, v: this.at.v, d: this.at }); } this.due = behind ? FOLD_EVERY : 0; const t = this.now(); if (t - this.swept > DAY / 4) { this.swept = t; this.store.drop(t - this.keep); } return behind;
+    if (n || !this.swept) { this.flush(); this.store.put({ k: "m", g: "m", t: 9e12, v: this.at.v, d: this.at }); } this.due = behind ? FOLD_EVERY : 0; const t = this.now(); if (t - this.swept > DAY / 4) { this.swept = t; this.sweep(t - this.keep); } return behind;
+  }
+  // what was not used for so long goes; of a book its empty place stays, as long as the office does
+  sweep(t) {
+    for (const r of this.store.old(t)) { const id = r.g.slice(2), o = this.office(id); if (o && !o.gone && o.last >= t) this.gap(id, r.d); }
+    for (const r of this.list("o")) if (r.d.gone || r.d.last < t) for (const b of this.list("b:" + r.d.id)) if (b.d.h != null) this.put(`h:${r.d.id}:${b.d.k}`, b.g, 0, b.d);
+    this.flush(); this.store.drop(t); this.rows = new Map(); const m = this.store.get("m"); if (m) this.store.put({ ...m, v: this.at.v, d: this.at });
   }
   append(n) { try { this.due += n; if (this.due >= FOLD_EVERY) this.fold(); } catch (err) { console.error("offices:", err?.name); } }   // storing an event never fails because of an office
 
@@ -175,8 +184,8 @@ export function sqlOffices(sql) {
   sql.exec("CREATE TABLE IF NOT EXISTS office (k TEXT PRIMARY KEY, g TEXT NOT NULL, t REAL NOT NULL, v INTEGER NOT NULL, d TEXT NOT NULL) WITHOUT ROWID"); sql.exec("CREATE INDEX IF NOT EXISTS office_group ON office(g, v)"); sql.exec("CREATE INDEX IF NOT EXISTS office_time ON office(t)");
   const row = (r) => ({ ...r, d: JSON.parse(r.d) });
   return { get: (k) => { const r = sql.exec("SELECT k, g, t, v, d FROM office WHERE k = ?", k).toArray()[0]; return r ? row(r) : null; }, list: (g, v) => sql.exec("SELECT k, g, t, v, d FROM office WHERE g = ? AND v > ? ORDER BY v", g, v).toArray().map(row),
-    put: (r) => { sql.exec("INSERT INTO office (k, g, t, v, d) VALUES (?, ?, ?, ?, ?) ON CONFLICT (k) DO UPDATE SET g = excluded.g, t = excluded.t, v = excluded.v, d = excluded.d", r.k, r.g, r.t, r.v, JSON.stringify(r.d)); }, drop: (t) => { sql.exec("DELETE FROM office WHERE t < ?", t); } };
+    put: (r) => { sql.exec("INSERT INTO office (k, g, t, v, d) VALUES (?, ?, ?, ?, ?) ON CONFLICT (k) DO UPDATE SET g = excluded.g, t = excluded.t, v = excluded.v, d = excluded.d", r.k, r.g, r.t, r.v, JSON.stringify(r.d)); }, old: (t) => sql.exec("SELECT k, g, t, v, d FROM office WHERE t < ? AND g >= 'b:' AND g < 'b;'", t).toArray().map(row).filter((r) => r.d.s), drop: (t) => { sql.exec("DELETE FROM office WHERE t < ?", t); } };
 }
 export const sqlPast = (sql, at) => ({ at, past: (from, n) => sql.exec("SELECT b FROM notes ORDER BY json_extract(b, '$.first'), session LIMIT ? OFFSET ?", n, from).toArray().map((r) => r.b) });
 // the same without a database
-export function listOffices(m = new Map()) { const copy = (r) => ({ ...r, d: JSON.parse(r.d) }); return { get: (k) => m.has(k) ? copy(m.get(k)) : null, list: (g, v) => [...m.values()].filter((r) => r.g === g && r.v > v).sort((a, b) => a.v - b.v).map(copy), put: (r) => { m.set(r.k, { k: r.k, g: r.g, t: r.t, v: r.v, d: JSON.stringify(r.d) }); }, drop: (t) => { for (const [k, r] of m) if (r.t < t) m.delete(k); } }; }
+export function listOffices(m = new Map()) { const copy = (r) => ({ ...r, d: JSON.parse(r.d) }); return { get: (k) => m.has(k) ? copy(m.get(k)) : null, list: (g, v) => [...m.values()].filter((r) => r.g === g && r.v > v).sort((a, b) => a.v - b.v).map(copy), put: (r) => { m.set(r.k, { k: r.k, g: r.g, t: r.t, v: r.v, d: JSON.stringify(r.d) }); }, old: (t) => [...m.values()].filter((r) => r.t < t && r.g.startsWith("b:")).map(copy).filter((r) => r.d.s), drop: (t) => { for (const [k, r] of m) if (r.t < t) m.delete(k); } }; }

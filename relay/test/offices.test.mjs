@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as db from "../src/store.mjs";
 import { Memory, listNotes, sqlNotes } from "../src/memory.mjs";
-import { HOLD, Offices, PLACES, WAIT, bookPath, filesIn, listOffices, sqlOffices, sqlPast } from "../src/offices.mjs";
+import { HOLD, Offices, PLACES, WAIT, bookPath, dirKey, filesIn, listOffices, sqlOffices, sqlPast } from "../src/offices.mjs";
 import { load } from "./harness.mjs";
 import { genSession } from "./gen.mjs";
 
@@ -104,4 +104,13 @@ test("offices: a session that comes back to its wing in a further place has that
   const R = relay(), g = { repo: "github.com/o/r", top: "/r", branch: "m" }, L = 40 * DAY; for (let i = 0; i < 6; i++) begin(R, "s" + i, i, "/r", g); assert.equal(R.see().of.s5.w, 5); for (let i = 0; i < 6; i++) end(R, "s" + i, 10 + i);
   for (let i = 0; i < PLACES + 2; i++) begin(R, "n" + i, L + i, "/n" + i, { repo: "github.com/n/n" + i, top: "/n" + i, branch: "m" }); let b; R.see(); const id = 1, o = () => R.off.office(id); assert.equal(o().at, null, "its places went to others"); begin(R, "s5", L + 100, "/r", g); b = R.see();
   assert.equal(b.of.s5.o, id); assert.equal(b.of.s5.w, 5); assert.equal(o().more.length, 1); const all = b.live.filter((q) => q.at != null).flatMap((q) => [q.at, ...q.more]); assert.equal(new Set(all).size, all.length, "each place once");
+});
+test("offices: of a book that is long gone its empty place stays, so that no other book moves", { skip }, () => {
+  const g = load().get("({ ledgerTake, shelfOf, bookAt, dirKey, OFF, officeHome })"), ledger = () => ({ offices: new Map(), sessions: new Map(), who: new Map(), v: 0, ver: 0 }); for (const p of ["a.js", "src/a.js", "/etc/x y/ü/b", ""]) assert.equal(dirKey(p), g.dirKey(p), "the same number on both sides");
+  for (const store of [listOffices(), sqlOffices(sqlDb())]) {
+    const R = relay({ store }), put = (t, l) => l.forEach((f, i) => use(R, "a", t + i, "Read", { file_path: "/r/" + f })), at = () => { const L = ledger(); g.ledgerTake(L, R.see(1)); const e = L.offices.get(1); return new Map(e.list.filter((q) => !q.hole).map((q) => [q.path, JSON.stringify(g.bookAt({ books: e }, q.k))])); };
+    begin(R, "a", 0, "/r"); put(1, Array.from({ length: 12 }, (_, i) => `old/f${i}`)); put(20, Array.from({ length: 9 }, (_, i) => `new/f${i}`)); const was = at(); assert.equal(was.size, 21);
+    put(300 * DAY, Array.from({ length: 9 }, (_, i) => `new/f${i}`)); R.at(405 * DAY); const now = at(); assert.deepEqual([...now.keys()].sort(), Array.from({ length: 9 }, (_, i) => `new/f${i}`)); for (const [p, q] of now) assert.equal(q, was.get(p), p + " stands where it stood"); assert.ok(!R.off.view(0, [[1, 0]]).includes("old/"), "nothing of its name is kept");
+    use(R, "a", 406 * DAY, "Read", { file_path: "/r/new/x" }); R.at(900 * DAY); R.see(1); R.at(901 * DAY); R.see(1); assert.equal(store.list("b:1", -1).length, 0, "with the office its empty places go too");
+  }
 });
