@@ -84,7 +84,8 @@ export function editDid(tool, x) {
 }
 const FNS = 12, HEADS = 6, OPEN = 2000;   // names of functions kept of a change, commits it was seen in, and changes a session has open at the same time
 
-const KIND = /"hook_event_name":"(\w+)"/, READ = new Set(["SessionStart", "SessionEnd", "UserPromptSubmit", "Git", "Stop"]), FILES = /"tool_name":"(?:Bash|Read|NotebookRead|Edit|Write|MultiEdit|NotebookEdit|AskUserQuestion)"/, EDITS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
+const CREW = 40;   // more people than that need no larger break room (`REST` in viewer.html)
+const KIND = /"hook_event_name":"(\w+)"/, READ = new Set(["SessionStart", "SessionEnd", "UserPromptSubmit", "Git", "Stop", "SubagentStart"]), FILES = /"tool_name":"(?:Bash|Read|NotebookRead|Edit|Write|MultiEdit|NotebookEdit|AskUserQuestion)"/, EDITS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const EDITED = /"tool_name":"(?:Edit|Write|MultiEdit|NotebookEdit)"/, COMMIT = /\bgit\b[^|;&\n]*\bcommit\b/, words = (r) => typeof r === "string" ? r : r && typeof r === "object" ? String(r.stdout || r.output || "") : "";
 
 // `store` keeps rows {k, g, t, v, d}: a name, the group it belongs to, when it was last used, the number of the change that wrote it, and the data
@@ -142,7 +143,7 @@ export class Offices {
     for (const r of this.list("b:" + a.id).sort((p, q) => p.d.k - q.d.k)) if (r.d.s) this.shift(r.d, a, b, r.d.p, r.t);
     for (const r of this.list("c:" + a.id).sort((p, q) => p.d.k - q.d.k)) { const k = `c:${b.id}:${r.d.h}`; if (!this.get(k)) this.put(k, "c:" + b.id, r.t, { ...r.d, k: b.commits++ }); }
     for (const r of this.list("s")) if (r.d.o === a.id) { const s = this.get(r.k); s.o = b.id; s.w = null; this.put(r.k, "s", r.t, s); }
-    for (const r of this.list("k")) if (r.d.o === a.id) this.key(r.k.slice(2), b.id); a.gone = b.id; a.at = null; a.more = []; this.keepOffice(a, 0); this.keepOffice(b, ts);
+    for (const r of this.list("k")) if (r.d.o === a.id) this.key(r.k.slice(2), b.id); b.crew = Math.max(b.crew || 0, a.crew || 0); a.gone = b.id; a.at = null; a.more = []; this.keepOffice(a, 0); this.keepOffice(b, ts);
   }
   // the lowest wing no session that still runs has. Four stand at an office; for more it gets a further place, six to each
   wing(s, o, ts, keep) {
@@ -206,6 +207,8 @@ export class Offices {
     const o = s.o == null ? null : this.office(s.o); if (o) { const none = o.at == null; if (none) { o.at = this.place(o, ts); this.keepOffice(o, ts); } if (none || s.w == null || gap || back) this.wing(s, o, ts, true); } if (!e) return;
     const x = e.tool_input && typeof e.tool_input === "object" ? e.tool_input : {}, tool = String(e.tool_name || "");
     if (kind === "SessionEnd") { s.ended = ts; s.wait = 0; } else if (kind === "Git") { if (e.branch) s.b = String(e.branch).slice(0, 200); if (o && s.b && s.top && e.work && typeof e.work === "object" && !/^detached /.test(s.b)) this.facts(s, o, e.work, ts); } else if (kind === "UserPromptSubmit" || kind === "Stop") { if (!e.agent_id) s.wait = 0; }
+    else if (kind === "SubagentStart" && o && e.agent_id && (o.crew || 0) < CREW) {   // how many may rest in its break room at once: the most subagents its running sessions had at one time, never less again
+      const a = String(e.agent_id).slice(0, 40), l = s.subs ||= []; if (!l.includes(a)) l.push(a); o.crew = Math.max(o.crew || 0, this.list("s").map((r) => r.d).filter((q) => q.i !== s.i && q.o === o.id && q.ended == null && ts - q.last < holds(q)).reduce((n, q) => n + (q.subs || []).length, l.length)); }
     else if (kind === "PreToolUse" && o) { s.wait = tool === "AskUserQuestion" ? ts : 0; const once = !(s.nb && seq <= this.at.seq0);   // what a note counted already
       if (tool === "Bash") for (const [f, r] of filesIn(x.command)) this.touch(s, o, f, ts, r ? 1 : 0, 0); else { const f = x.file_path || x.notebook_path || x.path, w = EDITS.has(tool); if (typeof f === "string" && tool !== "AskUserQuestion") this.touch(s, o, f, ts, w ? 0 : 1, w && once ? 1 : 0); } }
     else if (kind === "PostToolUse" && o && EDITS.has(tool)) { const f = x.file_path || x.notebook_path; if (typeof f === "string" && !(s.nb && seq <= this.at.seq0)) this.change(s, o, f, ts, editDid(tool, x)); }

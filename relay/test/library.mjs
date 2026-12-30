@@ -1,5 +1,5 @@
 // The library as the page builds it, for the tests: the room at a stage with the shelves in it, which are laid down apart from it in pieces of four bays.
-export const NAMES = "OFFICE, OROOM, OFIT, LIB, BAYS, BAYS_IN, SHELF, LROWS, furnish, stir, shaper, shelfOf, shelfAdd, newShelf, bookAt, bookSpot, spotOf, libFloor, libWay, floorAt, dirOf, dirKey, dirName, shelfName, officeHome, homeSort";
+export const NAMES = "OFFICE, OROOM, REST, placesOf, OFIT, LIB, BAYS, BAYS_IN, SHELF, LROWS, furnish, stir, shaper, shelfOf, shelfAdd, newShelf, bookAt, bookSpot, spotOf, libFloor, libWay, floorAt, dirOf, dirKey, dirName, shelfName, officeHome, homeSort";
 // an office's books from a list of paths, numbered in this order
 export function books(g, paths) { const e = g.officeHome(1); paths.forEach((path, k) => e.books.set(path, { k, key: "f:" + path, path, first: k, last: k, edited: false, s: [] })); e.count = paths.length; return g.homeSort(e); }
 export const paths = (n, each = 9) => Array.from({ length: n }, (_, i) => `src/part${Math.floor(i / each) % 97}/sub${Math.floor(i / each)}/f${i}.js`);

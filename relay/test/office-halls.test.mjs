@@ -5,7 +5,7 @@ import { load } from "./harness.mjs";
 import { fights } from "./mesh.mjs";
 
 const D = load(), g = D.get("({ OFFICE, FAR, OFF, OROOM, SIGNS, officePlan, officeWalls, officeShell, officeFar, officeSigns, officeHits, officeEndless, officeShift, officeWalkStep, officePlace, officeWorld, officeLamps, spotOf, wayTo, whereIs, shaper, inBox, cuts, MOTTOES, officeMottoes })"), V = 12;
-const plan = (n, repos = 3, desks = 2) => g.officePlan(Array.from({ length: n }, (_, i) => ({ id: "s" + i, repo: "r" + i % repos, k: Math.floor(i / repos), n: i, desks: i ? i % 5 : desks, more: i % 2 ? { library: 1.6, breakroom: 1.6, archive: 1.6 } : {} })));
+const plan = (n, repos = 3, desks = 2) => g.officePlan(Array.from({ length: n }, (_, i) => ({ id: "s" + i, repo: "r" + i % repos, k: Math.floor(i / repos), n: i, desks: i ? i % 5 : desks, more: i % 2 ? { library: 1.6, breakroom: 7.8, archive: 1.6 } : {} })));
 const gap = (a, b) => Math.max(Math.max(a[0], b[0]) - Math.min(a[2], b[2]), Math.max(a[1], b[1]) - Math.min(a[3], b[3]));
 const corners = (m) => Array.from({ length: m.n }, (_, i) => [...m.d.slice(i * V, i * V + V)]);
 

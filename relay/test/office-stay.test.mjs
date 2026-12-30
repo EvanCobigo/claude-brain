@@ -18,7 +18,7 @@ function apart(W) { const l = [...W.men.values()]; for (const [j, p] of l.entrie
 for (const many of [5, 30, 120]) test(`stay: ${many} finished subagents are all still there when the page is opened, in places of their own`, () => {
   const evs = [...start]; for (let i = 0; i < many; i++) evs.push(sub("g" + i, T0 + 3 + i * 3), done("g" + i, T0 + 5 + i * 3));
   const { W, P } = play(evs, 3 * many + 20, 1), l = roles(W, "sub"); assert.equal(l.length, many, "none has left"); assert.ok(l.every((p) => p.there && !p.ride && !p.leaving), "simply in place"); apart(W);
-  const idle = l.filter((p) => room(p) === "breakroom"), desk = l.filter((p) => room(p) === "desk"); assert.equal(idle.length, Math.min(many, 9), "the break room fills first"); assert.equal(desk.length, many - idle.length, "the others sit in their own offices"); assert.ok(idle.every((p) => p.at.i > 0 && p.at.i < g.OROOM.breakroom.spots.length)); assert.ok(desk.every((p) => p.at.i === 0 && p.sit && p.act === "rest"));
+  const idle = l.filter((p) => room(p) === "breakroom"), desk = l.filter((p) => room(p) === "desk"); assert.equal(idle.length, many < 9 ? many : 27, "the break room fills first"); assert.equal(desk.length, many - idle.length, "the others sit in their own offices"); assert.ok(idle.every((p) => p.at.i > 0 && p.at.i < P.hubs[0].rooms[1].more / 2.6 * 6 + 10)); assert.ok(desk.every((p) => p.at.i === 0 && p.sit && p.act === "rest"));
   assert.equal(new Set(desk.map((p) => p.at.r.key)).size, desk.length, "one to an office"); assert.equal(P.suites[0].rooms.filter((r) => r.id === "desk").length >= many, true, "everybody keeps a room");
 });
 test("stay: who is sent something new walks back to work, without a second ride, and brings the answer up again", () => {
