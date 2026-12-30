@@ -23,7 +23,7 @@ test("corners: where one piece of a wall goes on into the next there is no mark"
 });
 
 test("corners: furniture darkens its own room, never through a wall, and what is gone leaves nothing", () => {
-  const P = plan(4), G = g.officeGlow(P), r = P.suites[0].rooms.find((q) => q.left != null && q.id === "library"), [x0, z0, x1, z1] = r.box, was = Buffer.from(G.d), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+  const P = plan(4), G = g.officeGlow(P), r = P.suites[0].common.rooms.find((q) => q.left != null && q.id === "library"), [x0, z0, x1, z1] = r.box, was = Buffer.from(G.d), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
   assert.equal(G.fresh, null); assert.equal(g.officeThings(G, r.key, r.box, [[mx - .4, mz - .4, mx + .4, mz + .4], [x0, z0, x0 + .5, z1]], 0), true); assert.ok(cell(G, mx, mz, 0, 2) > .4); assert.ok(cell(G, mx, mz, 0, 3) < .02, "the ceiling knows nothing of it");
   const [a, b, c, e] = G.fresh; for (let j = 0; j < G.h; j++) for (let i = 0; i < G.w; i++) { const k = (j * G.w + i) * 4, x = G.x0 + (i + .5) * G.S, z = G.z0 + (j + .5) * G.S; if (G.d[k + 2] !== was[k + 2]) { assert.ok(g.inBox(r.box, x, z), `changed outside the room at ${x}, ${z}`); assert.ok(i >= a && i <= c && j >= b && j <= e, "told to the graphics card"); } assert.ok(G.d[k] === was[k] && G.d[k + 1] === was[k + 1], "the light stays"); }
   G.fresh = null; assert.equal(g.officeThings(G, r.key, r.box, [[mx - .4, mz - .4, mx + .4, mz + .4], [x0, z0, x0 + .5, z1]], 0), false, "nothing new, nothing to send"); assert.equal(G.fresh, null); g.officeThings(G, r.key, r.box, [], 0); assert.equal(Buffer.compare(Buffer.from(G.d), was), 0);

@@ -21,7 +21,7 @@ test("seat: where one stands before the chair is where the way ends, clear of ch
 });
 for (const who of ["main", "g1"]) test(`seat: ${who === "main" ? "the boss" : "a subagent"} gets up and sits down with the chair, round the desk, and nothing jumps`, () => {
   let was = null, up = null, down = null, trips = 0, sat = 0, acts = new Set(), turned = 0, far = 0; const took = { up: [], down: [] };
-  play(errand[who], 96, who, (p, r, W, P, q, t) => {
+  play(errand[who], 130, who, (p, r, W, P, q, t) => {
     const D = g.OROOM[r.id].desk, [a, b] = r.f.back(q.hip[0], q.hip[2]), [pa, pb] = r.f.back(p.x, p.z), inn = (x, y, k) => x > D.a0 - k && x < D.a1 + k && y > D.b0 - k && y < D.b1 + k, say = `${t.toFixed(2)} s, ${p.act}, at ${a.toFixed(2)}, ${b.toFixed(2)}`; acts.add(p.act);
     assert.ok(!inn(a, b, 0), "hips in the desk: " + say); if (!p.sit && p.room === r) assert.ok(!inn(pa, pb, .15), "a way through the desk: " + say);
     if (was) { const v = Math.hypot(q.hip[0] - was.hip[0], q.hip[1] - was.hip[1], q.hip[2] - was.hip[2]) * 60; far = Math.max(far, v); assert.ok(v < g.OFFICE.fast + 1.3, `hips at ${v.toFixed(1)} m/s: ${say}`); assert.ok(Math.abs(wrap(q.yaw - was.yaw)) * 60 < 7.5, `turns at ${(wrap(q.yaw - was.yaw) * 60).toFixed(1)}: ${say}`); }

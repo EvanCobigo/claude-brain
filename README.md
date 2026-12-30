@@ -18,6 +18,8 @@
 
 ![The same on an iPhone-size screen](screenshots/office-iphone-vs-pr9.png)
 
+![Offices per repository from above, a context tank with its session and branch, the door of a wing and a wing from above; right the same on an iPhone-size screen](docs/office-repo.png)
+
 ### New in 2.0
 
 - **Several Claudes in one picture.** **Fleet** in the web now puts every running session into one web ([below](#several-claudes-at-once-fleet)).
@@ -54,11 +56,12 @@
 
 Press **office** (link: `/#v=office`). It is a low-poly office with grey partitions and green carpet, inspired by the series Severance. All running sessions share one building. In its middle stands a tower: the lobby runs round it, and on top of it, a floor above everything else, is **YOU**, your own room. A large hallway leads out of the lobby to both sides, and the sessions' offices open off it.
 
-- **Who has an office:** every session that is running or waits for you. One that has ended is gone, and so is one that fell silent. The plate beside each way in says the repository, when the session started and what it is for. An office keeps its place while its session is there.
-- **Repositories have a stretch of the hallway each**, in turn to the right and to the left of the lobby, with doorways, a sign with its name over them, its name on the floor behind them, and its name on the ground outside for who looks from above. Between two of them lies an empty piece of hallway.
-- **One session's offices** lie side by side behind one way in: a main room, the rooms for each kind of work off its two sides, **Claude's own office** at the far end, and a closed office with a door for every subagent beside and behind it. Beside Claude's office lies the **context room**. Claude's terminal shows the tokens of the latest steps, the wall behind its desk the goal, what is done now and the todo list as boxes. A sign over each door says whose office it is, or that it is free.
+- **One office for each repository, and it stays.** All sessions in a repository share it, one after the other and at the same time. A repository is known by itself (its remote address without any user name or password, else its first commit), not by its folder, so copies and worktrees share an office; a folder without a repository has one of its own. Its books, folders and place are kept by the relay for good, also from sessions recorded before. When its last session ends it stands empty for an hour.
+- **A wing for each running session**, with the branch on its door: a main room, the rooms for searches, tests and calls, **Claude's own office** at the far end with its cash register, and a closed office with a door for every subagent. Two sessions on one branch have a wing each. When a session ends, its people leave by lift and the wing closes (never while you stand in it); the next session can have it.
+- **What all wings share** lies between them on the hallway: the library, the archive, the break room and the **context room**.
+- **Nothing ever moves.** Every office has its place on the hallway, in turn to the right and to the left of the lobby, with land kept free for a very large library, a security room and more wings (four at once, further ones in a further stretch). A reload shows the same building.
 - **The main room** is for the assistants: the accountant and those who do one task each have their desks there, between low partitions.
-- **Size.** There are always a few offices for subagents, and four more whenever they are needed, further back. The rooms at the sides get deeper with what was done there, in steps of 40 cm, at most 1.6 m: the library with files (from 16 on), the print room with searches (8), the test lab with test runs (8), the archive with commits (4), the phones with calls (4), the break room with subagents (3). The same session always gives the same office, and when it grows, everything in it stays where it is.
+- **Size.** There are always a few offices for subagents, and four more whenever they are needed, further back. The rooms at the sides get deeper with what was done there, in steps of 40 cm, at most 1.6 m: the library with files (from 16 on), the print room with searches (8), the test lab with test runs (8), the archive with commits (4), the phones with calls (4), the break room with subagents (3). The library and the archive grow with the whole office. The same session always gives the same wing, and when it grows, everything in it stays where it is.
 - **A room for each kind of work.** Library, print room and test lab are on the left as you come in, archive, phones and break room on the right, each with a wide doorway and a window onto the main room. Whoever makes a call walks to its room:
 
 | Room | What brings somebody there | What you can count |
@@ -72,7 +75,7 @@ Press **office** (link: `/#v=office`). It is a low-poly office with grey partiti
 | Break room | whoever has nothing to do and may be called again; never before the work is finished | |
 | Context room | nobody: the tank in it is a gauge | the tokens the session's context holds now |
 
-- **The context room** has a glass tank that holds up to 1 million tokens. Its level is what the session's context really holds now, the same number as in the top bar. When the session compacts, a press squeezes the substance together, and it settles at the new, lower level as soon as Claude's next answer gives the number. Until then, and before the first answer, the glass is clouded and the tank says *not known*. Click or tap it for the exact number, its share of the model's window, and every compaction with before and after.
+- **The context room** has a glass tank for each running session of the repository, each with the session and its branch on a label, holding up to 1 million tokens. When another session starts the pipe splits and its tank unfolds and fills; when one ends its tank runs dry and folds away. A tank's level is what its session's context really holds now, the same number as in the top bar. When the session compacts, a press squeezes the substance together, and it settles at the new, lower level as soon as Claude's next answer gives the number. Until then, and before the first answer, the glass is clouded and the tank says *not known*. Click or tap it for the exact number, its share of the model's window, and every compaction with before and after.
 - **Errands.** Claude hands most of its calls on. For every one, also a background command, somebody comes in, goes to the room for it, stays until it is over and lays a sheet on Claude's desk. There are at most five of them in an office; further calls wait for one who is free. Subagents, the accountant and messengers don't count.
 - **The accountant** fetches the files Claude reads: the very book from its place in the library, a look into it, then on to Claude's desk. What Claude is done with is carried back to its place.
 - **Claude's desk.** Papers and books lie in one stack each, always on the same spot, at Claude's own right hand. The uppermost sheet says what it was asked for, the ones below show it on a tab, and every book has its file's name and *to read*, *read* or *edited* on its back. A tap on a stack lists all of it. Papers still end in the bin once Claude has read them.
@@ -518,6 +521,7 @@ relay/
   src/worker.js    Cloudflare Worker + Durable Object
   src/store.mjs    storage, paging and retention (tested with node:sqlite)
   src/memory.mjs   the short note of each session: what the pages open with and what the memory shows
+  src/offices.mjs  one office for each repository: its number, place, wings, books and commits, for good
   src/page.mjs     page headers, ETag and 304; src/csp.mjs the content security policy
   src/alerts.mjs   when to send a push, and to whom; src/webpush.mjs encryption and sending; src/sw.mjs manifest and service worker
   src/viewer.html  web, prism, brain, office, fleet, diff and memory

@@ -19,6 +19,7 @@ import { answer, pageOf } from "./page.mjs";
 import * as db from "./store.mjs";
 import { ACTIONS, Alerts, MAX_BODY } from "./alerts.mjs";
 import { Memory, sqlNotes } from "./memory.mjs";
+import { Offices, openArgs, sqlOffices, sqlPast } from "./offices.mjs";
 import { appFile } from "./sw.mjs";
 
 const MAX_BODY_BYTES = 1_000_000;
@@ -28,16 +29,19 @@ export class Store extends DurableObject {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     db.init(this.sql);
-    this.memory = new Memory({ store: sqlNotes(this.sql), days: env.MEMORY_DAYS === undefined || env.MEMORY_DAYS === "" ? undefined : env.MEMORY_DAYS, events: db.RETENTION_SECONDS });
+    const days = env.MEMORY_DAYS === undefined || env.MEMORY_DAYS === "" ? undefined : env.MEMORY_DAYS, notes = sqlNotes(this.sql);
+    this.memory = new Memory({ store: notes, days, events: db.RETENTION_SECONDS });
+    this.offices = new Offices({ store: sqlOffices(this.sql), events: notes.after, notes: sqlPast(this.sql, notes.at), days, keep: db.RETENTION_SECONDS });
     this.alerts = new Alerts({ kv: db.sqlKv(this.sql), subject: env.PUSH_SUBJECT, setAlarm: (ms) => { Promise.resolve(ctx.storage.setAlarm(ms)).catch(() => {}); } });
   }
 
-  append(rows) { const n = db.append(this.sql, rows); this.memory.append(n); this.alerts.append(rows); return n; }   // alerts never throw, and only the alarm sends
+  append(rows) { const n = db.append(this.sql, rows); this.memory.append(n); this.offices.append(n); this.alerts.append(rows); return n; }   // alerts never throw, and only the alarm sends
   async alarm() { try { await this.alerts.run(); } catch (err) { console.error("alarm:", err?.name); } }
   push(action, text) { return this.alerts.request(action, text); }
   read(since, limit, session) { return db.read(this.sql, since, limit, session); }   // the answer's JSON text
   sessions() { return this.memory.sessions(); }
   notes() { return this.memory.notes(); }
+  building(since, open) { return this.offices.view(since, open); }
 }
 
 function bearer(request) {
@@ -102,10 +106,11 @@ export default {
       return json({ stored: n });
     }
 
-    if (request.method === "GET" && ["/events", "/sessions", "/memory"].includes(url.pathname)) {
+    if (request.method === "GET" && ["/events", "/sessions", "/memory", "/offices"].includes(url.pathname)) {
       if (!env.READ_KEY || !same(bearer(request), env.READ_KEY)) return json({ error: "unauthorized" }, 401);
       if (url.pathname === "/sessions") return jsonText(await store.sessions());
       if (url.pathname === "/memory") return jsonText(await store.notes());
+      if (url.pathname === "/offices") return jsonText(await store.building(...openArgs(url.searchParams)));
       const { since, limit } = db.pageArgs(url.searchParams);
       return jsonText(await store.read(since, limit, url.searchParams.get("session") || ""));
     }

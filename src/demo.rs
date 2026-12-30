@@ -119,7 +119,7 @@ impl Sim {
 
     /// The git panel: a branch, a few uncommitted files, and (session 1 only) an open PR.
     fn git(&mut self, dirty: usize) {
-        let mut e = json!({"branch": "claude/oauth-refresh", "dirty": dirty});
+        let mut e = json!({"branch": "claude/oauth-refresh", "dirty": dirty, "repo": "github.com/acme/shop"});
         if self.many {
             e["pr"] = json!(12);
         }

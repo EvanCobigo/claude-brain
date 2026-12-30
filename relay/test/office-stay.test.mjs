@@ -27,7 +27,7 @@ test("stay: who is sent something new walks back to work, without a second ride,
   assert.ok(worked, "it went to the copier"); assert.ok(sent, "and carried the second result to the lift"); assert.equal(room(W.men.get("a|g1")), "breakroom");
 });
 test("stay: assistants are used again instead of new ones coming, and what one says stays true", () => {
-  const evs = [...start]; for (const at of [5, 90, 180]) evs.push(...call("Grep", { pattern: "p" }, T0 + at, 2)); const ids = new Set(); const { W, s } = play(evs, 2, 260, (W) => { for (const p of roles(W, "temp")) ids.add(p.key); });
+  const evs = [...start]; for (const at of [5, 90, 180]) evs.push(...call("Grep", { pattern: "p" }, T0 + at, 2)); const ids = new Set(); const { W, s } = play(evs, 2, 300, (W) => { for (const p of roles(W, "temp")) ids.add(p.key); });
   assert.equal(ids.size, 1, "the same one every time"); const p = roles(W, "temp")[0]; assert.equal(room(p), "breakroom"); const q = g.officeTalk(p, g.officeState(s, T0 + 262), T0 + 262); assert.match(q.says[0], /(sitting|waiting) here until I am needed again/); assert.equal(q.kind, "rest");
 });
 test("stay: whoever was stopped goes home", () => {

@@ -72,7 +72,7 @@ test("agents: a session that waits for you keeps its people however long it wait
   assert.equal(g.officeState(g.sessions.get("s"), clock - 4).mode, "wait");
 });
 test("agents: without a room in the plan one is in the break room, never left out", () => {
-  page([...open("s"), ...hire("s", "g1", -90), ...beat("s", "g1", -80, 60)], 0, .2, (W, l, t, offices, P) => { const bare = { ...P, rooms: new Map([...P.rooms].filter(([k]) => !k.includes("|desk"))) }, V = g.officeWorld(); g.officeStep(V, bare, offices, t, 5, .1, false); const p = V.men.get("s|g1"); assert.ok(p); assert.equal(p.home, "s|breakroom"); });
+  page([...open("s"), ...hire("s", "g1", -90), ...beat("s", "g1", -80, 60)], 0, .2, (W, l, t, offices, P) => { const bare = { ...P, rooms: new Map([...P.rooms].filter(([k]) => !k.includes("|desk"))) }, V = g.officeWorld(); g.officeStep(V, bare, offices, t, 5, .1, false); const p = V.men.get("s|g1"); assert.ok(p); assert.equal(p.home, "@s|breakroom"); });
 });
 test("agents: only who has really finished rests in the break room", () => {
   const evs = [...open("s"), ...hire("s", "g1", -90, { bg: true }), ...beat("s", "g1", -80, -20), end("s", "g1", -10), ...hire("s", "g2", -90, { bg: true }), ...beat("s", "g2", -80, 60)], { W } = same(evs, 0, 20, { s: ["g2"] });

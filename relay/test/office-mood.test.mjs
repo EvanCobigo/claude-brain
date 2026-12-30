@@ -33,7 +33,7 @@ test("mood: the lobby's furniture is solid to a visitor and stands in nobody's w
     for (const x of [-3, -1.5, 0, 1.5, 3]) for (const z of [-.6, 0, .6]) assert.ok(!hits(h.x + x, h.z + z), "the middle is free"); } }
 });
 test("mood: a lobby echoes, an open floor less, rooms hardly at all", () => {
-  const P = plan(3), S = P.suites[0], c = (b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], sp = (x, z, y = 1) => g.officeSpace(P, x, y, z), hall = sp(S.house.x, S.house.z), way = sp(...S.F.at(0, 1)), room = sp(...c(S.rooms.find((r) => r.id === "library").box));
+  const P = plan(3), S = P.suites[0], c = (b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], sp = (x, z, y = 1) => g.officeSpace(P, x, y, z), hall = sp(S.house.x, S.house.z), way = sp(...S.F.at(0, 1)), room = sp(...c(S.common.rooms.find((r) => r.id === "library").box));
   assert.ok(hall.hall > .7 && way.hall >= .3 && way.hall < hall.hall && room.hall < .1); assert.equal(new Set([hall.key, way.key, room.key]).size, 3, "three spaces"); assert.ok(hall.hard && !room.hard, "tiles and carpet");
 });
 test("mood: every sound is clean, soft at its end, not sharp, and never the same twice", () => {

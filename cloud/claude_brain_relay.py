@@ -640,8 +640,31 @@ def effort_event(line, session):
     return {"ts": parse_ts(line.get("timestamp", "")), "event": ev}
 
 
+def repo_name(url):
+    """A remote's address as one short name, the same for every way to write it: host/owner/name. Never a user name,
+    a password, a token, a port, or anything after ? or #. None when nothing is left to go by."""
+    url = re.split(r"[?#]", str(url or "").strip().replace("\\", "/"), maxsplit=1)[0]
+    m = re.match(r"([A-Za-z][A-Za-z0-9+.-]+)://(.*)$", url, re.S)
+    if m and m.group(1).lower() != "file":
+        host, _, path = m.group(2).partition("/")
+        while "@" in path.split("/")[0]:  # a password with a slash in it
+            host, _, path = path.partition("/")
+        host = re.sub(r":\d*$", "", host.rsplit("@", 1)[-1])
+    elif not m and re.match(r"[^/]*[^/:]{2,}:(?!/{2})", url):  # user@host:owner/name
+        host, _, path = url.rsplit("@", 1)[-1].partition(":")
+    else:  # a folder on this computer
+        host, path = "file", (m.group(2) if m else url)
+    path = re.sub(r"(\.git)?/*$", "", re.sub(r"/+", "/", path).strip("/"), count=1)
+    m = re.match(r"git/([^/]+/[^/]+)$", path)
+    if m and host in ("127.0.0.1", "localhost"):  # Claude Code on the web reaches GitHub through a door on its own machine
+        host, path = "github.com", m.group(1)
+    if not host or not path or "@" in host or ":" in host:
+        return None
+    return (host.lower() + "/" + path)[:200]
+
+
 def git_event(cwd, session, folder):
-    """Branch, uncommitted files and open PR (if `gh` is installed), at most every 20 s."""
+    """Branch, uncommitted files, which repository and checkout it is, and open PR (if `gh` is installed), at most every 20 s."""
     if not folder or not cwd:
         return None
     state_path = os.path.join(folder, "git.json")
@@ -666,6 +689,23 @@ def git_event(cwd, session, folder):
             last["pr"] = int(num) if num and num.isdigit() else None
         if last.get("pr"):
             ev["pr"] = last["pr"]
+        if last.get("cwd") != cwd:
+            last.update(cwd=cwd, repo_t=0, repo=None, top=None)
+        if time.time() - last.get("repo_t", 0) > 600:  # again after a while: a remote can be added or renamed. Noted before asking: if it hangs, not again soon
+            last["repo_t"] = time.time()
+            try:
+                last["top"] = run("git", "rev-parse", "--show-toplevel") or last.get("top")
+                urls = dict(x.split(None, 1) for x in (run("git", "config", "--get-regexp", r"^remote\..*\.url$") or "").splitlines() if " " in x)
+                name = repo_name(urls.get("remote.origin.url") or next(iter(urls.values()), ""))
+                if not name and not str(last.get("repo")).startswith("root:"):  # no remote: its first commit is the same in every copy
+                    roots = sorted((run("git", "rev-list", "--max-parents=0", "HEAD") or "").split())
+                    name = "root:" + roots[0] if roots else None
+                last["repo"] = name or last.get("repo")
+            except Exception:
+                pass
+        for k in ("repo", "top"):
+            if last.get(k):
+                ev[k] = last[k]
     except Exception:
         return None
     finally:
