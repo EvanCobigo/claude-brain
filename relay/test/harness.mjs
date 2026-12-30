@@ -8,7 +8,7 @@ function fake() {
 }
 
 // byId: elements that have to be more than a fake one: { id: element }
-export function load({ phone = false, file = "../src/viewer.html", byId = {} } = {}) {
+export function load({ phone = false, file = "../src/viewer.html", byId = {}, hash = "", more = {} } = {}) {
   const html = fs.readFileSync(new URL(file, import.meta.url), "utf8");
   const code = html.match(/<script>([\s\S]*)<\/script>/)[1];
   const sandbox = {
@@ -16,9 +16,10 @@ export function load({ phone = false, file = "../src/viewer.html", byId = {} } =
     document: { getElementById: (id) => byId[id] || fake(), createElement: () => fake(), body: fake(), addEventListener() {} },
     window: { matchMedia: () => ({ matches: false }), devicePixelRatio: 1 },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    location: { hash: "", pathname: "/", reload() {} }, history: { replaceState() {} },
+    location: { hash, pathname: "/", reload() {} }, history: { replaceState() {} },
     navigator: { userAgent: phone ? "iPhone" : "Desktop" },
     performance: { now: () => 0 }, requestAnimationFrame() {}, setTimeout() {}, setInterval() {}, fetch: async () => ({ ok: false }),
+    ...more,
   };
   sandbox.window.window = sandbox.window;
   const ctx = vm.createContext(sandbox);
