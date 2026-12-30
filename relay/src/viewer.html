@@ -64,7 +64,7 @@
   @media (pointer:coarse), (max-width:700px) { #nodecard > button[data-away] { width:44px; height:44px; } #nodecard :is(.cnt, .flt) button, #offbody .flt button, #offpop .it > .ir, #nodecard .it > .ir, #offbody .dt button, #nodecard .dt button { min-height:40px; } .it { contain-intrinsic-size:auto 40px; } :is(.it > .ir) { align-items:center !important; } #nodecard.open .cnt, .flt { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; overscroll-behavior-x:contain; } #nodecard.open .cnt { padding-right:56px; } }
   #offpop.in { animation:offin .3s cubic-bezier(.2,.75,.2,1); } #offpop.out { animation:offin .17s ease-in reverse forwards; pointer-events:none; } @keyframes offin { from { opacity:.15; transform:translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(var(--s, .1)); } } @media (prefers-reduced-motion:reduce) { #offpop.in, #offpop.out { animation:none; } }
   #fullx { display:none; position:absolute; z-index:5; right:max(10px, var(--sr)); top:max(10px, env(safe-area-inset-top)); width:40px; height:40px; padding:0; font-size:18px; background:var(--panel); } #v2.full.full { position:fixed; inset:0; z-index:40; width:100%; height:100%; height:100dvh; grid-template:minmax(0,1fr) / minmax(0,1fr); grid-template-areas:"left"; background:var(--bg); } #v2.full :is(#v2top, #v2foot, #v2side, #v2lead) { display:none !important; } #v2.full #fullx { display:block; } #v2.full.held :is(#fullx, #cam) { display:none; } #v2.full.held #net { cursor:none; } #v2.full #footpad { bottom:calc(16px + env(safe-area-inset-bottom)); } #v2.full #cam { bottom:calc(8px + env(safe-area-inset-bottom)); } #v2.office.usable #net { cursor:pointer; }
-  #v2:not(.office) :is(#walk, #sound, #full), #v2.office #bloom, #v2.office.onfoot #webkey, #v2.office.onfoot :is(#zin, #zout, #spin, #keybtn) { display:none; }
+  #v2:not(.office) :is(#walk, #sound, #pbr, #full), #v2.office #bloom, #v2.office.onfoot #webkey, #v2.office.onfoot :is(#zin, #zout, #spin, #keybtn) { display:none; }
   /* foot bar: what to look at, and the last hour */
   #v2foot { grid-area:foot; height:46px; display:flex; align-items:center; gap:6px; padding:0 max(12px, var(--sr)) 0 max(12px, var(--sl)); background:var(--panel); border-top:1px solid var(--line); } #v2foot > button { flex:none; }
   #rp { flex:1; min-width:0; display:flex; align-items:center; gap:10px; margin-left:12px; color:var(--dim); } #rpr { flex:1; min-width:0; min-height:30px; padding:0; border:0; background:none; -webkit-appearance:none; appearance:none; cursor:ew-resize; }
@@ -245,6 +245,8 @@
   }
   @media (max-width:700px) { #v2.office #views { right:64px; } #v2.office #panels { width:64px; } #v2.office #views > * { min-width:min(40px, calc((100vw - 70px) / 8)); } #v2.office #views > .on { background:var(--hot); color:#10241a; box-shadow:none; } #v2.office #v2side { box-shadow:none; border-left:0; } #offpop[data-form="term"] { width:calc(100% - 10px); height:calc(100% - 10px); padding:0 5px 5px; } #offpop[data-form="term"] #offline { padding:6px 9px 0; } #offpop[data-form="term"] #offbody { padding:4px 9px 12px; } #offpop[data-form="fanfold"] #offbody { padding-left:29px; padding-right:29px; } #offpop[data-form="roll"] #offclose { background:none; } }
   /* ==== END OFFICE UI ==== */
+  #v2.office #v2foot {overflow-x:auto;scrollbar-width:none}
+  #v2.office #v2foot::-webkit-scrollbar {display:none}
   /* A fixed pitch display. Only the legend accepts input. */
   #offpop[data-form=term] { width:min(850px,96%); height:min(86%,720px); background:#061b16; color:#b2efc5; border:0; border-radius:0; padding:12px; box-shadow:none; font:14px/20px ui-monospace,Menlo,Consolas,monospace; }
   #offpop[data-form=term] #offclose { display:none }
@@ -316,7 +318,7 @@
       <div class="me-sum" id="mesum"></div><div class="me-days" id="medays"></div><div class="me-say" id="mesay" aria-live="polite"></div>
       <div class="me-body"><div class="me-list" id="melist"></div><div class="me-files" id="mefiles"></div></div>
     </section>
-    <footer id="v2foot"><button id="fleet" type="button" aria-pressed="false" title="every running session in one picture, or the one you picked">fleet</button><button id="diff" type="button" aria-pressed="false" title="only what changed">diff</button><button id="memory" type="button" aria-pressed="false" title="every session the relay remembers, day by day">memory</button><button id="bloom" type="button" title="a faint glow, stronger the harder the task (estimate)">bloom</button><button id="walk" type="button" aria-pressed="false" title="walk through the offices yourself: W A S D or arrows, drag to look round">walk</button><button id="full" type="button" aria-pressed="false" title="walk on the whole screen: the mouse looks round, Esc frees it">full screen</button><button id="sound" type="button" aria-pressed="false" title="the sounds of the office: keyboards, the copier, the lift">sound</button><button id="speed" type="button" aria-pressed="false" title="how fast this page draws, and what the last hold-up was">speed</button><div id="rp"><input id="rpr" type="range" min="0" max="1000" value="1000" aria-label="replay the last hour"><span id="rpt">live</span><button id="rpl" type="button">live</button></div></footer>
+    <footer id="v2foot"><button id="fleet" type="button" aria-pressed="false" title="every running session in one picture, or the one you picked">fleet</button><button id="diff" type="button" aria-pressed="false" title="only what changed">diff</button><button id="memory" type="button" aria-pressed="false" title="every session the relay remembers, day by day">memory</button><button id="bloom" type="button" title="a faint glow, stronger the harder the task (estimate)">bloom</button><button id="walk" type="button" aria-pressed="false" title="walk through the offices yourself: W A S D or arrows, drag to look round">walk</button><button id="full" type="button" aria-pressed="false" title="walk on the whole screen: the mouse looks round, Esc frees it">full screen</button><button id="pbr" type="button" title="Soft reflections on floors and context tanks" aria-pressed="false">PBR</button><button id="sound" type="button" aria-pressed="false" title="the sounds of the office: keyboards, the copier, the lift">sound</button><button id="speed" type="button" aria-pressed="false" title="how fast this page draws, and what the last hold-up was">speed</button><div id="rp"><input id="rpr" type="range" min="0" max="1000" value="1000" aria-label="replay the last hour"><span id="rpt">live</span><button id="rpl" type="button">live</button></div></footer>
     <aside id="v2side">
       <nav id="v2tabs" aria-label="panels"><button type="button" data-go="work">work<b id="workn" hidden></b></button><button type="button" data-go="cost">cost</button><button type="button" data-go="talk">talk</button><button type="button" data-go="report">report</button></nav>
       <div id="v2rail">
@@ -5890,6 +5892,10 @@ function officeSigns(m, P, o, groups = null) {
 }
 // ---- on the page ---- the graphics card paints the triangles on the canvas #room under the page's own; words, and without WebGL 2 the whole building, stand on the 2D canvas
 const byHand = (card) => /swiftshader|llvmpipe|softpipe|lavapipe|swrast|microsoft basic render driver|software/i.exec(card || "");   // a "graphics card" that is only a program: the browser draws without the real one
+function pbrDefault(value,ua) {
+  return value==null?!/iPhone|iPod/i.test(ua):value==="1";
+}
+let officePBR=pbrDefault(localStorage.getItem("cbOfficePBR"),window.navigator?.userAgent||"");
 const ROOM = (() => {
   const E = $("room"); let gl = null, G = null, off = false, shown = false, lostAt = 0, gen = 0; E.hidden = true; const PV = 28;
   const VS = `#version 300 es
@@ -5900,6 +5906,22 @@ precision highp float; in vec3 P, N, C; in vec2 K; in float Y; flat in int kind;
 const float FARK[4]=float[4](${FAR.lamps.map((v) => v.toFixed(2)).join()});
 float grid(vec2 p,float w){ vec2 f=abs(fract(p)-.5), d=fwidth(p)+.0001; vec2 g=smoothstep(.5-w-d,vec2(.5-w),f); return max(g.x,g.y)*clamp(1.-max(d.x,d.y)*3.,0.,1.); }
 float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+#ifdef MATERIALS
+// Project the reflection onto the actual ceiling light field. Its low resolution
+// filters the fixtures into soft pools. Dielectrics use Schlick and GGX.
+float polish(float nv,float rough){
+  float a=rough*rough, a2=a*a, h2=.5+.5*nv;
+  float d=1.+h2*(a2-1.), k=.125*(rough+1.)*(rough+1.);
+  float F=.04+.96*pow(1.-nv,5.);
+  return F*a2/(12.56637*d*d*max(.001,nv*(1.-k)+k));
+}
+float panels(vec3 ray,float up){
+  vec2 hit=P.xz+ray.xz*max(.0,${OFFICE.high.toFixed(2)}-Y)/max(.18,ray.y);
+  vec2 uv=(hit-glowAt.xy)*glowAt.zw;
+  vec2 light=texture(glow,uv).rg;
+  return smoothstep(.05,.42,ray.y)*smoothstep(.25,.93,mix(light.r,light.g,up));
+}
+#endif
 // on foot (cut 1) it is dim and uneven, with a little fog down the halls, darker corners and film grain; from above (cut 0) it stays clear. Signs and screens lose almost nothing of their light.
 // glow: the picture of light on the floor plan, taken a little in front of a wall; flick: a lamp that stutters (x, z, how much); screen: size, pixels a point, the grain's seed (0: none); hotAt, hotIs: the box round what you can use
 float fog(float k){ return cut*(1.-exp(-pow(distance(P,eye)*.040,1.35)))*k; }
@@ -5951,12 +5973,37 @@ void main(){
   if(kind==10){ float dk=C.g-max(C.r,C.b), near=clamp(1.4-length(fwidth(P.xz))*60.,0.,1.); float g=grid(P.xz/(dk>.06?.9:.6),.006); c*=1.-.16*g; if(dk>.06) c*=1.+(hash(floor(P.xz*180.))-.5)*.16*near; }
   if(kind==7){ o=vec4(far(c*mix(.40+.60*L,.10+.52*L,cut)*mix(vec3(1.),mix(vec3(.80,1.,.90),vec3(1.),L),cut),1.),1.); return; }
   // the substance in the tank (C.r how dense, C.g how deep below its surface, C.b its surface or its side; K.y where in it): thick bands that a few sines fold into each other, slower than one can watch. No noise and no loop over the depth: it costs as little as a wall
-  if(kind==14){ vec3 e=normalize(eye-P), q=vec3(P.x,K.y*1.25,P.z)*1.5; float t=still>0.?7.:now*.085, dn=C.r; for(int i=0;i<3;i++) q+=.62*sin(q.yzx*1.55+vec3(t,t*.7+1.3,2.6-t*.8)); float w=sin(q.x+q.y*1.4+q.z), v=pow(1.-abs(w),5.), f=max(dot(n,e),0.), dp=C.g*2.5; vec3 deep=vec3(.012,.085,.055), mid=vec3(.06,.31,.215), milk=vec3(.47,.80,.63); c=mix(deep,mid,.42+.30*w+.22*f); c+=milk*v*(.13+.12*dn); if(C.b>.5){ c=c*1.12+mid*.22; vec3 r=reflect(-e,normalize(n+vec3(.10*cos(q.x*2.),0.,.10*sin(q.z*2.)))); c+=milk*(.45*pow(max(r.y,0.),26.)+.35*pow(1.-f,4.)); } else { c+=mid*.8*exp(-dp*7.)+milk*.42*exp(-dp*70.); c*=.72+.28*f; } c*=mix(1.,.40,dn); o=vec4(far(c*(.50+.72*L)*(1.+.3*hot()),1.),1.); return; }
+  if(kind==14){ vec3 e=normalize(eye-P), q=vec3(P.x,K.y*1.25,P.z)*1.5; float t=still>0.?7.:now*.085, dn=C.r; for(int i=0;i<3;i++) q+=.62*sin(q.yzx*1.55+vec3(t,t*.7+1.3,2.6-t*.8)); float w=sin(q.x+q.y*1.4+q.z), v=pow(1.-abs(w),5.), f=max(dot(n,e),0.), dp=C.g*2.5; vec3 deep=vec3(.012,.085,.055), mid=vec3(.06,.31,.215), milk=vec3(.47,.80,.63); c=mix(deep,mid,.42+.30*w+.22*f); c+=milk*v*(.13+.12*dn); if(C.b>.5){ c=c*1.12+mid*.22; vec3 r=reflect(-e,normalize(n+vec3(.10*cos(q.x*2.),0.,.10*sin(q.z*2.)))); c+=milk*(.45*pow(max(r.y,0.),26.)+.35*pow(1.-f,4.)); } else { c+=mid*.8*exp(-dp*7.)+milk*.42*exp(-dp*70.); c*=.72+.28*f; } c*=mix(1.,.40,dn);
+#ifdef MATERIALS
+    vec3 fluid=normalize(n+.065*sin(q.zxy));
+    float spec=polish(clamp(dot(fluid,e),0.,1.),.36);
+    c+=milk*min(.15,spec*(.14+panels(reflect(-e,fluid),floorUp)))*(1.-dn);
+#endif
+    o=vec4(far(c*(.50+.72*L)*(1.+.3*hot()),1.),1.); return; }
   // its glass: clear, brighter toward its edges, with two long reflections; clouded (C.r) when nobody knows what is in it
-  if(kind==15){ vec3 e=normalize(eye-P); float f=1.-abs(dot(n,e)), g=C.b>.5?0.:.05+.38*f*f*f+.16*smoothstep(.965,.995,abs(dot(n.xz,vec2(.8,.6)))); float w=.5+.25*sin(P.x*3.1+P.y*2.3)+.25*sin(P.z*2.7-P.y*3.7+1.); o=vec4(far(mix(vec3(.80,.95,.87),vec3(.50,.60,.545)*(.86+.16*w),C.r)*(.40+.62*L),1.),mix(g,.97,C.r)); return; }
+  if(kind==15){ vec3 e=normalize(eye-P); float f=1.-abs(dot(n,e)), g=C.b>.5?0.:.05+.38*f*f*f+.16*smoothstep(.965,.995,abs(dot(n.xz,vec2(.8,.6))));
+#ifdef MATERIALS
+    float nv=clamp(abs(dot(e,n)),0.,1.);
+    if(C.b<.5) g=clamp(.04+.8*pow(1.-nv,5.)+.34*panels(reflect(-e,n),floorUp)+min(.14,polish(nv,.28)),.04,.86);
+#endif
+    float w=.5+.25*sin(P.x*3.1+P.y*2.3)+.25*sin(P.z*2.7-P.y*3.7+1.); o=vec4(far(mix(vec3(.80,.95,.87),vec3(.50,.60,.545)*(.86+.16*w),C.r)*(.40+.62*L),1.),mix(g,.97,C.r)); return; }
   float sky=.5+.5*n.y, d=max(dot(n,normalize(vec3(.35,.8,.48))),0.), low=mix(.76,1.,smoothstep(0.,1.1,y));   // the lamps are the whole ceiling: light from above, a little from one side so that every facet reads
   float a=(.23+.57*L)*mix(.72,1.,sky)*low+(.05+.25*L)*d; if(kind==10) a=.32+.66*L;
-  float b=(.15+.72*L)*mix(.72,1.,sky)*low+(.03+.30*L)*d; if(kind==10) b=.15+.82*L; c*=mix(a,b,cut)*mix(vec3(.985,1.,.985),mix(vec3(.80,1.,.90),vec3(1.,1.,.985),min(1.,L*1.2)),cut); float h=hot(); c+=h*max(vec3(0.),vec3(.88,1.12,.94)*(.06+.22*c)*(1.3-c)); o=vec4(far(c,1.),1.); }`;
+  float b=(.15+.72*L)*mix(.72,1.,sky)*low+(.03+.30*L)*d; if(kind==10) b=.15+.82*L; c*=mix(a,b,cut)*mix(vec3(.985,1.,.985),mix(vec3(.80,1.,.90),vec3(1.,1.,.985),min(1.,L*1.2)),cut);
+#ifdef MATERIALS
+  if(kind==10 && n.y>.9){
+    vec3 V=normalize(eye-P);
+    vec2 tile=P.xz*vec2(2.,5.);
+    vec2 cell=floor(tile), f=fract(tile); f=f*f*(3.-2.*f);
+    float wear=mix(mix(hash(cell),hash(cell+vec2(1.,0.)),f.x),
+                   mix(hash(cell+vec2(0.,1.)),hash(cell+vec2(1.)),f.x),f.y)-.5;
+    float carpet=step(.06,C.g-max(C.r,C.b));
+    float rough=.48+.21*carpet+.06*wear;
+    float sheen=panels(reflect(-V,n),floorUp)*min(.095,polish(clamp(V.y,0.,1.),rough)*1.7);
+    c=c*(1.+.032*wear)+vec3(.87,1.,.90)*sheen*L*(1.-.65*carpet);
+  }
+#endif
+  float h=hot(); c+=h*max(vec3(0.),vec3(.88,1.12,.94)*(.06+.22*c)*(1.3-c)); o=vec4(far(c,1.),1.); }`;
   // the halos: one triangle over the whole picture; made soft along one way (each step with the picture before it, at half its size), and laid over the building, never over a sign or a screen, with a grain of less than one shade so that no rings show
   const FULL = `#version 300 es
 out vec2 q; void main(){ q=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(q*2.-1.,0.,1.); }`, SOFT = `#version 300 es
@@ -5972,9 +6019,9 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
     if (G || off || lostAt) return !!G; try { gl = E.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: "high-performance" }); } catch (e) { gl = null; } if (!gl || gl.isContextLost() !== false) { off = true; gl = null; return false; }
     // all shaders are asked for at once and looked at only when they are needed: the card's driver gets them ready beside the page, also those for a wall that opens, so that none is made in the middle of a walk
     try { const begin = (vs, fs) => { const p = gl.createProgram(), l = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([t, s]) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); return x; }); gl.linkProgram(p); return { p, l }; }, done = ({ p, l }) => { if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(l.map((x) => gl.getShaderInfoLog(x)).join("") || gl.getProgramInfoLog(p)); return p; }, make = (vs, fs) => done(begin(vs, fs));
-      const asked = new Map(), ask = (just, gap) => begin(...[VS, FS].map((t) => t.replace(/precision highp float;|(?=layout)/, (q) => `${q}\n${gap ? "#define GAP\n" : ""}const float just=${just ? "1." : "0."};\n`))); for (const k of [[false, false], [true, false], [false, true], [true, true]]) asked.set(k.join(), ask(...k));
-      const own = (just, gap = false) => { const p = done(asked.get([just, gap].join())); return { p, ...Object.fromEntries(["still", "VP", "eye", "cut", "now", "lamps", "tubes", "signs", "glow", "glowAt", "upAt", "nookUp", "follow", "followAt", "flick", "screen", "hotAt", "hotIs", "redN", "redBox", "redAt", "redShake", "gapAt", "gapIs"].map((k) => [k, gl.getUniformLocation(p, k)])) }; }, main = own(false), light = own(true), tex = (min, mag = gl.LINEAR) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, mag], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
-      who(); gen++; G = { main, light, own, lamps: tex(gl.NEAREST, gl.NEAREST), tubes: tex(gl.LINEAR), signs: tex(gl.LINEAR_MIPMAP_LINEAR), glow: tex(gl.LINEAR), glowIs: null, follow: tex(gl.LINEAR), followIs: -1, tw: 0, th: 0, sver: -1, parts: new Map(), split: new Map(), many: gl.getExtension("WEBGL_multi_draw"), make, tex, hz: null }; heap(); const an = gl.getExtension("EXT_texture_filter_anisotropic"); if (an) { gl.bindTexture(gl.TEXTURE_2D, G.signs); gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8); } } catch (e) { console.warn("office: drawn without the graphics card:", e.message); if (!gl.isContextLost()) off = true; G = null; return false; } return true;
+      const asked = new Map(), ask = (just, gap, materials=false) => begin(...[VS, FS].map((t) => t.replace(/precision highp float;|(?=layout)/, (q) => `${q}\n${gap ? "#define GAP\n" : ""}${materials ? "#define MATERIALS\n" : ""}const float just=${just ? "1." : "0."};\n`))); for (const k of [[false, false], [true, false], [false, true], [true, true]]) asked.set(k.join(), ask(...k));
+      const own = (just, gap = false, materials=false) => { const p = done(materials ? ask(false,false,true) : asked.get([just, gap].join())); return { p, ...Object.fromEntries(["still", "VP", "eye", "cut", "now", "lamps", "tubes", "signs", "glow", "glowAt", "upAt", "nookUp", "follow", "followAt", "flick", "screen", "hotAt", "hotIs", "redN", "redBox", "redAt", "redShake", "gapAt", "gapIs"].map((k) => [k, gl.getUniformLocation(p, k)])) }; }, main = own(false), light = own(true), tex = (min, mag = gl.LINEAR) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, mag], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
+      who(); gen++; G = { main, plain:main, light, own, lamps: tex(gl.NEAREST, gl.NEAREST), tubes: tex(gl.LINEAR), signs: tex(gl.LINEAR_MIPMAP_LINEAR), glow: tex(gl.LINEAR), glowIs: null, follow: tex(gl.LINEAR), followIs: -1, tw: 0, th: 0, sver: -1, parts: new Map(), split: new Map(), many: gl.getExtension("WEBGL_multi_draw"), make, tex, hz: null }; heap(); const an = gl.getExtension("EXT_texture_filter_anisotropic"); if (an) { gl.bindTexture(gl.TEXTURE_2D, G.signs); gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8); } } catch (e) { console.warn("office: drawn without the graphics card:", e.message); if (!gl.isContextLost()) off = true; G = null; return false; } return true;
   }
   // Which card draws this, and is it one at all? Without one the browser works out every point by itself: that is slow, and somebody should be told
   let card = null; const who = () => { try { const x = gl.getExtension("WEBGL_debug_renderer_info"); card = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || "").replace(/^ANGLE \((?:[^,]*, )?(.*?)(?: \(0x[0-9A-F]+\))?(?: Direct3D.*| vs_.*|, [^,]*)?\)$/i, "$1"); const soft = byHand(card); if (soft) card = soft[0]; } catch (e) { card = ""; } };
@@ -6069,6 +6116,8 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, G.lamps); { const l = v.lamps, n = l.length >> 2, q = G.lampsAre ||= new Uint8Array(n * 4); let same = !!G.lampsIn; for (let i = 0; same && i < v.lit * 4; i += 4) same = l[i] === q[i]; if (!same) { G.lampsIn = true; q.set(l); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 64, 64, 0, gl.RGBA, gl.UNSIGNED_BYTE, l); } } gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, G.tubes); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, G.signs); if (v.signs.c && G.sver !== v.signs.ver) { G.sver = v.signs.ver; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v.signs.c); gl.generateMipmap(gl.TEXTURE_2D); }
     { const q = v.follow; if (q) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, G.follow); if (G.followIs !== q.ver) { G.followIs = q.ver; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, FOLLOW.N, FOLLOW.N, 0, gl.RGBA, gl.UNSIGNED_BYTE, q.d); } } }
     { const q = v.glow; gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, G.glow); if (G.glowIs !== q) { G.glowIs = q; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, q.w, q.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, q.d); q.fresh = null; } if (q.fresh) { const [a, b, c, e] = q.fresh; q.fresh = null; gl.pixelStorei(gl.UNPACK_ROW_LENGTH, q.w); gl.texSubImage2D(gl.TEXTURE_2D, 0, a, b, c - a + 1, e - b + 1, gl.RGBA, gl.UNSIGNED_BYTE, q.d, (b * q.w + a) * 4); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); } }
+    // Separate program: disabled materials add no sampling, uniforms or branches.
+    G.main=officePBR ? (G.materials ||= G.own(false,false,true)) : G.plain;
     tell(G.main, v); if (v.haze) tell(G.light, v); const soft = haze(v, v.haze); if (L) { gl.bindFramebuffer(gl.FRAMEBUFFER, L.f); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, w, h); } gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST);
     pick(v, 1); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.disable(gl.BLEND); solids(v, false);
     gl.useProgram(G.main.p); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); gl.bindVertexArray(HEAP.v); run(SHADE); own1(1); gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindVertexArray(HEAP.v); run(CLEAR); own1(2); gl.depthMask(true); gl.bindVertexArray(null);
@@ -7824,7 +7873,9 @@ function start() {
   document.addEventListener("pointerdown", (e) => { OFF.shutTap = false; if (OFF.pop && !$("offpop").contains(e.target)) { const keep = OFF.again && e.target === cv; OFF.again = false; officeShut(); OFF.again = keep; OFF.shutTap = e.target === cv || $("nodecard").contains(e.target); } }, true);   // a tap beside it closes it, and does nothing else
   document.addEventListener("pointerlockchange", () => { OFF.locked = document.pointerLockElement === cv; $("v2").classList.toggle("held", OFF.locked); OFF.keys.clear(); drag = null; OFF.stir = true; }); for (const k of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(k, () => { if (OFF.full && !(document.fullscreenElement || document.webkitFullscreenElement)) officeFull(false); });
   cv.addEventListener("pointermove", (e) => { if (e.pointerType !== "mouse") return void (OFF.mouse = null); const r = cv.getBoundingClientRect(); OFF.mouse = [e.clientX - r.left, e.clientY - r.top]; }); cv.addEventListener("pointerleave", () => { OFF.mouse = null; });
-  $("walk").onclick = () => { setDiff(false); setMem(false); officeWalk(!OFF.walk); }; press("sound", SOUND.on); $("sound").onclick = () => { SOUND.on = !SOUND.on; press("sound", SOUND.on); if (SOUND.on) SOUND.wake(); };
+  $("walk").onclick = () => { setDiff(false); setMem(false); officeWalk(!OFF.walk); }; press("pbr",officePBR);
+  $("pbr").onclick=()=>{officePBR=!officePBR;press("pbr",officePBR);OFF.stir=true;try{localStorage.setItem("cbOfficePBR",officePBR?"1":"0");}catch{}};
+  press("sound", SOUND.on); $("sound").onclick = () => { SOUND.on = !SOUND.on; press("sound", SOUND.on); if (SOUND.on) SOUND.wake(); };
   addEventListener("keyup", (e) => { OFF.keys.delete(String(e.key).toLowerCase()); }); addEventListener("blur", () => { OFF.keys.clear(); OFF.stick = null; }); for (const k of ["pointerdown", "keydown"]) addEventListener(k, () => { if (inOffice() && SOUND.on) SOUND.wake(); }, { passive: true }); document.addEventListener("visibilitychange", () => { if (document.hidden) SOUND.rest(); });
   { const pad = $("footpad"), knob = $("footknob"); let held = null; const pull = (e) => { const r = pad.getBoundingClientRect(), R = r.width / 2, x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R, d = Math.max(1, Math.hypot(x, y)); OFF.stick = [x / d, y / d]; knob.style.transform = `translate(${x / d * R * .55}px,${y / d * R * .55}px)`; };
     pad.addEventListener("pointerdown", (e) => { e.preventDefault(); held = e.pointerId; pad.setPointerCapture?.(e.pointerId); pull(e); }); pad.addEventListener("pointermove", (e) => { if (held === e.pointerId) pull(e); }); for (const k of ["pointerup", "pointercancel", "lostpointercapture"]) pad.addEventListener(k, () => { held = OFF.stick = null; knob.style.transform = ""; }); }

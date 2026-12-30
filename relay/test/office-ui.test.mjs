@@ -70,3 +70,10 @@ test("terminal grid keeps the actions and page shortcuts without placing buttons
   }
   g.OFF.pop=null;
 });
+test("PBR follows the saved preference and defaults off on iPhone",()=>{
+  const pref=D.get("pbrDefault");
+  assert.equal(pref(null,"Mozilla iPhone OS"),false);
+  assert.equal(pref(null,"Linux x86_64"),true);
+  assert.equal(pref("0","Linux"),false);
+  assert.equal(pref("1","iPhone"),true);
+});
