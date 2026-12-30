@@ -50,3 +50,23 @@ test("office ui: words are made safe, and no content of a file stands there", ()
 test("office ui: a test's lamp is green only when it passed", () => {
   const h = g.listHtml({ o: g.OFF.offices[0], d, s, S }, "tests", t, g.newLook()), l = g.popParts(h).filter((x) => x.startsWith('<div class="it')); assert.equal(l.length, 2); assert.match(l[0], /^<div class="it bad"/); assert.match(l[1], /^<div class="it ok"/);
 });
+test("terminal grid keeps the actions and page shortcuts without placing buttons above the legend",()=>{
+  const {termRows,gridMove}=D.get("({termRows,gridMove})");
+  for(const first of [boss,sub]) {
+    const p=g.OFF.pop=pop(first);
+    for(const [key,k] of g.termKeys(first===sub? "a1":null)){
+      assert.ok(g.termKey(key)); assert.equal(p.u.k||"",k);
+      const html=g.useHtml(p.u,t,p.G), rows=termRows(html,32);
+      assert.ok(rows.every(r=>r.text.length<=30));
+      for(const [,action] of html.matchAll(/<button[^>]*data-(\w+)=/g))
+        assert.ok(rows.some(r=>r.act?.[action]!=null),action);
+      const grid={rows,i:0,top:0,height:6};
+      while(grid.i<rows.length-1) {
+        const prev=grid.i; gridMove(grid,1);
+        assert.ok(grid.i>prev && grid.i<grid.top+6);
+        assert.ok(rows.slice(prev+1,grid.i).every(r=>!r.act));
+      }
+    }
+  }
+  g.OFF.pop=null;
+});

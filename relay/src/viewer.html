@@ -245,6 +245,30 @@
   }
   @media (max-width:700px) { #v2.office #views { right:64px; } #v2.office #panels { width:64px; } #v2.office #views > * { min-width:min(40px, calc((100vw - 70px) / 8)); } #v2.office #views > .on { background:var(--hot); color:#10241a; box-shadow:none; } #v2.office #v2side { box-shadow:none; border-left:0; } #offpop[data-form="term"] { width:calc(100% - 10px); height:calc(100% - 10px); padding:0 5px 5px; } #offpop[data-form="term"] #offline { padding:6px 9px 0; } #offpop[data-form="term"] #offbody { padding:4px 9px 12px; } #offpop[data-form="fanfold"] #offbody { padding-left:29px; padding-right:29px; } #offpop[data-form="roll"] #offclose { background:none; } }
   /* ==== END OFFICE UI ==== */
+  /* A fixed pitch display. Only the legend accepts input. */
+  #offpop[data-form=term] { width:min(850px,96%); height:min(86%,720px); background:#061b16; color:#b2efc5; border:0; border-radius:0; padding:12px; box-shadow:none; font:14px/20px ui-monospace,Menlo,Consolas,monospace; }
+  #offpop[data-form=term] #offclose { display:none }
+  #offpop[data-form=term] #offbar { display:flex;justify-content:space-between; color:#86bc9e; font:inherit;letter-spacing:.06em;height:22px;padding:0 }
+  #offpop[data-form=term] #offline { font:inherit; background:none;border:0;padding:4px 0; }
+  #offpop[data-form=term] .st { background:#a6deba;color:#07271d }
+  #offpop[data-form=term] #offbody { font:inherit; background:none;border:0; padding:0; white-space:pre; overflow:hidden; outline:none; touch-action:none; user-select:none; }
+  #offpop[data-form=term] #offbody > div { height:20px;line-height:20px;overflow:hidden; }
+  #offpop[data-form=term] .selected { background:#19513e;color:#dafbdf; }
+  @media(prefers-reduced-motion:reduce){ #offpop[data-form=term].in,#offline .ask b {animation:none} }
+  #offpop[data-form=term] .title { color:#87cfaf }
+  #offpop[data-form=term] #offkeys { display:flex; flex-wrap:wrap;align-items:center;gap:0;padding:4px 0 0;border:0;background:none; }
+  #offkeys :is(.nav,.pages) { display:contents }
+  #offpop[data-form=term] #offkeys button { display:flex;justify-content:start;flex-direction:row;align-items:center;gap:4px;padding:0 5px;min-height:32px;border:0;border-radius:0;box-shadow:none;color:#b2efc5;background:none;font:12px/16px ui-monospace,Menlo,monospace; }
+  #offpop[data-form=term] #offkeys button:is(:hover,:focus-visible,.on) { background:#184a39; }
+  #offpop[data-form=term] #offkeys kbd { display:inline; padding:0 3px;min-width:auto; background:#a6deba;color:#07271d;font:inherit }
+  #offkeys #termfind:not([hidden]) { flex:1 0 100%;font:16px/36px monospace;background:#12392d;color:#b2efc5;border:0;border-radius:0 }
+  #offkeys #termfind[hidden]{ display:none }
+  @media(max-width:700px),(pointer:coarse) {
+    #offpop[data-form=term]{width:100%;height:100%;padding:8px;font-size:13px}
+    #offpop[data-form=term] #offkeys button { width:20%; min-height:44px;flex-direction:column;justify-content:center;gap:2px;font-size:11px; padding:0 }
+    #offpop[data-form=term] #offkeys i { display:none }
+  }
+  @media(max-height:480px) { #offpop[data-form=term] #offkeys button { width:12.5%; min-height:40px } }
 </style>
 </head>
 <body>
@@ -6745,7 +6769,7 @@ function bootScreen(closing=false) {
 function officeUse(u,clicked=false) {
   stopBoot(); if (!u || !useSay(u)) return false; if (u.kind === "chair") return officeSit(u); if (OFF.pop) officeShut(true); const E = $("offpop"), B = $("offbody"), c = officeOf(u); if (u.sid && u.sid !== current) pick(u.sid, true); if (c.s) need(c.s); OFF.keys.clear(); OFF.stick = null; OFF.pop = { u, first: u, back: [], G: newLook(), at: performance.now() / 1000 }; OFF.used = { key: u.room, i: u.i, t0: OFF.pop.at, open: true }; OFF.stir = true;
   if (OFF.locked) { OFF.again = true; try { document.exitPointerLock(); } catch (e) { /* it is free */ } } SOUND.open(); if (USE_SOUND[u.kind]) SOUND[USE_SOUND[u.kind]](...u.at);
-  popShow(0); E.hidden = false; B.scrollTop = 0; E.classList.remove("out"); const r = E.getBoundingClientRect?.(), q = OFF.hotAt || [r ? r.left + r.width / 2 : 0, r ? r.top + r.height / 2 : 0, 40], v = cv.getBoundingClientRect?.() || { left: 0, top: 0 };
+  E.hidden = false; popShow(0); B.scrollTop = 0; E.classList.remove("out"); const r = E.getBoundingClientRect?.(), q = OFF.hotAt || [r ? r.left + r.width / 2 : 0, r ? r.top + r.height / 2 : 0, 40], v = cv.getBoundingClientRect?.() || { left: 0, top: 0 };
   if (r && r.width) { E.style.setProperty("--dx", `${v.left + q[0] - r.left - r.width / 2}px`); E.style.setProperty("--dy", `${v.top + q[1] - r.top - r.height / 2}px`); E.style.setProperty("--s", String(LIMIT(q[2] / r.width, .04, .8))); } E.classList.remove("in"); void E.offsetWidth; E.classList.add("in"); B.focus?.({ preventScroll: true });
   if(clicked && u.kind==="screen" && !u.i) bootScreen();
   return true;
@@ -6753,12 +6777,21 @@ function officeUse(u,clicked=false) {
 function officeShut(quick) {   // away with it, and back to walking
   if (!OFF.pop) return; const E = $("offpop"), u = OFF.pop.first, from = OFF.pop.from; stopBoot(); if(!quick && u.kind==="screen" && !u.i) bootScreen(true); OFF.pop = null; if (from && !quick) refocus($("nodecard"), from); if (OFF.used) OFF.used.open = false; OFF.stir = true; if (u.kind === "till") SOUND.shut(...u.at); else if (u.kind === "drawer") SOUND.shut(...u.at, 1); else SOUND.close(); E.classList.remove("in"); if (quick || calmMotion.matches) E.hidden = true; else { E.classList.add("out"); setTimeout(() => { if (!OFF.pop) E.hidden = true; }, 170); } if (!quick && OFF.again) { OFF.again = false; officeLock(); }
 }
-function officePopStep(now) { const p = OFF.pop; if (!p) return; if (p.u.sid && !OFF.offices.some((q) => q.d.id === p.u.sid)) return officeShut(); if (now - (p.told || 0) < .5) return; p.told = now; if (!menuHeld(now)) { popWrite($("offbody"), popHtml(p)); popFrame(p); } }
+function officePopStep(now) { const p = OFF.pop; if (!p) return; if (p.u.sid && !OFF.offices.some((q) => q.d.id === p.u.sid)) return officeShut(); if (now - (p.told || 0) < .5) return; p.told = now; if (!menuHeld(now)) { if(popForm(p)==="term") return termFrame(p); popWrite($("offbody"), popHtml(p)); popFrame(p); } }
 const popParts = (h) => h.split(/(?=<div class="(?:h|muted|s|r[^"]*|btns|it[^"]*|cnt|flt|find)"|<p>|<button type="button" data-(?:web|back|away))/);   // the pieces side by side; no text can hold a "<", and what is inside a row uses none of these names
 const popHtml = (p) => { const h = useHtml(p.u, Date.now() / 1000 - LAG, p.G), b = p.back[p.back.length - 1]; return h && b ? `<button type="button" data-back="1">◂ back to ${esc(useName(b.u))}</button>` + h : h; };
 const useName = (u) => { const c = officeOf(u); return u.kind === "list" ? listName(c.S, u.k, u) : { phone: "the calls out", index: "the catalogue", tests: "the test runs", printer: "the searches", till: "the cost", tank: "the context", drawer: "the archive" }[u.kind] || useSay(u) || "where you were"; };
 // the popup's page: opened, one step further in (popGo), one step back
-function popShow(top, key) { const p = OFF.pop, B = $("offbody"), h = popHtml(p); const l = popParts(h); l.h = h; WRITTEN.set(B, l); B.innerHTML = h; B.scrollTop = top; const f = findSet(B, p.G); if (f) { if (!key && window.matchMedia?.("(pointer:fine)").matches) setTimeout(() => f.focus({ preventScroll: true }), 0); } p.told = performance.now() / 1000; $("offpop").setAttribute?.("aria-label", useName(p.u)); popFrame(p); if (key) refocus(B, key); }
+function popShow(top, key) {
+  const p = OFF.pop;
+  if(popForm(p)==="term"){
+    p.told=performance.now()/1000;
+    $("offpop").setAttribute?.("aria-label",useName(p.u));
+    const input=$("termfind"); if(input) input.hidden=true;
+    termFrame(p);return;
+  }
+  $("offbody").style.fontSize="";
+  const B = $("offbody"), h = popHtml(p); const l = popParts(h); l.h = h; WRITTEN.set(B, l); B.innerHTML = h; B.scrollTop = top; const f = findSet(B, p.G); if (f) { if (!key && window.matchMedia?.("(pointer:fine)").matches) setTimeout(() => f.focus({ preventScroll: true }), 0); } p.told = performance.now() / 1000; $("offpop").setAttribute?.("aria-label", useName(p.u)); popFrame(p); if (key) refocus(B, key); }
 function popGo(u) { const p = OFF.pop, B = $("offbody"); p.back.push({ u: p.u, G: p.G, top: B.scrollTop, key: btnKey(document.activeElement) }); p.u = u; p.G = newLook(); popShow(0); B.focus?.({ preventScroll: true }); }
 function popBack() { const p = OFF.pop, q = p && p.back.pop(); if (!q) return false; p.u = q.u; p.G = q.G; popShow(q.top, q.key || "-"); return true; }
 // ---- its form ---- what opens looks like the thing it belongs to: a computer is a terminal and stays one however far you go in it; a list keeps the form of where it was opened
@@ -6771,16 +6804,128 @@ const termAt = (p, a) => !p.back.length ? "" : p.back.length === 1 && p.u.kind =
 function termHtml(p, t) {   // { bar, line, keys }: the plate on the housing, the two lines at the top, the keys
   const c = officeOf(p.first), { d, S, a } = c; if (!d) return { bar: "", line: "", keys: "" }; const at = termAt(p, a), u = p.u, name = a ? `agent ${a.n}` : `${d.no != null ? d.no + " " : ""}Claude`, key = (k) => k === "cost" ? money(a ? S?.usage.get(a.id)?.cost || 0 : d.usd) : S ? listOf(S, k, t, { ag: a ? a.id : null }).length : "…";
   const asked = at === "" ? "status" : u.kind === "list" ? (at ? LISTS[u.k][0] : listName(S, u.k, u)) : u.kind === "book" ? "show " + base(pathOf(u, officeOf(u)) || "a file") : u.kind === "folder" ? "show commit " + (commitsOf(S)[u.i]?.pattern || "") : u.kind === "index" ? LISTS.books[0] : u.kind;
-  return { bar: `<span>TERMINAL OF ${esc(name.toUpperCase())}</span>`, line: `<div class="st"><span>${esc(a ? `${AG_MARK[a.state] || ""} ${a.state}` : `${OFF_MARK[d.mode]} ${{ work: "working", think: "thinking", wait: "waiting for you", rest: "your turn", load: "loading" }[d.mode] || d.mode}`)}</span><span>${esc(d.project)}</span><span>${esc(hhmmss(t))}</span></div><div class="ask">&gt; ${esc(asked)}<b></b></div>`,
+  return { bar: `<span>TERMINAL OF ${esc(name.toUpperCase())}</span><span id="offpos"></span>`, line: `<div class="st"><span>${esc(a ? `${AG_MARK[a.state] || ""} ${a.state}` : `${OFF_MARK[d.mode]} ${{ work: "working", think: "thinking", wait: "waiting for you", rest: "your turn", load: "loading" }[d.mode] || d.mode}`)}</span><span>${esc(d.project)}</span><span>${esc(hhmmss(t))}</span></div><div class="ask">&gt; ${esc(asked)}<b></b></div>`,
     keys: termKeys(a).map(([n, k, w]) => `<button type="button" data-key="${k}" aria-pressed="${at === k}"${at === k ? ' class="on"' : ""}><kbd>${n}</kbd><span>${esc(w || LISTS[k][0])}</span>${k ? `<i>${esc(String(key(k)))}</i>` : ""}</button>`).join("") + `<button type="button" class="far" data-esc="1"><kbd>Esc</kbd><span>${p.back.length ? "back" : "off"}</span></button>` };
 }
 // written where it stands, so a key keeps the focus while its number counts on
 function popInto(e, h) { if (WRITTEN.get(e) === h) return; WRITTEN.set(e, h); if (!(e.children?.length > 0)) { e.innerHTML = h; return; } const T = e.cloneNode(false); T.innerHTML = h; morph(e, T); }
-function popFrame(p) { const f = popForm(p), E = $("offpop"); if (E.dataset.form !== f) E.dataset.form = f; const h = f === "term" ? termHtml(p, Date.now() / 1000 - LAG) : { bar: "", line: "", keys: "" }; popInto($("offbar"), h.bar); popInto($("offline"), h.line); popInto($("offkeys"), h.keys); }
+function popFrame(p) { const f = popForm(p), E = $("offpop"); if (E.dataset.form !== f) E.dataset.form = f; const h = { bar: "", line: "", keys: "" }; popInto($("offbar"), h.bar); popInto($("offline"), h.line); popInto($("offkeys"), h.keys); }
+// Convert the shared, escaped report stream to records without mounting its GUI.
+// Each selectable line retains exactly the dataset consumed by menuClick.
+const termDecode = s => s.replace(/&(amp|lt|gt|quot);/g,(_,k)=>({amp:"&",lt:"<",gt:">",quot:'"'})[k]);
+function termRows(html,cols) {
+  const rows=[]; let text="",act=null,tone="",prefix="";
+  function emit(){
+    let line=prefix+text.trim().replace(/\s+/g," ");
+    if(line) {
+      const n=cols-2;
+      while(line.length>n) {
+        let at=line.lastIndexOf(" ",n);
+        if(at<n/2) at=n;
+        rows.push({text:line.slice(0,at),act,tone});
+        line=line.slice(at).trimStart();
+      }
+      if(line) rows.push({text:line,act,tone});
+    }
+    text=prefix="";
+  }
+  for(const [token] of html.matchAll(/<[^>]*>|[^<]+/g)){
+    if(token[0]!=="<"){ text+=termDecode(token); continue; }
+    if(token.startsWith("<button")){
+      emit(); act={};
+      for(const [,k,v] of token.matchAll(/data-(\w+)="([^"]*)"/g)) act[k]=termDecode(v);
+      prefix=token.includes('aria-expanded="true"')?"- ":act.open?"+ ":token.includes('aria-pressed="true"')?"* ":"";
+    } else if(token==="</button>"){ emit();act=null; }
+    else if(/^<\/?(div|p|pre|br)\b/.test(token)){
+      emit();tone=/class="(s|h)"/.test(token)?"title":token.includes("bad")?"bad":"";
+      if(tone==="title") prefix="-- ";
+    } else if(/^<\/?(span|small|i|b)\b/.test(token)) text+="  ";
+  }
+  emit();return rows;
+}
+function gridMove(g,dir) {
+  let j=g.i+dir;
+  while(g.rows[j]&&!g.rows[j].act&&Math.abs(j-g.i)<g.height) j+=dir;
+  g.i=LIMIT(j,0,Math.max(0,g.rows.length-1));
+  g.top=LIMIT(g.top,Math.max(0,g.i-g.height+1),g.i);
+}
+function gridDraw(p) {
+  const B=$("offbody"),g=p.grid;
+  if(!B.replaceChildren || !g) return;
+  g.height=Math.max(1,Math.floor(B.clientHeight/20));
+  g.top=LIMIT(g.top,0,Math.max(0,g.rows.length-g.height));
+  const n=Math.min(g.height,g.rows.length-g.top);
+  while(B.childElementCount>n) B.lastChild.remove();
+  for(let j=0;j<n;j++) {
+    const i=g.top+j,row=g.rows[i],on=i===g.i;
+    const el=B.children[j] || B.appendChild(document.createElement("div"));
+    const line=(on?"> ":"  ")+row.text,cls=on?"selected":row.tone;
+    if(el.textContent!==line) el.textContent=line;
+    if(el.className!==cls) el.className=cls;
+  }
+  p.G.cursor=g.i;p.G.offset=g.top;
+  const active=g.rows[g.i]?.act;
+  const controls=[["ArrowUp","↑","Up",g.i>0],["ArrowDown","↓","Down",g.i<g.rows.length-1],["Enter","⏎",active?.open && p.G.open.has(active.open)?"Fold":"Open",!!active],["/","/","Find",p.u.k==="books"]]
+    .filter(q=>q[3]).map(([k,key,label])=>'<button type="button" data-nav="'+k+'"><kbd>'+key+'</kbd><span>'+label+'</span></button>').join("");
+  const bar=$("offkeys"),tail=bar.querySelector(".nav");
+  if(tail && g.controls!==controls){
+    const previous=B.clientHeight;
+    tail.innerHTML=controls;g.controls=controls;
+    if(B.clientHeight!==previous) return gridDraw(p);
+  }
+  const pos=$("offpos"), status=(g.i+1)+"/"+g.rows.length;
+  if(pos && pos.textContent!==status) pos.textContent=status;
+}
+function gridRefresh(p) {
+  const B=$("offbody"),g=p.grid ||= {i:0,top:0};
+  const cols=Math.max(16,Math.floor((B.clientWidth||600)/(parseFloat(B.style.fontSize)||14)/.61));
+  const html=useHtml(p.u,Date.now()/1000-LAG,p.G);
+  if(g.html!==html || g.cols!==cols || g.page!==p.G){
+    const same=g.page===p.G, before=same && g.rows[g.i]?.act;
+    g.rows=termRows(html,cols);g.cols=cols;g.html=html;g.page=p.G;
+    if(!same) { const start=g.rows.findIndex(r=>r.act); g.i=p.G.cursor??(start>5?0:Math.max(0,start)); g.top=p.G.offset||0; }
+    else if(before) {
+      const j=g.rows.findIndex(r=>r.act && JSON.stringify(r.act)===JSON.stringify(before));
+      if(j>=0) g.i=j;
+    }
+    g.i=LIMIT(g.i,0,Math.max(0,g.rows.length-1));
+    if(g.i<g.top || g.i>=g.top+(g.height||12)) g.top=Math.max(0,g.i-2);
+  }
+  gridDraw(p);
+}
+function gridKey(p,k) {
+  const g=p.grid;if(!g) return false;
+  if(k==="ArrowDown"||k==="ArrowUp") gridMove(g,k==="ArrowUp"?-1:1);
+  else if(k==="Enter") {
+    const dataset=g.rows[g.i]?.act;
+    if(dataset) menuClick({dataset},true);
+    return true;
+  } else if(k==="/"&&p.u.k==="books"){
+    const input=$("termfind");input.hidden=false; input.value=p.G.q; input.focus();return true;
+  } else return false;
+  gridDraw(p);return true;
+}
+function termFrame(p) {
+  const E=$("offpop"), B=$("offbody"), K=$("offkeys");
+  E.dataset.form="term";
+  if(!p.grid){
+    B.innerHTML=""; WRITTEN.delete(B); WRITTEN.delete(K);
+    B.style.fontSize=window.innerWidth<700?"13px":"14px";
+  }
+  const h=termHtml(p,Date.now()/1000-LAG);
+  popInto($("offbar"),h.bar); popInto($("offline"),h.line);
+  if(p.lastKeys!==h.keys) {
+    p.lastKeys=h.keys;
+    const old=K.querySelector?.(".pages");
+    if(old) popInto(old,h.keys);
+    else K.innerHTML='<div class="pages">'+h.keys+'</div><div class="nav"></div><input hidden id="termfind" type="text" aria-label="Find a book" placeholder="Find a book" autocomplete="off">';
+  }
+  gridRefresh(p);
+}
 function termGo(k) {   // to the page of a key: never further than one step from the first page, which is found again as it was left
   const p = OFF.pop, a = officeOf(p.first).a; if (termAt(p, a) === k) return; if (!k) { p.back.length = 1; popBack(); return; } const u = { ...p.first, kind: "list", k, ag: a ? a.id : undefined }; if (!p.back.length) p.back.push({ u: p.u, G: p.G, top: $("offbody").scrollTop, key: null }); p.back.length = 1; p.u = u; p.G = newLook(); popShow(0);
 }
-function termKey(n) { const p = OFF.pop; if (!p || popForm(p) !== "term") return false; const q = termKeys(officeOf(p.first).a).find(([m]) => m === n); if (q) termGo(q[1]); return !!q; }
+function termKey(n) { const p = OFF.pop; if (!p || popForm(p) !== "term") return false; const q = termKeys(officeOf(p.first).a).find(([m]) => m === n); if(q) termGo(q[1]); return !!q || gridKey(p,n); }
 // a button is found again after its row was written anew: by what it does and the row it stands in
 const btnKey = (e) => e && e.tagName === "BUTTON" ? JSON.stringify([{ ...e.dataset }, e.closest(".it")?.firstElementChild.dataset.open]) : null;
 function refocus(B, key) { const e = [...B.querySelectorAll?.("button") || []].find((q) => btnKey(q) === key); (e || B).focus?.({ preventScroll: true }); }
@@ -6811,7 +6956,7 @@ function menuClick(b, pop) {
   if (D.steps) return step({ k: "steps", ag: D.steps }); if (D.tool) return step({ k: "tool", tool: D.tool });
   if (D.list) { const s = sessions.get(sid); if (s) need(s); C.l = C.l && C.l.k === D.list ? null : { k: D.list }; C.G = newLook(); C.back = []; return cardWrite(true, true); }
   if (D.open) { if (!G.open.delete(D.open)) G.open.add(D.open); } else if (D.flt) { G.f = G.f === D.flt ? "all" : D.flt; if (D.flt === "all") G.by = null; } else if (D.by) G.by = G.by === D.by ? null : D.by; else if (D.br) G.br = D.br; else return;
-  if (pop) popWrite($("offbody"), popHtml(OFF.pop), true); else cardWrite(true);
+  if(pop && OFF.pop.grid) gridRefresh(OFF.pop); else if (pop) popWrite($("offbody"), popHtml(OFF.pop), true); else cardWrite(true);
 }
 // typing in the catalogue
 function findIn(v, pop) { const o = pop ? OFF.pop : CARD.now, B = $(pop ? "offbody" : "nodecard"); if (!o || o.G.q === v) return; o.G.q = v; if (pop) { popWrite(B, popHtml(o), true); B.scrollTop = 0; } else cardWrite(true); }
@@ -7574,7 +7719,7 @@ function start() {
   $("zin").onclick = () => zoomBy(1.6); $("zout").onclick = () => zoomBy(1 / 1.6);
   for(const name of ["keydown","pointerdown","wheel"]) addEventListener(name,()=>{ if(bootFilm && !bootFilm.closing) stopBoot(); },true);
   addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName || "") || sceneOpen()) return; const k = e.key; if (MEM.on) { if (k === "Escape") setMem(false); return; }
-    if (inOffice() && OFF.pop && termKey(k)) return e.preventDefault();
+    if (inOffice() && OFF.pop && !(k==="Enter" && e.target?.closest?.("#offkeys button:focus-visible")) && termKey(k)) return e.preventDefault();
     if (inOffice() && k !== "Escape" && (OFF.pop || (/^(Enter| )$/.test(k) && e.target?.closest?.("#nodecard button")))) return; if (inOffice() && officeKey(k)) return e.preventDefault(); if (k === "+" || k === "=") zoomBy(1.6); else if (k === "-" || k === "_") zoomBy(1 / 1.6); else if (k === "0") zoomTo({ z: 1, x: 0, y: 0 }); else if (k >= "1" && k <= String(ZONES.length)) { selNode = selAgent = null; selZone = selZone === ZONES[k - 1][0] ? null : ZONES[k - 1][0]; } else if (k === "Escape") selNode = selZone = selAgent = null; });
   cv.addEventListener("click", (e) => {
     if (Date.now() - dragEnd < 50) return;
@@ -7605,7 +7750,26 @@ function start() {
   $("resetview").onclick = () => { if (inOffice()) { officeWalk(false); OFF.focus = OFF.who = null; OFF.gliding = true; } dragA = 0; dragT = 0; zoomTo({ z: 1, x: 0, y: 0 }); };
   for (const v of ["web", "prism", "brain", "office"]) $("v" + v).onclick = () => setLook(v, deep); $("deep").onclick = () => setLook("web", !deep); $("panels").onclick = () => { if (MEM.on) { setMem(false); return setSide(true); } const on = $("v2").classList.contains("shut"); localStorage.setItem("cbSide", on ? "1" : "0"); setSide(on); };
   $("full").onclick = () => officeFull(!OFF.full); $("fullx").onclick = () => officeFull(false); $("offclose").onclick = () => officeShut();
-  $("offkeys").addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button"); if (!b || !OFF.pop) return; if (b.dataset.esc) { if (!popBack()) officeShut(); } else termGo(b.dataset.key); }); $("offkeys").addEventListener("pointerdown", () => { OFF.held = performance.now() / 1000; });
+  let gridY;
+  const gridScroll=dy=>{
+    const p=OFF.pop,g=p?.grid;if(!g)return;
+    const old=g.top;
+    g.top=LIMIT(g.top+dy,0,Math.max(0,g.rows.length-g.height));
+    g.i=LIMIT(g.i+g.top-old,g.top,Math.min(g.rows.length-1,g.top+g.height-1));
+    gridDraw(p);
+  };
+  $("offbody").addEventListener("wheel",e=>{if(OFF.pop?.grid){ e.preventDefault();gridScroll(Math.sign(e.deltaY)*Math.ceil(Math.abs(e.deltaY)/40)); }},{passive:false});
+  $("offbody").addEventListener("touchstart",e=>{gridY=e.touches[0].clientY;},{passive:true});
+  $("offbody").addEventListener("touchmove",e=>{if(OFF.pop?.grid){const y=e.touches[0].clientY,n=Math.trunc((gridY-y)/20);if(n){gridY-=20*n;gridScroll(n);}}},{passive:true});
+  $("offkeys").addEventListener("input",e=>{
+    if(e.target.id==="termfind"){const p=OFF.pop;p.G.q=e.target.value;p.grid.page=null;gridRefresh(p);}
+  });
+  $("offkeys").addEventListener("keydown",e=>{
+    if(e.target.id==="termfind" && ["Escape","Enter"].includes(e.key)){
+      e.preventDefault();e.stopPropagation();e.target.hidden=true;$("offbody").focus();gridDraw(OFF.pop);
+    }
+  });
+  $("offkeys").addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button"); if (!b || !OFF.pop) return; if(OFF.pop.grid) $("offbody").focus({preventScroll:true}); if(b.dataset.nav) return gridKey(OFF.pop,b.dataset.nav); if (b.dataset.esc) { if (!popBack()) officeShut(); } else termGo(b.dataset.key); }); $("offkeys").addEventListener("pointerdown", () => { OFF.held = performance.now() / 1000; });
   for (const id of ["offbody", "nodecard"]) { const B = $(id); B.addEventListener("input", (e) => { if (e.target.dataset?.find) findIn(e.target.value, id === "offbody"); }); B.addEventListener("keydown", (e) => { if (!e.target.dataset?.find) return; if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); officeKey("Escape"); } else if (e.key === "Enter") { e.preventDefault(); B.querySelector(".it .ir")?.click(); } }); }
   $("offbody").addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button"); if (b) menuClick(b, true); }); for (const id of ["offbody", "nodecard"]) $(id).addEventListener("pointerdown", () => { OFF.held = performance.now() / 1000; }); for (const k of ["pointerup", "pointercancel"]) document.addEventListener(k, () => { OFF.held = 0; });
   document.addEventListener("pointerdown", (e) => { OFF.shutTap = false; if (OFF.pop && !$("offpop").contains(e.target)) { const keep = OFF.again && e.target === cv; OFF.again = false; officeShut(); OFF.again = keep; OFF.shutTap = e.target === cv || $("nodecard").contains(e.target); } }, true);   // a tap beside it closes it, and does nothing else
