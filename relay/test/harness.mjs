@@ -7,12 +7,13 @@ function fake() {
   return new Proxy(t, { get(o, k) { if (k in o) return o[k]; return typeof k === "string" ? (() => fake()) : undefined; }, set(o, k, v) { o[k] = v; return true; } });
 }
 
-export function load({ phone = false, file = "../src/viewer.html" } = {}) {
+// byId: elements that have to be more than a fake one: { id: element }
+export function load({ phone = false, file = "../src/viewer.html", byId = {} } = {}) {
   const html = fs.readFileSync(new URL(file, import.meta.url), "utf8");
   const code = html.match(/<script>([\s\S]*)<\/script>/)[1];
   const sandbox = {
     __CB_PHONE: phone, innerWidth: phone ? 390 : 1440, innerHeight: phone ? 664 : 900, TextEncoder, atob, console, Math, Date, BigInt,
-    document: { getElementById: () => fake(), createElement: () => fake(), body: fake(), addEventListener() {} },
+    document: { getElementById: (id) => byId[id] || fake(), createElement: () => fake(), body: fake(), addEventListener() {} },
     window: { matchMedia: () => ({ matches: false }), devicePixelRatio: 1 },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     location: { hash: "", pathname: "/", reload() {} }, history: { replaceState() {} },
