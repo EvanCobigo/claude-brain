@@ -16,3 +16,11 @@ test("the idle monitor drifts, conveys no information and holds still with motio
   assert.notDeepEqual(frame(2,false),frame(3,false));
   assert.deepEqual(frame(2,true,[7,4]),frame(8,true));
 });
+test("boot goes from digits through letters to real text in reading order",()=>{
+  const letter=load().get("bootLetter");
+  assert.match(letter("!",.1,0),/^\d$/);
+  assert.match(letter("!",.1,.3),/^[A-Z]$/);
+  assert.equal(letter("!",.1,.6),"!");
+  assert.notEqual(letter("!",.9,.6),"!");
+  assert.equal(letter("!",.99,1),"!");
+});

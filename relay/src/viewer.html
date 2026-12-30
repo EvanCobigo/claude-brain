@@ -6693,14 +6693,65 @@ function useHtml(u, t, G = newLook()) {   // G: what is unfolded and filtered in
 }
 // ---- the popup ---- it grows out of the thing it belongs to, is written anew while it is open, and gives the mouse back while you read
 const USE_SOUND = { book: "page", index: "drawer", printer: "print", drawer: "drawer", folder: "page", phone: "hand", till: "reel", tank: "knob", lift: "doors", tests: "knob", screen: "" };
-function officeUse(u) {
-  if (!u || !useSay(u)) return false; if (u.kind === "chair") return officeSit(u); if (OFF.pop) officeShut(true); const E = $("offpop"), B = $("offbody"), c = officeOf(u); if (u.sid && u.sid !== current) pick(u.sid, true); if (c.s) need(c.s); OFF.keys.clear(); OFF.stick = null; OFF.pop = { u, first: u, back: [], G: newLook(), at: performance.now() / 1000 }; OFF.used = { key: u.room, i: u.i, t0: OFF.pop.at, open: true }; OFF.stir = true;
+// An opaque, silent overlay. The accessible text underneath never gets scrambled.
+let bootFilm=null;
+function stopBoot() {
+  if(!bootFilm) return;
+  cancelAnimationFrame(bootFilm.frame);
+  bootFilm.canvas.remove(); bootFilm=null;
+}
+function bootLetter(ch,i,t) {
+  const u=fieldRnd(31,i*10007,19), k=Math.floor(t*9);
+  if(t>=.4+i*.53+u*.06) return ch;
+  const n=Math.floor(26*fieldRnd(k,i*10007,17));
+  return t<.23 ? String(n%10) : String.fromCharCode(65+n);
+}
+function bootScreen(closing=false) {
+  stopBoot();
+  if(calmMotion.matches) return;
+  const B=$("offbody"), E=$("offpop"), w=B.clientWidth,h=B.clientHeight;
+  if(!w || !h) return;
+  const canvas=document.createElement("canvas"), ctx=canvas.getContext("2d");
+  canvas.setAttribute("aria-hidden","true");
+  canvas.style.cssText='position:absolute;pointer-events:none;z-index:4;left:'+B.offsetLeft+'px;top:'+B.offsetTop+'px;width:'+w+'px;height:'+h+'px';
+  const scale=Math.min(2,window.devicePixelRatio||1);
+  canvas.width=w*scale; canvas.height=h*scale; ctx.scale(scale,scale);
+  const style=getComputedStyle(B);
+  ctx.font=style.fontSize+" "+style.fontFamily; ctx.textBaseline="middle";
+  const cw=ctx.measureText("0").width,lh=parseFloat(style.lineHeight)||20;
+  const lines=Array.from(B.children,e=>e.textContent).slice(0,Math.ceil(h/lh));
+  const N=Math.max(1,lines.length*Math.floor(w/cw)), start=performance.now();
+  E.appendChild(canvas);
+  const film=bootFilm={canvas,closing};
+  let last=-1;
+  function draw(now) {
+    const elapsed=(now-start)/(closing?160:1500),t=closing?1-elapsed:elapsed;
+    if(elapsed>=1 || calmMotion.matches) return stopBoot();
+    film.frame=requestAnimationFrame(draw);
+    if(now-last<32 && last>0) return;
+    last=now; ctx.fillStyle="#061b16";ctx.fillRect(0,0,w,h);ctx.fillStyle="#a8edbd";
+    for(let r=0;r<lines.length;r++) {
+      const row=lines[r],y=(r+.5)*lh;
+      for(let j=0;j<row.length && j*cw<w;j++) {
+        const i=r*Math.floor(w/cw)+j;
+        if(row[j]===" ") continue;
+        const scatter=Math.max(0,1-t*2.6)*(.2+Math.sin(t*8));
+        ctx.fillText(bootLetter(row[j],i/N,t),j*cw+scatter*(fieldRnd(i,4,7)-.5)*w*.36,y+scatter*(fieldRnd(i,8,3)-.5)*h*.4);
+      }
+    }
+  }
+  draw(start);
+}
+function officeUse(u,clicked=false) {
+  stopBoot(); if (!u || !useSay(u)) return false; if (u.kind === "chair") return officeSit(u); if (OFF.pop) officeShut(true); const E = $("offpop"), B = $("offbody"), c = officeOf(u); if (u.sid && u.sid !== current) pick(u.sid, true); if (c.s) need(c.s); OFF.keys.clear(); OFF.stick = null; OFF.pop = { u, first: u, back: [], G: newLook(), at: performance.now() / 1000 }; OFF.used = { key: u.room, i: u.i, t0: OFF.pop.at, open: true }; OFF.stir = true;
   if (OFF.locked) { OFF.again = true; try { document.exitPointerLock(); } catch (e) { /* it is free */ } } SOUND.open(); if (USE_SOUND[u.kind]) SOUND[USE_SOUND[u.kind]](...u.at);
   popShow(0); E.hidden = false; B.scrollTop = 0; E.classList.remove("out"); const r = E.getBoundingClientRect?.(), q = OFF.hotAt || [r ? r.left + r.width / 2 : 0, r ? r.top + r.height / 2 : 0, 40], v = cv.getBoundingClientRect?.() || { left: 0, top: 0 };
-  if (r && r.width) { E.style.setProperty("--dx", `${v.left + q[0] - r.left - r.width / 2}px`); E.style.setProperty("--dy", `${v.top + q[1] - r.top - r.height / 2}px`); E.style.setProperty("--s", String(LIMIT(q[2] / r.width, .04, .8))); } E.classList.remove("in"); void E.offsetWidth; E.classList.add("in"); B.focus?.({ preventScroll: true }); return true;
+  if (r && r.width) { E.style.setProperty("--dx", `${v.left + q[0] - r.left - r.width / 2}px`); E.style.setProperty("--dy", `${v.top + q[1] - r.top - r.height / 2}px`); E.style.setProperty("--s", String(LIMIT(q[2] / r.width, .04, .8))); } E.classList.remove("in"); void E.offsetWidth; E.classList.add("in"); B.focus?.({ preventScroll: true });
+  if(clicked && u.kind==="screen" && !u.i) bootScreen();
+  return true;
 }
 function officeShut(quick) {   // away with it, and back to walking
-  if (!OFF.pop) return; const E = $("offpop"), u = OFF.pop.first, from = OFF.pop.from; OFF.pop = null; if (from && !quick) refocus($("nodecard"), from); if (OFF.used) OFF.used.open = false; OFF.stir = true; if (u.kind === "till") SOUND.shut(...u.at); else if (u.kind === "drawer") SOUND.shut(...u.at, 1); else SOUND.close(); E.classList.remove("in"); if (quick || calmMotion.matches) E.hidden = true; else { E.classList.add("out"); setTimeout(() => { if (!OFF.pop) E.hidden = true; }, 170); } if (!quick && OFF.again) { OFF.again = false; officeLock(); }
+  if (!OFF.pop) return; const E = $("offpop"), u = OFF.pop.first, from = OFF.pop.from; stopBoot(); if(!quick && u.kind==="screen" && !u.i) bootScreen(true); OFF.pop = null; if (from && !quick) refocus($("nodecard"), from); if (OFF.used) OFF.used.open = false; OFF.stir = true; if (u.kind === "till") SOUND.shut(...u.at); else if (u.kind === "drawer") SOUND.shut(...u.at, 1); else SOUND.close(); E.classList.remove("in"); if (quick || calmMotion.matches) E.hidden = true; else { E.classList.add("out"); setTimeout(() => { if (!OFF.pop) E.hidden = true; }, 170); } if (!quick && OFF.again) { OFF.again = false; officeLock(); }
 }
 function officePopStep(now) { const p = OFF.pop; if (!p) return; if (p.u.sid && !OFF.offices.some((q) => q.d.id === p.u.sid)) return officeShut(); if (now - (p.told || 0) < .5) return; p.told = now; if (!menuHeld(now)) { popWrite($("offbody"), popHtml(p)); popFrame(p); } }
 const popParts = (h) => h.split(/(?=<div class="(?:h|muted|s|r[^"]*|btns|it[^"]*|cnt|flt|find)"|<p>|<button type="button" data-(?:web|back|away))/);   // the pieces side by side; no text can hold a "<", and what is inside a row uses none of these names
@@ -6849,7 +6900,7 @@ function officeTap(x, y) {
 }
 function officeGo(id, who = null) { if (OFF.walk && id == null) return officeWalk(false); if (OFF.walk) { const S = OFF.plan && OFF.plan.by.get(id); if (S && !who) { const [x, z] = S.F.at(0, -1); Object.assign(OFF.walk, { sit: null, low: 0, x, z, y: 0, up: false, yaw: S.th, pitch: 0 }); } OFF.who = who; return; } OFF.focus = id; OFF.who = who; OFF.gliding = true; view = { z: 1, x: 0, y: 0 }; viewTo = null; dragA = dragT = 0; }
 function officeClick(x, y) { if (OFF.shutTap) { OFF.shutTap = false; if (OFF.again) { OFF.again = false; officeLock(); } return; } const mid = OFF.locked, h = mid ? officeTap(webBox.cx, webBox.cy) : officeTap(x, y), touch = !mouseIs(), T = OFF.hintAt, u = mid || (T && OFF.hot && x > T[0] && x < T[0] + T[2] && y > T[1] - 8 && y < T[1] + T[3] + 8) ? OFF.hot : (OFF.walk || (OFF.focus && !(h && h.man))) ? officeHit(x, y, touch ? .11 : .035) : null;   // the hint itself can be tapped too
-  if (u) { OFF.hotAt = officeWhere(u); return void officeUse(u); } if (OFF.walk && OFF.full && !mid && !(h && h.man)) return officeLock(); if (OFF.walk) { OFF.who = h && h.man && h.man !== OFF.who ? h.man : null; OFF.focus = OFF.who ? h.id : OFF.focus; if (OFF.who && h.id !== current) pick(h.id, true); return; } if (!h) return officeGo(OFF.who ? OFF.focus : null); if (h.id !== current) pick(h.id, true); if (h.man && OFF.who !== h.man) return officeGo(h.id, h.man); if (OFF.who) return officeGo(h.id); officeGo(h.id === OFF.focus ? null : h.id); }
+  if (u) { OFF.hotAt = officeWhere(u); return void officeUse(u,true); } if (OFF.walk && OFF.full && !mid && !(h && h.man)) return officeLock(); if (OFF.walk) { OFF.who = h && h.man && h.man !== OFF.who ? h.man : null; OFF.focus = OFF.who ? h.id : OFF.focus; if (OFF.who && h.id !== current) pick(h.id, true); return; } if (!h) return officeGo(OFF.who ? OFF.focus : null); if (h.id !== current) pick(h.id, true); if (h.man && OFF.who !== h.man) return officeGo(h.id, h.man); if (OFF.who) return officeGo(h.id); officeGo(h.id === OFF.focus ? null : h.id); }
 function officeKey(k) {   // true: the key was used
   if (OFF.pop) { if (k !== "Escape") return false; if (!popBack()) officeShut(); return true; } if ((k === "f" || k === "F" || k === "Enter") && OFF.hot) return officeUse(OFF.hot); if ((k === "f" || k === "F" || k === "Enter") && OFF.walk && OFF.hotMan) { const id = OFF.hotMan.slice(0, OFF.hotMan.indexOf("|")); OFF.who = OFF.hotMan; OFF.focus = id; if (id !== current) pick(id, true); return true; }
   if (OFF.walk) { if (k === "Escape") { if (OFF.locked) { try { document.exitPointerLock(); } catch (e) { /* free */ } } else if (OFF.who && cardBack()) return true; else if (OFF.who) OFF.who = null; else if (OFF.walk.sit) officeRise(OFF.plan, OFF.walk); else if (OFF.full) officeFull(false); else officeWalk(false); return true; } const q = k.toLowerCase(); if (/^(w|a|s|d|q|e|arrowup|arrowdown|arrowleft|arrowright|shift)$/.test(q)) { OFF.keys.add(q); return true; } return false; }
@@ -7521,6 +7572,7 @@ function start() {
   cv.addEventListener("wheel", (e) => { if (cardsOn()) return; e.preventDefault(); if (inOffice() && OFF.walk) return; const r = cv.getBoundingClientRect(), B = webBox, d = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 200 : 1); viewTo = null; view = zoomAt(view, B.cx, B.cy, e.clientX - r.left, e.clientY - r.top, Math.exp(-Math.max(-160, Math.min(160, d)) * (e.ctrlKey ? .011 : .0022)), B.hw, B.hh); }, { passive: false });
   for (const k of ["gesturestart", "gesturechange"]) $("stage").addEventListener(k, (e) => e.preventDefault(), { passive: false });   // Safari must not zoom the page while the graph is pinched
   $("zin").onclick = () => zoomBy(1.6); $("zout").onclick = () => zoomBy(1 / 1.6);
+  for(const name of ["keydown","pointerdown","wheel"]) addEventListener(name,()=>{ if(bootFilm && !bootFilm.closing) stopBoot(); },true);
   addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName || "") || sceneOpen()) return; const k = e.key; if (MEM.on) { if (k === "Escape") setMem(false); return; }
     if (inOffice() && OFF.pop && termKey(k)) return e.preventDefault();
     if (inOffice() && k !== "Escape" && (OFF.pop || (/^(Enter| )$/.test(k) && e.target?.closest?.("#nodecard button")))) return; if (inOffice() && officeKey(k)) return e.preventDefault(); if (k === "+" || k === "=") zoomBy(1.6); else if (k === "-" || k === "_") zoomBy(1 / 1.6); else if (k === "0") zoomTo({ z: 1, x: 0, y: 0 }); else if (k >= "1" && k <= String(ZONES.length)) { selNode = selAgent = null; selZone = selZone === ZONES[k - 1][0] ? null : ZONES[k - 1][0]; } else if (k === "Escape") selNode = selZone = selAgent = null; });
