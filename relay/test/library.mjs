@@ -9,6 +9,6 @@ export function room(g, e, stage = null, n = 0) { e ||= {}; const L = g.LIB, Q =
 export function build(g, r, n, x = {}, f = (p) => p, near = true) {
   const m = x.m || g.shaper(), uses = [], blocks = [], kit = { use: (kind, f, b, i) => uses.push({ kind, i, p: f([(b[0] + b[3]) / 2, b[1], (b[2] + b[5]) / 2]), lo: f([b[0], b[1], b[2]]), hi: f([b[3], b[4], b[5]]) }), block: (...b) => blocks.push(b), sign: () => [0, 0, 1, 1] }, Q = g.shelfOf(r.books, n - 1);
   g.furnish(m, "library", f, { files: n, edited: 0, eds: "", busy: 0, at: 0, seed: 1, live: true, n: 0, ...x, stage: r.stage }, kit); const still = m.n;
-  for (let k = 0; k * g.LIB.stack < g.LIB.bays[r.stage]; k++) g.furnish(m, "stack", f, { r, n: k, near, words: near, Q, eds: x.eds || null, out: new Set(x.out || []) }, kit);
+  for (let k = 0; k * g.LIB.stack < g.LIB.bays[r.stage]; k++) g.furnish(m, "stack", f, { r, n: k, near, words: near, Q, eds: x.eds || null, marks: x.marks, out: new Set(x.out || []) }, kit);
   return { m, uses, blocks, Q, still };
 }
