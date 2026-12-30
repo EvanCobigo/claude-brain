@@ -5113,8 +5113,9 @@ if (act === "reach" || act === "shelve") book1(P, act, t, F, !!o.pile); else if 
   // ---- the trunk ---- and how deep a ball of radius r at q sits in it; OUT: the shortest way out
   const TRUNK = Array.from({ length: 6 }, () => ({ c: [0, 0, 0], B: null, w: 0, d: 0 })), OUT = [0, 0, 0], rump = (k, c, B, y, z, w, d) => { const q = TRUNK[k]; off(q.c, c, B, 0, y, z); q.B = B; q.w = w; q.d = d; };
   function within(q, r) {
-    let most = -9; for (let k = 0; k < 5; k++) { const a = TRUNK[k], b = TRUNK[k + 1]; let t; const ux = b.c[0] - a.c[0], uy = b.c[1] - a.c[1], uz = b.c[2] - a.c[2]; t = ((q[0] - a.c[0]) * ux + (q[1] - a.c[1]) * uy + (q[2] - a.c[2]) * uz) / (ux * ux + uy * uy + uz * uz); if (t < (k ? -.35 : -.6) || t > (k < 4 ? 1.35 : 1)) continue; const past = k || t > 0 ? 0 : -t * .12; t = cl(t, 0, 1);   // a little further at the bends, where two pieces gape, and at the hem
-      const X = a.B.X, Z = a.B.Z, dx = q[0] - a.c[0] - ux * t, dy = q[1] - a.c[1] - uy * t, dz = q[2] - a.c[2] - uz * t, x = dx * X[0] + dy * X[1] + dz * X[2], z = dx * Z[0] + dy * Z[1] + dz * Z[2], w = mix(a.w, b.w, t), d = mix(a.d, b.d, t), l = Math.sqrt(x * x + z * z) || 1e-6, deep = 1 / Math.sqrt((x / l / w) ** 2 + (z / l / d) ** 2) - l + r - past;
+    let most = 0; for (let k = 0; k < 5; k++) { const a = TRUNK[k], b = TRUNK[k + 1]; let t; const ux = b.c[0] - a.c[0], uy = b.c[1] - a.c[1], uz = b.c[2] - a.c[2]; t = ((q[0] - a.c[0]) * ux + (q[1] - a.c[1]) * uy + (q[2] - a.c[2]) * uz) / (ux * ux + uy * uy + uz * uz); if (t < (k ? -.35 : -.6) || t > (k < 4 ? 1.35 : 1)) continue; const past = k || t > 0 ? 0 : -t * .12; t = cl(t, 0, 1);   // a little further at the bends, where two pieces gape, and at the hem
+      const X = a.B.X, Z = a.B.Z, dx = q[0] - a.c[0] - ux * t, dy = q[1] - a.c[1] - uy * t, dz = q[2] - a.c[2] - uz * t, x = dx * X[0] + dy * X[1] + dz * X[2], z = dx * Z[0] + dy * Z[1] + dz * Z[2], w = mix(a.w, b.w, t), d = mix(a.d, b.d, t), l = Math.sqrt(x * x + z * z) || 1e-6; if ((w > d ? w : d) - l + r - past <= most) continue;   // clear of it whichever way it lies
+      const deep = 1 / Math.sqrt((x / l / w) ** 2 + (z / l / d) ** 2) - l + r - past;
       if (deep > most) { most = deep; const e = x / w / w, g = z / d / d, n = Math.sqrt(e * e + g * g) || 1; for (let j = 0; j < 3; j++) OUT[j] = (X[j] * e + Z[j] * g) / n; } }
     return most;
   }

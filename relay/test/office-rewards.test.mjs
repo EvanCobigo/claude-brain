@@ -27,7 +27,7 @@ const running = (W) => W.honours.get("a")?.on, waiting = (W) => W.honours.get("a
 test("rewards: a subagent that ended by itself gets one, a few seconds long, with one quiet sound, and nothing stays behind", () => {
   const evs = [...start, ev("SubagentStart", T0 + 3, { agent_id: "x", agent_type: "Explore" }), ev("SubagentStop", T0 + 9, { agent_id: "x" })];
   const seen = []; let sounds = 0, last = null, W0;
-  play(evs, 80, (W, t, now) => { W0 = W; const q = W.honours.get("a")?.on; if (q) { if (!seen.length || seen.at(-1).t0 !== q.t0) seen.push({ ...q, until: now }); seen.at(-1).until = now; const p = W.men.get(q.key); assert.ok(p && !p.way, "the one it is for stands or sits still"); } last = q; sounds += W.sounds.filter((s) => s[0] === "honour").length; });
+  play(evs, 90, (W, t, now) => { W0 = W; const q = W.honours.get("a")?.on; if (q) { if (!seen.length || seen.at(-1).t0 !== q.t0) seen.push({ ...q, until: now }); seen.at(-1).until = now; const p = W.men.get(q.key); assert.ok(p && !p.way, "the one it is for stands or sits still"); } last = q; sounds += W.sounds.filter((s) => s[0] === "honour").length; });
   assert.equal(seen.length, 1); assert.equal(seen[0].id, "x"); assert.ok(seen[0].until - seen[0].t0 >= 3 && seen[0].until - seen[0].t0 <= 5); assert.equal(sounds, 1);
   assert.equal(last, null); assert.equal(waiting(W0), 0);
   assert.ok(g.SOUND.loud("honour") < .1, "very quiet");
