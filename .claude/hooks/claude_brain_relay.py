@@ -689,15 +689,18 @@ def git_event(cwd, session, folder):
             last["pr"] = int(num) if num and num.isdigit() else None
         if last.get("pr"):
             ev["pr"] = last["pr"]
-        if last.get("cwd") != cwd or (not last.get("repo") and time.time() - last.get("repo_t", 0) > 600):
-            last.update(cwd=cwd, repo_t=time.time(), repo=None, top=None)  # asked once a folder; if it hangs, not again soon
+        if last.get("cwd") != cwd:
+            last.update(cwd=cwd, repo_t=0, repo=None, top=None)
+        if time.time() - last.get("repo_t", 0) > 600:  # again after a while: a remote can be added or renamed. Noted before asking: if it hangs, not again soon
+            last["repo_t"] = time.time()
             try:
-                last["top"] = run("git", "rev-parse", "--show-toplevel")
+                last["top"] = run("git", "rev-parse", "--show-toplevel") or last.get("top")
                 urls = dict(x.split(None, 1) for x in (run("git", "config", "--get-regexp", r"^remote\..*\.url$") or "").splitlines() if " " in x)
-                last["repo"] = repo_name(urls.get("remote.origin.url") or next(iter(urls.values()), ""))
-                if not last["repo"]:  # no remote: its first commit is the same in every copy
+                name = repo_name(urls.get("remote.origin.url") or next(iter(urls.values()), ""))
+                if not name and not str(last.get("repo")).startswith("root:"):  # no remote: its first commit is the same in every copy
                     roots = sorted((run("git", "rev-list", "--max-parents=0", "HEAD") or "").split())
-                    last["repo"] = "root:" + roots[0] if roots else None
+                    name = "root:" + roots[0] if roots else None
+                last["repo"] = name or last.get("repo")
             except Exception:
                 pass
         for k in ("repo", "top"):

@@ -525,6 +525,26 @@ class Repository(unittest.TestCase):
             self.assertEqual(ev["repo"], "github.com/o/r")
             self.assertEqual(os.path.basename(ev["top"]), d)
             self.assertNotIn("SECRET", json.dumps(ev) + kept)
+        # the same session goes on: a remote that is added, renamed or taken away is noticed after a while, not at once
+        state = os.path.join(tmp, "state2")
+
+        def later(sec):
+            with open(os.path.join(state, "git.json")) as f:
+                last = json.load(f)
+            last.update(t=0, repo_t=last["repo_t"] - sec)
+            with open(os.path.join(state, "git.json"), "w") as f:
+                json.dump(last, f)
+            return self.hook.git_event(os.path.join(tmp, "two"), "s", state)["event"]
+
+        git("two", "remote", "add", "origin", "https://github.com/o/r.git")
+        self.assertEqual(later(1)["repo"], b["repo"])
+        self.assertEqual(later(700)["repo"], "github.com/o/r")
+        git("two", "remote", "set-url", "origin", "https://github.com/o/new.git")
+        self.assertEqual(later(700)["repo"], "github.com/o/new")
+        os.rename(os.path.join(tmp, "two", ".git", "config"), os.path.join(tmp, "config"))
+        with open(os.path.join(tmp, "two", ".git", "config"), "w") as f:
+            f.write("[core]\n\trepositoryformatversion = 0\n")
+        self.assertEqual(later(700)["repo"], b["repo"], "no remote any more")
 
 
 if __name__ == "__main__":

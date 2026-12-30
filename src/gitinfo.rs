@@ -92,12 +92,29 @@ pub fn repo_and_top(cwd: &str) -> (Option<String>, Option<String>) {
     (repo, run(cwd, "git", &["rev-parse", "--show-toplevel"]))
 }
 
+/// How long an answer about a folder holds: a remote can be added or renamed later.
+const ASK_AGAIN: Duration = Duration::from_secs(600);
+type Whose = (Option<String>, Option<String>); // repository, checkout
+
+/// What is known about a folder. Asked again after a while; a question that brings nothing takes nothing away.
+fn whose_is(known: &mut HashMap<String, (Instant, Whose)>, cwd: &str, now: Instant, ask: impl FnOnce(&str) -> Whose) -> Whose {
+    let old = known.get(cwd);
+    if let Some((_, w)) = old.filter(|(at, _)| now.duration_since(*at) < ASK_AGAIN) {
+        return w.clone();
+    }
+    let (was_repo, was_top) = old.map(|o| o.1.clone()).unwrap_or_default();
+    let (repo, top) = ask(cwd);
+    let w = (repo.or(was_repo), top.or(was_top));
+    known.insert(cwd.to_string(), (now, w.clone()));
+    w
+}
+
 /// Follows (session, folder) pokes and sends a `Git` event per session, throttled.
 pub fn spawn(pokes: Receiver<(String, String)>, tx: Sender<Event>) {
     thread::spawn(move || {
         // folder -> (last probe, last PR lookup, PR found then)
         let mut seen: HashMap<String, (Instant, Option<Instant>, Option<u64>)> = HashMap::new();
-        let mut whose: HashMap<String, (Option<String>, Option<String>)> = HashMap::new(); // folder -> repository, checkout
+        let mut whose: HashMap<String, (Instant, Whose)> = HashMap::new(); // folder -> when asked, what was said
         loop {
             let (sid, cwd) = match pokes.recv_timeout(Duration::from_secs(3600)) {
                 Ok(p) => p,
@@ -116,9 +133,9 @@ pub fn spawn(pokes: Receiver<(String, String)>, tx: Sender<Event>) {
                 entry.2 = open_pr(&cwd);
             }
             let ev = {
-                let (repo, top) = whose.entry(cwd.clone()).or_insert_with(|| repo_and_top(&cwd));
+                let (repo, top) = whose_is(&mut whose, &cwd, Instant::now(), repo_and_top);
                 let mut e = git_event(&sid, &branch, dirty, entry.2);
-                for (k, v) in [("repo", &*repo), ("top", &*top)] {
+                for (k, v) in [("repo", repo), ("top", top)] {
                     if let Some(v) = v {
                         e[k] = json!(v);
                     }
@@ -142,7 +159,22 @@ pub fn git_event(sid: &str, branch: &str, dirty: usize, pr: Option<u64>) -> Valu
 
 #[cfg(test)]
 mod tests {
-    use super::repo_name;
+    use super::{repo_name, whose_is, ASK_AGAIN};
+    use std::collections::HashMap;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_folder_is_asked_again_after_a_while_and_a_failed_question_takes_nothing_away() {
+        let (mut known, t0) = (HashMap::new(), Instant::now());
+        let say = |repo: Option<&str>| (repo.map(String::from), Some("/r".to_string()));
+        let mut at = |s: u64, repo| whose_is(&mut known, "/r", t0 + Duration::from_secs(s), |_| say(repo)).0;
+        let again = ASK_AGAIN.as_secs();
+        assert_eq!(at(0, Some("root:1")).as_deref(), Some("root:1"));
+        assert_eq!(at(again - 1, Some("github.com/o/r")).as_deref(), Some("root:1"), "not at every event");
+        assert_eq!(at(again, Some("github.com/o/r")).as_deref(), Some("github.com/o/r"), "a first remote");
+        assert_eq!(at(2 * again, Some("github.com/o/new")).as_deref(), Some("github.com/o/new"), "a renamed one");
+        assert_eq!(at(3 * again, None).as_deref(), Some("github.com/o/new"));
+    }
 
     #[test]
     fn one_name_for_every_way_to_write_it_and_no_secret() {

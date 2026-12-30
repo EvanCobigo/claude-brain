@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as db from "../src/store.mjs";
 import { Memory, listNotes, sqlNotes } from "../src/memory.mjs";
-import { HOLD, Offices, PLACES, bookPath, filesIn, listOffices, sqlOffices, sqlPast } from "../src/offices.mjs";
+import { HOLD, Offices, PLACES, WAIT, bookPath, filesIn, listOffices, sqlOffices, sqlPast } from "../src/offices.mjs";
 import { load } from "./harness.mjs";
 import { genSession } from "./gen.mjs";
 
@@ -77,3 +77,31 @@ test("offices: every file the page shows has a book, by the same name", () => {
 });
 
 test("offices: a path as the repository calls it", () => { for (const [r, t, p, q] of [["/a/r", "/a/r", "x.js", "x.js"], ["/a/r/s", "/a/r", "x.js", "s/x.js"], ["/a/r/s", "/a/r", "/a/r/y/x.js", "y/x.js"], ["/a/r/s", "/a/r", "../x.js", "x.js"], ["/a/r", "", "/a/r/x.js", "x.js"], ["/a/r", "/a/r", "/etc/x", "/etc/x"], ["C:\\a\\r", "C:/a/r", "c:\\a\\r\\x.js", "x.js"]]) assert.equal(bookPath(r, t, p), q); });
+
+test("offices: a checkout that gets a remote, or whose remote gets another name, keeps its office; another repository in the same folder does not", () => {
+  const g = (repo, top = "/w/shop") => ({ repo, top, branch: "main" }), R = relay(); begin(R, "a", 0, "/w/shop", g("root:abc")); use(R, "a", 1, "Read", { file_path: "/w/shop/x.js" }); let b = R.see(1); const id = b.of.a.o, at = b.live[0].at;
+  const still = (n, say) => { b = R.see(id); assert.equal(b.live.length, n, say); for (const s of ["a", "b", "c", "d"]) if (b.of[s]) assert.equal(b.of[s].o, id, say + ": " + s); assert.equal(b.live[0].at, at); assert.equal(b.books[id].length, 1); };
+  end(R, "a", 5); begin(R, "b", 10, "/w/shop", g("github.com/o/shop")); still(1, "a first remote, seen by the next session"); assert.equal(b.live[0].name, "shop");
+  R.say("b", 20, { hook_event_name: "Git", ...g("github.com/o/store") }); still(1, "renamed in the middle of a session"); assert.equal(b.live[0].name, "store"); begin(R, "c", 30, "/w/tree", g("root:abc", "/w/tree")); still(1, "a copy that has no remote yet"); begin(R, "d", 40, "/v/x", g("github.com/o/shop", "/v/x")); still(1, "a copy that still has the old name");
+  R.say("b", 50, { hook_event_name: "Git", ...g("root:abc") }); still(1, "the remote is gone"); assert.equal(b.live[0].name, "store");
+  // both names have an office already: they become one
+  const Q = relay(); begin(Q, "a", 0, "/w/shop", g("root:abc")); use(Q, "a", 1, "Read", { file_path: "/w/shop/x.js" }); begin(Q, "z", 2, "/v/shop", g("github.com/o/shop", "/v/shop")); use(Q, "z", 3, "Read", { file_path: "/v/shop/x.js" }); assert.equal(Q.see().live.length, 2); Q.say("a", 9, { hook_event_name: "Git", ...g("github.com/o/shop") }); b = Q.see(2); assert.equal(b.live.length, 1); assert.equal(b.of.a.o, b.of.z.o); assert.notEqual(b.of.a.w, b.of.z.w); assert.equal(b.books[b.of.z.o][0].s.length, 2);
+  // a folder that holds now this and now that
+  const N = relay(); begin(N, "a", 0, "/workspace", g("github.com/o/one", "/workspace")); end(N, "a", 1); begin(N, "b", 2, "/workspace", g("github.com/z/two", "/workspace")); b = N.see(); assert.equal(b.live.length, 2); assert.notEqual(b.of.a.o, b.of.b.o);
+});
+
+test("offices: a walk to a repository whose folder has the same name moves nobody and says nothing about the branch; a folder with two names is still one", () => {
+  const R = relay(); begin(R, "a", 0, "/w/shop", { repo: "github.com/o/shop", top: "/w/shop", branch: "main" }); const o = R.see().of.a.o; R.say("a", 5, { hook_event_name: "Git", repo: "github.com/z/shop", top: "/v/shop", branch: "theirs" }); let b = R.see(); assert.equal(b.of.a.o, o); assert.equal(b.of.a.b, "main"); assert.equal(b.live.length, 1);
+  R.say("a", 6, { hook_event_name: "Git", repo: "github.com/z/other", top: "/v/other", branch: "theirs" }); assert.equal(R.see().of.a.b, "main"); R.say("a", 7, { hook_event_name: "Git", repo: "github.com/o/shop", top: "/w/shop", branch: "feat" }); assert.equal(R.see().of.a.b, "feat");
+  begin(R, "l", 10, "/link/shop", { repo: "github.com/o/shop", top: "/real/shop", branch: "x" }); b = R.see(); assert.equal(b.of.l.o, o); assert.equal(b.of.l.b, "x"); begin(R, "old", 11, "/w/shop"); R.say("old", 12, { hook_event_name: "Git", branch: "plain" }); assert.equal(R.see().of.old.b, "plain", "an older hook says only the branch");
+});
+
+test("offices: who was killed while it waited for an answer gives its wing back after a day", () => {
+  const R = relay(), g = { repo: "github.com/o/r", top: "/r", branch: "m" }; begin(R, "a", 0, "/r", g); use(R, "a", 5, "AskUserQuestion", { questions: [] }); begin(R, "b", HOLD * 5, "/r", g); assert.equal(R.see().of.b.w, 1, "it still waits"); begin(R, "c", WAIT + 60, "/r", g); assert.equal(R.see().of.c.w, 0);
+});
+
+test("offices: a session that comes back to its wing in a further place has that place, also when it was given away meanwhile", () => {
+  const R = relay(), g = { repo: "github.com/o/r", top: "/r", branch: "m" }, L = 40 * DAY; for (let i = 0; i < 6; i++) begin(R, "s" + i, i, "/r", g); assert.equal(R.see().of.s5.w, 5); for (let i = 0; i < 6; i++) end(R, "s" + i, 10 + i);
+  for (let i = 0; i < PLACES + 2; i++) begin(R, "n" + i, L + i, "/n" + i, { repo: "github.com/n/n" + i, top: "/n" + i, branch: "m" }); let b; R.see(); const id = 1, o = () => R.off.office(id); assert.equal(o().at, null, "its places went to others"); begin(R, "s5", L + 100, "/r", g); b = R.see();
+  assert.equal(b.of.s5.o, id); assert.equal(b.of.s5.w, 5); assert.equal(o().more.length, 1); const all = b.live.filter((q) => q.at != null).flatMap((q) => [q.at, ...q.more]); assert.equal(new Set(all).size, all.length, "each place once");
+});

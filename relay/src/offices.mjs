@@ -11,6 +11,8 @@ import { DAYS, FOLD_CHARS, FOLD_EVERY, FOLD_ROWS } from "./memory.mjs";
 
 const DAY = 86400;
 export const HOLD = 3600;             // a session quiet for this long, that asked nothing, keeps no wing from another
+export const WAIT = 86400;            // one that asked and got no answer keeps it for a day (OPEN_ASKS in the viewer): it may have been killed while it waited
+const holds = (s) => s.wait ? WAIT : HOLD;
 export const PLACES = 12, QUIET = 30 * DAY;   // with this many offices a new one may take the place of one quiet for so long; its books stay
 const FOLDER_QUIET = 7 * DAY;         // an office of a mere folder keeps its place this long
 const NOTES = 200;                    // notes read in one go when the table is new
@@ -91,14 +93,25 @@ export class Offices {
     for (let p = f; p; p = p.slice(0, Math.max(0, p.lastIndexOf("/")))) { const q = this.get("k:t:" + p); if (q && this.office(q.o)) { this.key("f:" + f, q.o); return this.office(q.o); } }
     const o = this.open(base(root) || "no folder", t); this.key("f:" + f, o.id); return o;
   }
-  // a Git event said which repository it is
+  // a Git event said which repository it is. Says false when it is not the session's own: it only went for a walk in another one, and nothing of that event is about it.
+  // The checkout holds the folder the session began in. Where a folder has two names (/tmp and /private/tmp) that can't be seen: then its last part must be the same, and it may not name another repository than the one known
   belongs(s, e, ts) {
-    const repo = String(e.repo || "").slice(0, 200), top = slash(e.top).slice(0, 500), f = folder(s.root), at = folder(top); if (!repo || (top && s.root && !inside(at, f) && !f.split("/").includes(base(at)))) return;   // it went for a walk in another repository
-    const k = "r:" + repo.toLowerCase(), known = this.get("k:" + k); let o = this.office(s.o), to = known && this.office(known.o);
-    if (!to) { to = o && !o.repo ? o : this.open("", ts); to.repo = repo; to.name = /^root:/.test(repo) ? base(top || s.root) : base(repo); this.keepOffice(to, ts); this.key(k, to.id); }
+    const repo = String(e.repo || "").slice(0, 200), top = slash(e.top).slice(0, 500), f = folder(s.root), at = folder(top), k = "r:" + repo.toLowerCase(), now = this.office(s.o), tk = top && this.get("k:t:" + at), stood = tk && this.office(tk.o);
+    if (top && s.root && !inside(at, f) && at !== folder(s.top) && !(f.split("/").includes(base(at)) && (!now.repo || !repo || "r:" + now.repo.toLowerCase() === k || stood === now))) return false;
+    if (!repo) return true;
+    const known = this.get("k:" + k); let to = known && this.office(known.o);
+    if (stood && stood !== to && stood.repo && this.renamed(s, stood, repo, top)) {   // the same checkout under a new name: the same office
+      if (/^root:/.test(repo)) to = stood; else if (to) this.merge(stood, to, ts); else { to = stood; to.repo = repo; to.name = base(repo); this.keepOffice(to, ts); this.key(k, to.id); }
+    }
+    const o = this.office(s.o); if (!to) { to = o && !o.repo ? o : this.open("", ts); to.repo = repo; to.name = /^root:/.test(repo) ? base(top || s.root) : base(repo); this.keepOffice(to, ts); this.key(k, to.id); }
     this.key("f:" + f, to.id); if (top) this.key("t:" + at, to.id);
     if (top && s.top !== top) { const was = s.top; s.top = top; if (!was && folder(s.root) !== at) this.rename(s, o || to); }
-    if (o && o.id !== to.id) { if (!o.repo) this.merge(o, to, ts); s.o = to.id; s.w = null; }
+    if (o && o.id !== to.id) { if (!o.repo) this.merge(o, to, ts); s.o = to.id; s.w = null; } return true;
+  }
+  // a checkout that was known as another repository: has it only got another name (a first remote, a renamed or lost one), or has another one been put in the same folder (/workspace)? The same one, when the session was in it before under the old name; else when the names say so
+  renamed(s, o, repo, top) {
+    const same = (a, b) => base(a).toLowerCase() === base(b).toLowerCase(), was = /^root:/.test(o.repo), is = /^root:/.test(repo);
+    return (s.o === o.id && s.top === top) || (was ? !is : same(top, o.repo) || (!is && same(repo, o.repo)));
   }
   // books of a session that began in a subfolder, from before its checkout was known
   rename(s, o) { for (const r of this.list("b:" + o.id)) { const b = r.d; if (b.x || !b.s.every((q) => q[0] === s.i)) continue; const p = bookPath(s.root, s.top, b.p); if (p !== b.p) this.shift(b, o, o, p, r.t); } }
@@ -114,8 +127,8 @@ export class Offices {
   }
   // the lowest wing no session that still runs has. Four stand at an office; for more it gets a further place, six to each
   wing(s, o, ts, keep) {
-    const held = new Set(this.list("s").map((r) => r.d).filter((q) => q.o === o.id && q.i !== s.i && q.w != null && q.ended == null && (q.wait || ts - q.last < HOLD)).map((q) => q.w)); if (keep && s.w != null && !held.has(s.w)) return;
-    let w = 0; while (held.has(w)) w++; s.w = w; while (w >= 4 + 6 * o.more.length) { o.more.push(this.place({ id: 0 }, ts)); this.keepOffice(o, ts); }
+    const held = new Set(this.list("s").map((r) => r.d).filter((q) => q.o === o.id && q.i !== s.i && q.w != null && q.ended == null && ts - q.last < holds(q)).map((q) => q.w));
+    if (!keep || s.w == null || held.has(s.w)) { let w = 0; while (held.has(w)) w++; s.w = w; } while (s.w >= 4 + 6 * o.more.length) { o.more.push(this.place({ id: 0 }, ts)); this.keepOffice(o, ts); }
   }
   touch(s, o, path, ts, read, edit) { path = bookPath(s.root, s.top, path).slice(0, 500); if (!path) return; const k = `b:${o.id}:${path}`; let b = this.get(k); if (!b || b.x) b = { k: o.books++, p: path, s: [] }; let q = b.s.find((q) => q[0] === s.i && q[1] === s.b); if (!q) b.s.push(q = [s.i, s.b, ts, ts, 0, 0]); q[2] = Math.min(q[2], ts); q[3] = Math.max(q[3], ts); q[4] += read; q[5] += edit; this.put(k, "b:" + o.id, q[3], b); }
   commit(s, o, h, title, branch, ts) { const k = `c:${o.id}:${h}`; if (!this.get(k)) this.put(k, "c:" + o.id, ts, { k: o.commits++, h, t: Math.round(ts), n: title, i: s.i, b: branch }); }
@@ -123,12 +136,12 @@ export class Offices {
 
   step(seq, ts, id, body) { this.read(seq, ts, id, body); const r = this.get("s:" + id); this.put("s:" + id, "s", r.last, r); if (r.o != null) this.keepOffice(this.office(r.o), 0); }   // whatever was changed since the last write is written
   read(seq, ts, id, body) {
-    const kind = (KIND.exec(body) || [])[1] || "", s = this.session(id, ts), gap = ts - s.last > HOLD && !s.wait; s.first = Math.min(s.first, ts); s.last = Math.max(s.last, ts); this.put("s:" + id, "s", s.last, s);
+    const kind = (KIND.exec(body) || [])[1] || "", s = this.session(id, ts), gap = ts - s.last > holds(s); s.first = Math.min(s.first, ts); s.last = Math.max(s.last, ts); this.put("s:" + id, "s", s.last, s);
     if (/^Post/.test(kind)) s.wait = 0; else if (kind === "PermissionRequest") s.wait = ts; let e = null; const o0 = s.o != null && this.office(s.o); if (o0) this.keepOffice(o0, ts);
     if (READ.has(kind) || (kind === "PreToolUse" && FILES.test(body)) || (kind === "PostToolUse" && COMMIT.test(body)) || (!s.root && body.includes('"cwd":'))) try { e = JSON.parse(body).event; } catch { /* an odd event says nothing */ }
-    if (e && !s.root && e.cwd) s.root = String(e.cwd).slice(0, 500); if (s.o == null && s.root) s.o = this.home(s.root, ts).id; if (e && s.o != null && kind === "Git") { this.belongs(s, e, ts); }
+    if (e && !s.root && e.cwd) s.root = String(e.cwd).slice(0, 500); if (s.o == null && s.root) s.o = this.home(s.root, ts).id; if (e && s.o != null && kind === "Git" && !this.belongs(s, e, ts)) e = null;
     const back = s.ended != null && ["SessionStart", "UserPromptSubmit", "PreToolUse"].includes(kind) && ts >= s.ended; if (back) s.ended = null;
-    const o = s.o == null ? null : this.office(s.o); if (o) { if (o.at == null) { o.at = this.place(o, ts); this.keepOffice(o, ts); } if (s.w == null || gap || back) this.wing(s, o, ts, true); } if (!e) return;
+    const o = s.o == null ? null : this.office(s.o); if (o) { const none = o.at == null; if (none) { o.at = this.place(o, ts); this.keepOffice(o, ts); } if (none || s.w == null || gap || back) this.wing(s, o, ts, true); } if (!e) return;
     const x = e.tool_input && typeof e.tool_input === "object" ? e.tool_input : {}, tool = String(e.tool_name || "");
     if (kind === "SessionEnd") { s.ended = ts; s.wait = 0; } else if (kind === "Git") { if (e.branch) s.b = String(e.branch).slice(0, 200); } else if (kind === "UserPromptSubmit" || kind === "Stop") { if (!e.agent_id) s.wait = 0; }
     else if (kind === "PreToolUse" && o) { s.wait = tool === "AskUserQuestion" ? ts : 0; const once = !(s.nb && seq <= this.at.seq0);   // what a note counted already
