@@ -22,6 +22,8 @@
 
 ![The library in its four stages, desktop and iPhone side by side](docs/office-library.png)
 
+![Bookmarks, a glowing book and the opened book with its branches, desktop and iPhone side by side](docs/office-books.png)
+
 ### New in 2.0
 
 - **Several Claudes in one picture.** **Fleet** in the web now puts every running session into one web ([below](#several-claudes-at-once-fleet)).
@@ -65,6 +67,8 @@ Press **office** (link: `/#v=office`). It is a low-poly office with grey partiti
 - **The main room** is for the assistants: the accountant and those who do one task each have their desks there, between low partitions.
 - **Size.** There are always a few offices for subagents, and four more whenever they are needed, further back. The rooms at the sides get deeper with what was done there, in steps of 40 cm, at most 1.6 m: the print room with searches (8), the test lab with test runs (8), the archive with commits (4), the phones with calls (4), the break room with subagents (3). The library and the archive grow with the whole office. The same session always gives the same wing, and when it grows, everything in it stays where it is.
 - **The library grows in stages.** It begins as one modest room. At 150, 600 and 1,500 books, or sooner when 88 % of its shelf boards are taken, it becomes a longer room, then gets a second floor with galleries and stairs, then a great hall. If you are there you see a wall slide back; with reduced motion, or when the page is opened later, the stage is simply there. It never shrinks and no other room moves. Shelves are sorted by folder: a folder owns half boards, a new one starts in the emptiest bay and a full one goes on beside it. A book's place depends only on the books before it, so it never changes. Click the card index on the first table for the **catalogue**: every book by folder with its shelf, a search, and **show me**, which lights the way to the book.
+- **One book for each file, shared by every session of the repository.** Opened, it lists which session read or changed the file, when, on which branch and by how many lines; never what stands in the file. Each branch that changed it adds a bookmark with a letter, an end (straight, pointed, notched) and a shade of its own, and the buttons in the book switch between the branches.
+- **A soft, steady glow means a possible conflict**: two running sessions changed the same file on different branches. The book names both and what each changed (lines, functions, time). "Possible", because nobody has checked whether the changes really collide. The glow stops only on evidence: one of the two sessions ends, or git, asked by the hook after the last change, says that one branch holds the other's commits, that the change is in the default branch (also as a squash), that the file is the same there again (reverted or restored), or that the file or the branch was deleted. A new change starts it again. A list of files git had to cut short proves nothing, and with an older hook only the end of a session stops the glow.
 - **A room for each kind of work.** Library, print room and test lab are on the left as you come in, archive, phones and break room on the right, each with a wide doorway and a window onto the main room. Whoever makes a call walks to its room:
 
 | Room | What brings somebody there | What you can count |
