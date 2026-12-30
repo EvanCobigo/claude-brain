@@ -1,5 +1,6 @@
 """Tests of the cloud hook against a local fake relay: python3 cloud/test_relay_hook.py"""
 
+import importlib.util
 import json
 import os
 import re
@@ -470,6 +471,60 @@ class DevRelay(HookTest):
         self.assertEqual([e["message_id"] for e in rows if e["hook_event_name"] == "Usage"], ["m%d" % i for i in range(6000)])
         self.assertEqual(len([e for e in rows if e["hook_event_name"] == "Typed"]), 6000)
         self.assertEqual(len(rows), 12015)
+
+
+class Repository(unittest.TestCase):
+    """Which repository a session works in: one name for every copy, and never a secret in it."""
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("hook", HOOK)
+        cls.hook = importlib.util.module_from_spec(spec)
+        sys.dont_write_bytecode = True
+        spec.loader.exec_module(cls.hook)
+
+    def test_every_way_to_write_it_is_one_name(self):
+        for url in ("https://github.com/o/r", "https://github.com/o/r.git", "https://GitHub.com/o/r/", "git@github.com:o/r.git", "ssh://git@github.com:22/o/r.git", "git://github.com/o/r", "http://local_proxy@127.0.0.1:41234/git/o/r"):
+            self.assertEqual(self.hook.repo_name(url), "github.com/o/r", url)
+        self.assertEqual(self.hook.repo_name("/srv/git/r.git"), "file/srv/git/r")
+        self.assertEqual(self.hook.repo_name("file:///srv/git/r.git"), "file/srv/git/r")
+        self.assertEqual(self.hook.repo_name("C:\\git\\r"), "file/C:/git/r")
+        self.assertIsNone(self.hook.repo_name(""))
+
+    def test_no_user_password_or_token(self):
+        for url in ("https://ann:SECRET@github.com/o/r.git", "https://SECRET@github.com/o/r", "https://x-access-token:SECRET@github.com/o/r.git", "https://ann:SEC@RET@github.com/o/r", "https://ann:SEC/RET@github.com/o/r",
+                    "https://github.com/o/r.git?token=SECRET", "https://github.com/o/r#SECRET", "ssh://ann:SECRET@github.com/o/r", "SECRET@github.com:o/r.git"):
+            self.assertEqual(self.hook.repo_name(url), "github.com/o/r", url)
+
+    def test_copies_and_worktrees_say_the_same_and_the_secret_stays_home(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        env = dict(os.environ, GIT_AUTHOR_NAME="a", GIT_AUTHOR_EMAIL="a@b", GIT_COMMITTER_NAME="a", GIT_COMMITTER_EMAIL="a@b", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+        git = lambda d, *a: subprocess.run(("git",) + a, cwd=os.path.join(tmp, d), env=env, check=True, capture_output=True)
+        os.mkdir(os.path.join(tmp, "one"))
+        git("one", "init", "-q", "-b", "main")
+        git("one", "commit", "-q", "--allow-empty", "-m", "first", "--no-gpg-sign")
+        git(".", "clone", "-q", "one", "two")
+        git("two", "remote", "remove", "origin")
+        self.hook.STARTED = time.monotonic()
+
+        def ask(d, n):
+            state = os.path.join(tmp, "state%s" % n)
+            os.mkdir(state)
+            event = self.hook.git_event(os.path.join(tmp, d), "s", state)["event"]
+            with open(os.path.join(state, "git.json")) as f:
+                return event, f.read()
+
+        a, b = ask("one", 1)[0], ask("two", 2)[0]
+        self.assertTrue(a["repo"].startswith("root:"))
+        self.assertEqual(a["repo"], b["repo"])
+        git("one", "remote", "add", "origin", "https://ann:SECRET@github.com/o/r.git")
+        git("one", "worktree", "add", "-q", "-b", "feat", "../tree")
+        for n, d in enumerate(("one", "tree"), 3):
+            ev, kept = ask(d, n)
+            self.assertEqual(ev["repo"], "github.com/o/r")
+            self.assertEqual(os.path.basename(ev["top"]), d)
+            self.assertNotIn("SECRET", json.dumps(ev) + kept)
 
 
 if __name__ == "__main__":
