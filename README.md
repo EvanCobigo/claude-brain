@@ -144,6 +144,8 @@ What you can use lights up a little and gets a short hint ("click · cash regist
 
 The popups show only what the events hold: names, paths, commands, counts, commit titles, the goal line. Never what a file contains, and never the words of a reply.
 
+People really hold what they carry: a hand closes on a paper before it moves, and whoever brings one hands it to Claude, who stands up to take it.
+
 People walk a little behind the events and skip what is over before they would get there. The building, the furniture, the light and the walk itself are only the place. Of what was said, only the goal line (the first 140 characters of a prompt) stands there. The office is always live, so it has no replay slider. With reduced motion nobody walks: people simply are where their work is, and popups open at once. Without WebGL 2 it is drawn plainer, only from above.
 
 #### Speed
