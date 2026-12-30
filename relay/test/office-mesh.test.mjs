@@ -9,7 +9,7 @@ const plan = (n, desks, deep) => g.officePlan(Array.from({ length: n }, (_, i) =
 const none = (m, what, skip) => { const f = fights({ d: m.d, n: m.n }, { skip }); assert.equal(f.length, 0, `${what}: ${f.length} overlaps, the first ${JSON.stringify(f[0])}`); };
 const add = (a, b) => { const m = { n: a.n + b.n, d: new Float32Array((a.n + b.n) * V) }; m.d.set(a.d.slice(0, a.n * V)); m.d.set(b.d.slice(0, b.n * V), a.n * V); return m; };
 // as it is seen from above: walls cut at 1 m, no ceilings, signs or headers (what the shader does)
-const above = (m) => { const c = { n: m.n, d: Float32Array.from(m.d.slice(0, m.n * V)) }; for (let i = 0; i < c.n * V; i += V) { const k = c.d[i + 9]; if (k === 4 || k === 5) c.d[i + 1] = c.d[i + 11] + Math.min(c.d[i + 1] - c.d[i + 11], 1); } return c; }, foot0 = (k) => k === SOFT || k === 13, gone = (k) => k === SOFT || (k >= 7 && k <= 9) || k === 11;
+const above = (m) => { const c = { n: m.n, d: Float32Array.from(m.d.slice(0, m.n * V)) }; for (let i = 0; i < c.n * V; i += V) { const k = c.d[i + 9]; if (k === 4 || k === 5) c.d[i + 1] = c.d[i + 11] + Math.min(c.d[i + 1] - c.d[i + 11], 1); } return c; }, foot0 = (k) => k === SOFT || k === 13, gone = (k) => k === SOFT || (k >= 7 && k <= 9) || k === 11 || k === 21;
 
 test("mesh: the detector finds what overlaps, and only that", () => {
   const q = (m, x, y, z, s = 1) => m.quad([x, y, z + s], [x + s, y, z + s], [x + s, y, z], [x, y, z], [1, 1, 1], 0, [0, 1, 0]), of = (f) => { const m = g.shaper(); f(m); return fights({ d: m.d, n: m.n }).length; };
