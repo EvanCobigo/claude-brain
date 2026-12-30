@@ -131,6 +131,15 @@ The popups show only what the events hold: names, paths, commands, counts, commi
 
 People walk a little behind the events and skip what is over before they would get there. The building, the furniture, the light and the walk itself are only the place. Of what was said, only the goal line (the first 140 characters of a prompt) stands there. The office is always live, so it has no replay slider. With reduced motion nobody walks: people simply are where their work is, and popups open at once. Without WebGL 2 it is drawn plainer, only from above.
 
+#### Speed
+
+- **What stands still is laid down once** on the graphics card: rooms, furniture, shelves, light. A picture only makes anew what moves, in about a dozen calls, and on foot it leaves out what the walls hide.
+- **Pace.** Up to 60 pictures a second while something moves, four a second when nothing does, none in a hidden tab. A slow graphics card gets fewer pixels first, then loses the halos; nothing is ever left out.
+- **New events are read a few ms at a time** between the pictures, and a new office is built behind the picture and appears when it is finished. The panels write only the tab you see.
+- **The speed button** (in the row under the picture) opens a small panel: pictures a second, ms for each, the name of the graphics card, and what caused the last drop.
+- **Drawing without the graphics card.** If the browser draws with software only, the office says so. In Chrome and Edge: Settings, System, "Use graphics acceleration when available". The page asks for the high-performance card; on a Windows computer with two, the system decides (Settings, System, Display, Graphics: set the browser to High performance).
+- **Measuring** (in `relay/`): `node bench/office.mjs` (a picture, from above and on foot), `bench/long.mjs` (many minutes with events), `bench/ui.mjs` (opening menus, panels and lists), `bench/same.mjs` (is every picture still the same as another version's?). They use a test browser that draws with software: compare versions with each other, not with your screen.
+
 ### The session menu
 
 The menu in the top bar lists the sessions that run, those that wait for you, the one you are looking at, and past sessions that cost **more than $10**. Each line has the date and time of its last event, its cost and its goal (its project on the board). The board's menu and its compare list follow the same rule. Past sessions are there for as long as the relay keeps their events (7 days); the [memory](#memory) still lists every session, whatever it cost. Costs are worked out from tokens at list prices. The limit is `LIST_USD` in the `OPENING` block of `viewer.html` and `chip.html`.

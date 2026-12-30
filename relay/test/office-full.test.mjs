@@ -10,7 +10,7 @@ function open({ mouse = true, sessions = [["a", "/w/shop"], ["b", "/w/shop"], ["
   V.ctx.pick = () => {}; const get = V.ctx.document.getElementById; V.ctx.document.getElementById = (id) => id === "offpop" ? Object.assign(get(id), { getBoundingClientRect: () => null }) : get(id); V.ctx.matchMedia = () => ({ matches: mouse }); V.ctx.performance.now = () => M.t; V.ctx.setTimeout = (f, ms) => { M.later.push([f, ms]); }; if (locks) g.cv.requestPointerLock = () => { M.asked++; if (M.no) return Promise.reject(new Error("too soon")); g.OFF.locked = true; }; else g.cv.requestPointerLock = null; V.ctx.document.exitPointerLock = () => { M.freed++; g.OFF.locked = false; };
   for (const [id, root] of sessions) { const s = V.api.newSession(id); s.root = root; let n = 0; s.events = [["SessionStart", {}], ["UserPromptSubmit", { prompt: "fix the cart" }], ["PreToolUse", { tool_name: "Bash", tool_input: { command: "npm test" }, tool_use_id: "t" + n }]].map(([k, o]) => ({ ts: now - 60 + n++, event: { hook_event_name: k, session_id: id, cwd: root, ...o } })); s.state = V.api.build(s); s.last = s.state.last; g.sessions.set(id, s); }
  
-  { const R = V.get("ROOM"); for (const k of Object.keys(R)) if (typeof R[k] === "function") R[k] = () => true; }   // as if there were a graphics card: without one nobody walks
+  { const R = V.get("ROOM"); for (const k of Object.keys(R)) if (typeof R[k] === "function") R[k] = () => true; R.cut = function* () {}; }   // as if there were a graphics card: without one nobody walks
  const draw = (n = 1, ms = 50) => { for (let i = 0; i < n; i++) { M.t += ms; g.drawOffice(900, 600, ms / 1000); } }; draw(3); return { V, g, M, draw };
 }
 
