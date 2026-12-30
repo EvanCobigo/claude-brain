@@ -18,6 +18,8 @@
 
 ![The same on an iPhone-size screen](screenshots/office-iphone-vs-pr9.png)
 
+![Offices per repository from above, a context tank with its session and branch, the door of a wing and a wing from above; right the same on an iPhone-size screen](docs/office-repo.png)
+
 ### New in 2.0
 
 - **Several Claudes in one picture.** **Fleet** in the web now puts every running session into one web ([below](#several-claudes-at-once-fleet)).
