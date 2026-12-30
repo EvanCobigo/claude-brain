@@ -20,6 +20,8 @@
 
 ![Offices per repository from above, a context tank with its session and branch, the door of a wing and a wing from above; right the same on an iPhone-size screen](docs/office-repo.png)
 
+![The library in its four stages, desktop and iPhone side by side](docs/office-library.png)
+
 ### New in 2.0
 
 - **Several Claudes in one picture.** **Fleet** in the web now puts every running session into one web ([below](#several-claudes-at-once-fleet)).
@@ -61,7 +63,8 @@ Press **office** (link: `/#v=office`). It is a low-poly office with grey partiti
 - **What all wings share** lies between them on the hallway: the library, the archive, the break room and the **context room**.
 - **Nothing ever moves.** Every office has its place on the hallway, in turn to the right and to the left of the lobby, with land kept free for a very large library, a security room and more wings (four at once, further ones in a further stretch). A reload shows the same building.
 - **The main room** is for the assistants: the accountant and those who do one task each have their desks there, between low partitions.
-- **Size.** There are always a few offices for subagents, and four more whenever they are needed, further back. The rooms at the sides get deeper with what was done there, in steps of 40 cm, at most 1.6 m: the library with files (from 16 on), the print room with searches (8), the test lab with test runs (8), the archive with commits (4), the phones with calls (4), the break room with subagents (3). The library and the archive grow with the whole office. The same session always gives the same wing, and when it grows, everything in it stays where it is.
+- **Size.** There are always a few offices for subagents, and four more whenever they are needed, further back. The rooms at the sides get deeper with what was done there, in steps of 40 cm, at most 1.6 m: the print room with searches (8), the test lab with test runs (8), the archive with commits (4), the phones with calls (4), the break room with subagents (3). The library and the archive grow with the whole office. The same session always gives the same wing, and when it grows, everything in it stays where it is.
+- **The library grows in stages.** It begins as one modest room. At 150, 600 and 1,500 books, or sooner when 88 % of its shelf boards are taken, it becomes a longer room, then gets a second floor with galleries and stairs, then a great hall. If you are there you see a wall slide back; with reduced motion, or when the page is opened later, the stage is simply there. It never shrinks and no other room moves. Shelves are sorted by folder: a folder owns half boards, a new one starts in the emptiest bay and a full one goes on beside it. A book's place depends only on the books before it, so it never changes. Click the card index on the first table for the **catalogue**: every book by folder with its shelf, a search, and **show me**, which lights the way to the book.
 - **A room for each kind of work.** Library, print room and test lab are on the left as you come in, archive, phones and break room on the right, each with a wide doorway and a window onto the main room. Whoever makes a call walks to its room:
 
 | Room | What brings somebody there | What you can count |

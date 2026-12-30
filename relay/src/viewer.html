@@ -3425,7 +3425,7 @@ function bookAt(r, k) {
 }
 // who takes a book has it a little to the right; before a high one one stands closer. Upstairs one gets by the stairs of that side
 const libVia = (s, up) => up ? [[s * LIB.walk, .6], [s * LIB.walk, LIB.from + LIB.up * LIB.bay + .1]] : [[s * LIB.lane, .9]];
-function bookSpot(r, k) { const q = bookAt(r, k), y = q.y - q.floor + q.h / 2, far = y > 1.55 ? .45 : y < .8 ? .56 : .52, s = Math.sign(q.a), b = q.b - s * .1; return { a: q.a - s * far, b, face: q.face, via: libVia(s, q.floor > 0), hand: [s < 0 ? q.b - b : b - q.b, y, far] }; }
+function bookSpot(r, k) { const q = bookAt(r, k), y = q.y - q.floor + q.h / 2, far = y > 1.55 ? .45 : y < .8 ? .56 : .52, s = Math.sign(q.a), b = Math.max(q.b - s * .1, q.floor ? LIB.from + LIB.up * LIB.bay + .02 : 0); return { a: q.a - s * far, b, face: q.face, via: libVia(s, q.floor > 0), hand: [s < 0 ? q.b - b : b - q.b, y, far] }; }
 // what a shelf is called on its plate: odd numbers to the left, even ones to the right, G for the gallery. And a folder on its label: the end of its path
 const shelfName = (b) => (b.up ? "G" : "") + (b.j * 2 + (b.s > 0 ? 2 : 1)), dirName = (d) => { const l = d.split("/").filter(Boolean); return l.length ? (l.length > 2 ? "…/" : "") + l.slice(-2).join("/") : d ? "/" : "top folder"; };
 // how high the floor lies at a, b of the library: behind the first shelves the stairs go up to the gallery. There is never a floor above another one: under the gallery everything is shelf
