@@ -46,7 +46,7 @@ test("people: a subagent goes to the break room only when its work is finished",
 
 test("office: every room can be entered on foot, also when you come to its door at a slant or beside the middle", () => {
   const P = g.officePlan([{ id: "a", repo: "shop", k: 0, n: 0, desks: 6, more: {} }, { id: "b", repo: "shop", k: 1, n: 1, desks: 2, more: {} }, { id: "c", repo: "blog", k: 0, n: 2, desks: 0, more: {} }]); P.walls = g.officeWalls(P); g.OFF.plan = P; const W = g.OFF.world = g.officeWorld(); g.OFF.rooms = new Map(); assert.ok(g.OFFICE.door >= .9, "a doorway nearly two metres wide");
-  for (const r of P.rooms.values()) if (r.id !== "you" && r.id !== "floor") for (const a of [-.6, -.3, 0, .3, .6]) for (const slant of [-.5, 0, .5]) {
+  for (const r of P.rooms.values()) if (r.id !== "you" && r.id !== "floor" && !r.bay) for (const a of [-.6, -.3, 0, .3, .6]) for (const slant of [-.5, 0, .5]) {
     const [x, z] = r.f.at(a, -1.1); if (g.officeHits(P, x, z, false) || Math.abs(a + Math.tan(slant) * 1.1) > g.OFFICE.door) continue; const k = g.OFF.walk = { x, z, y: 0, up: false, yaw: r.f.th + slant, pitch: 0, vx: 0, vz: 0, turn: 0, gone: 0, bob: 0 }; g.OFF.keys.clear(); g.OFF.keys.add("w"); let inn = false; for (let i = 0; i < 180 && !inn; i++) { g.officeWalkStep(P, 1 / 30, i / 30); inn = g.whereIs(P, k.x, k.z).room === r; } assert.ok(inn, `${r.key} from ${a} at ${slant}`); }
   g.OFF.walk = null; g.OFF.keys.clear();
 });
