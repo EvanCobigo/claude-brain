@@ -2,7 +2,7 @@
 //
 // The page can't know this by itself: what a session did before the last 7 days is gone from the events, two pages must agree, and a reload must change nothing.
 // So the relay keeps, in a table of its own: the offices (place number, name, repository), the folders that belong to them, the wing of each session,
-// a book for every file any session read, changed or named in a command (its number never changes; who, on which branch, when and how often) and the commits.
+// a book for every file any session read, changed or named in a command (its number never changes; who, on which branch, when, how often, how many lines and which functions, and what git says became of it) and the commits.
 // No file's content, no prompt, no reply. Kept as long as the notes (memory.mjs), after the last use.
 //
 // A repository is known by what the hooks send with a Git event: `repo`, its remote without user, password and token, or its first commit, and `top`, the checkout's folder.
@@ -15,11 +15,14 @@ export const WAIT = 86400;            // one that asked and got no answer keeps 
 const holds = (s) => s.wait ? WAIT : HOLD;
 export const PLACES = 12, QUIET = 30 * DAY;   // with this many offices a new one may take the place of one quiet for so long; its books stay
 const FOLDER_QUIET = 7 * DAY;         // an office of a mere folder keeps its place this long
+const AWAY = /^(\/|[a-z]:\/|~|\.\.\/)/i;   // a path outside the checkout is on no branch
 const NOTES = 200;                    // notes read in one go when the table is new
 
 const slash = (p) => String(p || "").replace(/\\/g, "/"), base = (p) => slash(p).replace(/\/+$/, "").split("/").pop();
 const folder = (p) => slash(p).replace(/\/+$/, "").replace(/^\/private(?=\/(tmp|var)\/)/, "").toLowerCase();   // one folder, however it is written
 const inside = (a, b) => a === b || b.startsWith(a + "/");
+// the folder of a path as a number, the same as in viewer.html: all that is kept of a book that is gone, so that those that came after it stay where they stand (the place of a book follows from the folders of all before it)
+export const dirKey = (path) => { const i = path.lastIndexOf("/"); let h = 2166136261; for (const c of i < 0 ? "" : path.slice(0, i)) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0; return h; };
 // a path as the whole repository calls it: from the top of the checkout, so a copy, a worktree and a session begun in a subfolder all mean the same book. The same in viewer.html
 export function bookPath(root, top, p) {
   p = slash(p).replace(/^\.\//, ""); root = slash(root).replace(/\/+$/, ""); top = slash(top).replace(/\/+$/, ""); const whole = /^(\/|[a-z]:\/|~)/i.test(p), low = p.toLowerCase();
@@ -66,8 +69,24 @@ function parseSeg(seg) {
 const LOOKS = new Set(["cat", "head", "tail", "less", "bat", "grep", "rg", "wc", "sed", "awk", "diff", "nl"]);
 export function filesIn(cmd) { const out = new Map(); for (const seg of shSplit(String(cmd || "")).slice(0, 6)) { const p = parseSeg(seg); if (p && !["cd", "echo", "export"].includes(p.prog)) for (const f of p.files) out.set(f, out.get(f) || LOOKS.has(p.prog)); } return out; }
 
-const KIND = /"hook_event_name":"(\w+)"/, READ = new Set(["SessionStart", "SessionEnd", "UserPromptSubmit", "Git", "Stop"]), FILES = /"tool_name":"(?:Bash|Read|NotebookRead|Edit|Write|MultiEdit|NotebookEdit|AskUserQuestion)"/, EDITS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
-const COMMIT = /\bgit\b[^|;&\n]*\bcommit\b/, words = (r) => typeof r === "string" ? r : r && typeof r === "object" ? String(r.stdout || r.output || "") : "";
+// ---------- what a finished edit did, as the page counts it (the same lines, tested): lines added and removed, and the names of the functions in them ----------
+const lines = (s) => typeof s === "string" && s.length ? s.split("\n").length - (s.endsWith("\n") ? 1 : 0) || 1 : 0;
+function fnNames(code, skip) {
+  code = String(code || ""); const out = [], res = [/\bfn\s+([A-Za-z_]\w*)/g, /\bdef\s+([A-Za-z_]\w*)/g, /\bfunction\s*\*?\s+([A-Za-z_$][\w$]*)/g, /\bfunc\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)/g,
+    /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/g];
+  for (const re of res) for (const m of code.matchAll(re)) out.push(m[1]);
+  const drop = new Set(skip || []);
+  return [...new Set(out)].filter((n) => !drop.has(n)).slice(0, 6);
+}
+export function editDid(tool, x) {
+  const l = tool === "MultiEdit" && Array.isArray(x.edits) ? x.edits.filter((q) => q && typeof q === "object") : [x], is = tool === "Write" ? "content" : tool === "NotebookEdit" ? "new_source" : "new_string"; let p = 0, m = 0; const f = [];
+  for (const q of l) { p += lines(q[is]); m += lines(q.old_string); for (const c of [q.old_string, q[is]]) if (typeof c === "string") for (const n of fnNames(c)) if (!f.includes(n)) f.push(n); } return { p, m, f: f.slice(0, FNS).map((n) => n.slice(0, 60)) };
+}
+const FNS = 12, HEADS = 6, OPEN = 2000;   // names of functions kept of a change, commits it was seen in, and changes a session has open at the same time
+
+const CREW = 40;   // more people than that need no larger break room (`REST` in viewer.html)
+const KIND = /"hook_event_name":"(\w+)"/, READ = new Set(["SessionStart", "SessionEnd", "UserPromptSubmit", "Git", "Stop", "SubagentStart"]), FILES = /"tool_name":"(?:Bash|Read|NotebookRead|Edit|Write|MultiEdit|NotebookEdit|AskUserQuestion)"/, EDITS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
+const EDITED = /"tool_name":"(?:Edit|Write|MultiEdit|NotebookEdit)"/, COMMIT = /\bgit\b[^|;&\n]*\bcommit\b/, words = (r) => typeof r === "string" ? r : r && typeof r === "object" ? String(r.stdout || r.output || "") : "";
 
 // `store` keeps rows {k, g, t, v, d}: a name, the group it belongs to, when it was last used, the number of the change that wrote it, and the data
 export class Offices {
@@ -114,23 +133,67 @@ export class Offices {
     return (s.o === o.id && s.top === top) || (was ? !is : same(top, o.repo) || (!is && same(repo, o.repo)));
   }
   // books of a session that began in a subfolder, from before its checkout was known
-  rename(s, o) { for (const r of this.list("b:" + o.id)) { const b = r.d; if (b.x || !b.s.every((q) => q[0] === s.i)) continue; const p = bookPath(s.root, s.top, b.p); if (p !== b.p) this.shift(b, o, o, p, r.t); } }
+  rename(s, o) { for (const r of this.list("b:" + o.id)) { const b = r.d; if (!b.s || !b.s.every((q) => q[0] === s.i)) continue; const p = bookPath(s.root, s.top, b.p); if (p !== b.p) this.shift(b, o, o, p, r.t); } }
+  gap(id, b) { this.put(`h:${id}:${b.k}`, "b:" + id, 9e12, { k: b.k, h: dirKey(b.p) }); }   // the empty place of book b
   shift(b, from, to, p, t) {
-    const k = `b:${to.id}:${p}`, had = this.get(k), q = had && !had.x ? had : { k: from === to ? b.k : to.books++, p, s: [] }; for (const x of b.s) { const y = q.s.find((y) => y[0] === x[0] && y[1] === x[1]); if (y) { y[2] = Math.min(y[2], x[2]); y[3] = Math.max(y[3], x[3]); y[4] += x[4]; y[5] += x[5]; } else q.s.push(x); }
+    const k = `b:${to.id}:${p}`, had = this.get(k); if (from === to && had && !had.x) this.gap(to.id, b); const q = had && !had.x ? had : { k: from === to ? b.k : to.books++, p, s: [] }; for (const x of b.s) { if (x[6]) x[6].k = this.branch(to, x[1], t); this.join(q, x); }
     this.put(k, "b:" + to.id, t, q); this.put(`b:${from.id}:${b.p}`, "b:" + from.id, t, { p: b.p, x: 1 });
   }
   merge(a, b, ts) {
-    for (const r of this.list("b:" + a.id).sort((p, q) => p.d.k - q.d.k)) if (!r.d.x) this.shift(r.d, a, b, r.d.p, r.t);
+    for (const r of this.list("b:" + a.id).sort((p, q) => p.d.k - q.d.k)) if (r.d.s) this.shift(r.d, a, b, r.d.p, r.t);
     for (const r of this.list("c:" + a.id).sort((p, q) => p.d.k - q.d.k)) { const k = `c:${b.id}:${r.d.h}`; if (!this.get(k)) this.put(k, "c:" + b.id, r.t, { ...r.d, k: b.commits++ }); }
     for (const r of this.list("s")) if (r.d.o === a.id) { const s = this.get(r.k); s.o = b.id; s.w = null; this.put(r.k, "s", r.t, s); }
-    for (const r of this.list("k")) if (r.d.o === a.id) this.key(r.k.slice(2), b.id); a.gone = b.id; a.at = null; a.more = []; this.keepOffice(a, 0); this.keepOffice(b, ts);
+    for (const r of this.list("k")) if (r.d.o === a.id) this.key(r.k.slice(2), b.id); b.crew = Math.max(b.crew || 0, a.crew || 0); a.gone = b.id; a.at = null; a.more = []; this.keepOffice(a, 0); this.keepOffice(b, ts);
   }
   // the lowest wing no session that still runs has. Four stand at an office; for more it gets a further place, six to each
   wing(s, o, ts, keep) {
     const held = new Set(this.list("s").map((r) => r.d).filter((q) => q.o === o.id && q.i !== s.i && q.w != null && q.ended == null && ts - q.last < holds(q)).map((q) => q.w));
     if (!keep || s.w == null || held.has(s.w)) { let w = 0; while (held.has(w)) w++; s.w = w; } while (s.w >= 4 + 6 * o.more.length) { o.more.push(this.place({ id: 0 }, ts)); this.keepOffice(o, ts); }
   }
+  // a row of a book: [session, branch, first, last, reads, edits, change]. The change is what this session's edits on that branch did since the file was last as it had been:
+  // {p, m: lines added and removed, f: functions, e: finished edits, t: the last one, k: the branch's number, h: commits it was seen in, n: [[branch, when]] other branches that hold it, g: [when, why, which] once it is no longer a difference}
+  join(b, x) {
+    const y = b.s.find((y) => y[0] === x[0] && y[1] === x[1]); if (!y) { b.s.push(x); return; } y[2] = Math.min(y[2], x[2]); y[3] = Math.max(y[3], x[3]); y[4] += x[4]; y[5] += x[5]; const a = y[6], c = x[6]; if (!a || !c) { if (c) y[6] = c; return; }
+    const [u, w] = a.t > c.t ? [c, a] : [a, c]; if (u.g || w.g) { y[6] = w.g && !u.g ? u : w; return; } y[6] = { ...w, p: a.p + c.p, m: a.m + c.m, f: [...new Set([...a.f, ...c.f])].slice(0, FNS), e: a.e + c.e };
+  }
+  // the number of a branch in its office, for good: it says which letter its bookmarks carry
+  branch(o, name, t) { const k = `n:${o.id}:${name}`, had = this.get(k), g = "n:" + o.id; if (had) { if (this.rows.get(k).t < t - 30 * DAY) this.put(k, g, t, had); return had.k; } o.branches = (o.branches || 0) + 1; this.put(k, g, t, { k: o.branches - 1 }); this.keepOffice(o, 0); return o.branches - 1; }
+  change(s, o, path, ts, did, note) {
+    path = bookPath(s.root, s.top, path).slice(0, 500); const key = `b:${o.id}:${path}`, b = this.get(key), q = b && b.s && b.s.find((q) => q[0] === s.i && q[1] === s.b); if (!q || !s.b || AWAY.test(path) || /^detached /.test(s.b)) return;
+    const c = q[6] && !q[6].g ? q[6] : { p: 0, m: 0, f: [], e: 0 }; q[3] = Math.max(q[3], ts); q[6] = { p: c.p + did.p, m: c.m + did.m, f: [...new Set([...c.f, ...did.f])].slice(0, FNS), e: c.e + (did.e || 1), t: ts, k: this.branch(o, s.b, ts) }; this.put(key, "b:" + o.id, q[3], b); if (note) return;
+    const l = this.work(s), i = l.open.indexOf(path); if (i >= 0) l.open.splice(i, 1); l.open.push(path); l.sig = ""; if (l.open.length > OPEN) { const p = l.open.shift(), k = `b:${o.id}:${p}`, b = this.get(k); for (const q of b?.s || []) if (q[0] === s.i && q[6]) q[6].x = 1; if (b) this.put(k, "b:" + o.id, b.s ? Math.max(...b.s.map((q) => q[3])) : ts, b); } this.put("l:" + s.i, "l", ts, l);
+  }
   touch(s, o, path, ts, read, edit) { path = bookPath(s.root, s.top, path).slice(0, 500); if (!path) return; const k = `b:${o.id}:${path}`; let b = this.get(k); if (!b || b.x) b = { k: o.books++, p: path, s: [] }; let q = b.s.find((q) => q[0] === s.i && q[1] === s.b); if (!q) b.s.push(q = [s.i, s.b, ts, ts, 0, 0]); q[2] = Math.min(q[2], ts); q[3] = Math.max(q[3], ts); q[4] += read; q[5] += edit; this.put(k, "b:" + o.id, q[3], b); }
+  // ---------- what became of a change: only git's own word counts ----------
+  // l: what is kept of a session for that: its paths with a change that is still open, and what git last said of its checkout (`work` of a Git event, git_work in cloud/claude_brain_relay.py)
+  work(s) { return this.get("l:" + s.i) || { b: "", top: "", at: 0, open: [], heads: [], has: [], into: [], base: "", since: 0, is: "", files: [], more: false, sig: "" }; }
+  facts(s, o, w, ts) {
+    const l = this.work(s), at = Math.min(Number(w.at) || ts, ts), list = (x, n, k) => (Array.isArray(x) ? x : []).slice(0, n).map((v) => String(v).slice(0, k)); if (at < l.at) return;
+    if (!Array.isArray(w.files)) { if (!w.is || w.is !== l.is) return; }   // "as before", and the one before never came
+    else { const base = String(w.base || "").slice(0, 200); if (base !== l.base) l.since = at; Object.assign(l, { is: String(w.is || ""), base, files: list(w.files, 400, 501), more: !!w.more, has: list(w.has, 40, 12), into: list(w.into, 80, 12), lost: list(w.lost, 20, 200) }); const h = String(w.head || "").slice(0, 12); if (h) l.heads = [h, ...l.heads.filter((q) => q !== h)].slice(0, 20); l.head = h; }
+    const sig = JSON.stringify([l.is, s.b, s.top, o.id]), was = { b: l.b, top: l.top, at: l.at }; l.at = at; l.b = s.b; l.top = s.top; const news = l.sig !== sig; l.sig = sig;
+    let early = false; const files = new Map(l.files.map((f) => [f.slice(1), f[0]])), all = this.list("s").map((r) => r.d).filter((q) => q.o === o.id && q.i !== s.i && q.ended == null).map((q) => [q, this.work(q)]), own = [[s, l], ...all.filter((q) => q[1].at)];
+    if (news) l.open = this.judge(s, o, l, (q, c, path) => {
+      const mark = files.get(path);
+      if (q[1] !== s.b) {   // the branch was changed in the same checkout: what was not committed yet went along; so did what was edited before git was asked
+        if (was.top !== s.top || q[1] !== was.b || c.t >= at) { if (q[1] === was.b && c.t >= at) early = true; return; } const dead = (l.lost || []).includes(q[1]);
+        if (mark && mark !== "=" && (dead || (mark !== " " ? !c.h : c.t > was.at))) { q[1] = s.b; c.k = this.branch(o, s.b, ts); } else if (dead && !l.more) c.g = [at, "branch"]; else return;
+      }
+      if (c.t >= at) early = true; if (c.t >= at || c.g) return; const first = l.base[0] === "@" && c.t < l.since;   // edited after git was asked, or before there was anything to compare it with
+      if (mark === "-") c.g = [at, "deleted"]; else if (mark === "=") c.g = [at, "merged", l.base]; else if (!mark) { if (!l.more && !first) c.g = c.h && l.base[0] !== "@" && l.into.includes(l.head) ? [at, "merged", l.base] : [at, "same", l.base[0] === "@" ? "" : l.base]; } else if (mark === " " && l.head) c.h = [l.head, ...(c.h || []).filter((h) => h !== l.head)].slice(0, HEADS);
+    }, own, ts);
+    if (early) l.sig = ""; this.put("l:" + s.i, "l", ts, l); for (const [q, z] of all) if (z.heads.some((h) => l.has.includes(h) || l.into.includes(h))) { const n = z.open.length; z.open = this.judge(q, o, z, null, [[s, l]], ts); if (z.open.length !== n) this.put("l:" + q.i, "l", q.last, z); }
+  }
+  // goes through the open changes of a session: `own` (what its own checkout says), then which other branch holds a commit it is in. Gives those still open
+  judge(s, o, l, own, others, ts) {
+    return l.open.filter((path) => {
+      const k = `b:${o.id}:${path}`, b = this.get(k); if (!b || !b.s) return false; let open = false, moved = false; const was = JSON.stringify(b.s);
+      for (const q of [...b.s]) { const c = q[6]; if (q[0] !== s.i || !c || c.g) continue; const br = q[1]; if (own) own(q, c, path); if (q[1] !== br) moved = q;
+        if (!c.g && c.h) for (const [z, w] of others) { if (w.b && w.b !== q[1] && !/^detached /.test(w.b) && !(c.n || []).some((n) => n[0] === w.b) && c.h.some((h) => w.has.includes(h))) (c.n ||= []).push([w.b, w.at]); if (l.base && l.base[0] !== "@" && w.base && c.h.some((h) => w.into.includes(h))) { c.g = [w.at, "merged", l.base]; break; } }
+        if (!c.g) open = true; }
+      if (moved) { b.s.splice(b.s.indexOf(moved), 1); this.join(b, moved); } if (JSON.stringify(b.s) !== was) this.put(k, "b:" + o.id, Math.max(...b.s.map((q) => q[3])), b); return open;
+    });
+  }
   commit(s, o, h, title, branch, ts) { const k = `c:${o.id}:${h}`; if (!this.get(k)) this.put(k, "c:" + o.id, ts, { k: o.commits++, h, t: Math.round(ts), n: title, i: s.i, b: branch }); }
   session(id, ts) { return this.get("s:" + id) || { id, i: ++this.at.s, o: null, w: null, first: ts, last: ts, ended: null, wait: 0, root: "", top: "", b: "" }; }
 
@@ -138,27 +201,36 @@ export class Offices {
   read(seq, ts, id, body) {
     const kind = (KIND.exec(body) || [])[1] || "", s = this.session(id, ts), gap = ts - s.last > holds(s); s.first = Math.min(s.first, ts); s.last = Math.max(s.last, ts); this.put("s:" + id, "s", s.last, s);
     if (/^Post/.test(kind)) s.wait = 0; else if (kind === "PermissionRequest") s.wait = ts; let e = null; const o0 = s.o != null && this.office(s.o); if (o0) this.keepOffice(o0, ts);
-    if (READ.has(kind) || (kind === "PreToolUse" && FILES.test(body)) || (kind === "PostToolUse" && COMMIT.test(body)) || (!s.root && body.includes('"cwd":'))) try { e = JSON.parse(body).event; } catch { /* an odd event says nothing */ }
+    if (READ.has(kind) || (kind === "PreToolUse" && FILES.test(body)) || (kind === "PostToolUse" && (EDITED.test(body) || COMMIT.test(body))) || (!s.root && body.includes('"cwd":'))) try { e = JSON.parse(body).event; } catch { /* an odd event says nothing */ }
     if (e && !s.root && e.cwd) s.root = String(e.cwd).slice(0, 500); if (s.o == null && s.root) s.o = this.home(s.root, ts).id; if (e && s.o != null && kind === "Git" && !this.belongs(s, e, ts)) e = null;
     const back = s.ended != null && ["SessionStart", "UserPromptSubmit", "PreToolUse"].includes(kind) && ts >= s.ended; if (back) s.ended = null;
     const o = s.o == null ? null : this.office(s.o); if (o) { const none = o.at == null; if (none) { o.at = this.place(o, ts); this.keepOffice(o, ts); } if (none || s.w == null || gap || back) this.wing(s, o, ts, true); } if (!e) return;
     const x = e.tool_input && typeof e.tool_input === "object" ? e.tool_input : {}, tool = String(e.tool_name || "");
-    if (kind === "SessionEnd") { s.ended = ts; s.wait = 0; } else if (kind === "Git") { if (e.branch) s.b = String(e.branch).slice(0, 200); } else if (kind === "UserPromptSubmit" || kind === "Stop") { if (!e.agent_id) s.wait = 0; }
+    if (kind === "SessionEnd") { s.ended = ts; s.wait = 0; } else if (kind === "Git") { if (e.branch) s.b = String(e.branch).slice(0, 200); if (o && s.b && s.top && e.work && typeof e.work === "object" && !/^detached /.test(s.b)) this.facts(s, o, e.work, ts); } else if (kind === "UserPromptSubmit" || kind === "Stop") { if (!e.agent_id) s.wait = 0; }
+    else if (kind === "SubagentStart" && o && e.agent_id && (o.crew || 0) < CREW) {   // how many may rest in its break room at once: the most subagents its running sessions had at one time, never less again
+      const a = String(e.agent_id).slice(0, 40), l = s.subs ||= []; if (!l.includes(a)) l.push(a); o.crew = Math.max(o.crew || 0, this.list("s").map((r) => r.d).filter((q) => q.i !== s.i && q.o === o.id && q.ended == null && ts - q.last < holds(q)).reduce((n, q) => n + (q.subs || []).length, l.length)); }
     else if (kind === "PreToolUse" && o) { s.wait = tool === "AskUserQuestion" ? ts : 0; const once = !(s.nb && seq <= this.at.seq0);   // what a note counted already
       if (tool === "Bash") for (const [f, r] of filesIn(x.command)) this.touch(s, o, f, ts, r ? 1 : 0, 0); else { const f = x.file_path || x.notebook_path || x.path, w = EDITS.has(tool); if (typeof f === "string" && tool !== "AskUserQuestion") this.touch(s, o, f, ts, w ? 0 : 1, w && once ? 1 : 0); } }
+    else if (kind === "PostToolUse" && o && EDITS.has(tool)) { const f = x.file_path || x.notebook_path; if (typeof f === "string" && !(s.nb && seq <= this.at.seq0)) this.change(s, o, f, ts, editDid(tool, x)); }
     else if (kind === "PostToolUse" && o && tool === "Bash" && COMMIT.test(String(x.command || ""))) { const m = /^\[([^\]\s]+)(?: \([^)]*\))? ([0-9a-f]{7,40})\]\s*(.*)$/m.exec(words(e.tool_response)); if (m) { s.b = m[1].slice(0, 200); this.commit(s, o, m[2].slice(0, 7), m[3].trim().slice(0, 120), s.b, ts); } }
   }
   // a session known only by its note: from before there were offices
   past(b) {
     if (b.first > this.now() - this.window || !b.root || this.get("s:" + b.session)) return; const s = this.session(b.session, b.first ?? b.last); Object.assign(s, { root: b.root, b: b.branch || "", last: b.last, nb: 1 }); const o = this.home(b.root, b.first), pr = (b.prs || []).find((p) => base(p[0]).toLowerCase() === base(b.root).toLowerCase()); s.o = o.id; this.put("s:" + s.id, "s", s.last, s); if (pr) this.belongs(s, { repo: "github.com/" + pr[0] }, b.last);
-    const to = this.office(s.o); this.keepOffice(to, b.last); for (const [p, c] of Object.entries(b.files || {})) { this.touch(s, to, p, b.last, 0, c[0]); } for (const c of b.commits || []) this.commit(s, to, c[1], c[2], s.b, c[0]); this.keepOffice(to, 0); this.put("s:" + s.id, "s", s.last, s);
+    const to = this.office(s.o); this.keepOffice(to, b.last); for (const [p, c] of Object.entries(b.files || {})) { this.touch(s, to, p, b.last, 0, c[0]); if (c[0]) this.change(s, to, p, b.last, { p: c[1] || 0, m: c[2] || 0, f: [], e: c[0] }, true); } for (const c of b.commits || []) this.commit(s, to, c[1], c[2], s.b, c[0]); this.keepOffice(to, 0); this.put("s:" + s.id, "s", s.last, s);
   }
 
   fold(most = FOLD_ROWS) {
     this.at = this.store.get("m")?.d || { v: 0, o: 0, s: 0, seq: 0, seq0: this.notes ? this.notes.at() : 0, notes: 0 }; this.rows = new Map(); let n = 0, chars = 0, behind = false;
     if (this.at.notes >= 0) { const l = this.notes ? this.notes.past(this.at.notes, NOTES) : []; for (const t of l) try { this.past(JSON.parse(t)); } catch { /* an odd note */ } this.at.notes = l.length < NOTES ? -1 : this.at.notes + l.length; behind = this.at.notes >= 0; n = l.length; }
     if (!behind) for (const r of this.events(this.at.seq, most + 1)) { if (n >= most || chars >= FOLD_CHARS) { behind = true; break; } try { this.step(r.seq, r.ts, r.session, r.body); } catch { /* an event of an odd shape says nothing */ } this.at.seq = r.seq; n++; chars += r.body.length; }
-    if (n || !this.swept) { this.flush(); this.store.put({ k: "m", g: "m", t: 9e12, v: this.at.v, d: this.at }); } this.due = behind ? FOLD_EVERY : 0; const t = this.now(); if (t - this.swept > DAY / 4) { this.swept = t; this.store.drop(t - this.keep); } return behind;
+    if (n || !this.swept) { this.flush(); this.store.put({ k: "m", g: "m", t: 9e12, v: this.at.v, d: this.at }); } this.due = behind ? FOLD_EVERY : 0; const t = this.now(); if (t - this.swept > DAY / 4) { this.swept = t; this.sweep(t - this.keep); } return behind;
+  }
+  // what was not used for so long goes; of a book its empty place stays, as long as the office does
+  sweep(t) {
+    for (const r of this.store.old(t)) { const id = r.g.slice(2), o = this.office(id); if (o && !o.gone && o.last >= t) this.gap(id, r.d); }
+    for (const r of this.list("o")) if (r.d.gone || r.d.last < t) for (const b of this.list("b:" + r.d.id)) if (b.d.h != null) this.put(`h:${r.d.id}:${b.d.k}`, b.g, 0, b.d);
+    this.flush(); this.store.drop(t); this.rows = new Map(); const m = this.store.get("m"); if (m) this.store.put({ ...m, v: this.at.v, d: this.at });
   }
   append(n) { try { this.due += n; if (this.due >= FOLD_EVERY) this.fold(); } catch (err) { console.error("offices:", err?.name); } }   // storing an event never fails because of an office
 
@@ -175,8 +247,8 @@ export function sqlOffices(sql) {
   sql.exec("CREATE TABLE IF NOT EXISTS office (k TEXT PRIMARY KEY, g TEXT NOT NULL, t REAL NOT NULL, v INTEGER NOT NULL, d TEXT NOT NULL) WITHOUT ROWID"); sql.exec("CREATE INDEX IF NOT EXISTS office_group ON office(g, v)"); sql.exec("CREATE INDEX IF NOT EXISTS office_time ON office(t)");
   const row = (r) => ({ ...r, d: JSON.parse(r.d) });
   return { get: (k) => { const r = sql.exec("SELECT k, g, t, v, d FROM office WHERE k = ?", k).toArray()[0]; return r ? row(r) : null; }, list: (g, v) => sql.exec("SELECT k, g, t, v, d FROM office WHERE g = ? AND v > ? ORDER BY v", g, v).toArray().map(row),
-    put: (r) => { sql.exec("INSERT INTO office (k, g, t, v, d) VALUES (?, ?, ?, ?, ?) ON CONFLICT (k) DO UPDATE SET g = excluded.g, t = excluded.t, v = excluded.v, d = excluded.d", r.k, r.g, r.t, r.v, JSON.stringify(r.d)); }, drop: (t) => { sql.exec("DELETE FROM office WHERE t < ?", t); } };
+    put: (r) => { sql.exec("INSERT INTO office (k, g, t, v, d) VALUES (?, ?, ?, ?, ?) ON CONFLICT (k) DO UPDATE SET g = excluded.g, t = excluded.t, v = excluded.v, d = excluded.d", r.k, r.g, r.t, r.v, JSON.stringify(r.d)); }, old: (t) => sql.exec("SELECT k, g, t, v, d FROM office WHERE t < ? AND g >= 'b:' AND g < 'b;'", t).toArray().map(row).filter((r) => r.d.s), drop: (t) => { sql.exec("DELETE FROM office WHERE t < ?", t); } };
 }
 export const sqlPast = (sql, at) => ({ at, past: (from, n) => sql.exec("SELECT b FROM notes ORDER BY json_extract(b, '$.first'), session LIMIT ? OFFSET ?", n, from).toArray().map((r) => r.b) });
 // the same without a database
-export function listOffices(m = new Map()) { const copy = (r) => ({ ...r, d: JSON.parse(r.d) }); return { get: (k) => m.has(k) ? copy(m.get(k)) : null, list: (g, v) => [...m.values()].filter((r) => r.g === g && r.v > v).sort((a, b) => a.v - b.v).map(copy), put: (r) => { m.set(r.k, { k: r.k, g: r.g, t: r.t, v: r.v, d: JSON.stringify(r.d) }); }, drop: (t) => { for (const [k, r] of m) if (r.t < t) m.delete(k); } }; }
+export function listOffices(m = new Map()) { const copy = (r) => ({ ...r, d: JSON.parse(r.d) }); return { get: (k) => m.has(k) ? copy(m.get(k)) : null, list: (g, v) => [...m.values()].filter((r) => r.g === g && r.v > v).sort((a, b) => a.v - b.v).map(copy), put: (r) => { m.set(r.k, { k: r.k, g: r.g, t: r.t, v: r.v, d: JSON.stringify(r.d) }); }, old: (t) => [...m.values()].filter((r) => r.t < t && r.g.startsWith("b:")).map(copy).filter((r) => r.d.s), drop: (t) => { for (const [k, r] of m) if (r.t < t) m.delete(k); } }; }
