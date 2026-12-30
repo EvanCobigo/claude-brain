@@ -77,3 +77,8 @@ test("PBR follows the saved preference and defaults off on iPhone",()=>{
   assert.equal(pref("0","Linux"),false);
   assert.equal(pref("1","iPhone"),true);
 });
+test("phosphor terminal aligns short labels and uses one reverse-video selection",()=>{
+  const rows=D.get("termRows")('<div><span>goal</span><span>example</span></div><div><span>tool</span><span>Read</span></div>',50);
+  assert.equal(rows[0].text.indexOf("example"),rows[1].text.indexOf("Read"));
+  assert.match(CSS,/\.selected \{ color:#002d1c; background:#31f891/);
+});

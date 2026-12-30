@@ -209,7 +209,7 @@
   /* ==== OFFICE UI ==== the office has a look of its own, and only there (everything hangs on .office): what you steer with is dark green enamel, what you read is a printed form, a computer is an old terminal, and what opens at a thing looks like that thing. Only the tokens change, so each rule above still holds */
   #v2.office :is(#v2top, #v2foot, #cam, #fullx, #footpad, #webkey, #speedbox, #simbox), #offpop[data-form="lift"], #offpop[data-form="lamps"], #offpop[data-form="gauge"] { /* enamel */ --bg:#10241a; --panel:#18382a; --raise:#214736; --line:#3a6450; --text:#dbe8da; --hot:#f3f8ec; --mid:#b9d0bb; --dim:#a4c0aa; --faint:#4b7a62; --red:#ffa596; --c:#5fe0b6; --t:#f2b061; --f:#d9bafc; --y:#9ab8ff; --amber:var(--hot); --accent:var(--text); color:var(--text); }
   #v2.office :is(#v2side, #mem, #nodecard, #compactTag, #warnTag, #softnote), #offpop { /* paper */ --bg:#edf1e6; --panel:#e4eadc; --raise:#d3ddcb; --line:#b4c3b0; --text:#21392b; --hot:#0c2216; --mid:#3c5a48; --dim:#456050; --faint:#8fa78f; --red:#a8261a; --c:#0a6a4c; --t:#874a00; --f:#6a3da6; --y:#2450b8; --amber:var(--t); --accent:var(--text); color:var(--text); }
-  #offpop[data-form="term"] { /* phosphor */ --bg:#03100a; --panel:#04130c; --raise:#0c2c1b; --line:#1d4c32; --text:#8cf0b0; --hot:#dcffe6; --mid:#7bd79c; --dim:#62bd85; --faint:#2f7049; --red:#ff9382; --c:#8cf0b0; --t:#8cf0b0; --f:#8cf0b0; --y:#8cf0b0; }
+  #offpop[data-form="term"] { /* phosphor */ --bg:#010906; --panel:#02130c; --raise:#062519; --line:#164f31; --text:#45dd91; --hot:#76ffb1; --mid:#39cd82; --dim:#39b276; --faint:#1c663e; --red:#ff9382; --c:#45dd91; --t:#45dd91; --f:#45dd91; --y:#45dd91; }
   #v2.office :is(#v2side, #mem, #nodecard), #offpop { scrollbar-color:var(--faint) transparent; } #v2.office :is(#v2side, #mem) { color-scheme:light; } #v2.office #mem { background:var(--bg); }
   /* the enamel: a thin pale line inside the edge, keys that stand apart, the pressed one pale */
   #v2.office #v2top { border-bottom-color:#0b1a12; box-shadow:inset 0 -3px var(--panel), inset 0 -4px var(--line); } #v2.office #v2foot { border-top-color:#0b1a12; box-shadow:inset 0 3px var(--panel), inset 0 4px var(--line); }
@@ -233,45 +233,52 @@
   #offpop[data-form="lift"] { width:min(440px, calc(100% - 24px)); } #offpop[data-form="lift"] .btns button { width:100%; min-height:44px; background:var(--hot); color:#10241a; border-color:var(--hot); } @media (hover:hover) { #offpop[data-form="lift"] .btns button:hover { background:var(--mid); } }
   .gauge i { flex:1; align-self:stretch; min-height:22px; border:1px solid var(--dim); background:var(--bg); display:block; position:relative; } .gauge b { display:block; height:100%; background:var(--c); } .gauge i::after { content:""; position:absolute; inset:0; background:repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), var(--dim) calc(25% - 1px) 25%); } #offbody .gauge { align-items:center; margin:12px 0; } #offbody .gauge span:first-child { min-width:0; }
   #offpop[data-form="lamps"] .ir::before { content:""; flex:none; align-self:center; width:9px; height:9px; border-radius:50%; border:1px solid var(--dim); } #offpop[data-form="lamps"] .it.ok .ir::before { background:var(--c); border-color:var(--c); } #offpop[data-form="lamps"] .it.bad .ir::before { background:var(--red); border-color:var(--red); } #offpop[data-form="lamps"] .it.on .ir::before { background:var(--hot); border-color:var(--hot); }
-  /* the terminal: an enamel housing round a dark screen. Its first line says whose it is, how it goes and the time, the second what was asked for; the keys at the bottom are real. One colour, as such a tube has; only a failure is red */
-  #offpop[data-form="term"] { width:min(720px, calc(100% - 24px)); height:min(84%, 680px); max-height:none; padding:0 9px 9px; background:#c3cfbf; border:1px solid #5d7666; } #offpop[data-form="term"] :is(#offline, #offbody, #offkeys) { background:repeating-linear-gradient(0deg, rgba(140,240,176,.028) 0 1px, transparent 1px 3px) var(--panel); }
-  #offpop[data-form="term"] #offbar { display:flex; align-items:center; flex:none; height:34px; padding:0 44px 0 3px; color:#1a3526; font-weight:600; white-space:nowrap; overflow:hidden; } #offpop[data-form="term"] #offclose { right:0; top:0; border:0; background:none; color:#1a3526; } #offpop[data-form="term"] #offclose:focus-visible { outline-color:#0c2216; outline-offset:-4px; }
-  #offpop[data-form="term"] #offline { display:block; flex:none; border:1px solid #03100a; border-bottom:0; padding:7px 12px 0; } #offline > div { display:flex; gap:16px; white-space:nowrap; } #offline > .st { background:var(--text); color:var(--bg); padding:1px 7px; } #offline span { min-width:0; overflow:hidden; text-overflow:ellipsis; } #offline .st span:nth-child(2) { flex:1; } #offline .st span:not(:nth-child(2)) { flex:none; } #offline > .ask { display:block; padding:8px 0 4px; color:var(--hot); overflow:hidden; text-overflow:ellipsis; } #offline .ask b { display:inline-block; width:.62em; height:1.1em; margin-left:3px; vertical-align:-.18em; background:var(--text); animation:offcaret 2.4s steps(1) infinite; } @keyframes offcaret { 60% { opacity:0; } }
-  #offpop[data-form="term"] #offbody { flex:1; min-height:0; border:solid #03100a; border-width:0 1px; padding:6px 12px 14px; } #offpop[data-form="term"] :is(.h, .h + .muted) { padding-right:0; } #offpop[data-form="term"] .h + .muted { border-bottom-style:dashed; } #offpop[data-form="term"] :is(.flt, .cnt) { background:none; } #offpop[data-form="term"] #offbody :is(.dt button, .btns button), #offpop[data-form="term"] #offbody > button { background:none; border-color:var(--faint); } #offpop[data-form="term"] .dt button:is(.f, .c) { text-decoration:underline; text-underline-offset:3px; } @media (hover:hover) { #offpop[data-form="term"] #offbody button:hover, #offpop[data-form="term"] #offkeys button:not(.on):hover { background:var(--raise); } }
-  #offpop[data-form="term"] #offkeys { display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:1px; flex:none; border:1px solid #03100a; border-top-color:var(--line); padding:6px 8px 8px; } #offkeys button { display:flex; align-items:center; gap:6px; min-width:0; min-height:28px; padding:0 4px; border:0; background:none; text-align:left; white-space:nowrap; } #offkeys kbd { font:inherit; font-size:11px; flex:none; min-width:1.7em; padding:0 3px; text-align:center; background:var(--raise); color:var(--hot); } #offkeys i { font-style:normal; font-size:11px; color:var(--dim); font-variant-numeric:tabular-nums; } #offkeys .on { background:var(--text); color:var(--bg); } #offkeys .on i { color:inherit; }
-  @media (pointer:coarse), (max-width:700px) { /* fingers: nothing in the office is lower than 40px, and a terminal takes the room there is; its keys stand in two rows of five, name over number (the way back and the way out are buttons above) */
+  /* Phosphor glass. A single line runs in reverse video. */
+  #offpop[data-form=term] {
+    width:min(840px,96%); height:min(88%,720px); max-height:none; padding:16px 20px;
+    font:14px/20px ui-monospace,Menlo,Consolas,monospace; font-variant-numeric:tabular-nums;
+    color:var(--text); background:radial-gradient(ellipse at center,#051d13 0%,#02130c 69%,#010906 100%);
+    text-shadow:0 0 5px #1fff8045; box-shadow:inset 0 0 24px #000c; border:0; border-radius:0;
+  }
+  #offpop[data-form=term]::after { content:""; position:absolute; inset:0; pointer-events:none; z-index:5; background:repeating-linear-gradient(transparent 0 2px,#00130810 2px 3px) }
+  #offpop[data-form=term] #offclose { display:none }
+  #offpop[data-form=term] #offbar { display:flex; justify-content:space-between; font:inherit; color:var(--dim) }
+  #offpop[data-form=term] #offline { display:block; flex:none; padding:0 0 8px; font:inherit }
+  #offline .st { display:flex; gap:2ch; color:var(--mid) }
+  #offline .st span:nth-child(2) { flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+  #offline .ask { color:var(--hot); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  #offline .ask b { display:inline-block; width:.6em; height:1em; margin-left:5px; vertical-align:-.14em; background:currentColor; animation:offcaret 2.4s steps(1) infinite }
+  @keyframes offcaret { 60% { opacity:0; } }
+  #offpop[data-form=term] #offbody { flex:1;min-height:0;font:inherit; padding:0; white-space:pre; overflow:hidden; touch-action:none; user-select:none }
+  #v2.office #offpop[data-form=term] #offbody:focus-visible { outline:none }
+  #offpop[data-form=term] #offbody > div { height:20px; line-height:20px; overflow:hidden }
+  #offpop[data-form=term] .title { color:var(--hot) }
+  #offpop[data-form=term] .selected { color:#002d1c; background:#31f891; text-shadow:none; box-shadow:0 0 13px #22ff8940 }
+  #offpop[data-form=term] #offkeys { display:flex; flex-wrap:wrap; align-items:center; padding-top:6px; gap:0; flex:none }
+  #offkeys :is(.nav,.pages) { display:contents }
+  #offpop[data-form=term] #offkeys button {
+    display:flex; align-items:center; gap:.5ch; min-width:0; padding:0 1.6ch 0 0; min-height:30px;
+    font:12px/16px ui-monospace,Menlo,Consolas,monospace; white-space:nowrap; color:var(--mid); text-shadow:inherit;
+    border:0; border-radius:0; background:none; box-shadow:none;
+  }
+  #offkeys kbd { font:inherit; font-weight:700; color:var(--hot) }
+  #offkeys i { font-style:normal; color:var(--dim); font-size:11px }
+  #offpop[data-form=term] #offkeys button:is(:hover,:focus-visible,.on) { color:var(--hot); text-decoration:underline; text-underline-offset:3px }
+  #offkeys #termfind:not([hidden]) { flex:1 0 100%; font:16px/36px monospace; background:var(--panel); color:var(--hot); border:0; border-radius:0 }
+  #offkeys #termfind[hidden] { display:none }
+  @media(max-width:700px),(pointer:coarse) {
+    #offpop[data-form=term] { width:100%; height:100%; padding:10px; font-size:13px }
+    #offpop[data-form=term] #offkeys button { width:20%; min-height:44px; flex-direction:column; justify-content:center; gap:1px; font-size:11px; padding:0 }
+    #offkeys i { display:none }
+  }
+  @media(max-height:480px) { #offpop[data-form=term] #offkeys button { width:12.5%; min-height:40px } }
+  #v2.office #v2foot {overflow-x:auto;scrollbar-width:none}
+  #v2.office #v2foot::-webkit-scrollbar {display:none}
+  @media (pointer:coarse), (max-width:700px) {
     #v2.office :is(#session, #v2foot > button, #rpl, #cam button, #v2tabs button, .btns button, #nodecard button, #search, #budget, .me-bar button, .me-bar select, #meq, .me-s, .me-f, .me-say button, .me-more button, .sc-more), #offbody button { min-height:40px; } #v2.office #chathead button { width:40px; min-height:40px; } #v2.office #cam button { min-width:40px; } #v2.office #nodecard > button[data-away] { min-height:44px; } #offbody .it > .ir { min-height:40px; }
-    #offpop[data-form="term"] #offbar { height:44px; } #offpop[data-form="term"] #offkeys { grid-template-columns:repeat(5, minmax(0,1fr)); padding:4px; } #offkeys button { flex-direction:column; justify-content:center; align-items:center; gap:0; min-height:44px; padding:0; font-size:11px; line-height:1.35; } #offkeys :is(kbd, .far) { display:none; }
   }
   @media (max-width:700px) { #v2.office #views { right:64px; } #v2.office #panels { width:64px; } #v2.office #views > * { min-width:min(40px, calc((100vw - 70px) / 8)); } #v2.office #views > .on { background:var(--hot); color:#10241a; box-shadow:none; } #v2.office #v2side { box-shadow:none; border-left:0; } #offpop[data-form="term"] { width:calc(100% - 10px); height:calc(100% - 10px); padding:0 5px 5px; } #offpop[data-form="term"] #offline { padding:6px 9px 0; } #offpop[data-form="term"] #offbody { padding:4px 9px 12px; } #offpop[data-form="fanfold"] #offbody { padding-left:29px; padding-right:29px; } #offpop[data-form="roll"] #offclose { background:none; } }
   /* ==== END OFFICE UI ==== */
-  #v2.office #v2foot {overflow-x:auto;scrollbar-width:none}
-  #v2.office #v2foot::-webkit-scrollbar {display:none}
-  /* A fixed pitch display. Only the legend accepts input. */
-  #offpop[data-form=term] { width:min(850px,96%); height:min(86%,720px); background:#061b16; color:#b2efc5; border:0; border-radius:0; padding:12px; box-shadow:none; font:14px/20px ui-monospace,Menlo,Consolas,monospace; }
-  #offpop[data-form=term] #offclose { display:none }
-  #offpop[data-form=term] #offbar { display:flex;justify-content:space-between; color:#86bc9e; font:inherit;letter-spacing:.06em;height:22px;padding:0 }
-  #offpop[data-form=term] #offline { font:inherit; background:none;border:0;padding:4px 0; }
-  #offpop[data-form=term] .st { background:#a6deba;color:#07271d }
-  #offpop[data-form=term] #offbody { font:inherit; background:none;border:0; padding:0; white-space:pre; overflow:hidden; outline:none; touch-action:none; user-select:none; }
-  #v2.office #offpop[data-form=term] #offbody:focus-visible { outline:none }
-  #offpop[data-form=term] #offbody > div { height:20px;line-height:20px;overflow:hidden; }
-  #offpop[data-form=term] .selected { background:#19513e;color:#dafbdf; }
-  @media(prefers-reduced-motion:reduce){ #offpop[data-form=term].in,#offline .ask b {animation:none} }
-  #offpop[data-form=term] .title { color:#87cfaf }
-  #offpop[data-form=term] #offkeys { display:flex; flex-wrap:wrap;align-items:center;gap:0;padding:4px 0 0;border:0;background:none; }
-  #offkeys :is(.nav,.pages) { display:contents }
-  #offpop[data-form=term] #offkeys button { display:flex;justify-content:start;flex-direction:row;align-items:center;gap:4px;padding:0 5px;min-height:32px;border:0;border-radius:0;box-shadow:none;color:#b2efc5;background:none;font:12px/16px ui-monospace,Menlo,monospace; }
-  #offpop[data-form=term] #offkeys button:is(:hover,:focus-visible,.on) { background:#184a39; }
-  #offpop[data-form=term] #offkeys kbd { display:inline; padding:0 3px;min-width:auto; background:#a6deba;color:#07271d;font:inherit }
-  #offkeys #termfind:not([hidden]) { flex:1 0 100%;font:16px/36px monospace;background:#12392d;color:#b2efc5;border:0;border-radius:0 }
-  #offkeys #termfind[hidden]{ display:none }
-  @media(max-width:700px),(pointer:coarse) {
-    #offpop[data-form=term]{width:100%;height:100%;padding:8px;font-size:13px}
-    #offpop[data-form=term] #offkeys button { width:20%; min-height:44px;flex-direction:column;justify-content:center;gap:2px;font-size:11px; padding:0 }
-    #offpop[data-form=term] #offkeys i { display:none }
-  }
-  @media(max-height:480px) { #offpop[data-form=term] #offkeys button { width:12.5%; min-height:40px } }
 </style>
 </head>
 <body>
@@ -6217,8 +6224,8 @@ function drawField(c,x,y,w,h,type,col,now,calm,seed,far) {
 const FIGURES = { seed:0 };
 function drawTube(c,d,now,calm) {
   const [w,h]=TUBE;
-  c.save(); c.fillStyle="#071e18"; c.fillRect(0,0,w,h); c.textBaseline="middle";
-  drawField(c,8,10,w-16,h-20,d.type,LAYER_COL.claude,now,calm,d.seed||0,d.far);
+  c.save(); c.fillStyle="#02130c"; c.fillRect(0,0,w,h); c.textBaseline="middle";
+  drawField(c,8,10,w-16,h-20,d.type,[62,248,152],now,calm,d.seed||0,d.far);
   c.restore();
 }
 function boxes(c, todos, x, y, w, h, col, k) { const n = todos.length; if (!n) return; const bw = Math.min(h * 3.3, w / n); todos.forEach((s, i) => { const bx = x + i * bw, W = Math.max(1.5, bw - h * .33); c.strokeStyle = rgba(col, .8 * k); c.lineWidth = h / 8; c.strokeRect(bx + .75, y, W - 1.5, h); if (s !== "pending") { c.fillStyle = rgba(col, .85 * k); c.fillRect(bx + .75, y, (W - 1.5) * (s === "completed" ? 1 : .5), h); } }); }
@@ -6852,7 +6859,7 @@ function bootScreen(closing=false) {
     if(elapsed>=1 || calmMotion.matches) return stopBoot();
     film.frame=requestAnimationFrame(draw);
     if(now-last<32 && last>0) return;
-    last=now; ctx.fillStyle="#061b16";ctx.fillRect(0,0,w,h);ctx.fillStyle="#a8edbd";
+    last=now; ctx.fillStyle="#02130c";ctx.fillRect(0,0,w,h);ctx.fillStyle="#45dd91";
     for(let r=0;r<lines.length;r++) {
       const row=lines[r],y=(r+.5)*lh;
       for(let j=0;j<row.length && j*cw<w;j++) {
@@ -6915,7 +6922,11 @@ const termDecode = s => s.replace(/&(amp|lt|gt|quot);/g,(_,k)=>({amp:"&",lt:"<",
 function termRows(html,cols) {
   const rows=[]; let text="",act=null,tone="",prefix="";
   function emit(){
-    let line=prefix+text.replace(/[▸○●✓✕◂]/g," ").trim().replace(/\s+/g," ");
+    const fields=text.split("\t").map(f=>f.replace(/[▸○●✓✕◂]/g," ").trim().replace(/\s+/g," ")).filter(Boolean);
+    const width=Math.min(13,Math.floor(cols*.27));
+    const aligned=fields.length>1 && fields[0].length<width && !act?.flt && !act?.by;
+    if(aligned) fields[0]=fields[0].padEnd(width);
+    let line=prefix+fields.join(" ");
     if(line) {
       const n=cols-2;
       while(line.length>n) {
@@ -6938,7 +6949,7 @@ function termRows(html,cols) {
     else if(/^<\/?(div|p|pre|br)\b/.test(token)){
       emit();tone=/class="(s|h)"/.test(token)?"title":token.includes("bad")?"bad":"";
       if(tone==="title") prefix="-- ";
-    } else if(/^<\/?(span|small|i|b)\b/.test(token)) text+="  ";
+    } else if(/^<\/?(span|small|i|b)\b/.test(token)) text+="\t";
   }
   emit();return rows;
 }
@@ -6958,9 +6969,12 @@ function gridDraw(p) {
   for(let j=0;j<n;j++) {
     const i=g.top+j,row=g.rows[i],on=i===g.i;
     const el=B.children[j] || B.appendChild(document.createElement("div"));
-    const line=(on?"> ":"  ")+row.text,cls=on?"selected":row.tone;
+    const line="  "+row.text,cls=on?"selected":row.tone;
     if(el.textContent!==line) el.textContent=line;
-    if(el.className!==cls) el.className=cls;
+    if(el.className!==cls) {
+      el.className=cls;
+      if(on) el.setAttribute("aria-current","true"); else el.removeAttribute("aria-current");
+    }
   }
   p.G.cursor=g.i;p.G.offset=g.top;
   const active=g.rows[g.i]?.act;
@@ -6978,7 +6992,9 @@ function gridDraw(p) {
 function gridRefresh(p) {
   const B=$("offbody"),g=p.grid ||= {i:0,top:0};
   const cols=Math.max(16,Math.floor((B.clientWidth||600)/(parseFloat(B.style.fontSize)||14)/.61));
-  const html=useHtml(p.u,Date.now()/1000-LAG,p.G);
+  // Identity, project and page name already occupy the fixed prompt.
+  const report=useHtml(p.u,Date.now()/1000-LAG,p.G);
+  const html=p.u.kind!=="screen" && p.u.kind!=="list" ? report : report.replace(/^<div class="h">[^<]*<\/div>(?:<div class="muted">[^<]*<\/div>)?/,"");
   if(g.html!==html || g.cols!==cols || g.page!==p.G){
     const same=g.page===p.G, before=same && g.rows[g.i]?.act;
     g.rows=termRows(html,cols);g.cols=cols;g.html=html;g.page=p.G;
