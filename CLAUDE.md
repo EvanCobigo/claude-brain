@@ -157,6 +157,7 @@ Paths (a light only passes through nodes the action really went through; never i
 - Read README.md and only the files the change needs.
 - Run cargo test and `cd relay && npm test`, check the web viewer with the demo (`relay/dev-relay.mjs` and `claude-brain demo-feed`) in a desktop-size and an iPhone-size browser window next to PR #9's viewer, add new events to the demo, and test against a real session where possible.
 - After changing `cloud/claude_brain_relay.py` run `python3 cloud/test_relay_hook.py` and copy it to `.claude/hooks/`. It stays one standard-library file, spools before it sends, and ends within 12.5 s.
+- `node relay/preview.mjs ["step, point"] [out.html]` builds one self-contained page of the viewer that opens in the office on made-up sessions, for a preview artifact; never print or read back the page it builds.
 - Open a PR and never merge. Take one screenshot at desktop size and one at iPhone size at the end, side by side with PR #9.
 - Update the README and this file when a design decision changes.
 
