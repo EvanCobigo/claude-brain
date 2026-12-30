@@ -1,0 +1,40 @@
+// Employees at their desks without an errand type in bursts: the office's murmur. It stands for no event. Run: node --test test/office-murmur.test.mjs
+import test from "node:test"; import assert from "node:assert/strict"; import { load } from "./harness.mjs";
+const D = load(), g = D.get("({ BREAK, DESKING, deskingAt, murmurs, strokes, officePlan, officeWalls, officeWorld, officeStep, officeState, officeDesks, officeMore, officeTalk, drawPerson, shaper, drawTube, TUBE, FIGURES, roomOfCall })"), T0 = Date.now() / 1000 - 600;
+let n = 0; const ev = (hook_event_name, ts, more = {}) => ({ ts, event: { hook_event_name, cwd: "/w/shop", session_id: "a", ...more } }), grep = (at, secs = 2) => { const q = { tool_name: "Grep", tool_input: { pattern: "p" }, tool_use_id: "m" + ++n }; return [ev("PreToolUse", T0 + at, q), ev("PostToolUse", T0 + at + secs, { ...q, tool_response: {} })]; };
+const start = [ev("SessionStart", T0), ev("UserPromptSubmit", T0 + 1, { prompt: "fix the cart" })]; g.BREAK.chance = 0;
+function play(evs, from, till, see = () => {}, calm = false, step = .1) {
+  const W = g.officeWorld(); let P = null, sig = "", s = null, count = -1; evs = evs.slice().sort((a, b) => a.ts - b.ts);
+  for (let i = 0; from + i * step < till; i++) { const at = from + i * step, t = T0 + at, l = evs.filter((e) => e.ts <= t); if (l.length !== count) { count = l.length; s = D.api.newSession("a"); s.root = "/w/shop"; s.events = l; s.state = D.api.build(s); s.last = s.state.last; }
+    const d = g.officeState(s, t), desks = g.officeDesks(d.crew), m = g.officeMore(d.info, d.crew.length), q = JSON.stringify([desks.n, m]); if (q !== sig) { sig = q; P = g.officePlan([{ id: "a", wing: "shop", k: 0, n: 0, desks: Math.max(1, desks.n), more: m }]); P.walls = g.officeWalls(P); }
+    g.officeStep(W, P, [{ d, desks }], t, 100 + at, step, calm); see(W, at, d, s); }
+  return W;
+}
+const three = [...start, ...grep(5, 6), ...grep(5.1, 6), ...grep(5.2, 6)];
+test("murmur: everybody has a pace of their own: uneven bursts, with pauses to think and to read, often typing", () => {
+  const ways = new Set(); let most = 0; for (let seed = 3; seed < 4000; seed += 211) { let on = 0, was = "", since = 0; const long = { type: [], think: [], rest: [] }; for (let s = 0; s < 600; s += .1) { const a = g.deskingAt(seed, s).act; if (a === "type") on++; if (a !== was) { if (was && since) long[was].push(s - since); since = s; was = a; } } assert.ok(on / 6000 > .4 && on / 6000 < .85, `${seed}: ${on / 60} %`); assert.ok(long.type.length > 20 && long.think.length > 5 && long.rest.length > 3); assert.ok(Math.max(...long.type) > 2 * Math.min(...long.type.slice(1)), "uneven"); most = Math.max(most, ...long.think, ...long.rest); assert.ok(Math.max(...long.think, ...long.rest) > 4); ways.add(long.type.slice(0, 5).map((v) => v.toFixed(1)).join()); } assert.ok(most > 12, "now and then a long one"); assert.ok(ways.size > 12, "not all the same: " + ways.size);
+});
+test("murmur: only employees, only at their own desks and only without an errand; Claude and subagents never", () => {
+  const typed = new Set(), acts = new Set(); let both = 0; play([...three, ev("SubagentStart", T0 + 6, { agent_id: "s1", agent_type: "Explore" }), ...grep(70, 15)], 2, 200, (W, at, d) => { let k = 0; for (const p of W.men.values()) { if (p.boss || p.role === "sub") { assert.ok(!p.murmur); continue; } if (p.murmur) assert.ok(!p.plan.length && !p.pause && !p.ride); if (p.murmur && p.there && p.act !== "seat") { acts.add(p.act); if (p.act === "type") { k++; typed.add(p.key); assert.ok(p.sit && p.at.r.key === p.home); assert.match(g.officeTalk(p, d, T0 + at).says[0], /until I am needed again|until Claude needs a file/, "says it does nothing"); } } } if (k > 1) both++; });
+  assert.deepEqual([...typed].sort(), ["a|clerk", "a|t1", "a|t2", "a|t3"]); assert.deepEqual([...acts].sort(), ["rest", "think", "type"]); assert.ok(both > 20, "several at once");
+});
+test("murmur: it is counted nowhere", () => {
+  let first = null; play(three, 60, 120, (W, at, d, s) => { const now = JSON.stringify([d.info.searches, d.info.commits, d.info.files, d.usd, d.steps, s.state.calls.length, W.staff.get("a").papers.length, W.staff.get("a").binned]); if (at < 62) return; first ??= now; assert.equal(now, first); assert.equal(W.sounds.filter((q) => !/step|sit|chair/.test(q[0])).length, 0); });
+});
+test("murmur: with reduced motion nobody types", () => { play(three, 2, 90, (W) => { for (const p of W.men.values()) if (p.role !== "boss") assert.notEqual(p.act, "type"); }, true); });
+test("murmur: the nearest few are heard, no more", () => {
+  const men = Array.from({ length: 9 }, (_, i) => ({ murmur: true, act: "type", there: true, x: 9 - i, z: 0 })); men.push({ act: "type", there: true, x: 0, z: 0 }, { murmur: true, act: "think", there: true, x: 0, z: 0 }); const l = [...g.murmurs(men, 0, 0)]; assert.equal(l.length, g.DESKING.near); assert.equal(l.map((p) => p.x).join(), "1,2,3");
+});
+test("murmur: about 15 % of Claude's typing, and duller", () => {
+  const E = load(), S = E.get("SOUND"), made = [], param = (v = 0) => ({ value: v, setTargetAtTime() {}, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {} }), node = (kind) => { const q = { kind, to: [], connect(o) { q.to.push(o); return o; }, disconnect() {}, start() {}, stop() {} }; for (const k of ["gain", "frequency", "Q", "pan", "playbackRate", "threshold", "knee", "ratio", "attack", "release"]) q[k] = param(1); made.push(q); return q; };
+  const card = { currentTime: 0, sampleRate: 8000, state: "running", destination: node("end"), createBuffer: (c, l, sr) => { const d = Array.from({ length: c }, () => new Float32Array(l)); return { length: l, duration: l / sr, getChannelData: (i) => d[i] }; } }; for (const k of ["Gain", "DynamicsCompressor", "Convolver", "BiquadFilter", "BufferSource", "Oscillator", "StereoPanner"]) card["create" + k] = () => node(k);
+  assert.ok(S.wake(card)); S.ear(0, 1, 0, 0, 1); let dull = 1e9; const mean = (x, who, f) => { let a = 0; for (let i = 0; i < 400; i++) { card.currentTime += 5; const k = made.length; S.as(who, () => f(x)); const l = made.slice(k), s = l.find((q) => q.kind === "BufferSource"); assert.ok(s, "it is heard"); const lp = l.find((q) => q.kind === "BiquadFilter"); if (lp) dull = lp.frequency.value; for (const q of l) q.onended?.(); a += s.to[0].gain.value; } return a / 400; };
+  for (const x of [0, 4]) { const k = mean(x, { role: "temp" }, (x) => S.hush(x, 1, 0, 3)) / mean(x, { boss: true }, (x) => S.key(x, 1, 0, 3, true)); assert.ok(k > .135 && k < .165, `${x} m: ${k.toFixed(3)}`); } mean(0, { role: "temp" }, (x) => S.hush(x, 1, 0, 3)); assert.ok(dull <= 1500);
+});
+test("murmur: the hands glide to the keys, from burst to pause and back", () => {
+  for (const seed of [4, 77, 1234]) { const m = g.shaper(), fig = {}; let was = null, act = "", since = 0, worst = 0; for (let i = 0; i < 60 * 60; i++) { const now = 50 + i / 60, b = g.deskingAt(seed, now); if (b.act !== act) { act = b.act; since = now - (b.skip || 0); } m.clear(); g.drawPerson(m, { x: 0, y: 0, z: 0, face: 0, act, since: now - since, now, dt: 1 / 60, fig, seed, size: .87, kind: "temp", detail: 1, down: 1, look: 0, walk: null, pace: 0, carry: null, fade: 1, calm: false, fail: 0 }); const h = fig.out.hand; if (was) worst = Math.max(worst, Math.hypot(h[0] - was[0], h[1] - was[1], h[2] - was[2]) * 60); was = h.slice(); } assert.ok(worst < 4, `${seed}: ${worst.toFixed(1)} m/s`); }
+});
+test("murmur: their screens show figures and nothing else", () => {
+  const words = [], c = new Proxy({}, { get: (_, k) => k === "fillText" ? (s) => words.push(s) : k === "createRadialGradient" ? () => ({ addColorStop() {} }) : k === "measureText" ? () => ({ width: 1 }) : () => {}, set: () => true });
+  g.drawTube(c, { ...g.FIGURES, type: [5, 6] }, 1, false); assert.ok(words.length > 20); assert.ok(words.every((w) => /^\d$/.test(w)), words.join("")); words.length = 0; g.drawTube(c, g.FIGURES, 1, false); assert.equal(words.length, 0);
+});

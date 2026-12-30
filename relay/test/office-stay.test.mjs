@@ -1,9 +1,9 @@
-// Nobody who may be called again leaves: assistants and finished subagents wait in the break room, or at desks of their own.
+// Nobody who may be called again leaves: finished subagents wait in the break room, employees at their desks or on a break.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./harness.mjs";
 
-const D = load(), g = D.get("({ OROOM, officePlan, officeWalls, officeWorld, officeStep, officeState, officeDesks, officeMore, officeHired, officeTalk })"), T0 = Date.now() / 1000 - 60;
+const D = load(), g = D.get("({ OROOM, officePlan, officeWalls, officeWorld, officeStep, officeState, officeDesks, officeMore, officeHired, officeTalk, BREAK })"), T0 = Date.now() / 1000 - 60;
 let n = 0; const ev = (hook_event_name, ts, more = {}) => ({ ts, event: { hook_event_name, cwd: "/w/shop", session_id: "a", ...more } }), call = (tool_name, tool_input, ts, secs = .5, more = {}) => { const tool_use_id = "s" + ++n; return [ev("PreToolUse", ts, { tool_name, tool_input, tool_use_id, ...more }), ev("PostToolUse", ts + secs, { tool_name, tool_input, tool_use_id, tool_response: {}, ...more })]; };
 const start = [ev("SessionStart", T0), ev("UserPromptSubmit", T0 + 1, { prompt: "fix the cart" })], sub = (id, ts) => ev("SubagentStart", ts, { agent_id: id, agent_type: "Explore" }), done = (id, ts) => ev("SubagentStop", ts, { agent_id: id, agent_type: "Explore" });
 function play(evs, from, secs, see = () => {}, step = .1) {
@@ -26,9 +26,9 @@ test("stay: who is sent something new walks back to work, without a second ride,
   let back = 0, was = null, rides = 0, worked = false, sent = 0; const { W } = play(evs, 2, 260, (W, P, t) => { const p = W.men.get("a|g1"); if (!p) return; if (was === null && p.ride) rides++; if (t > T0 + 100) { assert.ok(!p.ride && !p.leaving, "no lift for it"); if (room(p) === "printroom") worked = true; } if (p.stage === "put" && sent !== 1 && t > T0 + 140) sent = 1; });
   assert.ok(worked, "it went to the copier"); assert.ok(sent, "and carried the second result to the lift"); assert.equal(room(W.men.get("a|g1")), "breakroom");
 });
-test("stay: assistants are used again instead of new ones coming, and what one says stays true", () => {
+test("stay: assistants are used again instead of new ones coming, and what one says stays true", () => { g.BREAK.chance = 0;
   const evs = [...start]; for (const at of [5, 90, 180]) evs.push(...call("Grep", { pattern: "p" }, T0 + at, 2)); const ids = new Set(); const { W, s } = play(evs, 2, 300, (W) => { for (const p of roles(W, "temp")) ids.add(p.key); });
-  assert.equal(ids.size, 1, "the same one every time"); const p = roles(W, "temp")[0]; assert.equal(room(p), "breakroom"); const q = g.officeTalk(p, g.officeState(s, T0 + 262), T0 + 262); assert.match(q.says[0], /(sitting|waiting) here until I am needed again/); assert.equal(q.kind, "rest");
+  assert.equal(ids.size, 1, "the same one every time"); const p = roles(W, "temp")[0]; assert.equal(room(p), "pool"); const q = g.officeTalk(p, g.officeState(s, T0 + 262), T0 + 262); assert.match(q.says[0], /(sitting|waiting) here until I am needed again/); assert.equal(q.kind, "rest");
 });
 test("stay: whoever was stopped goes home", () => {
   const evs = [...start, sub("g1", T0 + 10), ...call("TaskStop", { task_id: "g1" }, T0 + 30)]; const { W } = play(evs, 2, 120); assert.ok(!W.men.has("a|g1"));
