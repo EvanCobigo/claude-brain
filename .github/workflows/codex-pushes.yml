@@ -1,0 +1,39 @@
+# Codex in the cloud can't run hooks, so GitHub tells the relay what is pushed to codex/ branches (cloud/codex_push.py).
+# Needs one repository secret (Settings > Secrets and variables > Actions): RELAY_POST_KEY, the relay's POST_KEY.
+# Without it nothing is sent. Names of branches, commits and files are read from GitHub's event file and git, never put in a command.
+name: Codex pushes
+on:
+  push:
+    branches: ["codex/**"]
+  delete:
+permissions:
+  contents: read
+concurrency:
+  group: codex-pushes-${{ github.event_name == 'push' && github.ref_name || github.event.ref }}
+  cancel-in-progress: false
+jobs:
+  tell:
+    if: github.event_name == 'push' || (github.event.ref_type == 'branch' && startsWith(github.event.ref, 'codex/'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # what was counted already; a cache belongs to its branch
+      - uses: actions/cache/restore@v4
+        if: github.event_name == 'push'
+        with:
+          path: ${{ runner.temp }}/codex-push
+          key: codex-push-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: codex-push-
+      - run: python3 cloud/codex_push.py
+        env:
+          RELAY_URL: https://claude-brain-relay.evancobigo.workers.dev
+          RELAY_POST_KEY: ${{ secrets.RELAY_POST_KEY }}
+          STATE: ${{ runner.temp }}/codex-push/state.json
+      - uses: actions/cache/save@v4
+        if: always() && github.event_name == 'push'
+        with:
+          path: ${{ runner.temp }}/codex-push
+          key: codex-push-${{ github.run_id }}-${{ github.run_attempt }}
