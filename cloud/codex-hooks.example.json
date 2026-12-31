@@ -1,0 +1,148 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
+            "timeout": 4,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
+            "timeout": 4,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
+            "timeout": 4,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
+            "timeout": 4,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
+            "timeout": 4,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
+            "timeout": 4,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
+            "timeout": 4,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
+            "timeout": 4,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
+            "timeout": 4,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
+            "timeout": 4,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
+            "timeout": 4,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostModelRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
+            "timeout": 4,
+            "async": true
+          }
+        ]
+      }
+    ]
+  }
+}
