@@ -4098,6 +4098,7 @@ function callStep(W, S, d, now, quiet, me = null) {
   for (const p of called.sort((a, b) => near(a) - near(b))) { p.ring = C; p.by = p.sit && p.at && p.at.r && p.at.r.key === p.home ? "desk" : "pager"; p.loud = ++heard[p.by] <= CALL.loud; }   // at the own desk the telephone rings, anywhere else the pager
 }
 const awaits = (W, p) => !!p.ring || p.role !== "sub" && !p.boss && !!W.calls.get(p.sid)?.due.some((x) => x.key === p.key && x.how === "here");   // an employee goes when the call is over; a subagent goes on with what it does until the call has begun
+const liftProgress = t => t * t * (3 - 2 * t);
 const liftAt = (W, key) => { let L = W.lifts.get(key); if (!L) W.lifts.set(key, L = { y: 0, d0: 0, d1: 0, to: 0, load: [], last: -9, phase: "down" }); return L; };
 // the people of one office who are nobody's subagent: those who are here, and who comes in now
 function officeCrew(W, S, d, t, now, jump, o) {
@@ -4263,11 +4264,14 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
   // the lifts, one to a house: each opens for whoever comes, goes up with what lies in it when the shaft upstairs is free, and brings it to the room there
   const ease = (v, to, s) => v < to ? Math.min(to, v + dt * s) : Math.max(to, v - dt * s), D = ["d0", "d1"], inn = me && whereIs(P, me.x, me.z, me.up); for (const k of W.lifts.keys()) if (!/^inn/.test(k) && !P.houses.some((h) => h.key === k)) { W.lifts.delete(k); if (W.top === k) W.top = null; } if (me && !me.up && inn.house) me.via = inn.house.key;
   for (const h of P.houses) {
-    const L = liftAt(W, h.key), yours = !!me && (me.up ? (W.top || me.via || P.houses[0].key) === h.key : true), [ax, az] = h.lift.f.at(0, 0), [bx, bz] = P.you.f.at(0, 0), near = yours && Math.hypot(me.x - (me.up ? bx : ax), me.z - (me.up ? bz : az)) < 1.7, inside = yours && !!inn.lift && (me.up || inn.house === h), door = L.y > .5 ? 1 : 0, bring = waiting.has(h.key), putting = busy.has(h.key), wants = (L.y > .5 ? near && me.up || (now - L.last < 2.6) : near && !me.up || bring || putting) ? 1 : 0, ding = (up, more) => say("ding", up ? bx : ax, up ? OFFICE.up + 1.5 : 1.5, up ? bz : az, more);
+    const L = liftAt(W, h.key), yours = !!me && (me.up ? (W.top || me.via || P.houses[0].key) === h.key : true), [ax, az] = h.lift.f.at(0, 0), [bx, bz] = P.you.f.at(0, 0), near = yours && Math.hypot(me.x - (me.up ? bx : ax), me.z - (me.up ? bz : az)) < 1.7, inside = yours && !!inn.lift && (me.up || inn.house === h), door = L.phase === "top" ? 1 : 0, bring = waiting.has(h.key), putting = busy.has(h.key), wants = (door ? near && me.up || (now - L.last < 2.6) : near && !me.up || bring || putting) ? 1 : 0, ding = (up, more) => say("ding", up ? bx : ax, up ? OFFICE.up + 1.5 : 1.5, up ? bz : az, more);
     if (calm && !me) { for (const q of L.load) W.flights.push({ sid: q.sid, boss: q.boss, t0: now - 9 }); L.load.length = 0; L.y = L.d0 = L.d1 = 0; L.phase = "down"; if (W.top === h.key) W.top = null; }
     else if (L.phase !== "go") { const top = L.phase === "top", was = L[D[door]]; L[D[door]] = ease(was, inside && now - (L.inAt ?? (L.inAt = now)) > .9 ? 0 : wants, 1.5); if (!inside) L.inAt = null; if ((was === 0) !== (L[D[door]] === 0)) say("doors", top ? bx : ax, top ? OFFICE.up + 1 : 1, top ? bz : az);
-      const full = !top && L.load.length > 0 && !putting && now - L.last > .8, calls = yours && !inside && near && me.up !== top, ride = inside && L.inAt && now - L.inAt > .9, back = top && !near && now - L.last > 2.6; if (full && !ride) L.d0 = ease(L.d0, 0, 3); if ((full || calls || ride || back) && L.d0 === 0 && L.d1 === 0 && (top || !W.top)) { L.phase = "go"; L.to = top ? 0 : 1; L.v = 0; L.last = now; if (!top) W.top = h.key; ding(top); } }
-    else { const left = Math.abs(L.to - L.y); L.v = LIMIT((L.v || 0) + dt * .5, .05, Math.min(.42, .05 + left * 1.6)); L.y = ease(L.y, L.to, L.v); if (L.y === L.to) { L.phase = L.to ? "top" : "down"; L.last = now; L.inAt = inside ? now + 4 : null; ding(L.to, .6); if (L.to) for (const [i, q] of L.load.splice(0).entries()) W.flights.push({ sid: q.sid, boss: q.boss, t0: now + .7 + i * .35, from: [q.dx, q.dz, q.y] }); else W.top = null; } }
+      const full = !top && L.load.length > 0 && !putting && now - L.last > .8, calls = yours && !inside && near && me.up !== top, ride = inside && L.inAt && now - L.inAt > .9, back = top && !near && now - L.last > 2.6; if (full && !ride) L.d0 = ease(L.d0, 0, 3); if ((full || calls || ride || back) && L.d0 === 0 && L.d1 === 0 && (top || !W.top)) { L.phase = "go"; L.to = top ? 0 : 1; L.travel = 0; L.last = now; if (!top) W.top = h.key; ding(top); } }
+    else { const elapsed = L.travel ?? (L.to ? L.y : 1 - L.y) * officeOptions.liftTravel;
+      L.travel = Math.min(officeOptions.liftTravel, elapsed + dt);
+      const progress = liftProgress(L.travel / officeOptions.liftTravel);
+      L.y = L.to ? progress : 1 - progress; if (L.y === L.to) { L.phase = L.to ? "top" : "down"; L.last = now; L.inAt = inside ? now + 4 : null; ding(L.to, .6); if (L.to) for (const [i, q] of L.load.splice(0).entries()) W.flights.push({ sid: q.sid, boss: q.boss, t0: now + .7 + i * .35, from: [q.dx, q.dz, q.y] }); else W.top = null; } }
   }
   W.flights = W.flights.filter((q) => { if (now - q.t0 < 1.5) return true; const n = W.seen.get(q.sid) || 0; W.seen.set(q.sid, n + 1); return false; });
   W.stir = [...W.lifts.values()].some((L) => L.phase === "go" || (L.d0 > 0 && L.d0 < 1) || (L.d1 > 0 && L.d1 < 1)) || W.flights.length > 0 || W.drops.size > 0 || W.swing === now || [...W.men.values()].some((p) => p.way || p.stage || p.ride || p.leaving || (p.sit && !p.there)); if (officeHonourStep(W, offices, t, now, jump, calm)) W.stir = true; if (W.rift || phoning) W.stir = true; if (jump) W.reds.clear(); for (const [id, t0] of W.reds) { if (!P.by.has(id)) { W.reds.delete(id); continue; } if (turnAt(t0, now) || t0 > now) W.stir = true; if (t0 <= now && W.hush?.delete(id) && !calm) say("quake", ...P.by.get(id).F([0, OFFICE.high, 6])); } return W;   // the rumble comes with the red, which may have had to wait
@@ -6112,6 +6116,13 @@ function* officeShellBits(m, P, plain = false) {   // plain: without the woodwor
   yield; for (const q of P.halls) both(q.floor, 0, OB.hallA, 0); for (const S of P.all) { yield; for (const b of S.floors) both(b, 0, OMIX(OC.floorB, OB.lab, .2), S.base); for (const q of S.rooms) if (q.id === "library") { flat(wide(q.box), 0, rug.library, q.light); over(wide(q.box), q.high, 0); if (q.high > H.high) officeUpper(m, q); } else if (q.left != null) both(wide(q.box), 0, rug[q.id] || OMIX(OC.floorB, OB.lab, .2), q.light); }
   // seen from above, where every wall is cut at one metre, the tower under the room of the user goes on up to its floor (kind 13: gone on foot)
   { const [x0, z0, x1, z1] = P.core.map((v, i) => v + (i < 2 ? .04 : -.04)), k = 1.0, t = H.up - .06, c = H.cabin + H.wall, d = z1 - H.deep - H.wall, N = 13, col = OMIX(OC.wall, OB.blue, .55), up = (a, b, n) => m.quad([a[0], k, a[1]], [b[0], k, b[1]], [b[0], t, b[1]], [a[0], t, a[1]], col, N, n), top = (a, b, A, B) => m.quad([a, t, B], [A, t, B], [A, t, b], [a, t, b], OC.cap, N, [0, 1, 0]); m.lit = 0; up([x0, z1], [-c, z1], [0, 0, 1]); up([c, z1], [x1, z1], [0, 0, 1]); up([x1, z1], [x1, z0], [1, 0, 0]); up([x1, z0], [x0, z0], [0, 0, -1]); up([x0, z0], [x0, z1], [-1, 0, 0]); up([-c, z1], [-c, d], [1, 0, 0]); up([c, d], [c, z1], [-1, 0, 0]); up([-c, d], [c, d], [0, 0, 1]); top(x0, d, -c, z1); top(c, d, x1, z1); }
+  { const f = P.up.f, col = OB.dark;
+    m.lit = 0;
+    for (const edge of [-1, 1]) {
+      const x = edge * H.cabin, a = edge < 0 ? H.wall : H.deep + H.wall, b = edge < 0 ? H.deep + H.wall : H.wall;
+      m.quad(f([x, H.high, a]), f([x, H.high, b]), f([x, H.up, b]), f([x, H.up, a]), col, 11, [edge, 0, 0]);
+    }
+  }
   both(wide(P.you.box), H.up, OB.blue, YOU_LIT);
   // the walls, and their woodwork where somebody can see it: where there is a floor before them
   const store = [0, H.up].map((y) => ({ floor: boxesAt(floors.filter((q) => q.y === y)), wall: boxesAt(walls.filter((w) => w.y === y && wallKind(w))) })), build = function* (list, y, lit, lift = null) { if (!list) return; const { floor, wall } = store[y ? 1 : 0], runs = plain ? null : []; yield* solidBits(m, list, y, lit, runs, (x, z) => floor(x, z).some((q) => inBox(q.b, x, z)) && !wallAt(wall, x, z, .06)); if (plain) return; yield* woodwork(m, runs, wall, y, many ? OW.panel * 2 : OW.panel); doorwork(m, list, wall, y, lit, lift); for (const w of list) if (w.win) windowork(m, w, y, lit); };
@@ -6184,7 +6195,7 @@ function wallOccupancy(P) {
   for (const bounds of P.wallDecor?.plants || []) claim(bounds, "plant", true);
   return { fixed, decor, claim };
 }
-function officeMottoes(m, P, spots) {
+function officeMottoes(m, P, spots = wallOccupancy(P)) {
   const paper = "#e4e7d4", ink = "#23362c", wood = OMIX(OC2.deep, OC2.beigeDark, .3), mat = hexCol("#d3d8c2"), H = OFFICE; m.lit = 0;
   const box = (g, x0, y0, z0, x1, y1, z1, col) => m.box(x0, y0, z0, x1, y1, z1, col, g, 0, col.map((c) => c * .85), 11), pic = (g, x0, y0, x1, y1, z, l, o) => m.pic(g([x0, y0, z]), g([x1, y0, z]), g([x1, y1, z]), g([x0, y1, z]), signOf(l, { w: x1 - x0, h: y1 - y0, px: 240, ground: paper, ink, ...o }), 20, [0, 1, 0]);
   // g: the frame at the wall that looks into the room; w, h: how large it hangs, y: from where on
@@ -6194,7 +6205,7 @@ function officeMottoes(m, P, spots) {
     frame(g, 1.5, .86, 1.28); const row = Math.min(1.26 * .9 / (.61 * Math.max(...l.map((v) => v.length))), .13) / .74, rest = (.62 * .8 - 2 * row) / 2; pic(g, -.63, 1.4, .63, 2.02, .0165, ["", ...l, ""], { size: [rest, row, row, rest] }); }, out = P.house.b[2], z = P.core[3] - 1.4, side = (x, s, z) => frameAt(x, 0, z, s * Math.PI / 2);
   motto(side(out, -1, z), MOTTOES.right); motto(side(-out, 1, z), MOTTOES.left);
   P.suites.slice(0,2).forEach((S,i)=>motto(OPUT(S.F,3.9,0,-OFFICE.wall,Math.PI),MOTTOES.halls[i]));
-  { const g = side(P.core[2], 1, 4), y = 1.12; if (spots.claim(wallBounds(g, .84, 1.16, y, .08), "picture")) { frame(g, .84, 1.16, y); pic(g, -.34, y + .84, .34, y + 1.08, .0165, MOTTOES.month); box(g, -.27, y + .22, .014, .27, y + .8, .018, OMIX(mat, OC2.deep, .22)); box(g, -.16, y + .1, .014, .16, y + .16, .022, OC2.beigeDark); }   // no picture, and no name on the plate
+  { const g = side(P.core[2], 1, 4), y = 1.12; if (spots.claim(wallBounds(g, .84, 1.16, y, .08), "picture")) { frame(g, .84, 1.16, y); pic(g, -.34, y + .84, .34, y + 1.08, .0165, MOTTOES.month); box(g, -.27, y + .22, .014, .27, y + .8, .018, OMIX(mat, OC2.deep, .22)); box(g, -.16, y + .1, .014, .16, y + .16, .022, OC2.beigeDark); } }   // no picture, and no name on the plate
   { const g = side(-P.core[2], -1, 4); if (spots.claim(wallBounds(g, .3, .2, 1.42, .012), "notice")) pic(g, -.15, 1.42, .15, 1.62, .006, MOTTOES.notice, { px: 420, ground: "#dfe3cd" }); }
 }
 // ---- signs ---- words on plates, painted once each on one sheet
@@ -6269,7 +6280,7 @@ function officeGuide(P) {
 function fitOfficeSign(text, width, em) {
   const count = Math.floor(width * .90 / (.62 * em));
   const chars = Array.from(String(text));
-  return chars.length <= count ? text : chars.slice(0, count - 1).join("") + "?";
+  return chars.length <= count ? text : chars.slice(0, count - 1).join("") + "…";
 }
 function officeSigns(m, P, o, groups = null) {
   const spots = wallOccupancy(P), sign = (x, y, z, w, h, face) =>
@@ -6310,7 +6321,7 @@ function officeSigns(m, P, o, groups = null) {
     fixed(x, doorTop, z, 2.2, r.f.th + Math.PI, [OROOM[r.id].name]);
   }
   const house = P.house, [liftX, liftZ] = house.lift.f.at(0, -.04);
-  fixed(liftX, doorTop, liftZ, 1.5, house.lift.f.th + Math.PI, ["LIFT ? YOU"], { ground: G.you });
+  fixed(liftX, doorTop, liftZ, 1.5, house.lift.f.th + Math.PI, ["LIFT · YOU"], { ground: G.you });
   for (const q of house.inns) {
     const [x, z] = q.lift.f.at(0, -.04);
     fixed(x, doorTop, z, 1.5, q.lift.f.th + Math.PI, ["STAFF LIFT"]);
@@ -6318,7 +6329,7 @@ function officeSigns(m, P, o, groups = null) {
   const guide = officeGuide(P);
   for (const { f, rows } of guide.arrows) {
     fixed(f.x, 1.88, f.z, 2, f.th,
-      rows.map(r => (r.dir > 0 ? "? " : "? ") + r.label), { routes: rows });
+      rows.map(r => (r.dir > 0 ? "→ " : "← ") + r.label), { routes: rows });
   }
   const directoryWidth = 2.25, directoryDepth = P.core[3] + H.front - .6;
   for (const dir of [1, -1]) {
@@ -6326,7 +6337,7 @@ function officeSigns(m, P, o, groups = null) {
     const rowsPerColumn = Math.floor((H.high - 1.05) / (em * 1.36)) - 1;
     for (let i = 0; i < Math.max(1, Math.ceil(rows.length / rowsPerColumn)); i++) {
       const column = rows.slice(i * rowsPerColumn, (i + 1) * rowsPerColumn);
-      const lines = [dir > 0 ? "? LEFT" : "RIGHT ?", ...column.map(r => r.label)];
+      const lines = [dir > 0 ? "← LEFT" : "RIGHT →", ...column.map(r => r.label)];
       fixed(dir * (i + .5) * directoryWidth, 2.8 - lines.length * 1.36 * em, directoryDepth,
         directoryWidth, Math.PI, lines, { ground: G.you, routes: column });
     }
@@ -6382,6 +6393,8 @@ const OFFICE_SETTINGS = [
   ["Movement", "invert", "Invert look vertically", [false, true], false],
   ["Movement", "fov", "Field of view", officeRange(1.35, .05, .65), 1, officePercent],
   ["Movement", "head", "Head movement", officeRange(1, .1), 1, officePercent],
+  ["Office", "liftTravel", "Lift travel time", officeRange(6, .5, 3), 4],
+  ["Office", "liftLamp", "Cabin lamp", officeRange(1.2, .05, .75), 1, officePercent],
   ["Office", "signClearance", "Wall object clearance", officeRange(.32, .01, .30), .30],
   ["Office", "signText", "Sign letter size", officeRange(.18, .01, .13), .15],
   ["Office", "signBranch", "Branch letter size", officeRange(.12, .01, .10), .11],
@@ -6613,7 +6626,7 @@ void main(){
   if(just>0.){ bool on=kind==1&&C.r>=.5&&C.g>=.7; vec3 g=vec3(0.); if(kind==9){ g=C*(.18+.95*min(1.,pool*1.05)*(.35+.65*lit))*sw; g=red(g,1.); g*=g; } else if(kind==3) g=C*C; else if(kind==12) g=C*beat(); else if(on){ g=texture(tubes,K).rgb; g*=g*1.5; } o=vec4(g*(1.-fog(.6)),on||kind==6||kind==8||kind==21?1.:0.); return; }
   if(kind==12){ o=vec4(far(C*(.22+.78*beat()),.2),1.); return; }
   if(kind==2){ if(drawOptions.y==0.) discard; float r=length(K); o=vec4(0.,.02,.01,C.r*smoothstep(1.,.15,r)); return; }
-  if(kind==3){ o=vec4(C,1.); return; }
+  if(kind==3||kind==22){ o=vec4(C,1.); return; }
   if(kind==9){ o=vec4(far(C*mix(.35+.65*L,.18+.95*min(1.,pool*1.05)*(.35+.65*lit),cut)*sw,.55),1.); return; }
   if(kind==1){ if(C.r<.5){ o=vec4(vec3(.03,.06,.05),1.); return; } vec3 s=texture(tubes,K).rgb; if(C.g>=.7) s=mix(vec3(.008,.074,.047),s,drawOptions.z); if(C.g<.7){ o=vec4(far(s*(.42+.58*L),.4),1.); return; } float w=mix(1.,.94+.06*sin(P.y*900.),drawOptions.w); o=vec4(far(s*1.14*mix(1.,w,cut)*(1.+.25*hot()),.12),1.); return; }
   if(kind==21){ o=vec4(far(C*(.94+.06*n.y),.22),1.); return; }
@@ -7028,7 +7041,7 @@ function officeHits(P, x, z, up, r = OFF_R) {
   const h = up ? null : w.house, f = up ? P.up.f : h && h.lift.f; if (f) { const [a, b] = f.back(x, z), L = up ? OFF.world.lifts.get(OFF.world.top) : liftAt(OFF.world, h.key), b0 = up ? H.wall + H.deep : 0; if (Math.abs(a) < .8 && b > b0 - r && b < b0 + H.wall + r && (!L || L[up ? "d1" : "d0"] < .85)) return true; }
   if (h && h.blocks) for (const b of h.blocks) if (hit(b)) return true; for (const key of [w.room && w.room.key, w.suite && w.suite.open && w.suite.open.key, ...(w.room && w.room.bays || []).map((r) => r.key)]) { const q = key && OFF.rooms.get(key); if (q) for (const b of q.blocks) if (hit(b)) return true; } return false;
 }
-// the cabin goes from the lobby to the room upstairs, which stands elsewhere: whoever is in it keeps their place in the cabin and the way they look
+// Change the rider’s landing at arrival while preserving cabin-local position and heading.
 function officeCarry(P, k, h, up) { const a = up ? h.lift.f : P.up.f, b = up ? P.up.f : h.lift.f, turn = b.th - a.th, s = Math.sin(turn), c = Math.cos(turn), v = [k.vx || 0, k.vz || 0]; [k.x, k.z] = b.at(...a.back(k.x, k.z)); k.yaw += turn; k.vx = v[0] * c + v[1] * s; k.vz = v[1] * c - v[0] * s; k.up = up; k.via = h.key; }
 // blocked by the edge of a doorway or the corner of a table: a small step to the side on which the way ahead is open. dx, dz: where to; d: how far at most. Gives how far it went
 const OFF_SLIP = .5;
@@ -7053,7 +7066,7 @@ function officeWalkStep(P, dt, now) {
   const k = OFF.walk, K = OFF.keys, s = OFF.stick, on = (...a) => a.some((q) => K.has(q)); let f = (on("w", "arrowup") ? 1 : 0) - (on("s", "arrowdown") ? 1 : 0), r = (on("d") ? 1 : 0) - (on("a") ? 1 : 0), t = (on("arrowright", "e") ? 1 : 0) - (on("arrowleft", "q") ? 1 : 0); if (s) { f -= s[1]; r += s[0]; } if (k.sit) return officeSitStep(P, k, dt, Math.hypot(f, r) > .3, t);
   k.turn = (k.turn || 0) + (t * 2.1 - (k.turn || 0)) * (1 - Math.exp(-dt * 10)); k.yaw -= k.turn * dt * officeOptions.look; const n = Math.max(1, Math.hypot(f, r)), v = (on("shift") ? 5.2 : 2.9) * officeOptions.walking, sx = Math.sin(k.yaw), cz = Math.cos(k.yaw), wx = (sx * f - cz * r) / n * v, wz = (cz * f + sx * r) / n * v, e = 1 - Math.exp(-dt * 9); k.vx += (wx - k.vx) * e; k.vz += (wz - k.vz) * e;
   const steps = Math.max(1, Math.ceil(Math.hypot(k.vx, k.vz) * dt / .1)); let went = 0; for (let i = 0; i < steps; i++) { const x = k.x + k.vx * dt / steps, z = k.z + k.vz * dt / steps; if (officeHits(P, k.x, k.z, k.up)) { k.x = x; k.z = z; if (officeHits(P, x, z, k.up) && now - (k.freeAt || 0) > .5) { const q = officeFree(P, k); k.x = q[0]; k.z = q[1]; } } else { const d = Math.hypot(k.vx, k.vz) * dt / steps, ax = Math.abs(k.vx) > Math.abs(k.vz) * .6, az = Math.abs(k.vz) > Math.abs(k.vx) * .6, sx = !officeHits(P, x, k.z, k.up); if (sx) { went += Math.abs(x - k.x); k.x = x; } const sz = !officeHits(P, k.x, z, k.up); if (sz) { went += Math.abs(z - k.z); k.z = z; } if (!sx && ax) went += officeSlip(P, k, x - k.x, 0, d); if (!sz && az) went += officeSlip(P, k, 0, z - k.z, d); if (!sx) k.vx *= .7; if (!sz) k.vz *= .7; k.freeAt = now; } }
-  officeEndless(P, k); const inn = whereIs(P, k.x, k.z, k.up), h = inn.lift && (inn.house || P.houses.find((q) => q.key === OFF.world.top)); if (h) { const L = liftAt(OFF.world, h.key); if (L.y > .5 !== k.up) officeCarry(P, k, h, L.y > .5); k.y = L.y * OFFICE.up; } else k.y = k.up ? OFFICE.up : floorAt(P, k.x, k.z); const was = k.gone; k.gone += went; k.bob = officeCalm() ? 0 : Math.sin(k.gone * 4.2) * .012 * Math.min(1, Math.hypot(k.vx, k.vz)); if (Math.floor(k.gone / .75) !== Math.floor(was / .75)) SOUND.step(k.x, k.y, k.z, true); k.moved = went > .0005 || Math.abs(k.turn) > .01;
+  officeEndless(P, k); const inn = whereIs(P, k.x, k.z, k.up), h = inn.lift && (inn.house || P.houses.find((q) => q.key === OFF.world.top)); if (h) { const L = liftAt(OFF.world, h.key); if (L.y === (k.up ? 0 : 1)) officeCarry(P, k, h, !k.up); k.y = L.y * OFFICE.up; } else k.y = k.up ? OFFICE.up : floorAt(P, k.x, k.z); const was = k.gone; k.gone += went; k.bob = officeCalm() ? 0 : Math.sin(k.gone * 4.2) * .012 * Math.min(1, Math.hypot(k.vx, k.vz)); if (Math.floor(k.gone / .75) !== Math.floor(was / .75)) SOUND.step(k.x, k.y, k.z, true); k.moved = went > .0005 || Math.abs(k.turn) > .01;
 }
 function officeFree(P, k) { for (let r = .1; r < 4; r += .15) for (let a = 0; a < 6.28; a += .5) { const x = k.x + r * Math.cos(a), z = k.z + r * Math.sin(a); if (!officeHits(P, x, z, k.up)) return [x, z]; } const h = P.house; return [h.x, h.z + .6]; }
 function officeWalk(on) {
@@ -7351,7 +7364,7 @@ function officeNoise(men, now, dt) { for (const p of men) { const C = p.call; if
 // the shelves upstairs: one parcel for every turn that was answered and every subagent that finished, those of one session together
 function officeParcels(r, total) { const m = OFF.room.clear(); m.lit = YOU_LIT; let i = 0; for (const o of OFF.offices) for (let j = 0; j < (o.up || 0); j++, i++) { const [a, y, b, s = 1, turn = 0] = OROOM.you.shelves(i, total), w = r.f([a, y, b]); officeBox(m, w[0], w[1], w[2], r.f.th + turn, s, O_KRAFT.map((c) => c * (.86 + .14 * (o.k % 3) / 2))); } if (ROOM.ok) ROOM.send("you-shelf", m, true); OFF.shelf = total + "|" + OFF.gen; }
 // a lift: from the lobby of a house (the frame f of its door) up to the room of the user, straight through the cabin: in at one side, out at the other. There is one shaft upstairs, so only one lift at a time is there
-function officeLift(M, P, W, h) {
+function officeStaffLift(M, P, W, h) {
   const L = liftAt(W, h.key), H = OFFICE, T = H.wall, w = H.cabin - .06, foot = OFF.cut > .6, high = L.y > .5, y = foot ? L.y * H.up : high ? H.up : 0, tall = foot ? 2.45 : .96, z0 = -T - .03, z1 = -T - H.deep + .03, mid = (z0 + z1) / 2;   // from above both floors lie side by side, and the cabin is at one or the other
   // drawn as it is seen by who comes in: x to the right, z 0 at the door in the lobby, -z ahead
   const pen = (f) => { const g = (p) => f([-p[0], p[1], -p[2]]), turn = ([x, , z]) => { const [a, b] = f.at(-x, -z); return [a - f.x, 0, b - f.z]; }, n = (N) => N && (N[1] ? N : turn(N)); return { g, box: (x0, y0, z0, x1, y1, z1, col, k = 0, side) => { M.box(x0, y0, Math.min(z0, z1), x1, y1, Math.max(z0, z1), col, g, 0, side, k); }, quad: (a, b, c, e, col, k, N) => M.quad(g(a), g(b), g(c), g(e), col, k, n(N)), tri: (a, b, c, col, k, N) => M.tri(g(a), g(b), g(c), col, k, n(N)), pic: (a, b, c, e, uv, k) => M.pic(g(a), g(b), g(c), g(e), uv, k, [1, 1, 1]) }; }, down = pen(h.lift.f), up = pen(P.up.f), Q = high ? up : down; M.lit = 0;
@@ -7363,6 +7376,92 @@ function officeLift(M, P, W, h) {
   const cut = foot ? H.lintel - .004 : .96, doors = (Q, z, base, d, lit) => { M.lit = lit; for (const s of [-1, 1]) { const x = s * d * .5, a = s < 0 ? -.55 + x : 0 + x, b = s < 0 ? 0 + x : .55 + x; Q.box(a + .004, base + .01, z - .02, b - .004, base + cut, z + .02, OC.door); Q.box((s < 0 ? b - .03 : a + .01), base + .02, z - .024, (s < 0 ? b - .01 : a + .03), base + cut - .02, z + .024, OC.trim); } }, first = P.houses[0] === h, mine = W.top === h.key; doors(down, -T / 2, 0, L.d0, 0); if (mine || (!W.top && first)) doors(up, -H.deep - 1.5 * T, H.up, L.d1, YOU_LIT); M.lit = 0;
   const arrows = (Q, z, s, base) => { for (const [i, to] of [[-1, 0], [1, 1]]) { const on = L.phase === "go" && L.to === to, c = on ? O_YOU : OC.tubeDark, q = .05, X = .78 * s, yy = base + 1.32 + (to ? .09 : -.09), d = to ? q : -q; Q.tri([X - q, yy - d * .7 * (to ? 1 : 1), z], to ? [X + q, yy - d * .7, z] : [X, yy + d * .8, z], to ? [X, yy + d * .8, z] : [X + q, yy - d * .7, z], c, on ? 3 : 0, [0, 0, s]); } }; if (foot) { arrows(down, .012, 1, 0); if (mine || (!W.top && first)) arrows(up, -H.deep - 2 * T - .012, -1, H.up); }   // the two arrows beside the doors
   for (const q of L.load) { const p = (high ? P.up : h.lift).f([-q.dx, y + q.y, -z0 - q.dz]); officeBox(M, p[0], p[1], p[2], 0, 1, O_KRAFT); }
+}
+function officeLift(M, P, W, h) {
+  if (h !== P.house) return officeStaffLift(M, P, W, h);
+  const L = liftAt(W, h.key), H = OFFICE, T = H.wall, foot = OFF.cut > .6;
+  const y = L.y * H.up, w = H.cabin - .06, z0 = -T - .03, z1 = -T - H.deep + .03;
+  const cabin = { y, w, z0, z1, tall: foot ? 2.45 : .96, lamp: officeOptions.liftLamp };
+  const pen = (f) => { const g = (p) => f([-p[0], p[1], -p[2]]), turn = ([x, , z]) => { const [a, b] = f.at(-x, -z); return [a - f.x, 0, b - f.z]; }, n = (N) => N && (N[1] ? N : turn(N)); return { g, box: (x0, y0, z0, x1, y1, z1, col, k = 0, side) => { M.box(x0, y0, Math.min(z0, z1), x1, y1, Math.max(z0, z1), col, g, 0, side, k); }, quad: (a, b, c, e, col, k, N) => M.quad(g(a), g(b), g(c), g(e), col, k, n(N)), tri: (a, b, c, col, k, N) => M.tri(g(a), g(b), g(c), col, k, n(N)), pic: (a, b, c, e, uv, k) => M.pic(g(a), g(b), g(c), g(e), uv, k, [1, 1, 1]) }; };
+  const Q = pen(h.lift.f), { tall, lamp } = cabin, mid = (z0 + z1) / 2;
+  const solid = (col, exposure) => col.map(c => Math.min(1, c * lamp * exposure));
+  const floor = solid(OB.cab, .85), walls = solid(OB.panel, .95), ceiling = solid(OC.ceil, .88);
+  const trim = solid(OC.trim, .96), metal = solid(OC.metal, .92), door = solid(OC.door, .90), live = 22;
+  M.lit = 0;
+  Q.box(-w, y - .08, z1, w, y, z0, floor, live);
+  for (const side of [-1, 1]) {
+    const x = side * w, a = side < 0 ? z1 : z0, b = side < 0 ? z0 : z1;
+    Q.quad([x, y, a], [x, y, b], [x, y + tall, b], [x, y + tall, a], walls, live, [-side, 0, 0]);
+    if (foot) {
+      const rail = side * (w - .07);
+      Q.box(rail - .025, y + .88, z1 + .12, rail + .025, y + .93, z0 - .12, metal, live);
+    }
+  }
+  if (foot) {
+    const roof = (a, b, c, d, col, kind) =>
+      Q.quad([a, y + tall, b], [c, y + tall, b], [c, y + tall, d], [a, y + tall, d], col, kind, [0, -1, 0]);
+    roof(-w, z1, -.45, z0, ceiling, live);
+    roof(.45, z1, w, z0, ceiling, live);
+    roof(-.45, z1, .45, mid - .36, ceiling, live);
+    roof(-.45, mid + .36, .45, z0, ceiling, live);
+    roof(-.45, mid - .36, .45, mid + .36, solid(OC.light, 1.07), 3);
+    const z = z0 - .47;
+    const buttonX = w - .055;
+    Q.quad([buttonX, y + 1.04, z - .13], [buttonX, y + 1.04, z + .13],
+      [buttonX, y + 1.51, z + .13], [buttonX, y + 1.51, z - .13], metal, live, [-1, 0, 0]);
+    for (let i = 0; i < 2; i++) {
+      const on = (L.phase === "go" ? L.to : L.y) === i;
+      Q.box(w - .074, y + 1.13 + i * .17, z - .04, w - .058, y + 1.21 + i * .17,
+        z + .04, on ? O_YOU : trim, on ? 3 : live);
+    }
+  }
+  for (const [z, side, travel, landing] of [[z0, -1, L.d0, 0], [z1, 1, L.d1, 1]]) {
+    const panel = (a, b, low, high, col) => {
+      const x = side > 0 ? a : b, u = side > 0 ? b : a;
+      Q.quad([x, y + low, z], [u, y + low, z], [u, y + high, z], [x, y + high, z], col, live, [0, 0, side]);
+    };
+    const lintel = Math.min(tall, H.lintel), jamb = .55;
+    panel(-w, -jamb, 0, tall, walls);
+    panel(jamb, w, 0, tall, walls);
+    if (foot) panel(-jamb, jamb, lintel, tall, walls);
+    // Each leaf is visible only within the pocket opening.
+    const open = L.y === landing ? travel : 0;
+    if (open < 1) {
+      const part = jamb * open;
+      panel(-jamb, -part, 0, lintel, door);
+      panel(part, jamb, 0, lintel, door);
+    }
+    if (foot) {
+      const floorNo = L.y < .5 ? "1" : "2";
+      const uv = signOf(floorNo, { w: .2, h: .12, px: 220, ground: "#203039" });
+      const panelZ = z + side * .025, x = -.10 * side;
+      Q.pic([x, y + 2.32, panelZ], [-x, y + 2.32, panelZ],
+        [-x, y + 2.44, panelZ], [x, y + 2.44, panelZ], uv, 6);
+    }
+  }
+  const landingDoors = (z, base, open, lit) => {
+    M.lit = lit;
+    if (open < 1) {
+      const edge = open * .55, top = base + Math.min(H.lintel, tall);
+      Q.box(-.55, base, z - .02, -edge, top, z + .02, OC.door);
+      Q.box(edge, base, z - .02, .55, top, z + .02, OC.door);
+    }
+  };
+  landingDoors(-T / 2, 0, L.d0, 0);
+  if (!W.top || W.top === h.key) landingDoors(-H.deep - 1.5 * T, H.up, L.d1, YOU_LIT);
+  M.lit = 0;
+  if (foot && L.phase === "go") {
+    const strip = L.to ? z0 : z1, side = L.to ? -1 : 1;
+    // A baffled light in the shaft, exposed through the slit above the leaf.
+    const line = [0.30, .44, .46];
+    Q.quad([-.52, y + H.lintel, strip + side * .012], [.52, y + H.lintel, strip + side * .012],
+      [.52, y + H.lintel + .012, strip + side * .012], [-.52, y + H.lintel + .012, strip + side * .012], line, 3,
+      [0, 0, side]);
+  }
+  for (const q of L.load) {
+    const p = h.lift.f([-q.dx, y + q.y, -z0 - q.dz]);
+    officeBox(M, p[0], p[1], p[2], 0, 1, O_KRAFT);
+  }
 }
 // what flies from the cabin onto the shelves upstairs
 function officeFlights(M, P, W, now, total) { M.lit = YOU_LIT; const n = Math.max(1, total + W.flights.length), z0 = OFFICE.wall + .03; W.flights.forEach((q, i) => { const e = (now - q.t0) / 1.4, at = (y, dz) => P.up.f([q.from ? -q.from[0] : 0, y, z0 - (q.from ? q.from[1] : -.6) + dz]); if (e < 0) { if (q.from) officeBox(M, ...at(OFFICE.up + (q.from[2] || .002), 0), 0, 1, O_KRAFT); return; } const k = Math.min(1, e), g = k * k * (3 - 2 * k), [a, b, c, s = 1] = OROOM.you.shelves(Math.min(1199, total + i), n), p = P.you.f([a, b, c]), f = at(OFFICE.up + (q.from ? q.from[2] : .3), 0); officeBox(M, f[0] + (p[0] - f[0]) * g, f[1] + (p[1] - f[1]) * g + Math.sin(g * Math.PI) * .7, f[2] + (p[2] - f[2]) * g, P.you.f.th * g, 1 + (s - 1) * g, O_KRAFT); }); }
