@@ -6278,7 +6278,7 @@ function drawField(c,x,y,w,h,type,col,now,calm,seed,far) {
     if(px!==size) {size=px;c.font=px+"px ui-monospace, Menlo, Consolas, monospace";}
     c.globalAlpha=Math.min(.96,.46+.075*wave+.19*glow+.4*hot);
     const X=x+(a+.5)*sx+dx,Y=y+(b+.5)*sy+dy;
-    if(c.drawImage) phosphorStamp(c,F.d[i],X,Y,px);
+    if(c.canvas?.width && c.drawImage) phosphorStamp(c,F.d[i],X,Y,px);
     else c.fillText(F.d[i],X,Y);
   }
 }
@@ -6299,6 +6299,21 @@ function phosphorStamp(c,n,x,y,px) {
   }
   c.drawImage(stamp,x-18,y-18);
 }
+// Same glass for every monitor. Composite one mask instead of painting
+// seventy scan lines and a radial gradient on every refresh.
+let tubeMask;
+function tubeGlass(w,h) {
+  if(tubeMask) return tubeMask;
+  const mask=document.createElement("canvas");
+  mask.width=w;mask.height=h;
+  const c=mask.getContext("2d");
+  c.fillStyle="#00130840";
+  for(let y=2;y<h;y+=3) c.fillRect(0,y,w,1);
+  const glass=c.createRadialGradient(w/2,h/2,78,w/2,h/2,161);
+  glass.addColorStop(0,"#0000");glass.addColorStop(1,"#000b");
+  c.fillStyle=glass;c.fillRect(0,0,w,h);
+  return tubeMask=mask;
+}
 function drawTube(c,d,now,calm) {
   const [w,h]=TUBE;
   c.save(); c.fillStyle="#02130c"; c.fillRect(0,0,w,h); c.textBaseline="middle";
@@ -6308,13 +6323,9 @@ function drawTube(c,d,now,calm) {
     c.drawImage(prev,0,0); c.restore();
   }
   drawField(c,8,1.5,w-16,h-3,d.type,[62,248,152],now,calm,d.seed||0,d.far);
-  if(c.createRadialGradient) {
+  if(c.canvas?.width && c.drawImage) {
     c.globalAlpha=1;
-    c.fillStyle="#00130840";
-    for(let y=2;y<h;y+=3) c.fillRect(0,y,w,1);
-    const glass=c.createRadialGradient(w/2,h/2,78,w/2,h/2,161);
-    glass.addColorStop(0,"#0000");glass.addColorStop(1,"#000b");
-    c.fillStyle=glass;c.fillRect(0,0,w,h);
+    c.drawImage(tubeGlass(w,h),0,0);
     if(!calm){ c.fillStyle="#000"; c.globalAlpha=.018*(1+Math.sin(now*1.7));c.fillRect(0,0,w,h); }
   }
   c.restore();
@@ -6347,10 +6358,14 @@ function officeTubes(list, now, calm, budget) {   // list: [{ key, d, wall }] in
         if(monitor && !calm && !d.far && now-monitor.frame?.now<.3) d.previous=monitor.frame.image;
         drawTube(c,d,now,calm);
         if(monitor) {
-          const image=monitor.frame?.image||document.createElement("canvas");
-          if(image.width!==cw || image.height!==ch) {image.width=cw;image.height=ch;}
-          image.getContext("2d").drawImage(OFF.tube,0,0);
-          monitor.frame={image,now};
+          // Keep the actual atlas source. Reuse its predecessor as the next
+          // scratch buffer instead of copying a whole second canvas.
+          const spare=monitor.frame?.image||document.createElement("canvas");
+          if(spare.width!==cw || spare.height!==ch) {spare.width=cw;spare.height=ch;}
+          monitor.frame={image:OFF.tube,now};
+          ROOM.cell(x,y,OFF.tube);
+          OFF.tube=spare;
+          continue;
         }
       } ROOM.cell(x, y, OFF.tube); } }
   if (budget <= 0) OFF.stir = true;
