@@ -92,7 +92,7 @@ The relay serves it with a hash-based CSP (`relay/src/csp.mjs`): only the page's
 6. **geometry**: `proj(u, v, z)` maps board space (−1..1) to the screen, with a steeper tilt on iPhone. `route()` builds the right-angled path. `layout()` handles resize and the side panel, and repaints `bg`.
 7. **drawing**: `frame()` draws the background, then lanes and traces, then notes blocks, houses, tubes, balls and trucks for `SCREEN`, whose depth test sorts them, then paints labels and streaks with `lighter` blending. `drawChip()` draws the chip.
 8. **panels**: `hud()`, `drawLog()`, legend, and the tap card (`card()`; hit-testing uses projected block tops).
-9. **sessions and feed**: `addRow()`, `show(sid)` (rebuilds the model from that session's history), `follow()`, `poll(key)` (pages `/events?since=` until done, then polls every second).
+9. **sessions and feed**: `addRow()`, `show(sid)` (rebuilds the model from that session's history), `follow()`, `poll(key)` (pages `/events?since=` until done, then polls every second, or every 10 s while no session runs).
 10. **`demo()`**: a made-up session sent through `addRow()`, with Usage, subagents, failures, search results and replies, plus each module's own `demo()` scenes in turn.
 11. **modules** (between `// ---------- MODULES` and `// ---------- start`): `life`, `yours`, `factory`, and the slots `agents`, `compare`, `alerts`, `rooms` and `agent rooms`, each in its own block, pushed to `MODS`. The hooks (`state`, `event`, `ground`, `items`, `over`, `interior`, `pick`, `demo`) are described at `const MODS`. Session state lives in `M.ext[id]`; a module that throws is logged once and never stops the feed.
 
