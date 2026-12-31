@@ -4,7 +4,7 @@ import { load } from "./harness.mjs";
 import { fresh, step } from "../src/memory.mjs";
 
 const D = load();
-const g = D.get("({ sessOf, take, officePlaces, officeSlots, officeList, officeState, ROOM_NAME, whoIs, termHtml, OFF, contextOf, usageSamples, windowAt, costText, noteUsd, aiName })");
+const g = D.get("({ delegation, sessOf, take, officePlaces, officeSlots, officeList, officeState, ROOM_NAME, whoIs, termHtml, OFF, contextOf, usageSamples, windowAt, costText, noteUsd, aiName })");
 const now = Date.now() / 1000;
 function session(id, ai, model) {
   const s = g.sessOf(id), note = fresh(id);
@@ -30,6 +30,7 @@ test("one repository, separate names, prices, context and limits, including befo
   for (const [{ s, d }, name] of [[a,"Claude"], [b,"ChatGPT"]]) {
     assert.equal(g.ROOM_NAME({ id: "boss" }, null, d), name.toUpperCase());
     assert.equal(g.whoIs(s.state, "main"), name);
+    assert.equal(g.delegation(s.state, now).main.kind, name);
     const u = { sid: s.id, kind: "screen" };
     assert.match(g.termHtml({ first: u, u, back: [] }, now).bar, new RegExp(name.toUpperCase()));
     assert.equal(s.state.usage.get("main").tokens, 1100);
