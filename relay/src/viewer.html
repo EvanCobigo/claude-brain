@@ -64,7 +64,7 @@
   @media (pointer:coarse), (max-width:700px) { #nodecard > button[data-away] { width:44px; height:44px; } #nodecard :is(.cnt, .flt) button, #offbody .flt button, #offpop .it > .ir, #nodecard .it > .ir, #offbody .dt button, #nodecard .dt button { min-height:40px; } .it { contain-intrinsic-size:auto 40px; } :is(.it > .ir) { align-items:center !important; } #nodecard.open .cnt, .flt { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; overscroll-behavior-x:contain; } #nodecard.open .cnt { padding-right:56px; } }
   #offpop.in { animation:offin .3s cubic-bezier(.2,.75,.2,1); } #offpop.out { animation:offin .17s ease-in reverse forwards; pointer-events:none; } @keyframes offin { from { opacity:.15; transform:translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(var(--s, .1)); } } @media (prefers-reduced-motion:reduce) { #offpop.in, #offpop.out { animation:none; } }
   #fullx { display:none; position:absolute; z-index:5; right:max(10px, var(--sr)); top:max(10px, env(safe-area-inset-top)); width:40px; height:40px; padding:0; font-size:18px; background:var(--panel); } #v2.full.full { position:fixed; inset:0; z-index:40; width:100%; height:100%; height:100dvh; grid-template:minmax(0,1fr) / minmax(0,1fr); grid-template-areas:"left"; background:var(--bg); } #v2.full :is(#v2top, #v2foot, #v2side, #v2lead) { display:none !important; } #v2.full #fullx { display:block; } #v2.full.held :is(#fullx, #cam) { display:none; } #v2.full.held #net { cursor:none; } #v2.full #footpad { bottom:calc(16px + env(safe-area-inset-bottom)); } #v2.full #cam { bottom:calc(8px + env(safe-area-inset-bottom)); } #v2.office.usable #net { cursor:pointer; }
-  #v2:not(.office) :is(#walk, #sound, #pbr, #full), #v2.office #bloom, #v2.office.onfoot #webkey, #v2.office.onfoot :is(#zin, #zout, #spin, #keybtn) { display:none; }
+  #v2:not(.office) :is(#walk, #settings, #full), #v2.office #bloom, #v2.office.onfoot #webkey, #v2.office.onfoot :is(#zin, #zout, #spin, #keybtn) { display:none; }
   /* foot bar: what to look at, and the last hour */
   #v2foot { grid-area:foot; height:46px; display:flex; align-items:center; gap:6px; padding:0 max(12px, var(--sr)) 0 max(12px, var(--sl)); background:var(--panel); border-top:1px solid var(--line); } #v2foot > button { flex:none; }
   #rp { flex:1; min-width:0; display:flex; align-items:center; gap:10px; margin-left:12px; color:var(--dim); } #rpr { flex:1; min-width:0; min-height:30px; padding:0; border:0; background:none; -webkit-appearance:none; appearance:none; cursor:ew-resize; }
@@ -236,6 +236,28 @@
   /* Phosphor glass. A single line runs in reverse video. */
   #offpop[data-form=term].booting > :is(#offbar,#offline,#offbody,#offkeys) { opacity:0 }
   #offpop[data-form=term] > canvas { filter:drop-shadow(0 0 3px #1fff8070) drop-shadow(0 0 6px #1fff8040) }
+  #v2.office #office-settings { box-sizing:border-box; width:min(580px,calc(100% - 24px)); height:min(510px,calc(100% - 22px)); padding:16px; flex-direction:column; overflow:hidden;
+    border:1px solid #28774e; border-radius:4% / 6%; color:#45dd91; background:#02130c; color-scheme:dark;
+    font:calc(16px * var(--office-text,1))/1.35 ui-monospace,Menlo,Consolas,monospace; font-variant-numeric:tabular-nums; text-shadow:0 0 5px #1fff8060; }
+  #v2.office #speed { display:none; }
+  #v2.office #cam #settings { padding-inline:8px; }
+  #v2.office :is(#offpop:not([data-form=term]), #nodecard) { zoom:var(--office-text,1); }
+  #v2.office #offpop[data-form=term], #v2.office #office-settings { text-shadow:0 0 calc(5px * var(--office-phosphor,1)) #1fff8070,0 0 calc(12px * var(--office-phosphor,1)) #1fff8040; }
+  #v2.office:is(.office-no-flicker,.office-still-screen) #offpop[data-form=term]::after { animation:none; }
+  #v2.office.office-no-scan #offpop[data-form=term]::after { background:radial-gradient(ellipse,#00130800 58%,#0006); }
+  #v2.office.office-no-curve #offpop[data-form=term] { filter:none; }
+  #v2.office.office-no-flicker #offbody .trace::before { display:none; }
+  #v2.office #office-settings[open] { display:flex; } #v2.office #office-settings::backdrop { background:#00130855; }
+  #v2.office #office-settings h2 { margin:0; font:inherit; color:#76ffb1; flex:none; }
+  #v2.office #office-settings-lines { flex:1; min-height:0; margin:12px 0; overflow:auto; overscroll-behavior:contain; scrollbar-color:#28774e transparent; }
+  #v2.office #office-settings-lines [role=group] { margin:0 0 .8em; }
+  #v2.office #office-settings-lines h3 { margin:0 0 .3em; font:inherit; color:#76ffb1; }
+  #v2.office #office-settings-lines [role=option] { display:flex; justify-content:space-between; align-items:baseline; gap:1ch; padding:.15em .45em; overflow-wrap:anywhere; }
+  #v2.office #office-settings-lines [aria-selected=true] { background:#31f891; color:#002d1c; text-shadow:none; }
+  #v2.office #office-settings-actions { display:flex; flex-wrap:wrap; gap:0 .65em; flex:none; border-top:1px solid #28774e; padding-top:.25em; }
+  #v2.office #office-settings-actions button { font:inherit; color:#76ffb1; border:0; background:none; padding:0 .22em; min-height:32px; white-space:nowrap; }
+  #v2.office #office-settings-actions button:focus-visible { outline:1px solid currentColor; }
+  @media(pointer:coarse) { #v2.office #office-settings-actions button { min-height:44px; } }
   #offpop[data-form=term].in { animation:none }
   #offpop[data-form=term] {
     width:var(--glass-width); height:auto; aspect-ratio:var(--glass); max-height:none; padding:16px 20px;
@@ -333,10 +355,20 @@
             <feDisplacementMap in="SourceGraphic" in2="warp" xChannelSelector="R" yChannelSelector="G" scale="5"/>
           </filter></defs>
         </svg>
+        <dialog id="office-settings" aria-labelledby="office-settings-title">
+          <h2 id="office-settings-title">Office settings</h2>
+          <div id="office-settings-lines" role="listbox" aria-label="Settings" tabindex="0" autofocus></div>
+          <div id="office-settings-actions">
+            <button type="button" data-setting="up">Up</button><button type="button" data-setting="down">Down</button>
+            <button type="button" data-setting="less">Less</button><button type="button" data-setting="more">More</button>
+            <button type="button" data-setting="group">Next group</button><button type="button" data-setting="reset">Reset group</button>
+            <button type="button" data-setting="close">Close</button>
+          </div>
+        </dialog>
         <div id="offpop" role="dialog" hidden><button id="offclose" type="button" title="close (Esc)" aria-label="close">×</button><div id="offbar"></div><div id="offline"></div><div id="offbody" tabindex="0"></div><div id="offkeys" role="group" aria-label="what this terminal can show"></div></div><button id="fullx" type="button" title="leave the whole screen" aria-label="leave the whole screen">×</button>
         <div id="footpad" role="application" aria-label="walk: drag to move"><i id="footknob"></i></div>
         <div id="webkey" aria-label="key"><div class="k m"><span>claude-brain 2.0</span></div><div class="k"><i class="c"></i><span id="legendAI">Claude</span> and subagents <i class="t"></i>tools <i class="f"></i>files <i class="y"></i>you</div><div class="k m n"><span>● edited</span><span>○ folder, or only read</span><span>ring closing in: read</span><span>ring running out: written</span><span>✕ failed</span><span>ringed: waiting or open</span><span>numbered: a subagent</span><span>in the fleet: 1 is a Claude, 1.2 its second subagent; numbers after a name say who used it; two rings: two Claudes edit it at once</span><span>small dots round a node: its flags, patterns, functions, tests, commits</span><span>thick fibre: used often; faint: long ago</span><span>a light running along: at work now</span><span>a faint, slow one: an echo; a similar way near by was just used, nothing was called</span><span>in the brain: each cell is a node, a dark nucleus a folder or a file only read; more bulbs at a fibre’s end, more use; folds that light up: that part of the work is under way; the engraved surface and the outline are only its shape</span></div><div class="k m o"><span>an open floor: a session that is running; each repository on ground of its own; the more a session has done, the larger its rooms</span><span>the large cubicle in the middle: <span id="cubicleAI">Claude</span>; the small ones behind it: its subagents</span><span>library: a file is read (a book each, brighter once edited) · copier: a search · lab: tests, a lamp for each run · archive: git, a folder for each commit · telephones: the web and connectors · at one’s own desk: edits and commands</span><span>who is new comes out of a staff lift, who leaves goes back in · a blue parcel: a prompt of yours, brought to <span id="parcelAI">Claude</span> (blue cap: a messenger); a green one: a task handed over; carried to the lift in the lobby: finished work, on its way up to you</span><span>break room: a subagent that is done · hand up: waiting on you · hands in the lap: your turn</span><span>figures on a terminal: the tokens of its latest steps; boxes: its todo list</span><span>cash register: what the session has cost, an estimate; a new page: the cost went up</span><span>what lights up when you point at it can be used: books, screens, machines, telephones, folders, the lift</span><span>people walk a little behind the events; the building and its furniture are only the place</span></div></div>
-        <div id="cam"><button id="deep" type="button" aria-pressed="false" title="the same layers in three dimensions">3D</button><button id="spin" type="button" title="turn slowly by itself" aria-label="turn slowly by itself">⟳</button><button id="zout" type="button" title="zoom out" aria-label="zoom out">−</button><button id="zin" type="button" title="zoom in" aria-label="zoom in">+</button><button id="resetview" type="button" title="back to the whole picture" aria-label="back to the whole picture">⌂</button><button id="keybtn" type="button" aria-pressed="false" title="what the colours and marks mean" aria-label="what the colours and marks mean">?</button></div>
+        <div id="cam"><button id="settings" type="button" aria-haspopup="dialog">settings</button><button id="deep" type="button" aria-pressed="false" title="the same layers in three dimensions">3D</button><button id="spin" type="button" title="turn slowly by itself" aria-label="turn slowly by itself">⟳</button><button id="zout" type="button" title="zoom out" aria-label="zoom out">−</button><button id="zin" type="button" title="zoom in" aria-label="zoom in">+</button><button id="resetview" type="button" title="back to the whole picture" aria-label="back to the whole picture">⌂</button><button id="keybtn" type="button" aria-pressed="false" title="what the colours and marks mean" aria-label="what the colours and marks mean">?</button></div>
       </div>
     </div>
     <section id="mem" data-tab="sessions" aria-label="memory: every session the relay has a note of" hidden>
@@ -344,7 +376,7 @@
       <div class="me-sum" id="mesum"></div><div class="me-days" id="medays"></div><div class="me-say" id="mesay" aria-live="polite"></div>
       <div class="me-body"><div class="me-list" id="melist"></div><div class="me-files" id="mefiles"></div></div>
     </section>
-    <footer id="v2foot"><button id="fleet" type="button" aria-pressed="false" title="every running session in one picture, or the one you picked">fleet</button><button id="diff" type="button" aria-pressed="false" title="only what changed">diff</button><button id="memory" type="button" aria-pressed="false" title="every session the relay remembers, day by day">memory</button><button id="bloom" type="button" title="a faint glow, stronger the harder the task (estimate)">bloom</button><button id="walk" type="button" aria-pressed="false" title="walk through the offices yourself: W A S D or arrows, drag to look round">walk</button><button id="full" type="button" aria-pressed="false" title="walk on the whole screen: the mouse looks round, Esc frees it">full screen</button><button id="pbr" type="button" title="Soft reflections on floors and context tanks" aria-pressed="false">PBR</button><button id="sound" type="button" aria-pressed="false" title="the sounds of the office: keyboards, the copier, the lift">sound</button><button id="speed" type="button" aria-pressed="false" title="how fast this page draws, and what the last hold-up was">speed</button><div id="rp"><input id="rpr" type="range" min="0" max="1000" value="1000" aria-label="replay the last hour"><span id="rpt">live</span><button id="rpl" type="button">live</button></div></footer>
+    <footer id="v2foot"><button id="fleet" type="button" aria-pressed="false" title="every running session in one picture, or the one you picked">fleet</button><button id="diff" type="button" aria-pressed="false" title="only what changed">diff</button><button id="memory" type="button" aria-pressed="false" title="every session the relay remembers, day by day">memory</button><button id="bloom" type="button" title="a faint glow, stronger the harder the task (estimate)">bloom</button><button id="walk" type="button" aria-pressed="false" title="walk through the offices yourself: W A S D or arrows, drag to look round">walk</button><button id="full" type="button" aria-pressed="false" title="walk on the whole screen: the mouse looks round, Esc frees it">full screen</button><button id="speed" type="button" aria-pressed="false" title="how fast this page draws, and what the last hold-up was">speed</button><div id="rp"><input id="rpr" type="range" min="0" max="1000" value="1000" aria-label="replay the last hour"><span id="rpt">live</span><button id="rpl" type="button">live</button></div></footer>
     <aside id="v2side">
       <nav id="v2tabs" aria-label="panels"><button type="button" data-go="work">work<b id="workn" hidden></b></button><button type="button" data-go="cost">cost</button><button type="button" data-go="talk">talk</button><button type="button" data-go="report">report</button></nav>
       <div id="v2rail">
@@ -3938,7 +3970,10 @@ const deskingAt = (seed, s) => { const l = deskingPlan(seed), t = (s + (seed % 3
 // who of those who type so is heard: the nearest few
 const murmurs = (men, x, z) => { const l = men.filter((p) => p.murmur && p.act === "type" && p.there); if (l.length > DESKING.near) { for (const p of l) p.off = Math.hypot(p.x - x, p.z - z); l.sort((a, b) => a.off - b.off); l.length = DESKING.near; } return new Set(l); };
 // after an errand an employee goes back to the own desk, or, by this chance, to the break room for so many real seconds, counted from when they are there. A new errand ends a break. Tests and the preview set both
-const BREAK = { chance: .2, secs: 900 }, breakLot = (p) => Number(fnv(p.key + "|" + (p.trips = (p.trips || 0) + 1)) % 1000n) / 1000 < BREAK.chance;
+const BREAK = {
+  get chance() { return officeOptions.breakChance; }, set chance(value) { officeOptions.breakChance = value; },
+  get secs() { return officeOptions.breakLength; }, set secs(value) { officeOptions.breakLength = value; },
+}, breakLot = (p) => Number(fnv(p.key + "|" + (p.trips = (p.trips || 0) + 1)) % 1000n) / 1000 < BREAK.chance;
 // the places of the break room for whoever has nothing to do, the seats first; the one by the machine is the messenger's. Whoever finds none sits at a desk of their own
 const IDLE_SPOTS = [1, 2, 3, 4, 5, 6, 9, ...Array.from({ length: REST.seats * REST.most }, (_, i) => 10 + i), 7, 8], POST_SPOT = [0];
 // a parcel is carried in and put onto the desk: a task (green) or a prompt (blue). The step for it, which lies in the plan of whoever brings it; key: its name in W.drops
@@ -4548,7 +4583,7 @@ const OFIT = (() => {
   };
   const shine = (i) => OMIX(O_FILE, C.white, .34 + .06 * rnd(i, 9));
   // one file in the library: it stands where bookAt says. mark: its bookmarks, words: near enough to read their letters
-  const book = (m, f, r, i, col, kit, mark, words) => { const q = bookAt(r, i), g = OPUT(f, q.a, q.y, q.b, q.face + OPI), w = q.w / 2, h = q.h, d = .145, side = dim(col, .8), lit = mark && mark.clash.length ? 3 : 0; if (lit) col = shine(i); front(m, g, -w, 0, w, h, 0, col, lit); m.quad(g([-w, 0, -d]), g([-w, 0, 0]), g([-w, h, 0]), g([-w, h, -d]), side); m.quad(g([w, 0, 0]), g([w, 0, -d]), g([w, h, -d]), g([w, h, 0]), side); flat(m, g, -w, -d, w, 0, h, lit ? col : C.card, lit); if (mark) ribbons(m, g, w, h, mark, .0055, words ? kit : true);
+  const book = (m, f, r, i, col, kit, mark, words) => { const q = bookAt(r, i), g = OPUT(f, q.a, q.y, q.b, q.face + OPI), w = q.w / 2, h = q.h, d = .145, side = dim(col, .8), lit = officeOptions.conflictGlow && mark && mark.clash.length ? 3 : 0; if (lit) col = shine(i); front(m, g, -w, 0, w, h, 0, col, lit); m.quad(g([-w, 0, -d]), g([-w, 0, 0]), g([-w, h, 0]), g([-w, h, -d]), side); m.quad(g([w, 0, 0]), g([w, 0, -d]), g([w, h, -d]), g([w, h, 0]), side); flat(m, g, -w, -d, w, 0, h, lit ? col : C.card, lit); if (mark) ribbons(m, g, w, h, mark, .0055, words ? kit : true);
     if (w > .01) { front(m, g, -w + .003, h * .66, w - .003, h * .8, .004, OMIX(col, C.white, .6)); front(m, g, -w + .003, h * .12, w - .003, h * .15, .004, OMIX(col, C.white, .4)); } use(kit, "book", g, [-w - .002, -.001, -d, w + .002, h + .003, .007], i); };
   const byRow = (cells, rows) => cells.map((c, i) => [rows.indexOf(c.row) * 10 + rnd(i, 8) * 9, c]).sort((a, b) => a[0] - b[0]).map((q) => q[1]);
 
@@ -4655,7 +4690,7 @@ const OFIT = (() => {
             if (!u) { if (near) { slab(m, g, -.178, .002, .178, .236, -.018, dim(C.shelf, 1.06)); knob(m, g, 0, .2, 0, .01, C.shelfEdge); } else front(m, g, -.178, .002, .178, .236, 0, dim(C.shelf, 1.06)); continue; }   // a board nobody has yet is shut
             if (near) { if (info.words && U.findIndex((v) => v.d === u.d) === e && u.d.name != null) tag(m, g, kit, dirName(u.d.name), -.178, -.034, .178, -.006, .0235, { ink: "#22382c", ground: "#f3ead2", px: 520 }); continue; }
             let c = [0, 0, 0], k = 0, thin = false; for (const i of u.books) if (!out.has(i)) { const q = inked(i, ed(i)); c = c.map((v, i) => v + q[i]); k++; } if (!k) continue; c = c.map((v) => v / k * .93); const wide = Math.min(.364, u.got * H.pitch), x1 = -.182 + wide; front(m, g, -.182, 0, x1, .21, -.02, c); flat(m, g, -.182, -.16, x1, -.02, .21, C.card);
-            if (marks.size) for (const i of u.books) { const q = marks.get(i); if (!q || out.has(i)) continue; const p = bookAt(r, i), g = OPUT(f, s * (X - d + .028), p.y, p.b, p.face + OPI); if (q.clash.length) front(m, g, -p.w / 2, 0, p.w / 2, p.h, -.012, shine(i), 3); ribbons(m, g, p.w / 2, p.h, q, -.005); } }
+            if (marks.size) for (const i of u.books) { const q = marks.get(i); if (!q || out.has(i)) continue; const p = bookAt(r, i), g = OPUT(f, s * (X - d + .028), p.y, p.b, p.face + OPI); if (officeOptions.conflictGlow && q.clash.length) front(m, g, -p.w / 2, 0, p.w / 2, p.h, -.012, shine(i), 3); ribbons(m, g, p.w / 2, p.h, q, -.005); } }
           if (near && q) for (const u of new Set(U)) for (const i of u.books) if (!out.has(i)) book(m, f, r, i, inked(i, ed(i)), kit, marks.get(i), info.words);
         } }
     },
@@ -5628,7 +5663,7 @@ if (act === "reach" || act === "shelve") book1(P, act, t, F, !!o.pile); else if 
 // wake() from a tap or a key (or when the view opens again); rest() when the view is left. ear(x, y, z, yaw, gain, where): yaw as `face`: 0 looks along +z, positive toward +x; where(x, y, z) says which space a place is in: { key, hall: how much it echoes, 0 to 1, hard: a floor of tiles }
 const SOUND = (() => {
   const cl = (v, a, b) => v < a ? a : v > b ? b : v, num = (v, d = 0) => Number.isFinite(v) ? v : d, TAU = 6.283185307; let R = 20250217; const rnd = () => { R = Math.imul(R ^ (R >>> 15), 0x2c1b3c6d); R = Math.imul(R ^ (R >>> 12), 0x297a2d39); R ^= R >>> 15; return (R >>> 0) / 4294967296; }, ns = () => rnd() * 2 - 1;
-  let on = true, warm = null, alone = false, ctx = null, G = null, asked = false, resting = true, live = 0, budget = 24, last = 0, humLevel = 0, motorLevel = 0, hallLevel = 0, foot = 1; const E = { x: 0, y: 1.6, z: 0, yaw: 0, gain: 1, where: null, at: null }, bufs = new Map(), voices = new Set(), lastOf = {};
+  let on = true, warm = null, alone = false, ctx = null, G = null, asked = false, resting = true, live = 0, budget = 24, last = 0, humLevel = 0, motorLevel = 0, hallLevel = 0, foot = 1; const E = { x: 0, y: 1.6, z: 0, yaw: 0, gain: 1, where: null, at: null }, bufs = new Map(), voices = new Map(), lastOf = {};
   try { on = localStorage.getItem("cbSound") !== "0"; } catch (e) { /* no storage: on */ }
   // ---- making samples ---- d: the samples, sr: how many a second
   const band = (sr, hz, q) => { const w = TAU * cl(hz, 20, sr * .45) / sr, a = Math.sin(w) / (2 * q), b0 = a / (1 + a), a1 = -2 * Math.cos(w) / (1 + a), a2 = (1 - a) / (1 + a); let x1 = 0, x2 = 0, y1 = 0, y2 = 0; return (x) => { const y = b0 * (x - x2) - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; }; };
@@ -5725,16 +5760,22 @@ const SOUND = (() => {
     } catch (e) { ctx = null; G = null; return false; }
   }
   const volume = (v, s) => { try { const p = G.out.gain, t = ctx.currentTime; p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.linearRampToValueAtTime(v, t + s); } catch (e) { /* closed */ } };
+  const channels = { down: "typing", up: "typing", bar: "typing", barup: "typing",
+    page: "pages", step: "footsteps", tap: "footsteps", fork: "phones", digit: "phones", hand: "phones",
+    trill: "phones", pager: "phones", murmur: "phones", doors: "elevator", ding: "bell", ring: "bell",
+    till: "register", shut: "register", reel: "register", tear: "register", flap: "register", buzz: "grainSound" };
+  const gainFor = (channel, staff = false) => officeOptions[channel] * (staff ? officeOptions.employees : 1);
+  const channelFor = (name) => channels[name] || "effects";
   // ---- playing one ---- how far, how much to the side, how dull; near things win when too much happens at once
   function play(name, x, y, z, o = {}) {
-    if (!on || resting || !ctx || !G) return false; const M = MAKE[name]; try {
-      const now = ctx.currentTime, own = !!o.own, dx = num(x, E.x) - E.x, dy = num(y, E.y) - E.y, dz = num(z, E.z) - E.z, dist = own ? 0 : Math.hypot(dx, dy, dz), from = own ? E.at : E.where && E.where(num(x, E.x), num(y, E.y), num(z, E.z)), shut = !own && from && E.at && from.key !== E.at.key, wall = Math.abs(dy) > 2.6 && !o.through ? .3 : shut && !o.through ? .5 : 1, echo = E.at ? Math.max(own ? 0 : (from ? from.hall : 0) * (shut ? .6 : 1), E.at.hall * (shut ? .8 : 1)) : 0, g = M.loud * E.gain * (o.k || 1) * (o.paper ? 1 : voice) * wall * (own ? 1 : (o.far || 1) / ((o.far || 1) + dist * dist / 2.6)); if (g < (o.least || .0035)) return false;
+    if (!on || resting || !ctx || !G) return false; const M = MAKE[name], channel = o.channel || channelFor(name), staff = voice < 1, mix = gainFor(channel, staff); if (!mix) return false; try {
+      const now = ctx.currentTime, own = !!o.own, dx = num(x, E.x) - E.x, dy = num(y, E.y) - E.y, dz = num(z, E.z) - E.z, dist = own ? 0 : Math.hypot(dx, dy, dz), from = own ? E.at : E.where && E.where(num(x, E.x), num(y, E.y), num(z, E.z)), shut = !own && from && E.at && from.key !== E.at.key, wall = Math.abs(dy) > 2.6 && !o.through ? .3 : shut && !o.through ? .5 : 1, echo = E.at ? Math.max(own ? 0 : (from ? from.hall : 0) * (shut ? .6 : 1), E.at.hall * (shut ? .8 : 1)) : 0, g = M.loud * E.gain * (o.k || 1) * (o.paper ? 1 : voice) * wall * (own ? 1 : (o.far || 1) / ((o.far || 1) + dist * dist / 2.6)); if (g * mix < (o.least || .0035)) return false;
       budget = Math.min(24, budget + (now - last) * 34); last = now; const need = g < .02 ? 12 : g < .06 ? 6 : 1; if (budget < need || voices.size > (o.big ? 40 : 30)) return false;
       if (o.gap && now - (lastOf[name] ?? -9) < o.gap) return false; lastOf[name] = now; let pick = o.v == null ? Math.floor(rnd() * M.n) : Math.abs(o.v | 0) % M.n; if (M.n > 1 && pick === lastOf[name + "#"]) pick = (pick + 1) % M.n; lastOf[name + "#"] = pick;   // never the very same one twice in a row
-      const has = buffer(name, pick); if (!has) return false; budget--; const s = ctx.createBufferSource(), v = ctx.createGain(); s.buffer = has; s.playbackRate.value = (o.rate || 1) * (1 + (rnd() - .5) * (o.wobble ?? .03)); v.gain.value = g; let end = v; s.connect(v);
+      const has = buffer(name, pick); if (!has) return false; budget--; const s = ctx.createBufferSource(), v = ctx.createGain(); s.buffer = has; s.playbackRate.value = (o.rate || 1) * (1 + (rnd() - .5) * (o.wobble ?? .03)); v.gain.value = g * mix; let end = v; s.connect(v);
       if (echo > .05 && o.wet !== 0) { const w = ctx.createGain(); w.gain.value = echo * (o.wet ?? 1) * (.22 + Math.min(.9, dist * .07)); v.connect(w); w.connect(G.into); } const cut = Math.min(o.dull || 1e9, 15000 / (1 + dist * .55)) * (wall < 1 ? .3 : 1); if (cut < 12000) { const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = Math.max(500, cut); f.Q.value = .4; end.connect(f); end = f; }
       if (!own && ctx.createStereoPanner) { const side = (-dx * Math.cos(E.yaw) + dz * Math.sin(E.yaw)) / (dist || 1), p = ctx.createStereoPanner(); p.pan.value = cl(side * .8 * Math.min(1, dist / .7), -.85, .85); end.connect(p); end = p; }
-      end.connect(G.sum); if (g > .05 && name !== "tick") duckBuzz(now); voices.add(s); s.onended = () => { voices.delete(s); try { end.disconnect(); v.disconnect(); s.disconnect(); } catch (e) { /* gone */ } }; s.start(now + (o.at || 0)); return true;
+      end.connect(G.sum); if (g * mix > .05 && name !== "tick") duckBuzz(now); voices.set(s, { gain: v.gain, g, channel, staff }); s.onended = () => { voices.delete(s); try { end.disconnect(); v.disconnect(); s.disconnect(); } catch (e) { /* gone */ } }; s.start(now + (o.at || 0)); return true;
     } catch (e) { return false; }
   }
   const PAGE_K = .15, STAFF_K = .7;   // turning a page, for everyone; every other sound of those who are no agents
@@ -5749,27 +5790,37 @@ const SOUND = (() => {
       if (!G.hum) { if (humLevel <= 0 && motorLevel <= 0) return; if (!G.air) { const get = function* () { const g = G; g.air = [yield* air(7.3, 210, 620, .5), yield* air(11.9, 130, 330, .7)]; hum(humLevel, motorLevel, hallLevel); }; G.air = []; if (alone) return whole(get()); jobs.push(get()); } if (!G.air.length) return; const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; }, tone = (hz, k, to, type = "sine") => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = hz; o.connect(gain(k, to)); o.start(); return o; }, a = gain(0, G.out), h = gain(0, G.out), m = gain(0, G.sum), lp = ctx.createBiquadFilter(), swell = (hz, depth, g) => tone(hz, depth, g.gain);
         const a1 = gain(.8, a), a2 = gain(.6, a), h1 = gain(.8, h), [s1, s2] = G.air; s1.connect(gain(NOISE, a1)); s2.connect(gain(NOISE, a2)); s2.connect(gain(NOISE, h1)); s1.start(); s2.start(); swell(.043, .28, a1); swell(.071, .24, a2); swell(.029, .35, h1); tone(60, .035, a); tone(120, .018, a); tone(49, .16, h1); tone(73.6, .07, h1); tone(146.9, .012, h1);
         lp.type = "lowpass"; lp.frequency.value = 320; lp.connect(m); const o1 = tone(87, .35, lp, "triangle"), o2 = tone(174, .16, lp); G.hum = { a, h, m, o1, o2 }; }
-      const t = ctx.currentTime, Q = G.hum; Q.a.gain.setTargetAtTime(humLevel * .030 * E.gain * (1 - .35 * hallLevel), t, .7); Q.h.gain.setTargetAtTime(humLevel * .042 * E.gain * hallLevel, t, .9); Q.m.gain.setTargetAtTime(motorLevel * MOTOR * E.gain, t, .25); Q.o1.frequency.setTargetAtTime(70 + 24 * motorLevel, t, .4); Q.o2.frequency.setTargetAtTime(140 + 48 * motorLevel, t, .4);
+      const t = ctx.currentTime, Q = G.hum; Q.a.gain.setTargetAtTime(officeOptions.air * humLevel * .030 * E.gain * (1 - .35 * hallLevel), t, .7); Q.h.gain.setTargetAtTime(officeOptions.air * humLevel * .042 * E.gain * hallLevel, t, .9); Q.m.gain.setTargetAtTime(officeOptions.elevator * motorLevel * MOTOR * E.gain, t, .25); Q.o1.frequency.setTargetAtTime(70 + 24 * motorLevel, t, .4); Q.o2.frequency.setTargetAtTime(140 + 48 * motorLevel, t, .4);
     } catch (e) { /* no hum */ }
   }
   // the buzz of the tube lights: the mains at 100 Hz with a few harmonics, two of them a hair apart so that it breathes, and three slow swells that never come round together. Nothing in it is high, and nothing is a recording, so no loop can be heard. level: 0 to 1 (officeBuzz)
   const BUZZ = .02;
+  let mainsLevel = 0;
   function mains(level = 0) {
-    const k = cl(num(level), 0, 1); if (!ctx || !G || !on || resting) return; try {
+    const k = mainsLevel = cl(num(level), 0, 1); if (!ctx || !G || !on || resting) return; try {
       if (!G.mains) { if (k <= 0) return; const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; }, duck = gain(1, G.out), a = gain(0, duck), life = gain(1, a), lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 800; lp.Q.value = .5; lp.connect(life);
         const amps = [0, 1, .62, .42, .24, .09, .13, .04, .08], wave = ctx.createPeriodicWave(new Float32Array(amps.length), Float32Array.from(amps)), osc = (hz, v, to, w) => { const o = ctx.createOscillator(); if (w) o.setPeriodicWave(w); o.frequency.value = hz; o.connect(gain(v, to)); o.start(); };
         osc(100, .72, lp, wave); osc(100.19, .28, lp, wave); for (const [hz, depth] of [[.037, .16], [.089, .11], [.233, .06]]) osc(hz, depth, life.gain); G.mains = { a, duck }; }
-      G.mains.a.gain.setTargetAtTime(k * BUZZ * E.gain, ctx.currentTime, .12);
+      G.mains.a.gain.setTargetAtTime(k * BUZZ * E.gain * officeOptions.grainSound, ctx.currentTime, .12);
     } catch (e) { /* no buzz */ }
   }
   // anything else that is heard goes in front of the buzz
   const duckBuzz = (now) => { const p = G.mains && G.mains.duck.gain; if (!p) return; p.cancelScheduledValues(now); p.setTargetAtTime(.45, now, .02); p.setTargetAtTime(1, now + .25, .5); };
-  function rest() { resting = true; if (!ctx || !G) return; const c = ctx, mine = ++live; volume(0, .06); setTimeout(() => { if (mine !== live || !resting) return; for (const s of voices) { try { s.stop(); } catch (e) { /* ended */ } } voices.clear(); try { const p = c.suspend && c.state === "running" ? c.suspend() : null; if (p && p.catch) p.catch(() => {}); } catch (e) { /* closed */ } }, 90); }
-  function wake(own) { asked = true; if (!on || !open(own)) return false; resting = false; live++; try { const p = ctx.state === "suspended" && ctx.resume && !own ? ctx.resume() : null; if (p && p.catch) p.catch(() => {}); } catch (e) { /* not from a tap: the next one will do */ } volume(.8, .12); hum(humLevel, motorLevel, hallLevel); if (!warm && !own) { warm = Object.keys(MAKE).flatMap((k) => Array.from({ length: MAKE[k].n }, (_, v) => [k, v])).sort((a, b) => a[1] - b[1]); } return true; }
+  function rest() { resting = true; if (!ctx || !G) return; const c = ctx, mine = ++live; volume(0, .06); setTimeout(() => { if (mine !== live || !resting) return; for (const s of voices.keys()) { try { s.stop(); } catch (e) { /* ended */ } } voices.clear(); try { const p = c.suspend && c.state === "running" ? c.suspend() : null; if (p && p.catch) p.catch(() => {}); } catch (e) { /* closed */ } }, 90); }
+  function wake(own) { asked = true; if (!on || !open(own)) return false; resting = false; live++; try { const p = ctx.state === "suspended" && ctx.resume && !own ? ctx.resume() : null; if (p && p.catch) p.catch(() => {}); } catch (e) { /* not from a tap: the next one will do */ } volume(.8 * officeOptions.master, .12); hum(humLevel, motorLevel, hallLevel); if (!warm && !own) { warm = Object.keys(MAKE).flatMap((k) => Array.from({ length: MAKE[k].n }, (_, v) => [k, v])).sort((a, b) => a[1] - b[1]); } return true; }
   return {
     get on() { return on; }, set on(v) { on = !!v; try { localStorage.setItem("cbSound", on ? "1" : "0"); } catch (e) { /* not kept */ } if (!on) rest(); else if (asked) wake(); },
+    apply() {
+      if (on !== officeOptions.sound) this.on = officeOptions.sound;
+      if (!ctx || resting) return;
+      volume(.8 * officeOptions.master, .04);
+      hum(humLevel, motorLevel, hallLevel);
+      mains(mainsLevel);
+      for (const { gain, g, channel, staff } of voices.values()) gain.setTargetAtTime(g * gainFor(channel, staff), ctx.currentTime, .025);
+    },
+    gainFor: (name, staff = false) => gainFor(channelFor(name), staff),
     wake, rest, work, hum, mains, tick(x, y, z) { play("tick", x, y, z, { far: 1.5, gap: .12, wobble: .08, wet: .3 }); }, ear(x, y, z, yaw, gain = 1, where = null) { E.where = where; E.at = where ? where(num(x), num(y, 1.6), num(z)) : null; E.x = num(x); E.y = num(y, 1.6); E.z = num(z); E.yaw = num(yaw); E.gain = cl(num(gain, 1), 0, 1.5); },
-    key(x, y, z, seed = 0, boss = true) { press("down", "up", x, y, z, seed, boss ? 1 : OTHERS); }, hush(x, y, z, seed = 0) { play("down", x, y, z, { v: (seed | 0) * 3 + Math.floor(rnd() * 4), rate: .93 - ((seed | 0) % 5) * .01, k: HUSH * (.78 + rnd() * .4) / STAFF_K, dull: 1500, least: .0009, at: rnd() * .02 }); }, space(x, y, z, seed = 0) { press("bar", "barup", x, y, z, seed, 1); },
+    key(x, y, z, seed = 0, boss = true) { press("down", "up", x, y, z, seed, boss ? 1 : OTHERS); }, hush(x, y, z, seed = 0) { play("down", x, y, z, { v: (seed | 0) * 3 + Math.floor(rnd() * 4), rate: .93 - ((seed | 0) % 5) * .01, channel: "ambientTyping", k: HUSH * (.78 + rnd() * .4) / STAFF_K, dull: 1500, least: .0009, at: rnd() * .02 }); }, space(x, y, z, seed = 0) { press("bar", "barup", x, y, z, seed, 1); },
     ding(x, y, z) { play("ding", x, y, z, { far: 3, big: true, wobble: 0, gap: .25, wet: LIFT_WET }); }, thud(x, y, z) { play("thud", x, y, z, { far: 1.6, wobble: .08 }); }, doors(x, y, z) { play("doors", x, y, z, { far: 2, big: true, gap: .2, wet: LIFT_WET }); },
     squeeze(x, y, z) { play("squeeze", x, y, z, { far: 1.8, gap: 3, at: .45, wobble: .03 }); },
     rift(x, y, z) { play("rift", x, y, z, { far: 4, big: true, gap: 1, wobble: .03, wet: .5 }); }, heal(x, y, z) { play("heal", x, y, z, { far: 4, big: true, gap: 1, wobble: .03, wet: .4 }); },
@@ -5777,7 +5828,7 @@ const SOUND = (() => {
     fork(x, y, z) { play("fork", x, y, z, { wobble: .06, gap: .05 }); }, digit(x, y, z) { play("digit", x, y, z, { wobble: .05, gap: .05 }); }, trill(x, y, z) { play("trill", x, y, z, { wobble: .02, gap: .08, far: 1.4 }); }, pager(x, y, z) { play("pager", x, y, z, { wobble: .03, gap: .08, far: 1 }); },
     pat(x, y, z) { play("pat", x, y, z, { wobble: .05 }); }, honour(x, y, z) { play("honour", x, y, z, { wobble: .01, gap: 3 }); }, murmur(x, y, z, voice) { play("murmur", x, y, z, { far: 1.4, gap: .05, rate: voice }); },
         page(x, y, z) { play("page", x, y, z, { wobble: .1, k: PAGE_K, paper: true }); }, as(p, f) { voice = p && STAFF.has(p.role) ? STAFF_K : 1; try { f(); } finally { voice = 1; } }, print(x, y, z) { play("print", x, y, z, { wobble: .02 }); }, drawer(x, y, z) { play("drawer", x, y, z, { wobble: .06 }); }, pour(x, y, z) { play("pour", x, y, z); }, step(x, y, z, own) { const w = own ? E.at : E.where && E.where(num(x), num(y), num(z)); foot = !foot; play(w && w.hard ? "tap" : "step", x, y, z, { own, far: .6, k: (own ? .42 : .8) * (.5 + rnd() * .6) * (foot ? 1 : .85), wobble: .14 }); }, knob(x, y, z) { play("knob", x, y, z, { wobble: .06 }); }, ring(x, y, z) { play("ring", x, y, z, { gap: 1.5, wobble: .01 }); }, pick(x, y, z) { play("pick", x, y, z, { wobble: .08 }); },
-    till(x, y, z) { play("till", x, y, z, { far: 2.4, big: true, gap: 1, wobble: .015, k: TILL_K }); }, shut(x, y, z, k = TILL_K) { play("shut", x, y, z, { wobble: .05, k }); }, reel(x, y, z) { play("reel", x, y, z, { wobble: .05, k: TILL_K }); }, tear(x, y, z) { play("tear", x, y, z, { wobble: .08, k: TILL_K }); }, flap(x, y, z) { play("flap", x, y, z, { wobble: .1, k: TILL_K }); }, buzz(x, y, z) { play("buzz", x, y, z, { far: 2, gap: 4, wobble: .04 }); }, hand(x, y, z) { play("hand", x, y, z, { gap: .4, wobble: .02 }); }, open() { play("open", 0, 0, 0, { own: true, wobble: .04 }); }, close() { play("close", 0, 0, 0, { own: true, wobble: .04 }); },
+    till(x, y, z) { play("till", x, y, z, { far: 2.4, big: true, gap: 1, wobble: .015, k: TILL_K }); }, shut(x, y, z, k = TILL_K) { play("shut", x, y, z, { wobble: .05, k, channel: k === TILL_K ? "register" : "effects" }); }, reel(x, y, z) { play("reel", x, y, z, { wobble: .05, k: TILL_K }); }, tear(x, y, z) { play("tear", x, y, z, { wobble: .08, k: TILL_K }); }, flap(x, y, z) { play("flap", x, y, z, { wobble: .1, k: TILL_K }); }, buzz(x, y, z) { play("buzz", x, y, z, { far: 2, gap: 4, wobble: .04 }); }, hand(x, y, z) { play("hand", x, y, z, { gap: .4, wobble: .02 }); }, open() { play("open", 0, 0, 0, { own: true, wobble: .04 }); }, close() { play("close", 0, 0, 0, { own: true, wobble: .04 }); },
     get names() { return Object.keys(MAKE); }, sample, bits: sampleBits, loud: (k) => MAKE[k].loud, get motor() { return MOTOR; },   // for the bench: one sound as plain samples
   };
 })();
@@ -6002,7 +6053,13 @@ function officeBuzz(lamps, v, x, z, up, busy) {
 // each frame: the panels follow the visitor, click softly when they switch, and buzz. Gives what the graphics card needs, or null from above
 function officeLights(P, men, now, dt, calm) {
   const me = OFF.walk; if (!me) { OFF.follow = null; SOUND.mains(0); return null; }
-  const lamps = P.lamps || (P.lamps = officeLamps(P)), Q = OFF.follow || (OFF.follow = { F: {}, d: new Uint8Array(FOLLOW.N * FOLLOW.N * 4), num: new Float32Array(FOLLOW.N * FOLLOW.N), den: new Float32Array(FOLLOW.N * FOLLOW.N), at: [0, 0], ver: (OFF.followVer = (OFF.followVer || 0) + 1e6) }), workers = men.filter((p) => p.there && !p.way && p.act !== "rest");
+  const lamps = P.lamps || (P.lamps = officeLamps(P));
+  if (!officeOptions.followLights) {
+    OFF.follow = null;
+    SOUND.mains(officeBuzz(lamps, null, me.x, me.z, me.up, 0));
+    return null;
+  }
+  const Q = OFF.follow || (OFF.follow = { F: {}, d: new Uint8Array(FOLLOW.N * FOLLOW.N * 4), num: new Float32Array(FOLLOW.N * FOLLOW.N), den: new Float32Array(FOLLOW.N * FOLLOW.N), at: [0, 0], ver: (OFF.followVer = (OFF.followVer || 0) + 1e6) }), workers = men.filter((p) => p.there && !p.way && p.act !== "rest");
   const F = officeFollow(Q.F, lamps, me, (i) => { const q = lamps[i]; return workers.some((p) => inBox(q.b, p.x, p.z) && Math.hypot(p.x - q.x, p.z - q.z) < 2.8); }, now, dt, calm);
   if (F.moved) OFF.stir = true;
   if (!calm && !me.up) { const i = F.flipped.sort((a, b) => Math.hypot(lamps[a].x - me.x, lamps[a].z - me.z) - Math.hypot(lamps[b].x - me.x, lamps[b].z - me.z))[0]; if (i != null) SOUND.tick(lamps[i].x, OFFICE.high, lamps[i].z); }
@@ -6203,7 +6260,196 @@ const byHand = (card) => /swiftshader|llvmpipe|softpipe|lavapipe|swrast|microsof
 function pbrDefault(value,ua) {
   return value==null?!/iPhone|iPod/i.test(ua):value==="1";
 }
-let officePBR=pbrDefault(localStorage.getItem("cbOfficePBR"),window.navigator?.userAgent||"");
+// Office settings. The terminal and device storage use these same rows.
+const RIFT = 1 / 200;
+const officeRange = (max, step, min = 0) => ({ min, max, step });
+const officePercent = (value) => Math.round(value * 100) + "%";
+const OFFICE_SETTINGS = [
+  ["Graphics", "quality", "Quality preset", ["Auto", "Low", "Medium", "High"], "Auto"],
+  ["Graphics", "pbr", "PBR", [false, true], pbrDefault(null, window.navigator?.userAgent || "")],
+  ["Graphics", "resolution", "Resolution", officeRange(1, .1, .5), 1, officePercent],
+  ["Graphics", "fps", "Frame rate limit", [0, 24, 30, 45, 60, 90, 120], 0, (n) => n ? n + " FPS" : "Automatic"],
+  ["Graphics", "distance", "View distance", [8, 12, 18, 24, 36, 48, 0], 0, (n) => n ? n + " m" : "Full"],
+  ["Graphics", "shadows", "Shadows", [false, true], true],
+  ["Graphics", "occlusion", "Ambient occlusion", [false, true], true],
+  ["Graphics", "bloom", "Bloom", [false, true], true],
+  ["Graphics", "grain", "Film grain", officeRange(1.5, .1), 1, officePercent],
+  ["Graphics", "vignette", "Vignette", officeRange(1.5, .1), 1, officePercent],
+  ["Graphics", "distortion", "Lens distortion", officeRange(1, .1), 1, officePercent],
+  ["Graphics", "grade", "Color grade", officeRange(1, .1), 1, officePercent],
+  ["Graphics", "dust", "Dust", [false, true], true],
+  ["Graphics", "speed", "Speed overlay", [false, true], false],
+  ["Sound", "sound", "Sound", [false, true], true],
+  ["Sound", "master", "Master volume", officeRange(1, .1), 1, officePercent],
+  ["Sound", "air", "Noise in the air", officeRange(1.5, .1), 1, officePercent],
+  ["Sound", "grainSound", "Film grain sound", officeRange(1.5, .1), 1, officePercent],
+  ["Sound", "typing", "Typing", officeRange(1.5, .1), 1, officePercent],
+  ["Sound", "ambientTyping", "Ambient employee typing", officeRange(1.5, .1), 1, officePercent],
+  ["Sound", "pages", "Page turning", officeRange(1.5, .1), 1, officePercent],
+  ["Sound", "footsteps", "Footsteps", officeRange(1.5, .1), 1, officePercent],
+  ["Sound", "employees", "Employees", officeRange(1.5, .1), 1, officePercent],
+  ["Sound", "phones", "Desk phones and pagers", officeRange(1.5, .1), 1, officePercent],
+  ["Sound", "elevator", "Elevator", officeRange(1.5, .1), 1, officePercent],
+  ["Sound", "bell", "Bell", officeRange(1.5, .1), 1, officePercent],
+  ["Sound", "register", "Cash register", officeRange(1.5, .1), 1, officePercent],
+  ["Sound", "effects", "Effects", officeRange(1.5, .1), 1, officePercent],
+  ["Movement", "walking", "Walking speed", officeRange(2, .1, .5), 1, officePercent],
+  ["Movement", "look", "Look sensitivity", officeRange(2, .1, .2), 1, officePercent],
+  ["Movement", "invert", "Invert look vertically", [false, true], false],
+  ["Movement", "fov", "Field of view", officeRange(1.35, .05, .65), 1, officePercent],
+  ["Movement", "head", "Head movement", officeRange(1, .1), 1, officePercent],
+  ["Office", "fissures", "Fissure chance", officeRange(.05, .005), RIFT, (n) => (n * 100).toFixed(1) + "%"],
+  ["Office", "turn", "End-of-turn effect", [false, true], true],
+  ["Office", "turnStrength", "End-of-turn strength", officeRange(1, .1), 1, officePercent],
+  ["Office", "rewards", "Rewards", [false, true], true],
+  ["Office", "conflictGlow", "Conflict glow", [false, true], true],
+  ["Office", "followLights", "Lights that follow you", [false, true], true],
+  ["Office", "people", "Extra people drawn", [0, 12, 24, 48, 96, -1], -1, (n) => n < 0 ? "All" : String(n)],
+  ["Office", "breakChance", "Break chance", officeRange(1, .05), .2, officePercent],
+  ["Office", "breakLength", "Break length", officeRange(1800, 60, 60), 900, (n) => n / 60 + " min"],
+  ["Office", "jumble", "Letter jumble", [false, true], true],
+  ["Office", "jumbleSpeed", "Letter jumble speed", officeRange(2, .25, .25), 1, officePercent],
+  ["Office", "numbers", "Floating numbers", [false, true], true],
+  ["Office", "clusters", "Number clusters", officeRange(6, 1), 3],
+  ["Office", "glow", "Phosphor glow", officeRange(1.5, .1), 1, officePercent],
+  ["Office", "scan", "Screen scan lines", [false, true], true],
+  ["Office", "curve", "Screen curve", [false, true], true],
+  ["Office", "flicker", "Screen flicker", [false, true], true],
+  ["Comfort", "motion", "Reduced motion", ["System", "On", "Off"], "System"],
+  ["Comfort", "noFlicker", "No flicker", [false, true], false],
+  ["Comfort", "text", "Text size", officeRange(1.6, .1, .8), 1, officePercent],
+];
+const OFFICE_SETTINGS_KEY = "cbOfficeSettings";
+function officeStore(key) { try { return localStorage.getItem(key); } catch { return null; } }
+function officeSettingValue(value, range, fallback) {
+  if (Array.isArray(range)) return range.includes(value) ? value : fallback;
+  if (!Number.isFinite(value)) return fallback;
+  return LIMIT(value, range.min, range.max);
+}
+function officeSettingsStore() {
+  let saved;
+  try { saved = JSON.parse(officeStore(OFFICE_SETTINGS_KEY)); } catch { /* start at defaults */ }
+  const legacy = { pbr: officeStore("cbOfficePBR"), sound: officeStore("cbSound"), speed: officeStore("cbSpeed") };
+  return Object.fromEntries(OFFICE_SETTINGS.map(([, key, , range, fallback]) => [key,
+    officeSettingValue(saved?.[key] ?? (legacy[key] == null ? undefined : legacy[key] === "1"), range, fallback)]));
+}
+const officeOptions = officeSettingsStore();
+const OFFICE_SHADER_SETTINGS = new Map(OFFICE_SETTINGS.filter(([, key]) =>
+  ["vignette", "grade", "grain", "occlusion", "shadows", "glow", "scan"].includes(key)
+).map(([, key, , , value]) => [key, value]));
+function officeCustomShader(distance) {
+  if (distance) return true;
+  for (const [key, fallback] of OFFICE_SHADER_SETTINGS) if (officeOptions[key] !== fallback) return true;
+  return false;
+}
+function officeSettingAdjust(row, value, direction) {
+  const range = row[3];
+  if (Array.isArray(range)) return range[LIMIT(range.indexOf(value) + direction, 0, range.length - 1)];
+  return officeSettingValue(Number((value + direction * range.step).toFixed(6)), range, row[4]);
+}
+function officeSettingsSave() { try { localStorage.setItem(OFFICE_SETTINGS_KEY, JSON.stringify(officeOptions)); } catch { /* memory only */ } }
+function officeSettingsChange(row, direction) {
+  const key = row[1];
+  const before = officeOptions[key], value = officeSettingAdjust(row, before, direction);
+  if (value === before) return;
+  officeOptions[key] = value;
+  if (key === "breakLength") officeBreakLength(value - before);
+  officeSettingsApply(row[0], key);
+}
+function officeSettingsReset(group) {
+  const before = officeOptions.breakLength;
+  for (const [name, key, , , fallback] of OFFICE_SETTINGS) if (name === group) officeOptions[key] = fallback;
+  if (group === "Office") officeBreakLength(officeOptions.breakLength - before);
+  officeSettingsApply(group);
+}
+function officeSettingsApply(group, key) {
+  OFF.stir = true;
+  if (group === "Graphics") SPEED.set(officeOptions.speed);
+  if (group === "Sound") SOUND.apply();
+  if (group === "Comfort" || group === "Office") officeSettingsStyle();
+  if ((!key && (group === "Comfort" || group === "Office")) || key === "numbers" || key === "clusters" || key === "motion") OFF.drawn.clear();
+  officeSettingsSave();
+}
+function officeBreakLength(delta) {
+  for (const p of OFF.world.men.values()) if (p.pause?.until != null) p.pause.until += delta;
+}
+function officeCalm() { return officeOptions.motion === "System" ? calmMotion.matches : officeOptions.motion === "On"; }
+function officeNoFlicker() { return officeOptions.noFlicker || officeCalm(); }
+function officeSettingsStyle() {
+  const root = $("v2"), style = root.style;
+  style.setProperty?.("--office-text", officeOptions.text);
+  style.setProperty?.("--office-phosphor", officeOptions.glow);
+  root.classList.toggle("office-no-flicker", officeNoFlicker());
+  root.classList.toggle("office-no-scan", !officeOptions.scan);
+  root.classList.toggle("office-no-curve", !officeOptions.curve);
+  root.classList.toggle("office-still-screen", !officeOptions.flicker);
+}
+const officeSettingsMenu = { index: 0, lines: [] };
+function officeSettingsDisplay(index) {
+  const row = OFFICE_SETTINGS[index], el = officeSettingsMenu.lines[index];
+  if (!el) return;
+  const value = officeOptions[row[1]];
+  el.lastChild.textContent = row[5]?.(value) ?? (typeof value === "boolean" ? (value ? "On" : "Off") : String(value));
+}
+function officeSettingsSelect(index) {
+  const menu = officeSettingsMenu, list = $("office-settings-lines");
+  menu.lines[menu.index]?.setAttribute("aria-selected", "false");
+  menu.index = LIMIT(index, 0, OFFICE_SETTINGS.length - 1);
+  const row = menu.lines[menu.index];
+  row.setAttribute("aria-selected", "true");
+  list.setAttribute("aria-activedescendant", row.id);
+  row.scrollIntoView({ block: "nearest" });
+}
+function officeSettingsOpen() {
+  const dialog = $("office-settings"), list = $("office-settings-lines"), menu = officeSettingsMenu;
+  if (dialog.open) return;
+  officeShut(true);
+  if (OFF.locked) document.exitPointerLock?.();
+  OFF.keys.clear();
+  OFF.stick = null;
+  if (!menu.lines.length) {
+    let group, section;
+    for (const [name, key, label] of OFFICE_SETTINGS) {
+      if (group !== name) {
+        group = name;
+        section = list.appendChild(document.createElement("div"));
+        section.setAttribute("role", "group");
+        section.setAttribute("aria-label", group);
+        section.appendChild(document.createElement("h3")).textContent = group;
+      }
+      const line = section.appendChild(document.createElement("div"));
+      line.id = "office-setting-" + key;
+      line.setAttribute("role", "option");
+      line.setAttribute("aria-selected", "false");
+      line.appendChild(document.createElement("span")).textContent = label;
+      line.appendChild(document.createElement("span"));
+      menu.lines.push(line);
+    }
+  }
+  OFFICE_SETTINGS.forEach((_, index) => officeSettingsDisplay(index));
+  dialog.showModal();
+  officeSettingsSelect(menu.index);
+}
+function officeSettingsAction(action) {
+  const { index } = officeSettingsMenu, row = OFFICE_SETTINGS[index];
+  switch (action) {
+    case "up": case "down": officeSettingsSelect(index + (action === "up" ? -1 : 1)); break;
+    case "less": case "more":
+      officeSettingsChange(row, action === "less" ? -1 : 1);
+      officeSettingsDisplay(index);
+      break;
+    case "group": {
+      const next = OFFICE_SETTINGS.findIndex((other, i) => i > index && other[0] !== row[0]);
+      officeSettingsSelect(Math.max(0, next));
+      break;
+    }
+    case "reset":
+      officeSettingsReset(row[0]);
+      OFFICE_SETTINGS.forEach((other, i) => { if (other[0] === row[0]) officeSettingsDisplay(i); });
+      break;
+    case "close": $("office-settings").close(); break;
+  }
+}
 const ROOM = (() => {
   const E = $("room"); let gl = null, G = null, off = false, shown = false, lostAt = 0, gen = 0; E.hidden = true; const PV = 28;
   const VS = `#version 300 es
@@ -6211,6 +6457,11 @@ layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) i
 uniform sampler2D lamps;
 void main(){ kind=int(c.a*255.+.5); P=p; N=n; C=c.rgb; K=k; if(kind==12) P+=n*.05*just; if(redN>.5&&(kind==7||kind==9)&&p.y<${OFFICE.up.toFixed(1)}) for(int i=0;i<4;i++){ vec4 b=redBox[i]; vec2 m=(b.xy+b.zw)*.5, h=(b.zw-b.xy)*.5; if(all(lessThan(abs(p.xz-m),h+.06))) P.y-=dot(redShake[i],vec3(1.,(p.xz-m)/h)); } bool over=(kind>=7&&kind<=9)||kind==11||kind==12||kind==20||kind==21; if(kind==4||kind==5) P.y=k.y+min(p.y-k.y,mix(1.,${OFFICE.high.toFixed(2)},cut)); Y=P.y; floorUp=p.y>${(OFFICE.up - .05).toFixed(2)}&&all(greaterThan(p.xz,upAt.xy))&&all(lessThan(p.xz,upAt.zw))?1.:0.; if(floorUp>.5){ Y-=${OFFICE.up.toFixed(2)}; } int i=int(k.x+.5); if(kind==1||kind==2||kind==3||kind==6||kind==8||kind==12) i=0; lit=texelFetch(lamps,ivec2(i&63,i>>6),0).r; gl_Position=(over&&cut<.6)||(kind==13&&cut>=.6)?vec4(2.,2.,2.,1.):VP*vec4(P,1.); }`, FS = `#version 300 es
 precision highp float; in vec3 P, N, C; in vec2 K; in float Y; flat in int kind; flat in float lit, floorUp; uniform vec3 eye; uniform float cut, now, still; uniform sampler2D tubes, signs, glow, follow; uniform vec4 glowAt, followAt, flick, screen, hotAt; uniform vec3 hotIs; uniform vec2 nookUp; out vec4 o;
+#ifdef CUSTOM_FINISH
+uniform vec4 finish, drawOptions;
+#else
+const vec4 finish=vec4(1.), drawOptions=vec4(0.,1.,1.,1.);
+#endif
 const float FARK[4]=float[4](${FAR.lamps.map((v) => v.toFixed(2)).join()});
 float grid(vec2 p,float w){ vec2 f=abs(fract(p)-.5), d=fwidth(p)+.0001; vec2 g=smoothstep(.5-w-d,vec2(.5-w),f); return max(g.x,g.y)*clamp(1.-max(d.x,d.y)*3.,0.,1.); }
 float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
@@ -6236,7 +6487,7 @@ float fog(float k){ return cut*(1.-exp(-pow(distance(P,eye)*.040,1.35)))*k; }
 // the colours of an old camera: lamps a little green and yellow, whites that never get quite white, blacks that never get quite black, and cold shadows. What has a strong colour of its own (green, lilac, blue, red, amber: the layers) keeps most of it. From above only a trace of all this, on signs and screens (small k) too
 vec3 grade(vec3 c, float k){ float a=k*mix(.12,1.,cut), l=dot(c,vec3(.30,.59,.11)), hi=max(c.r,max(c.g,c.b)), own=smoothstep(.16,.50,(hi-min(c.r,min(c.g,c.b)))/(hi+.04)), dk=1.-min(1.,l*1.7);
   vec3 g=c*mix(vec3(1.),vec3(1.045,1.035,.90),smoothstep(.06,.55,l)*(1.-.85*own)); g=g*(1.-.13*l*(1.-own))+vec3(.006,.014,.026)*dk*dk+.010; return mix(c,g,a); }
-vec3 lens(vec3 c, float k){ c=grade(c,k); vec2 q=gl_FragCoord.xy/screen.xy-.5; float r=2.*dot(q,q); c*=1.-cut*k*r*(.27+.25*r); if(screen.w>0.){ float g=hash(floor(gl_FragCoord.xy/screen.z)+screen.w)-.5; c+=g*vec3(.050,.052,.058)*cut*k*(1.-.6*dot(c,vec3(.33))); } return c; }
+vec3 lens(vec3 c, float k){ c=grade(c,k*finish.y); vec2 q=gl_FragCoord.xy/screen.xy-.5; float r=2.*dot(q,q); c*=1.-cut*k*r*(.27+.25*r)*finish.x; if(screen.w>0.){ float g=hash(floor(gl_FragCoord.xy/screen.z)+screen.w)-.5; c+=g*vec3(.050,.052,.058)*cut*k*finish.z*(1.-.6*dot(c,vec3(.33))); } return c; }
 // the red light when a Claude has finished a turn: in its offices (redBox) and in the hallway before its door (redAt: where, how much). Steady; signs and screens (a small k) keep their colours
 uniform vec4 gapAt; uniform vec2 gapIs[14];
 uniform float redN; uniform vec4 redBox[4]; uniform vec2 redAt[4];
@@ -6250,7 +6501,11 @@ float nook(vec2 b, vec3 n, float y){ float k=0.;
 // the small light on the sign of a Claude at work, each in its own time (K.x); the same as officeBeat
 float beat(){ float q=.5+.5*cos(3.14159265*now-6.2831853*K.x); return still>0.?1.:.12+.88*q*q*q; }
 float hot(){ vec3 q=P-hotAt.xyz; float s=sin(hotAt.w), g=cos(hotAt.w); q=vec3(q.x*g-q.z*s,q.y,q.x*s+q.z*g); return hotIs.x>0.&&all(lessThan(abs(q),hotIs))?1.:0.; }
+#ifdef CUSTOM_FINISH
+void paintRoom(){
+#else
 void main(){
+#endif
 #ifndef GAP
   if(just>0.&&kind!=1&&kind!=3&&kind!=9&&kind!=12&&kind<19){ o=vec4(vec3(0.),kind==6||kind==8?1.:0.); return; }   // it only hides
 #endif
@@ -6270,14 +6525,14 @@ void main(){
   // just: only what is light, for the halos (haze): lamps, what shines by itself, lit screens. Everything else is dark and hides what lies behind it; alpha marks what has to stay sharp, screens and signs
   if(just>0.){ bool on=kind==1&&C.r>=.5&&C.g>=.7; vec3 g=vec3(0.); if(kind==9){ g=C*(.18+.95*min(1.,pool*1.05)*(.35+.65*lit))*sw; g=red(g,1.); g*=g; } else if(kind==3) g=C*C; else if(kind==12) g=C*beat(); else if(on){ g=texture(tubes,K).rgb; g*=g*1.5; } o=vec4(g*(1.-fog(.6)),on||kind==6||kind==8||kind==21?1.:0.); return; }
   if(kind==12){ o=vec4(far(C*(.22+.78*beat()),.2),1.); return; }
-  if(kind==2){ float r=length(K); o=vec4(0.,.02,.01,C.r*smoothstep(1.,.15,r)); return; }
+  if(kind==2){ if(drawOptions.y==0.) discard; float r=length(K); o=vec4(0.,.02,.01,C.r*smoothstep(1.,.15,r)); return; }
   if(kind==3){ o=vec4(C,1.); return; }
   if(kind==9){ o=vec4(far(C*mix(.35+.65*L,.18+.95*min(1.,pool*1.05)*(.35+.65*lit),cut)*sw,.55),1.); return; }
-  if(kind==1){ if(C.r<.5){ o=vec4(vec3(.03,.06,.05),1.); return; } vec3 s=texture(tubes,K).rgb; if(C.g<.7){ o=vec4(far(s*(.42+.58*L),.4),1.); return; } float w=.94+.06*sin(P.y*900.); o=vec4(far(s*1.14*mix(1.,w,cut)*(1.+.25*hot()),.12),1.); return; }
+  if(kind==1){ if(C.r<.5){ o=vec4(vec3(.03,.06,.05),1.); return; } vec3 s=texture(tubes,K).rgb; if(C.g>=.7) s=mix(vec3(.008,.074,.047),s,drawOptions.z); if(C.g<.7){ o=vec4(far(s*(.42+.58*L),.4),1.); return; } float w=mix(1.,.94+.06*sin(P.y*900.),drawOptions.w); o=vec4(far(s*1.14*mix(1.,w,cut)*(1.+.25*hot()),.12),1.); return; }
   if(kind==21){ o=vec4(far(C*(.94+.06*n.y),.22),1.); return; }
   if(kind==6||kind==8){ o=vec4(far(texture(signs,K).rgb*(.94+.06*n.y),.22),1.); return; }
   if(kind==4){ o=vec4(far(C*(.40+.58*L),1.),1.); return; }
-  vec3 c=C; float y=Y; c*=1.-vec3(1.,.97,.95)*nook(floorUp>.5?texture(glow,at+nookUp).ba:two.ba,n,y);
+  vec3 c=C; float y=Y; c*=1.-vec3(1.,.97,.95)*(finish.w==0.?0.:nook(floorUp>.5?texture(glow,at+nookUp).ba:two.ba,n,y));
 #ifdef MATERIALS
   float floorSeam=0.;
 #endif
@@ -6316,7 +6571,10 @@ void main(){
     c=c*(1.+.032*wear)+vec3(.87,1.,.90)*sheen*L*(1.-.65*carpet);
   }
 #endif
-  float h=hot(); c+=h*max(vec3(0.),vec3(.88,1.12,.94)*(.06+.22*c)*(1.3-c)); o=vec4(far(c,1.),1.); }`;
+  float h=hot(); c+=h*max(vec3(0.),vec3(.88,1.12,.94)*(.06+.22*c)*(1.3-c)); o=vec4(far(c,1.),1.); }
+#ifdef CUSTOM_FINISH
+void main(){ paintRoom(); if(drawOptions.x>0.) { float d=length(P.xz-eye.xz); float fogOut=smoothstep(drawOptions.x*.58,drawOptions.x,d); o.rgb=mix(o.rgb,just>0.?vec3(0.):vec3(.018,.036,.027),fogOut); } }
+#endif`;
   // the halos: one triangle over the whole picture; made soft along one way (each step with the picture before it, at half its size), and laid over the building, never over a sign or a screen, with a grain of less than one shade so that no rings show
   const FULL = `#version 300 es
 out vec2 q; void main(){ q=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(q*2.-1.,0.,1.); }`, SOFT = `#version 300 es
@@ -6332,9 +6590,29 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
     if (G || off || lostAt) return !!G; try { gl = E.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: "high-performance" }); } catch (e) { gl = null; } if (!gl || gl.isContextLost() !== false) { off = true; gl = null; return false; }
     // all shaders are asked for at once and looked at only when they are needed: the card's driver gets them ready beside the page, also those for a wall that opens, so that none is made in the middle of a walk
     try { const begin = (vs, fs) => { const p = gl.createProgram(), l = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([t, s]) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); return x; }); gl.linkProgram(p); return { p, l }; }, done = ({ p, l }) => { if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(l.map((x) => gl.getShaderInfoLog(x)).join("") || gl.getProgramInfoLog(p)); return p; }, make = (vs, fs) => done(begin(vs, fs));
-      const asked = new Map(), ask = (just, gap, materials=false) => begin(...[VS, FS].map((t) => t.replace(/precision highp float;|(?=layout)/, (q) => `${q}\n${gap ? "#define GAP\n" : ""}${materials ? "#define MATERIALS\n" : ""}const float just=${just ? "1." : "0."};\n`))); for (const k of [[false, false], [true, false], [false, true], [true, true]]) asked.set(k.join(), ask(...k));
-      const own = (just, gap = false, materials=false) => { const p = done(materials ? ask(false,false,true) : asked.get([just, gap].join())); return { p, ...Object.fromEntries(["still", "VP", "eye", "cut", "now", "lamps", "tubes", "signs", "glow", "glowAt", "upAt", "nookUp", "follow", "followAt", "flick", "screen", "hotAt", "hotIs", "redN", "redBox", "redAt", "redShake", "gapAt", "gapIs"].map((k) => [k, gl.getUniformLocation(p, k)])) }; }, main = own(false), light = own(true), tex = (min, mag = gl.LINEAR) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, mag], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
-      who(); gen++; G = { main, plain:main, light, own, lamps: tex(gl.NEAREST, gl.NEAREST), tubes: tex(gl.LINEAR), signs: tex(gl.LINEAR_MIPMAP_LINEAR), glow: tex(gl.LINEAR), glowIs: null, follow: tex(gl.LINEAR), followIs: -1, tw: 0, th: 0, sver: -1, parts: new Map(), split: new Map(), many: gl.getExtension("WEBGL_multi_draw"), make, tex, hz: null }; heap(); const an = gl.getExtension("EXT_texture_filter_anisotropic"); if (an) { gl.bindTexture(gl.TEXTURE_2D, G.signs); gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8); } } catch (e) { console.warn("office: drawn without the graphics card:", e.message); if (!gl.isContextLost()) off = true; G = null; return false; } return true;
+      const asked = new Map();
+      const ask = (just, gap, materials = false, custom = false) => begin(...[VS, FS].map((t) =>
+        t.replace(/precision highp float;|(?=layout)/, (q) => q + "\n" +
+          (gap ? "#define GAP\n" : "") + (materials ? "#define MATERIALS\n" : "") +
+          (custom ? "#define CUSTOM_FINISH\n" : "") + (just ? "const float just=1.;\n" : "const float just=0.;\n"))));
+      function prepare(just, gap, materials = false, custom = false) {
+        const key = +just + 2 * +gap + 4 * +materials + 8 * +custom;
+        if (!asked.has(key)) asked.set(key, ask(just, gap, materials, custom));
+        return asked.get(key);
+      }
+      const variants = [[false, false], [true, false], [false, true], [true, true], [false, false, true]];
+      for (const args of variants) prepare(...args);
+      const own = (just, gap = false, materials = false, custom = false) => { const p = done(prepare(just, gap, materials, custom)); return { p, ...Object.fromEntries(["still", "VP", "eye", "cut", "now", "lamps", "tubes", "signs", "glow", "glowAt", "upAt", "nookUp", "follow", "followAt", "flick", "screen", "hotAt", "hotIs", "redN", "redBox", "redAt", "redShake", "gapAt", "gapIs", "finish", "drawOptions"].map((k) => [k, gl.getUniformLocation(p, k)])) }; }, main = own(false), light = own(true), tex = (min, mag = gl.LINEAR) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, mag], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
+      who(); gen++; G = { main, plain:main, light, baseLight: light, own, lamps: tex(gl.NEAREST, gl.NEAREST), tubes: tex(gl.LINEAR), signs: tex(gl.LINEAR_MIPMAP_LINEAR), glow: tex(gl.LINEAR), glowIs: null, follow: tex(gl.LINEAR), followIs: -1, tw: 0, th: 0, sver: -1, parts: new Map(), split: new Map(), many: gl.getExtension("WEBGL_multi_draw"), make, tex, hz: null }; heap();
+      const current = G;
+      const warm = (index = 0) => {
+        if (G !== current || index === variants.length) return;
+        const [just, gap, materials] = variants[index];
+        prepare(just, gap, materials, true);
+        globalThis.requestIdleCallback?.(() => warm(index + 1));
+      };
+      globalThis.requestIdleCallback?.(() => warm());
+      const an = gl.getExtension("EXT_texture_filter_anisotropic"); if (an) { gl.bindTexture(gl.TEXTURE_2D, G.signs); gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8); } } catch (e) { console.warn("office: drawn without the graphics card:", e.message); if (!gl.isContextLost()) off = true; G = null; return false; } return true;
   }
   // Which card draws this, and is it one at all? Without one the browser works out every point by itself: that is slow, and somebody should be told
   let card = null; const who = () => { try { const x = gl.getExtension("WEBGL_debug_renderer_info"); card = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || "").replace(/^ANGLE \((?:[^,]*, )?(.*?)(?: \(0x[0-9A-F]+\))?(?: Direct3D.*| vs_.*|, [^,]*)?\)$/i, "$1"); const soft = byHand(card); if (soft) card = soft[0]; } catch (e) { card = ""; } };
@@ -6415,11 +6693,16 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
   const own1 = (a, b = a + 1) => { const o = G.move; if (!o || o.at[b] <= o.at[a]) return; COUNT.draws++; COUNT.tris += (o.at[b] - o.at[a]) / 3; gl.bindVertexArray(o.v); gl.drawArrays(gl.TRIANGLES, o.at[a], o.at[b] - o.at[a]); };
   function solids(v, light) {
     gl.useProgram((light ? G.light : G.main).p); own1(0); gl.bindVertexArray(HEAP.v); run(SOLID);
-    if (WALL.n) { const k = light ? "lightGap" : "mainGap"; if (!G[k]) { G[k] = G.own(light, true); } tell(G[k], v); gl.useProgram(G[k].p); run(WALL); }
+    if (WALL.n) { const k = (light ? "lightGap" : "mainGap") + (G.custom ? "Custom" : ""); if (!G[k]) { G[k] = G.own(light, true, false, G.custom); } tell(G[k], v); gl.useProgram(G[k].p); run(WALL); }
   }
   // what a shader has to know of this picture
   function tell(U, v) {
-    gl.useProgram(U.p); gl.uniform1f(U.still, v.still ? 1 : 0); gl.uniformMatrix4fv(U.VP, false, v.VP); gl.uniform3fv(U.eye, v.eye); gl.uniform1f(U.cut, v.cut); gl.uniform1f(U.now, v.now); gl.uniform1i(U.lamps, 0); gl.uniform1i(U.tubes, 1); gl.uniform1i(U.signs, 2); gl.uniform1i(U.glow, 3); gl.uniform1i(U.follow, 7);
+    gl.useProgram(U.p);
+    if (U.finish) {
+      gl.uniform4f(U.finish, officeOptions.vignette, officeOptions.grade, officeOptions.grain, officeOptions.occlusion ? 1 : 0);
+      gl.uniform4f(U.drawOptions, v.distance || 0, officeOptions.shadows ? 1 : 0, officeOptions.glow, officeOptions.scan ? 1 : 0);
+    }
+    gl.uniform1f(U.still, v.still ? 1 : 0); gl.uniformMatrix4fv(U.VP, false, v.VP); gl.uniform3fv(U.eye, v.eye); gl.uniform1f(U.cut, v.cut); gl.uniform1f(U.now, v.now); gl.uniform1i(U.lamps, 0); gl.uniform1i(U.tubes, 1); gl.uniform1i(U.signs, 2); gl.uniform1i(U.glow, 3); gl.uniform1i(U.follow, 7);
     const q = v.follow, g = v.glow, f = v.flick || [0, 0, 0], h = v.hot, l = v.reds || []; if (q) gl.uniform4f(U.followAt, q.at[0], q.at[1], 1 / (FOLLOW.N * FOLLOW.C), 1); else gl.uniform4f(U.followAt, 0, 0, 0, 0); gl.uniform4f(U.upAt, ...(v.upAt || [-1e4, -1e4, 1e4, 1e4])); gl.uniform4f(U.glowAt, g.x0, g.z0, 1 / (g.w * g.S), 1 / (g.h * g.S)); gl.uniform2f(U.nookUp, 0, g.up[1] / g.h); gl.uniform4f(U.flick, f[0], f[1], f[2], v.dim || 0); gl.uniform4f(U.screen, v.w, v.h, Math.max(1, v.dpr * .8), v.grain || 0); if (h) { gl.uniform4f(U.hotAt, h.at[0], h.at[1], h.at[2], h.yaw); gl.uniform3f(U.hotIs, h.is[0], h.is[1], h.is[2]); } else gl.uniform3f(U.hotIs, 0, 0, 0);
     if (v.rift && U.gapAt) { const f = v.rift.f; gl.uniform4f(U.gapAt, f.x, f.z, Math.sin(f.th), Math.cos(f.th)); gl.uniform2fv(U.gapIs, Float32Array.from(v.rift.edges.flat())); }
     gl.uniform1f(U.redN, l.length); if (l.length) { const four = (n, f) => Float32Array.from([0, 1, 2, 3].flatMap((i) => l[i] ? f(l[i]) : Array(n).fill(0))); gl.uniform4fv(U.redBox, four(4, (q) => q.S.box)); gl.uniform2fv(U.redAt, four(2, (q) => [q.S.F.x, q.k])); gl.uniform3fv(U.redShake, four(3, (q) => q.shake)); }
@@ -6431,7 +6714,10 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
     { const q = v.follow; if (q) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, G.follow); if (G.followIs !== q.ver) { G.followIs = q.ver; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, FOLLOW.N, FOLLOW.N, 0, gl.RGBA, gl.UNSIGNED_BYTE, q.d); } } }
     { const q = v.glow; gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, G.glow); if (G.glowIs !== q) { G.glowIs = q; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, q.w, q.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, q.d); q.fresh = null; } if (q.fresh) { const [a, b, c, e] = q.fresh; q.fresh = null; gl.pixelStorei(gl.UNPACK_ROW_LENGTH, q.w); gl.texSubImage2D(gl.TEXTURE_2D, 0, a, b, c - a + 1, e - b + 1, gl.RGBA, gl.UNSIGNED_BYTE, q.d, (b * q.w + a) * 4); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); } }
     // Separate program: disabled materials add no sampling, uniforms or branches.
-    G.main=officePBR ? (G.materials ||= G.own(false,false,true)) : G.plain;
+    G.custom = officeCustomShader(v.distance);
+    G.main = G.custom ? (officeOptions.pbr ? (G.materialsCustom ||= G.own(false, false, true, true)) : (G.plainCustom ||= G.own(false, false, false, true)))
+      : (officeOptions.pbr ? (G.materials ||= G.own(false, false, true)) : G.plain);
+    G.light = G.custom && v.haze ? (G.lightCustom ||= G.own(true, false, false, true)) : G.baseLight;
     tell(G.main, v); if (v.haze) tell(G.light, v); const soft = haze(v, v.haze); if (L) { gl.bindFramebuffer(gl.FRAMEBUFFER, L.f); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, w, h); } gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST);
     pick(v, 1); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.disable(gl.BLEND); solids(v, false);
     gl.useProgram(G.main.p); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); gl.bindVertexArray(HEAP.v); run(SHADE); own1(1); gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindVertexArray(HEAP.v); run(CLEAR); own1(2); gl.depthMask(true); gl.bindVertexArray(null);
@@ -6452,6 +6738,13 @@ function lensPace(L, Z, small, cut, dt) { if (Z.step > 2 && Z.how > 0 && Z.t > 5
 const lensRoom = (w, h, small) => { const k = small ? LENS.small : LENS.much; return [Math.ceil(w / 2 * k) + 2, Math.ceil(h / 2 * k) + 2]; };
 // how the halos are made: css pixels a point of the small picture (div), corners smoothed, fetches a step, a far halo too, and how strong each is. A phone gets a cheaper one; where frames get slow, first fewer points, at last none
 const HAZE = { step: 0, mean: 33, how: -1, t: 0, back: 0, last: 0, hold: false, off: false };
+const OFFICE_QUALITY = { Low: { pixels: .7, haze: 2, samples: 0 }, Medium: { pixels: .85, haze: 1, samples: 2 }, High: { pixels: 1, haze: 0, samples: 4 } };
+const OFFICE_FIXED_LENS = { step: 0 };
+const officeQuality = () => OFFICE_QUALITY[officeOptions.quality];
+const officeDistance = (foot) => foot ? officeOptions.distance : 0;
+const officeDrawPerson = (person, crowd) => !crowd || person.boss || person.role === "sub" || person.key === OFF.who || crowd.left-- > 0;
+const officeNearBox = (box, eye, limit) => !limit || Math.hypot(Math.max(box[0] - eye[0], 0, eye[0] - box[2]), Math.max(box[1] - eye[2], 0, eye[2] - box[3])) <= limit;
+const officeFrameLimit = (least) => officeOptions.fps ? Math.max(least, 1000 / officeOptions.fps) : least;
 const hazeOf = (small, step) => step > 2 ? null : small ? { div: [3, 4, 6][step], samples: 0, taps: 3, far: false, much: [.55, 0] } : { div: [2.5, 3, 4][step], samples: step ? 0 : 4, taps: 5, far: step < 2, much: step < 2 ? [.34, .5] : [.55, 0] };
 function hazePace(Z, gap) { if (Z.hold || gap > 200 || gap <= 0) return Z.step; Z.mean += (gap - Z.mean) * .06; const how = Z.mean > 50 ? 1 : Z.mean < 38 ? -1 : 0; if (how !== Z.how) { Z.how = how; Z.t = 0; } Z.t += gap; if (how > 0 && Z.t > 2500 && Z.step < 3) { Z.step++; Z.t = 0; } else if (how < 0 && Z.step && Z.t > 2e4 * 2 ** Z.back) { Z.step--; Z.back = Math.min(6, Z.back + 1); Z.t = 0; } return Z.step; }   // gap: ms since the last picture. It comes back when there is time again, each time later
 // A Claude at work has a small light on its signs that flashes softly, every two seconds and in its own time; whoever waits, rests or loads has none. With reduced motion it burns steadily. The mesh changes only when somebody starts or stops: the flashing is in the shader
@@ -6498,7 +6791,7 @@ function clusterOf(seed, slot, round) {   // the way of one cluster: cells in th
   if (CLUSTERS.size > 200) CLUSTERS.clear(); const c = { way, size }; CLUSTERS.set(key, c); return c;
 }
 function fieldLit(seed, sec) {   // how bright each figure of the field is lit, 0 to 1
-  const lit = new Float32Array(FIELD.cols * FIELD.rows); for (let j = 0; j < FIELD.slots; j++) { const life = 7 + j * 2.3, p = sec / life + fieldRnd(seed, j, 4), round = Math.floor(p), u = p - round, { way, size } = clusterOf(seed, j, round), env = LIMIT(Math.min(u, 1 - u) * 5, 0, 1), from = u * (way.length - size); for (let i = Math.floor(from); i < Math.min(way.length, from + size); i++) { const k = env * LIMIT(i - from + 1, 0, 1) * LIMIT(from + size - i, 0, 1); lit[way[i]] = Math.max(lit[way[i]], k); } } return lit;
+  const lit = new Float32Array(FIELD.cols * FIELD.rows); for (let j = 0; j < officeOptions.clusters; j++) { const life = 7 + j * 2.3, p = sec / life + fieldRnd(seed, j, 4), round = Math.floor(p), u = p - round, { way, size } = clusterOf(seed, j, round), env = LIMIT(Math.min(u, 1 - u) * 5, 0, 1), from = u * (way.length - size); for (let i = Math.floor(from); i < Math.min(way.length, from + size); i++) { const k = env * LIMIT(i - from + 1, 0, 1) * LIMIT(from + size - i, 0, 1); lit[way[i]] = Math.max(lit[way[i]], k); } } return lit;
 }
 function fieldPulse(S) {
   const heat = new Float32Array(91);
@@ -6514,6 +6807,7 @@ function fieldPulse(S) {
   return heat;
 }
 function drawField(c,x,y,w,h,type,col,now,calm,seed,far,field) {
+  if (!officeOptions.numbers) return;
   const S=!calm && type && strokes(...type), F=fieldAt(S?type[0]:seed,S?S.n:0);
   const t=calm?0:now, heat=S && !far && fieldPulse(S), lit=!far && fieldLit(seed,t);
   const sx=w/FIELD.cols, sy=h/FIELD.rows, phase=fieldRnd(seed,2,9)*63;
@@ -6627,8 +6921,8 @@ const OFF_FOOT = 1.55, OFF_YAWS = [.42, -.42, Math.PI / 2 - .3, .3 - Math.PI / 2
 // From above the picture turns round one upright line, the middle of what is shown: that middle keeps its place on the screen, and size and tilt stay as they are, because they are worked out for the whole turn at once, once for each plan, office and window. It goes with the hand: what is near follows the drag, and a drag up or down does nothing.
 const officeRound = (pts, c, w, h) => { let a = 0, lo = 1e9, hi = -1e9; for (let i = 0; i < 72; i++) { const v = lens({ ...c, yaw: i * Math.PI / 36, K: 1, ox: 0, oy: 0 }); for (const p of pts) { const [x, y] = v.to(p); a = Math.max(a, Math.abs(x)); lo = Math.min(lo, y); hi = Math.max(hi, y); } } const K = Math.min(w / 2 / a, h / (hi - lo)) * .995; return { K, oy: -(lo + hi) / 2 * K }; };
 function officeCam(P, W, H, box, S, man) {
-  const k = OFF.walk, swing = (spinOn && !calmMotion.matches ? .14 * Math.sin(spinA * .5) : 0) + dragA * .8, wide = W >= 760;
-  if (k) return { x: k.x, y: k.y + OFF_FOOT - (k.low || 0) + k.bob, z: k.z, yaw: k.yaw + Math.PI, pitch: -k.pitch, D: .02, K: Math.max(W * .56, H * .54), ox: 0, oy: 0 };
+  const k = OFF.walk, swing = (spinOn && !officeCalm() ? .14 * Math.sin(spinA * .5) : 0) + dragA * .8, wide = W >= 760;
+  if (k) return { x: k.x, y: k.y + OFF_FOOT - (k.low || 0) + (officeCalm() ? 0 : k.bob * officeOptions.head), z: k.z, yaw: k.yaw + Math.PI, pitch: -k.pitch, D: .02, K: Math.max(W * .56, H * .54) / officeOptions.fov, ox: 0, oy: 0 };
   if (man) return { x: man.x, y: (man.up || 0) + 1, z: man.z, yaw: S.th + .55 + swing, pitch: .62, D: 6.2, K: Math.min(W * 1.1, H), ox: wide ? 200 : 0, oy: wide ? 0 : -H * .2 };
   const key = [W, H, box.w, box.h].join(), kept = P.cams && P.cams.key === key ? P.cams : (P.cams = { key, at: new Map() }); let c = kept.at.get(S ? S.id : "");
   if (!c) {
@@ -6664,15 +6958,15 @@ function standAt(P, k, from) { const here = [k.x, k.z], free = (x, z) => !office
 function officeSit(u) { const k = OFF.walk, P = OFF.plan; if (!k || !P || k.ride || k.sit && k.sit.up || seatTaken(P, OFF.world, u)) return false; { const q = seatOf(P, u); if (walled(P, k.up, [k.x, k.z], [q.x, q.z])) return false; } const from = k.sit ? k.sit.from : [k.x, k.z]; k.sit = { key: u.room || null, i: u.i, u, s: 0, up: false, from, at: [k.x, k.z], yaw: k.yaw, low: k.low || 0, t0: performance.now() / 1000 }; k.vx = k.vz = k.turn = 0; k.bob = 0; SOUND.wake(); SOUND.pat(k.x, .5, k.z); OFF.stir = true; return true; }
 function officeRise(P, k) { const q = k.sit; if (!q || q.up) return; q.up = true; q.s = 1; q.at = [k.x, k.z]; q.low = k.low; q.to = standAt(P, k, q.from); OFF.stir = true; }
 function officeSitStep(P, k, dt, walks, t) {   // walks: a key to walk is held, which means: up again; t: turning by key
-  const q = k.sit, calm = calmMotion.matches, ease = (u) => u * u * (3 - 2 * u); if (q.key && !P.rooms.has(q.key)) { k.sit = null; k.low = 0; [k.x, k.z] = officeFree(P, k); return; } const e = seatOf(P, q.u); k.vx = k.vz = 0;
+  const q = k.sit, calm = officeCalm(), ease = (u) => u * u * (3 - 2 * u); if (q.key && !P.rooms.has(q.key)) { k.sit = null; k.low = 0; [k.x, k.z] = officeFree(P, k); return; } const e = seatOf(P, q.u); k.vx = k.vz = 0;
   if (!q.up) { if (q.s < 1) { q.s = calm ? 1 : Math.min(1, q.s + dt / .7); const w = ease(q.s); k.x = q.at[0] + (e.x - q.at[0]) * w; k.z = q.at[1] + (e.z - q.at[1]) * w; k.low = q.low + (OFF_FOOT - SIT_EYE - q.low) * w; if (q.turned == null) q.turned = Math.atan2(Math.sin(e.yaw - q.yaw), Math.cos(e.yaw - q.yaw)); k.yaw = q.yaw + q.turned * w; k.pitch *= 1 - w * .2; k.moved = true; return; } if (k.x !== e.x || k.z !== e.z) { k.x = e.x; k.z = e.z; } k.turn = (k.turn || 0) + (t * 2.1 - (k.turn || 0)) * (1 - Math.exp(-dt * 10)); k.yaw -= k.turn * dt; k.moved = Math.abs(k.turn) > .01; if (walks) officeRise(P, k); return; }
   q.s = calm ? 0 : Math.max(0, q.s - dt / .6); const w = 1 - ease(q.s); k.x = q.at[0] + (q.to[0] - q.at[0]) * w; k.z = q.at[1] + (q.to[1] - q.at[1]) * w; k.low = q.low * (1 - w); k.moved = true; if (q.s <= 0) { k.sit = null; k.low = 0; }
 }
 function officeWalkStep(P, dt, now) {
   const k = OFF.walk, K = OFF.keys, s = OFF.stick, on = (...a) => a.some((q) => K.has(q)); let f = (on("w", "arrowup") ? 1 : 0) - (on("s", "arrowdown") ? 1 : 0), r = (on("d") ? 1 : 0) - (on("a") ? 1 : 0), t = (on("arrowright", "e") ? 1 : 0) - (on("arrowleft", "q") ? 1 : 0); if (s) { f -= s[1]; r += s[0]; } if (k.sit) return officeSitStep(P, k, dt, Math.hypot(f, r) > .3, t);
-  k.turn = (k.turn || 0) + (t * 2.1 - (k.turn || 0)) * (1 - Math.exp(-dt * 10)); k.yaw -= k.turn * dt; const n = Math.max(1, Math.hypot(f, r)), v = (on("shift") ? 5.2 : 2.9), sx = Math.sin(k.yaw), cz = Math.cos(k.yaw), wx = (sx * f - cz * r) / n * v, wz = (cz * f + sx * r) / n * v, e = 1 - Math.exp(-dt * 9); k.vx += (wx - k.vx) * e; k.vz += (wz - k.vz) * e;
+  k.turn = (k.turn || 0) + (t * 2.1 - (k.turn || 0)) * (1 - Math.exp(-dt * 10)); k.yaw -= k.turn * dt * officeOptions.look; const n = Math.max(1, Math.hypot(f, r)), v = (on("shift") ? 5.2 : 2.9) * officeOptions.walking, sx = Math.sin(k.yaw), cz = Math.cos(k.yaw), wx = (sx * f - cz * r) / n * v, wz = (cz * f + sx * r) / n * v, e = 1 - Math.exp(-dt * 9); k.vx += (wx - k.vx) * e; k.vz += (wz - k.vz) * e;
   const steps = Math.max(1, Math.ceil(Math.hypot(k.vx, k.vz) * dt / .1)); let went = 0; for (let i = 0; i < steps; i++) { const x = k.x + k.vx * dt / steps, z = k.z + k.vz * dt / steps; if (officeHits(P, k.x, k.z, k.up)) { k.x = x; k.z = z; if (officeHits(P, x, z, k.up) && now - (k.freeAt || 0) > .5) { const q = officeFree(P, k); k.x = q[0]; k.z = q[1]; } } else { const d = Math.hypot(k.vx, k.vz) * dt / steps, ax = Math.abs(k.vx) > Math.abs(k.vz) * .6, az = Math.abs(k.vz) > Math.abs(k.vx) * .6, sx = !officeHits(P, x, k.z, k.up); if (sx) { went += Math.abs(x - k.x); k.x = x; } const sz = !officeHits(P, k.x, z, k.up); if (sz) { went += Math.abs(z - k.z); k.z = z; } if (!sx && ax) went += officeSlip(P, k, x - k.x, 0, d); if (!sz && az) went += officeSlip(P, k, 0, z - k.z, d); if (!sx) k.vx *= .7; if (!sz) k.vz *= .7; k.freeAt = now; } }
-  officeEndless(P, k); const inn = whereIs(P, k.x, k.z, k.up), h = inn.lift && (inn.house || P.houses.find((q) => q.key === OFF.world.top)); if (h) { const L = liftAt(OFF.world, h.key); if (L.y > .5 !== k.up) officeCarry(P, k, h, L.y > .5); k.y = L.y * OFFICE.up; } else k.y = k.up ? OFFICE.up : floorAt(P, k.x, k.z); const was = k.gone; k.gone += went; k.bob = calmMotion.matches ? 0 : Math.sin(k.gone * 4.2) * .012 * Math.min(1, Math.hypot(k.vx, k.vz)); if (Math.floor(k.gone / .75) !== Math.floor(was / .75)) SOUND.step(k.x, k.y, k.z, true); k.moved = went > .0005 || Math.abs(k.turn) > .01;
+  officeEndless(P, k); const inn = whereIs(P, k.x, k.z, k.up), h = inn.lift && (inn.house || P.houses.find((q) => q.key === OFF.world.top)); if (h) { const L = liftAt(OFF.world, h.key); if (L.y > .5 !== k.up) officeCarry(P, k, h, L.y > .5); k.y = L.y * OFFICE.up; } else k.y = k.up ? OFFICE.up : floorAt(P, k.x, k.z); const was = k.gone; k.gone += went; k.bob = officeCalm() ? 0 : Math.sin(k.gone * 4.2) * .012 * Math.min(1, Math.hypot(k.vx, k.vz)); if (Math.floor(k.gone / .75) !== Math.floor(was / .75)) SOUND.step(k.x, k.y, k.z, true); k.moved = went > .0005 || Math.abs(k.turn) > .01;
 }
 function officeFree(P, k) { for (let r = .1; r < 4; r += .15) for (let a = 0; a < 6.28; a += .5) { const x = k.x + r * Math.cos(a), z = k.z + r * Math.sin(a); if (!officeHits(P, x, z, k.up)) return [x, z]; } const h = P.house; return [h.x, h.z + .6]; }
 function officeWalk(on) {
@@ -6680,9 +6974,9 @@ function officeWalk(on) {
   OFF.keys.clear(); OFF.stick = null; OFF.gliding = true; view = { z: 1, x: 0, y: 0 }; viewTo = null; press("walk", !!OFF.walk); $("v2").classList.toggle("onfoot", !!OFF.walk);
 }
 // without WebGL 2: the same triangles, the far ones first, a few times a second
-function officeFlat(W, H, parts, to, lampAt, eye) {
-  const out = []; for (const m of parts) { const d = m.d; for (let i = 0; i < m.n; i += 3) { const o = i * OV, k = d[o + 9]; if ((k >= 7 && k <= 9) || k === 11) continue; const cut = k === 4 || k === 5, v = [0, 1, 2].map((j) => { const q = o + j * OV; return to([d[q], cut ? d[q + 11] + Math.min(d[q + 1] - d[q + 11], 1) : d[q + 1], d[q + 2]]); }); if (v.some((p) => p[2] < .1) || (v[1][0] - v[0][0]) * (v[2][1] - v[0][1]) - (v[1][1] - v[0][1]) * (v[2][0] - v[0][0]) >= 0) continue; const L = k === 0 || k === 5 || k === 10 || k === 14 ? lampAt(d[o + 10]) : 1, a = k === 3 ? 1 : k === 1 ? .25 : (.24 + .7 * L) * (.66 + .2 * d[o + 4] + .16 * d[o + 5]); out.push([v[0][2] + v[1][2] + v[2][2] + (k === 10 ? 900 : 0), v, k === 2 ? "rgba(0,8,4,.22)" : k === 15 ? `rgba(150,176,160,${.07 + .9 * d[o + 6]})` : k === 14 ? `rgb(${[36, 122, 88].map((c) => Math.round(c * (1.15 - .6 * d[o + 6]) * (d[o + 8] ? 1.35 : 1) * a))})` : k === 6 ? "rgb(18,49,38)" : `rgb(${[6, 7, 8].map((j) => Math.round(255 * Math.min(1, d[o + j] * a)))})`]); } }
-  out.sort((a, b) => b[0] - a[0]); for (const [, v, col] of out) { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(v[0][0], v[0][1]); ctx.lineTo(v[1][0], v[1][1]); ctx.lineTo(v[2][0], v[2][1]); ctx.closePath(); ctx.fill(); }
+function officeFlat(W, H, parts, to, lampAt, eye, distance = 0) {
+  const out = []; for (const m of parts) { const d = m.d; for (let i = 0; i < m.n; i += 3) { const o = i * OV, k = d[o + 9]; if ((k >= 7 && k <= 9) || k === 11 || k === 2 && !officeOptions.shadows) continue; const cut = k === 4 || k === 5, v = [0, 1, 2].map((j) => { const q = o + j * OV; return to([d[q], cut ? d[q + 11] + Math.min(d[q + 1] - d[q + 11], 1) : d[q + 1], d[q + 2]]); }); if (v.some((p) => p[2] < .1) || (v[1][0] - v[0][0]) * (v[2][1] - v[0][1]) - (v[1][1] - v[0][1]) * (v[2][0] - v[0][0]) >= 0) continue; const L = k === 0 || k === 5 || k === 10 || k === 14 ? lampAt(d[o + 10]) : 1, a = k === 3 ? 1 : k === 1 ? .25 : (.24 + .7 * L) * (.66 + .2 * d[o + 4] + .16 * d[o + 5]); const fade = distance ? LIMIT((Math.hypot(d[o] - eye[0], d[o + 2] - eye[2]) / distance - .58) / .42, 0, 1) : 0; out.push([v[0][2] + v[1][2] + v[2][2] + (k === 10 ? 900 : 0), v, k === 2 ? "rgba(0,8,4,.22)" : k === 15 ? `rgba(150,176,160,${.07 + .9 * d[o + 6]})` : k === 14 ? `rgb(${[36, 122, 88].map((c) => Math.round(c * (1.15 - .6 * d[o + 6]) * (d[o + 8] ? 1.35 : 1) * a))})` : k === 6 ? "rgb(18,49,38)" : `rgb(${[6, 7, 8].map((j) => Math.round(255 * Math.min(1, d[o + j] * a)))})`, fade]); } }
+  out.sort((a, b) => b[0] - a[0]); for (const [, v, col, fade] of out) { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(v[0][0], v[0][1]); ctx.lineTo(v[1][0], v[1][1]); ctx.lineTo(v[2][0], v[2][1]); ctx.closePath(); ctx.fill(); if (fade) { ctx.fillStyle = rgba([5, 9, 7], fade); ctx.fill(); } }
 }
 // a parcel: green work with its band, or one of yours in blue
 function officeBox(m, x, y, z, th, s, col, open = 0) { const f = frameAt(x, y, z, th), a = .17 * s, h = .24 * s, b = .14 * s; m.box(-a, 0, -b, a, h, b, col, f); const t = col.map((c) => c * .6 + .38); m.box(-.03 * s, .004, -b - .004, .03 * s, h + .005, b + .004, t, f); if (open > 0) { m.quad([-a, h, b + open * .1], [-a + .001, h + open * .08, b + .14 * open], [a, h + open * .08, b + .14 * open], [a, h, b], col, 0, [0, 1, 0]); } }
@@ -6724,7 +7018,7 @@ function hubSid(u, l = hubMen(u.hub)) {   // l: whoever asks for many things at 
   return (l.find((o) => u.kind === "book" ? !!ownBook(o.S, u.i) : (u.kind === "drawer" || u.kind === "folder") && o.filed(u.kind, u.i)) || l[0])?.id ?? null;
 }
 function drawOffice(W, H, dt) {
-  const now = performance.now() / 1000, wall = Date.now() / 1000, t = wall - LAG, calm = calmMotion.matches, small = W < 560, live = officeList([...sessions.values()]), in0 = OFF.walk && !OFF.walk.up && OFF.plan ? whereIs(OFF.plan, OFF.walk.x, OFF.walk.z).suite : null, list = [...live, ...officeClosing(OFF.leaving, OFF.slots, live, (id) => sessions.get(id), OFF.world, OFF.tanks, in0 && !in0.hub ? in0 : null, now, calm)]; OFF.runs = new Set(live.map((s) => s.id)); OFF.stir = false; if (opened) ledgerPoll(LEDGER, live, wall); const occupied=OFF.slots.occupied=new Set();
+  const now = performance.now() / 1000, wall = Date.now() / 1000, t = wall - LAG, calm = officeCalm(), small = W < 560, live = officeList([...sessions.values()]), in0 = OFF.walk && !OFF.walk.up && OFF.plan ? whereIs(OFF.plan, OFF.walk.x, OFF.walk.z).suite : null, list = [...live, ...officeClosing(OFF.leaving, OFF.slots, live, (id) => sessions.get(id), OFF.world, OFF.tanks, in0 && !in0.hub ? in0 : null, now, calm)]; OFF.runs = new Set(live.map((s) => s.id)); OFF.stir = false; if (opened) ledgerPoll(LEDGER, live, wall); const occupied=OFF.slots.occupied=new Set();
   if(in0)occupied.add(in0.site.repo);
   for(const p of OFF.world.men.values()) if(p.room?.suite)occupied.add(p.room.suite.site.repo);
   officeSlots(OFF.slots, list, opened ? LEDGER : null, wall); teamNumbers(TEAM.nos, live.filter(officeLive).map((s) => s.id).sort()); if (list.some((s) => !OFF.slots.at.has(s.id))) OFF.stir = true; for (const s of list) if (opened && s.note && now - (s.askedAt || -9) > 5) { s.askedAt = now; need(s); }   // whoever has an office is shown with its subagents, not only the session on the screen
@@ -6748,8 +7042,8 @@ function drawOffice(W, H, dt) {
   // libraries that have just grown
   const grows = new Map(); for (const H of P.hubs) { const r = H.rooms[0], g = libOpen(OFF.grown ||= new Map(), r.key, r.stage, shelfOf(r.books).seats.length, now, calm); if (!g) continue; grows.set(r.key, g); OFF.stir = true; if (g.fresh) SOUND.doors(...r.f([0, 1.4, LIB.deep[g.from]])); }
   for (const H of P.hubs) { const r = H.rooms[1], g = libOpen(OFF.grown, r.key, Math.round(r.more / REST.step), (OFF.slots.homes.get(H.site.key)?.people || 0) * 8, now, calm); if (!g) continue; grows.set(r.key, g); OFF.stir = true; if (g.fresh) SOUND.doors(...r.f([0, 1.4, OROOM.breakroom.B + g.from * REST.step])); }   // and break rooms; a dozen people more at once are an older session's
-  const rift = OFF.world.rift, dim = OFF.dim = riftDim(rift, now, calm); if (rift && OFF.flick) { OFF.flick.t = -9; OFF.flick.next = Math.max(OFF.flick.next, now + 4); }   // no lamp stutters by itself while all of them do
-  const follow = officeLights(P, [...OFF.world.men.values()], now, Math.min(dt, .1), calm);
+  const rift = OFF.world.rift, dim = OFF.dim = riftDim(rift, now, officeNoFlicker()); if (rift && OFF.flick) { OFF.flick.t = -9; OFF.flick.next = Math.max(OFF.flick.next, now + 4); }   // no lamp stutters by itself while all of them do
+  const follow = officeLights(P, men, now, Math.min(dt, .1), officeNoFlicker());
   // signs
   { const desks = new Map(); for (const o of offices) for (const a of o.d.subs) desks.set(`${o.d.id}|desk${o.desks.get(a.id)}`, a.n); const s = P.suites.length + sig + offices.map((o) => [o.d.ai, o.d.no, o.d.project, o.d.branch, o.d.goal].join()).join("|") + [...desks].join() + !!OFF.walk; if (gl && (s !== OFF.signSig || OFF.sgen !== SIGNS.gen)) { const tb = performance.now(); OFF.signSig = s; const o = { by: new Map(offices.map((q) => [q.d.id, q.d])), desks }; let words = new Map(); const wordsOf = () => OFF.walk ? words : false; officeSigns(OFF.signs.clear(), P, o, wordsOf()); if (OFF.sgen !== SIGNS.gen) { OFF.sgen = SIGNS.gen; for (const q of OFF.rooms.values()) q.sig = ""; if (SIGNS.k > .3) SIGNS.k *= .8; words = new Map(); officeSigns(OFF.signs.clear(), P, o, wordsOf()); OFF.sgen = SIGNS.gen; } ROOM.send("signs", OFF.signs, true); for (const k of OFF.words.keys()) if (!words.has(k)) { ROOM.drop("sg" + k); ROOM.drop("sf" + k); } for (const [k, q] of words) { ROOM.send("sg" + k, q.near, true); ROOM.send("sf" + k, q.far, true); q.near = q.far = null; } OFF.words = words; SPEED.took("painting the signs", tb); } const on = offices.filter((o) => officeActive(o.d)).map((o) => o.d.id), b = [OFF.gen, sig, ...on].join("|"); if (on.length && !calm) OFF.stir = true; if (gl && b !== OFF.beaconSig) { OFF.beaconSig = b; ROOM.send("beacons", officeBeacons(OFF.beacons.clear(), P, new Map(offices.map((o) => [o.d.id, o.d]))), true); } }
   // the lamps: a room burns brighter while somebody is in it
@@ -6759,14 +7053,17 @@ function drawOffice(W, H, dt) {
   // the camera glides between the whole building, one office, one person and your own eyes
   const over = small && !OFF.walk ? sheetOver(H) : 0, was = OFF.hid || 0, hid = OFF.hid = calm || OFF.walk || Math.abs(over - was) < 1 ? over : was + (over - was) * (1 - Math.exp(-dt * 11)), part = LIMIT(hid / 60, 0, 1); if (hid !== over) OFF.stir = true; const top = OFF.walk ? 0 : small ? 46 - 32 * part : 40, bot = OFF.walk ? 0 : small ? 52 - 42 * part + hid : 34, SH = Math.max(60, H - top - bot), cx = W / 2, cy = top + SH / 2, S = OFF.focus && P.by.get(OFF.focus), man = OFF.who && OFF.world.men.get(OFF.who), want = officeCam(P, W, SH, { w: W * .95, h: SH * .97 }, S || null, man), C = OFF.cam || (OFF.cam = { ...want }); webBox = { cx, cy, hw: W * .46, hh: SH * .5 };
   { const jump = calm || OFF.size !== W + "x" + H, arrived = OFF.walk && !OFF.gliding, in1 = OFF.walk ? now - (OFF.walk.since || now) : 0, e = jump || arrived ? 1 : 1 - Math.exp(-dt * (OFF.walk ? 4.2 + 9 * in1 * in1 : S || OFF.gliding ? 4.2 : 9)); OFF.size = W + "x" + H; let far = 0; for (const k of ["x", "y", "z", "pitch", "ox", "oy"]) { far = Math.max(far, Math.abs(want[k] - C[k]) / (k[0] === "o" ? 60 : 1)); C[k] += (want[k] - C[k]) * e; } const turn = Math.atan2(Math.sin(want.yaw - C.yaw), Math.cos(want.yaw - C.yaw)); C.yaw += turn * e; for (const k of ["D", "K"]) { far = Math.max(far, Math.abs(Math.log(want[k] / C[k]))); C[k] *= Math.pow(want[k] / C[k], e); } OFF.gliding = !arrived && (far > .02 || Math.abs(turn) > .02); if (OFF.gliding) OFF.stir = true; OFF.cut = OFF.walk ? LIMIT(1 - (C.D - 1) / 9, 0, 1) : LIMIT(1 - (C.D - .6) / 4, 0, 1); }
-  OFF.bend = { k: gl && ROOM.bends ? lensPace(LENS, HAZE, small, OFF.cut, Math.min(dt, .1)) : 0, W, H };
+  const quality = officeQuality();
+  const bendQuality = quality ? OFFICE_FIXED_LENS : HAZE;
+  OFF.bend = { k: gl && ROOM.bends && officeOptions.distortion ? officeOptions.distortion * lensPace(LENS, bendQuality, small, OFF.cut, Math.min(dt, .1)) : 0, W, H };
   const V = OFF.walk ? { z: 1, x: 0, y: 0 } : view, v = lens(C), at = (p) => { const q = v.to(p), s = officeBent(cx + q[0] * V.z + V.x, cy + q[1] * V.z + V.y); return [s[0], s[1], q[2]]; }, foot = OFF.cut > .6, eye = v.eye, big = (x, y, z) => { const p = at([x, y, z]); return p[2] < .1 ? 0 : C.K * V.z / p[2]; }, seen = (b, y0, y1, pad = 0) => { let a = 0; for (let i = 0; i < 8; i++) { const p = at([b[i & 1 ? 2 : 0], i & 2 ? y1 : y0, b[i & 4 ? 3 : 1]]), w = p[2]; a |= w < .1 ? 16 : (p[0] < -pad ? 1 : 0); if (w >= .1) { if (p[0] >= -pad) a |= 32; if (p[0] <= W + pad) a |= 64; if (p[1] >= -pad) a |= 128; if (p[1] <= H + pad) a |= 256; } else if (i === 7 && !(a & 480)) return false; else a |= 0; } return (a & 16 && a & 480) || (a & 480) === 480; };
-  const film = officeFilm(OFF.walk, calm, performance.now() - wokenAt), flick = film && !OFF.walk.up ? officeFlicker(P, OFF.walk.x, OFF.walk.z, now) : null; if (film) OFF.stir = true; if (flick && !OFF.flick.said) { OFF.flick.said = true; SOUND.buzz(flick[0], OFFICE.high, flick[1]); }   // the grain moves while you are about; left alone it stands still, to go easy on the battery
+  const film = officeFilm(OFF.walk, calm, performance.now() - wokenAt), flick = film && !officeNoFlicker() && !OFF.walk.up ? officeFlicker(P, OFF.walk.x, OFF.walk.z, now) : null; if (film) OFF.stir = true; if (flick && !OFF.flick.said) { OFF.flick.said = true; SOUND.buzz(flick[0], OFFICE.high, flick[1]); }   // the grain moves while you are about; left alone it stands still, to go easy on the battery
   // the rooms: built when somebody can see them, the nearest first, a few a frame
   const parts = ["shell" + OFF.key], M = (gl ? OFF.live : OFF.move).clear(), busy = new Map(), nobody = { n: 0, sit: new Set(), held: new Set(), at: 0 }, near = []; for (const p of men) if (p.there && p.at && p.at.r && !p.at.beside) { let q = busy.get(p.at.r.key); if (!q) busy.set(p.at.r.key, q = { n: 0, sit: new Set(), held: new Set(), at: 1e9 }); q.n++; if (roomThing(p, now, calm)) q.held.add(p.at.i); q.sit.add(p.at.i); q.at = Math.min(q.at, now - p.since); if (telUp(p, now)) q.tel = true; if (p.act === "type" && p.sit && !onPhone(p, now)) q.type = [p.seed, calm ? TYPE_STILL : now - p.since]; }
   const sight = OFF.sight = OFF.walk && !OFF.walk.up && !OFF.walk.ride && !OFF.gliding && OFF.cut > .99 && !rift && (eye[1] < OFFICE.high || OFF.walk.y > .1) && !OFF.noSight ? officeSight(P, eye[0], eye[2], OFF.sightIs ||= {}) : null;   // behind a wall nothing has to be worked out or drawn
-  const visibleRoom=r=>!sight || sight.sees(r.lo ||= [r.box[0],0,r.box[1]],r.hi ||= [r.box[2],r.high||OFFICE.high,r.box[3]]);
-  const all = officeRooms(P); for (const r of all) { const cxz = [(r.box[0] + r.box[2]) / 2, (r.box[1] + r.box[3]) / 2], far = Math.hypot(cxz[0] - eye[0], cxz[1] - eye[2]); if (foot && (r.id === "you" ? !OFF.walk?.up : OFF.walk?.up || far > 48)) continue; if (seen(r.box, r.f.y, r.f.y + (r.high || OFFICE.high)) && visibleRoom(r)) { near.push([far, r]); if (r.stage != null) for (const q of officeStacks(r)) if (visibleRoom(q) && seen(q.box, 0, q.high)) near.push([Math.hypot((q.box[0] + q.box[2]) / 2 - eye[0], (q.box[1] + q.box[3]) / 2 - eye[2]), q]); } } near.sort((a, b) => a[0] - b[0]); let left = OFF.rooms.size < near.length && !OFF.rooms.size ? 40 : 7; const t0 = performance.now(), flat = [];
+  const distance = officeDistance(foot);
+  const visibleRoom=r=>(!distance || officeNearBox(r.box, eye, distance)) && (!sight || sight.sees(r.lo ||= [r.box[0],0,r.box[1]],r.hi ||= [r.box[2],r.high||OFFICE.high,r.box[3]]));
+  const all = officeRooms(P); for (const r of all) { const cxz = [(r.box[0] + r.box[2]) / 2, (r.box[1] + r.box[3]) / 2], far = Math.hypot(cxz[0] - eye[0], cxz[1] - eye[2]); if (foot && (r.id === "you" ? !OFF.walk?.up : OFF.walk?.up || !distance && far > 48)) continue; if (seen(r.box, r.f.y, r.f.y + (r.high || OFFICE.high)) && visibleRoom(r)) { near.push([far, r]); if (r.stage != null) for (const q of officeStacks(r)) if (visibleRoom(q) && seen(q.box, 0, q.high)) near.push([Math.hypot((q.box[0] + q.box[2]) / 2 - eye[0], (q.box[1] + q.box[3]) / 2 - eye[2]), q]); } } near.sort((a, b) => a[0] - b[0]); let left = OFF.rooms.size < near.length && !OFF.rooms.size ? 40 : 7; const t0 = performance.now(), flat = [];
   const t1 = performance.now(), total = offices.reduce((a, o) => a + (o.up = officeUp(OFF.world, o.d)), 0), hubs = new Map(P.hubs.map((H) => [H, hubState(H, offices)])); for (const [far, r] of near) {
     if (r.id === "stack") {   // bays of the library: laid down when their own books change, or when one comes near enough to make out single ones
       const L = r.lib, o = hubs.get(L.suite), Q = shelfOf(L.books), eds = o ? o.d.info.eds : "", marks = o ? o.d.info.marks : NO_MARKS, out = (o ? o.out() : []).join(), old = OFF.rooms.get(r.key), c = r.f.at(0, (r.b0 + r.b1) / 2), gone = Math.max(0, Math.abs(r.f.back(eye[0], eye[2])[1] - (r.b0 + r.b1) / 2) - (r.b1 - r.b0) / 2) + Math.max(0, Math.abs(r.f.back(eye[0], eye[2])[0]) - L.A / 2), had = old && old.near, close = foot ? gone < (had ? 10 : 8) : big(c[0], 1, c[1]) > (had ? 60 : 78), words = foot && gone < (old && old.words ? 4 : 3);
@@ -6774,21 +7071,22 @@ function drawOffice(W, H, dt) {
       const sg = [r.is, close, words, r.f.x, r.f.z, r.f.th, r.light, L.stage, words || close ? SIGNS.gen : 0].join("|"); let q = old;
       if ((!q || q.sig !== sg) && (performance.now() - t0 < left || !q)) { const tb = performance.now(), m = gl ? OFF.room.clear() : shaper(), uses = []; m.lit = r.light; furnish(m, "stack", r.f, { r: L, n: r.n, near: close, words, Q, eds, marks: marks.at, out: r.gap }, { use: (kind, g, b, i) => uses.push(boxOf(kind, g, b, i, { room: L.key, sid: null, hub: L.suite.site.repo })), sign: signOf }); q = { sig: sg, blocks: [], uses, near: close, words, m: gl ? null : m }; OFF.rooms.set(r.key, q); if (gl) ROOM.send(r.key, m, true); SPEED.took("filling shelves", tb); } else if (q && q.sig !== sg) OFF.stir = true;
       if (q) { parts.push(r.key); if (!gl && q.m) flat.push(q.m); } continue; }
-    const o = r.suite && (r.sid ? byId.get(r.sid) : r.suite.hub ? hubs.get(r.suite) : null), hot = busy.get(r.key) || nobody, own = r.id === "desk" && o ? o.d.subs.find((a) => o.desks.get(a.id) === r.i)?.own || null : null, staff = o && OFF.world.staff.get(o.d.id), who = r.id === "desk" && o ? o.d.subs.find((a) => o.desks.get(a.id) === r.i) : null, info = { ai: o?.d.ai, look: who ? { id: who.id, kind: who.kind } : null, lent: who && OFF.world.men.get(o.d.id + "|" + who.id)?.lent || [], ...(o ? o.d.info : OFF_NONE), out: r.id === "library" && o ? o.out() : [], pulls: r.id === "archive" ? officePulls(men, r, now) : null, loose: r.id === "archive" && o ? o.loose() : [], papers: r.id === "boss" && staff ? staff.papers : [], books: r.id === "boss" && staff ? staff.books : [], words: r.id === "boss" && staff && staff.uv ? deskWords(staff.uv) : null, binned: staff ? staff.binned : 0, more: r.more || 0, stage: r.stage, grow: grows.get(r.key) || null, busy: hot.n, tel: !!hot.tel, at: hot.at, sit: hot.sit, held: hot.held, own, seed: Number(fnv(r.key) % 9973n), live: o ? o.d.live : true, n: total, mine: OFF.used && OFF.used.key === r.key && (OFF.used.open || (r.id === "printroom" && now - OFF.used.t0 < 6)) ? { i: OFF.used.i, at: now - OFF.used.t0 } : null, till: r.id === "boss" && o ? tillOf(o) : null, tank: r.id === "context" && o ? OFF.tanks.get(o.d.id) : null, chair: OROOM[r.id].spots?.[0]?.out ? OFF.world.chairs.get(r.key) || emptyChair(r.id, r.more) : null, fast: r.sid ? turnFast(OFF.world, r.sid, now) : 0, rows: r.rows, pipes: r.id === "tanks" ? r.bays.map((b) => { const q = OFF.tanks.get(b.sid); return [b.slot, q ? q.up : 0, !!q && q.up > 0 && q.up < 1]; }) : null, label: r.id === "context" && o ? bayName(o.d) : "" }, isig = r.id === "context" ? (info.up = info.tank && info.tank.up < 1 ? 0 : 1) + info.label : r.id === "tanks" ? r.rows : r.id === "library" ? r.stage : r.id === "printroom" ? info.searches : r.id === "testlab" ? info.tests.map((x) => +x.ok).join("") : r.id === "archive" ? info.commits + ":" + info.loose + ":" + (info.open = officeAjar(r.key, info, now, calm)) : r.id === "phones" ? info.calls : r.id === "you" ? total : (own ? own.files + ":" + own.eds : "") + (info.look ? "|" + info.look.id + info.look.kind : ""), sg = [isig, info.ai, r.more, r.f.x, r.f.z, r.f.th, r.light, SIGNS.gen].join("|"); let q = OFF.rooms.get(r.key); if (q && !gl && !q.m) q.sig = "";   // the graphics card is gone, and with it the shapes that only it had
+    const o = r.suite && (r.sid ? byId.get(r.sid) : r.suite.hub ? hubs.get(r.suite) : null), hot = busy.get(r.key) || nobody, own = r.id === "desk" && o ? o.d.subs.find((a) => o.desks.get(a.id) === r.i)?.own || null : null, staff = o && OFF.world.staff.get(o.d.id), who = r.id === "desk" && o ? o.d.subs.find((a) => o.desks.get(a.id) === r.i) : null, info = { ai: o?.d.ai, look: who ? { id: who.id, kind: who.kind } : null, lent: who && OFF.world.men.get(o.d.id + "|" + who.id)?.lent || [], ...(o ? o.d.info : OFF_NONE), out: r.id === "library" && o ? o.out() : [], pulls: r.id === "archive" ? officePulls(men, r, now) : null, loose: r.id === "archive" && o ? o.loose() : [], papers: r.id === "boss" && staff ? staff.papers : [], books: r.id === "boss" && staff ? staff.books : [], words: r.id === "boss" && staff && staff.uv ? deskWords(staff.uv) : null, binned: staff ? staff.binned : 0, more: r.more || 0, stage: r.stage, grow: grows.get(r.key) || null, busy: hot.n, tel: !!hot.tel, at: hot.at, sit: hot.sit, held: hot.held, own, seed: Number(fnv(r.key) % 9973n), live: o ? o.d.live : true, n: total, mine: OFF.used && OFF.used.key === r.key && (OFF.used.open || (r.id === "printroom" && now - OFF.used.t0 < 6)) ? { i: OFF.used.i, at: now - OFF.used.t0 } : null, till: r.id === "boss" && o ? tillOf(o) : null, tank: r.id === "context" && o ? OFF.tanks.get(o.d.id) : null, chair: OROOM[r.id].spots?.[0]?.out ? OFF.world.chairs.get(r.key) || emptyChair(r.id, r.more) : null, fast: r.sid ? turnFast(OFF.world, r.sid, now) : 0, rows: r.rows, pipes: r.id === "tanks" ? r.bays.map((b) => { const q = OFF.tanks.get(b.sid); return [b.slot, q ? q.up : 0, !!q && q.up > 0 && q.up < 1]; }) : null, label: r.id === "context" && o ? bayName(o.d) : "" }, isig = r.id === "context" ? (info.up = info.tank && info.tank.up < 1 ? 0 : 1) + info.label : r.id === "tanks" ? r.rows : r.id === "library" ? r.stage : r.id === "printroom" ? info.searches : r.id === "testlab" ? info.tests.map((x) => +x.ok).join("") : r.id === "archive" ? info.commits + ":" + info.loose + ":" + (info.open = officeAjar(r.key, info, now, calm)) : r.id === "phones" ? info.calls : r.id === "you" ? total : (own ? own.files + ":" + own.eds : "") + (info.look ? "|" + info.look.id + info.look.kind : ""), sg = [isig, info.ai, r.more, r.f.x, r.f.z, r.f.th, r.light, SIGNS.gen, officeOptions.conflictGlow].join("|"); let q = OFF.rooms.get(r.key); if (q && !gl && !q.m) q.sig = "";   // the graphics card is gone, and with it the shapes that only it had
     if ((!q || q.sig !== sg) && (performance.now() - t0 < left || !q && !near.some((x) => OFF.rooms.has(x[1].key)))) { const tb = performance.now(), m = gl ? OFF.room.clear() : shaper(), blocks = []; m.lit = r.light; const uses = []; furnish(m, r.id, r.f, info, { use: (kind, g, b, i) => uses.push(boxOf(kind, g, b, i ?? 100 + uses.length, { room: r.key, sid: r.sid, hub: r.suite?.hub && !r.bay ? r.suite.site.repo : null })), block: (a0, b0, a1, b1) => { const p = r.f.at(a0, b0), s = r.f.at(a1, b1); blocks.push([Math.min(p[0], s[0]), Math.min(p[1], s[1]), Math.max(p[0], s[0]), Math.max(p[1], s[1])]); }, sign: signOf }); q = { ...q, sig: sg, blocks, uses, m: gl ? null : m }; OFF.rooms.set(r.key, q); if (gl) { ROOM.send(r.key, m, true); if (!r.bay) officeThings(OFF.glow, r.key, r.box, blocks, r.f.y); } if (r.id === "you") officeParcels(r, total); SPEED.took("furnishing a room", tb); } else if (!q || q.sig !== sg) OFF.stir = true;
     if (!q) continue; parts.push(r.key); if (!gl && q.m && (r.id === "desk" || r.id === "boss" || OFF.focus === r.suite?.id)) flat.push(q.m); const px = foot && inBox(r.box, eye[0], eye[2], 3) ? 999 : big(...r.f([0, 1, r.B / 2])); if (info.chair) { const B = q.blocks, [x, z] = r.f.at(info.chair.a, info.chair.b); if (B.chair) B.pop(); B.push([x - .27, z - .27, x + .27, z + .27]); B.chair = true; } if (px > (info.chair || info.tank ? 3 : info.grow ? 1 : info.busy ? 8 : 40)) { M.lit = r.light; info.typing = px > 40 ? hot.type : null; info.far = px < 24; let go; if (gl) { go = officeSettle(M, r.id, r, info, now, calm, q, performance.now() - t1 < 4, (m) => { ROOM.send(r.key + "~", m, true); }); if (q.has) parts.push(r.key + "~"); } else go = stir(M, r.id, r.f, info, now, calm); if (go && px > 20) OFF.stir = true; } }
   { const q = OFF.find, r = q && P.rooms.get(q.key); if (q && (!r || r.stage == null || now - q.t0 > FIND_FOR)) OFF.find = null; else if (q) { M.lit = r.light; libMark(M, r, q.i); } }
   if (OFF.used && now - OFF.used.t0 < 6) OFF.stir = true; parts.push("signs", "beacons", "you-shelf"); if (foot) for (const [k, q] of OFF.words) parts.push((Math.hypot(q.x - eye[0], q.z - eye[2]) < LETTER.near ? "sg" : "sf") + k); if (foot && !OFF.walk?.up) parts.push("far" + OFF.key); for (const r of near.map((q) => q[1])) if (r.id === "you" && OFF.shelf !== total + "|" + OFF.gen) officeParcels(r, total);
   // the people
+  const crowd = officeOptions.people < 0 ? null : { left: officeOptions.people };
   const heads = OFF.heads, ear = OFF.walk ? [OFF.walk.x, OFF.walk.z] : [C.x, C.z], soft = murmurs(men, ...ear); heads.clear(); SOUND.ear(OFF.walk ? OFF.walk.x : C.x, OFF.walk ? OFF.walk.y + OFF_FOOT : C.y, OFF.walk ? OFF.walk.z : C.z, OFF.walk ? OFF.walk.yaw : C.yaw + Math.PI, OFF.walk ? 1 : LIMIT(16 / C.D, .12, .8) * Math.min(1.4, V.z), OFF.walk ? (x, y, z) => officeSpace(P, x, y, z) : null); for (const p of men) {
-    const far = foot && Math.hypot(p.x - eye[0], p.z - eye[2]) > 45, px = far ? 0 : big(p.x, 1, p.z), Y = floorAt(P, p.x, p.z), spot = p.there && p.at && p.at.r && spotOf(p.at.r, p.at.beside ? -1 - p.at.i : p.at.i), sit = spot && spot.sit; const line = phoneAct(p, now); if (p.act === "type" && p.there && !p.at?.beside && !line?.act) { const o = { ...PERSON0, x: p.x, y: 0, z: p.z, face: p.face, act: p.act, since: now - p.since, now, dt, fig: p.fig, seed: p.seed }; if (keyHit(o)) { if (!p.murmur) SOUND.as(p, () => SOUND.key(p.x, .8, p.z, p.seed, p.boss)); else if (soft.has(p)) SOUND.as(p, () => SOUND.hush(p.x, .8, p.z, p.seed)); } }
+    const far = foot && Math.hypot(p.x - eye[0], p.z - eye[2]) > (distance || 45), px = far ? 0 : big(p.x, 1, p.z), Y = floorAt(P, p.x, p.z), spot = p.there && p.at && p.at.r && spotOf(p.at.r, p.at.beside ? -1 - p.at.i : p.at.i), sit = spot && spot.sit; const line = phoneAct(p, now); if (p.act === "type" && p.there && !p.at?.beside && !line?.act) { const o = { ...PERSON0, x: p.x, y: 0, z: p.z, face: p.face, act: p.act, since: now - p.since, now, dt, fig: p.fig, seed: p.seed }; if (keyHit(o)) { if (!p.murmur) SOUND.as(p, () => SOUND.key(p.x, .8, p.z, p.seed, p.boss)); else if (soft.has(p)) SOUND.as(p, () => SOUND.hush(p.x, .8, p.z, p.seed)); } }
     if (px < 1.5 || (p.hid && p.inn === RIFT_KEY)) { p.head = [p.x, 1.45, p.z]; heads.set(p.key, p.head); continue; }
     const hidden=sight && !sight.sees([p.x-.7,0,p.z-.7],[p.x+.7,2,p.z+.7]);
     if (Math.hypot(p.x - ear[0], p.z - ear[1]) > OFF_HEARD && (hidden || !seen([p.x - .8, p.z - .8, p.x + .8, p.z + .8], Y, Y + 2.7, 40))) {   // behind a wall or beside the picture, and too far away to be heard: nobody has to draw them
       if (p.hx !== p.x || p.hz !== p.z || !p.head) { p.head = [p.x, Y + (p.sit ? 1.18 : 1.45), p.z]; p.hx = p.x; p.hz = p.z; } heads.set(p.key, p.head); p.fig.P = null; if (!(p.act === "rest" && p.there && !p.boss)) OFF.stir = OFF.stir || !calm && !!p.live; continue; }
     M.lit = p.room ? p.room.light : p.suite && whereIs(P, p.x, p.z).suite ? p.suite.base : 0; const tapped = p.tap != null && now - p.tap < 1.7 && !line, shown = officeShown(OFF.world, p, now, spot, line), act0 = shown.act0, talks = OFF.who === p.key && !p.way && !p.ride, yours = foot && (talks || p.at?.beside) ? Math.atan2(eye[0] - p.x, eye[2] - p.z) : null, turns = yours != null && talks && !sit && !p.sit && !p.at?.beside && !p.stage, act = tapped ? "tap" : turns ? (p.carry ? "stand" : "nod") : act0, face = turns ? yours : p.face, look = yours == null || turns ? yours : face + LIMIT(Math.atan2(Math.sin(yours - face), Math.cos(yours - face)), -1.9, 1.9), hon = tapped ? null : officeHonour(OFF.world, p, now, calm);
     // A nearby hidden person still drives footsteps and hand sounds.
-    const model=hidden?(OFF.audible ||= shaper(true)).clear():M;
+    const model=hidden || !officeDrawPerson(p, crowd)?(OFF.audible ||= shaper(true)).clear():M;
     const v0 = model.n, q = drawPerson(model, { ...shown, face, look: hon ? null : look, act: hon ? honourAct(hon, sit) : line?.act || act, since: hon ? hon.u : tapped ? now - p.tap : shown.since, now, dt: Math.min(dt, .1), carry: hon ? null : p.carry, fade: 1, calm, detail: px > 120 ? 2 : px > 34 ? 1 : 0 }); if (Y > 0) { for (let i = v0 * 12 + 1; i < model.n * 12; i += 12) model.d[i] += Y; q.head[1] += Y; if (q.hand) q.hand[1] += Y; }   // somebody on the gallery or on its stairs
     p.head = q.head; p.hx = p.x; p.hz = p.z; heads.set(p.key, q.head); if (hon && !hidden) drawHonour(M, hon, q.hand, face, gl ? signOf : null); if (px > 9 && !(p.act === "rest" && p.there && !p.boss)) OFF.stir = OFF.stir || !calm && (p.live || px > 60); }
   const edges = rift ? riftEdges(liftAt(OFF.world, RIFT_KEY).d0, rift.seed) : null; if (edges) riftDraw(M, rift, edges);
@@ -6803,7 +7101,14 @@ function drawOffice(W, H, dt) {
     M.lit=r.light;drawParcel(M,...w,r.f.th,1,big(...w)>120?2:1,true);
   }
   // parcels on desks, the lift and what it carries
-  for (const q of OFF.world.drops.values()) { const r = P.rooms.get(q.room), e = t - q.t0, s = !q.you && e > 12.6 ? Math.max(.01, 1 - (e - 12.6) / 1.2) : 1, w = inRoom(r, OROOM[r.id].drop); M.lit = r.light; drawParcel(M, ...w, r.f.th, s, big(...w) > 120 ? 2 : 1, q.you); M.shade(w[0], w[2], .3, .26, .35 * s, w[1] + .002); }
+  for (const q of OFF.world.drops.values()) {
+    const r = P.rooms.get(q.room), drop = OROOM[r?.id]?.drop;
+    if (!drop) continue;
+    const e = t - q.t0, s = !q.you && e > 12.6 ? Math.max(.01, 1 - (e - 12.6) / 1.2) : 1, w = inRoom(r, drop);
+    M.lit = r.light;
+    drawParcel(M, ...w, r.f.th, s, big(...w) > 120 ? 2 : 1, q.you);
+    M.shade(w[0], w[2], .3, .26, .35 * s, w[1] + .002);
+  }
   for (const h of [P.house, ...P.house.inns]) officeLift(M, P, OFF.world, h); officeFlights(M, P, OFF.world, now, total);
   // the terminals and the walls
   { const facing=surface=>{
@@ -6832,9 +7137,9 @@ function drawOffice(W, H, dt) {
   for (const [what, x, y, z, more, by] of OFF.world.sounds) { if (what === "step") { if (!OFF.walk || Math.hypot(x - eye[0], z - eye[2]) > 9) continue; } SOUND.as(by, () => SOUND[what === "pick" ? "pick" : what]?.(x, y, z, more === undefined ? false : more)); } officeNoise(men, now, dt);
   officePoint(P, W, H, v, C, at, foot, mine, cx, cy); officePopStep(now);
   if (gl) {
-    ctx.clearRect(0, 0, W, H); const n = LIMIT(C.D * .06, .08, 30), f = C.D * 3 + 90 * (foot ? 2 : 1), K = C.K * V.z, full = Math.min(2, window.devicePixelRatio || 1), dpr = Math.min(full, Math.max(.75, full * PIXELS[PIX.step])), pw = Math.round(W * dpr), ph = Math.round(H * dpr), rim = lensRoom(pw, ph, small), more = OFF.bend.k > 1e-4 ? rim : null, SW = more ? W * (pw + 2 * more[0]) / pw : W, SV = more ? H * (ph + 2 * more[1]) / ph : H, bx = (2 * (cx + C.ox * V.z + V.x) - W) / SW, by = (H - 2 * (cy + C.oy * V.z + V.y)) / SV, { R, U, B } = v, row = (a, k, b) => [0, 1, 2].map((i) => a[i] * k - B[i] * b), ex = row(R, 2 * K / SW, bx), ey = row(U, 2 * K / SV, by), ez = B.map((q) => -q * (f + n) / (f - n)), dot = (a) => -(a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2]);
-    ROOM.send("move", M, false); { const n = performance.now(); hazePace(HAZE, n - HAZE.last); HAZE.last = n; } ROOM.paint({ W, H, still: calm, haze: HAZE.off ? null : hazeOf(small, HAZE.step), bend: more && { k: OFF.bend.k, sharp: !small }, room: rim, many: OFF.walk && (small || dpr > 1.7) ? 2 : 4, size: K, lit: YOU_LIT + 1, dpr, VP: new Float32Array([ex[0], ey[0], ez[0], -B[0], ex[1], ey[1], ez[1], -B[1], ex[2], ey[2], ez[2], -B[2], dot(ex), dot(ey), dot(ez) - 2 * f * n / (f - n), -dot(B)]), eye, cut: OFF.cut, now, lamps, signs: SIGNS, parts, glow: OFF.glow, upAt: P.you.box.map((v, i) => i < 2 ? v - 1.2 : v + 1.2), sees: sight && sight.sees, follow, reds, dim, rift: edges && { f: rift.f, edges }, flick, grain: film ? 1 + Math.floor(now * 12) % 89 * 1.37 : 0, hot: OFF.hot });
-  } else { officeFlat(W, H, [OFF.shell, ...flat, M], at, (i) => (OFF.lit.get(Math.round(i)) ?? .6) * (1 - .8 * dim), eye); for (const q of reds) { const [a, b, c, d] = q.S.box, l = [[a, b], [c, b], [c, d], [a, d]].map(([x, z]) => at([x, 0, z])); if (l.some((p) => p[2] < .1)) continue; ctx.fillStyle = `rgba(255,40,24,${.3 * q.k})`; ctx.beginPath(); l.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); } }
+    ctx.clearRect(0, 0, W, H); const n = LIMIT(C.D * .06, .08, 30), f = C.D * 3 + 90 * (foot ? 2 : 1), K = C.K * V.z, full = Math.min(2, window.devicePixelRatio || 1), dpr = Math.min(full, Math.max(.5, full * officeOptions.resolution * (quality?.pixels ?? Math.max(.75 / full, PIXELS[PIX.step])))), pw = Math.round(W * dpr), ph = Math.round(H * dpr), rim = lensRoom(pw, ph, small), more = OFF.bend.k > 1e-4 ? rim : null, SW = more ? W * (pw + 2 * more[0]) / pw : W, SV = more ? H * (ph + 2 * more[1]) / ph : H, bx = (2 * (cx + C.ox * V.z + V.x) - W) / SW, by = (H - 2 * (cy + C.oy * V.z + V.y)) / SV, { R, U, B } = v, row = (a, k, b) => [0, 1, 2].map((i) => a[i] * k - B[i] * b), ex = row(R, 2 * K / SW, bx), ey = row(U, 2 * K / SV, by), ez = B.map((q) => -q * (f + n) / (f - n)), dot = (a) => -(a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2]);
+    ROOM.send("move", M, false); { const n = performance.now(); if (!quality) hazePace(HAZE, n - HAZE.last); HAZE.last = n; } ROOM.paint({ W, H, still: calm, haze: HAZE.off || !officeOptions.bloom ? null : hazeOf(small, quality?.haze ?? HAZE.step), distance, bend: more && { k: OFF.bend.k, sharp: !small }, room: rim, many: Math.min(quality?.samples ?? 4, OFF.walk && (small || dpr > 1.7) ? 2 : 4), size: K, lit: YOU_LIT + 1, dpr, VP: new Float32Array([ex[0], ey[0], ez[0], -B[0], ex[1], ey[1], ez[1], -B[1], ex[2], ey[2], ez[2], -B[2], dot(ex), dot(ey), dot(ez) - 2 * f * n / (f - n), -dot(B)]), eye, cut: OFF.cut, now, lamps, signs: SIGNS, parts, glow: OFF.glow, upAt: P.you.box.map((v, i) => i < 2 ? v - 1.2 : v + 1.2), sees: sight && sight.sees, follow, reds, dim, rift: edges && { f: rift.f, edges }, flick, grain: film && officeOptions.grain && !officeNoFlicker() ? 1 + Math.floor(now * 12) % 89 * 1.37 : 0, hot: OFF.hot });
+  } else { officeFlat(W, H, [OFF.shell, ...flat, M], at, (i) => (OFF.lit.get(Math.round(i)) ?? .6) * (1 - .8 * dim), eye, distance); for (const q of reds) { const [a, b, c, d] = q.S.box, l = [[a, b], [c, b], [c, d], [a, d]].map(([x, z]) => at([x, 0, z])); if (l.some((p) => p[2] < .1)) continue; ctx.fillStyle = `rgba(255,40,24,${.3 * q.k})`; ctx.beginPath(); l.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); } }
   if (OFF.walk) officeHud(W, H, P, byId, men, at, now, small, mine); else { officeWords(W, H, offices, at, v, now, small, S, P, men); officeLine(offices, W, H, small); }
   officeSpeak(W, H, at, now, small, byId); officeHint(W, H, now, small); if (dark) { ctx.fillStyle = `rgba(4,8,6,${dark})`; ctx.fillRect(0, 0, W, H); }
 }
@@ -6844,6 +7149,7 @@ function drawOffice(W, H, dt) {
 const OFF_HONOUR = { secs: 4.4, gap: 20, within: 75, wait: 1 };   // seconds it lasts; between two of them; how long after the end it may still come; how many may wait behind the running one
 const honourKind = (id) => Number(fnv(String(id)) % 2n) ? "balloon" : "certificate";   // by the task's own id: the same task, the same reward
 function officeHonourStep(W, offices, t, now, jump, calm) {
+  if (!officeOptions.rewards) { const had = W.honours.size > 0; W.honours.clear(); return had; }
   if (jump) W.honours.clear(); let stir = false;
   for (const { d } of offices) {
     let h = W.honours.get(d.id); if (!h) W.honours.set(d.id, h = { ran: new Set(), due: [], on: null, last: -1e9 });
@@ -6864,8 +7170,8 @@ function officeHonourStep(W, offices, t, now, jump, calm) {
 }
 // ---- fissures ---- Extremely rarely somebody does not come by lift: a wall splits open, they walk out of the dark behind it, and it closes as if nothing had been. The lights flicker meanwhile. It is the one exception to the rule that everybody
 // new comes by lift, and it brings nobody whom the events don't bring anyway. Never with reduced motion (nobody rides then either), and one at a time
-const RIFT = 1 / 200, RIFT_KEY = "innrift", RIFT_DEEP = 1.2, RIFT_TALL = 2.6, RIFT_N = 14, RIFT_TIME = { wait: .6, open: 1.3, shut: 1.1, least: 3.6 };   // RIFT: the chance for each arrival; the name of the gap among the lifts; how deep the dark behind it is and how high the crack; at how many heights its edges are given; seconds: before it opens, to open, to close, and at least until it closes
-const riftLot = (key) => Number(fnv("the wall|" + key) % 1000003n) / 1000003 < RIFT;   // drawn once for each person: whoever waits for a cabin does not draw again
+const RIFT_KEY = "innrift", RIFT_DEEP = 1.2, RIFT_TALL = 2.6, RIFT_N = 14, RIFT_TIME = { wait: .6, open: 1.3, shut: 1.1, least: 3.6 };   // RIFT: the chance for each arrival; the name of the gap among the lifts; how deep the dark behind it is and how high the crack; at how many heights its edges are given; seconds: before it opens, to open, to close, and at least until it closes
+const riftLot = (key) => Number(fnv("the wall|" + key) % 1000003n) / 1000003 < officeOptions.fissures;   // drawn once for each person: whoever waits for a cabin does not draw again
 // is the wall at f a whole one, with free floor before it (b < 0) and nothing behind it (b > 0)?
 function riftFree(P, f) {
   const T = OFFICE.wall, box = (a0, b0, a1, b1) => P.rect(f, a0, b0, a1, b1), hits = (a, b, e = 0) => a[0] < b[2] - e && a[2] > b[0] + e && a[1] < b[3] - e && a[3] > b[1] + e, walls = (P.walls || (P.walls = officeWalls(P))).filter((w) => w.y < 1), back = box(-.95, T + .02, .95, T + RIFT_DEEP + .1), front = box(-.55, -1.15, .55, -.07), face = box(-.95, -.05, .95, -.02);
@@ -6913,20 +7219,21 @@ function officeRift(now = false) { if (now) OFF.world.riftNow = true; else OFF.w
 // since the turn ended and from nothing else, so nothing can be left behind. Only Claude's own turns, never a subagent's; only one that was seen to end; and a turn that ends soon after another adds nothing. The red is steady. With reduced motion nothing shakes, so no dust falls either
 const TURN_END = { secs: 2, edge: .12, gap: 6, join: .5, apart: 3, young: 6, fast: 230, drop: .03, most: 4 };   // how long; how softly the red comes and goes within that; from one to the next in an office at least; the offices seen from above share one picture, so who finishes within `join` of the latest red goes with it, and the next red begins `apart` after that one at the earliest; how long ago the turn may have ended; how fast the clocks run; how far the ceiling gives way, in metres; how many at once are painted
 function turnAt(t0, now) { const e = now - t0, T = TURN_END; return t0 != null && e >= 0 && e < T.secs ? { e, k: LIMIT(Math.min(e + .02, T.secs - e) / T.edge, 0, 1) } : null; }   // e: seconds since it began, k: how much of it, 0 to 1; null: nothing at all
-function turnStart(W, id, ended, t, now) { const was = W.reds.get(id), T = TURN_END; if (t - ended > T.young || (was != null && now - was < T.gap)) return false; const last = W.redLast ?? -1e9; W.redLast = now - last < T.join ? last : Math.max(now, last + T.apart); W.reds.set(id, W.redLast); return true; }   // the time given may lie a little ahead: until then turnAt has nothing
-const turnFast = (W, id, now) => { const q = turnAt(W.reds.get(id), now); return q ? (TURN_END.fast - 1) * q.e : 0; };   // how many seconds the clocks of this office are ahead
+function turnStart(W, id, ended, t, now) { if (!officeOptions.turn || !officeOptions.turnStrength) return false; const was = W.reds.get(id), T = TURN_END; if (t - ended > T.young || (was != null && now - was < T.gap)) return false; const last = W.redLast ?? -1e9; W.redLast = now - last < T.join ? last : Math.max(now, last + T.apart); W.reds.set(id, W.redLast); return true; }   // the time given may lie a little ahead: until then turnAt has nothing
+const turnFast = (W, id, now) => { const q = !officeCalm() && officeOptions.turn && turnAt(W.reds.get(id), now); return q ? (TURN_END.fast - 1) * q.e * officeOptions.turnStrength : 0; };   // how many seconds the clocks of this office are ahead
 const turnShake = (q) => { const s = (hz, p) => Math.sin(6.2832 * hz * q.e + p), d = TURN_END.drop * q.k; return [d * (.5 + .19 * s(7.3, 0) + .11 * s(11.9, 1)), d * .1 * s(5.7, 2), d * .1 * s(8.9, 4)]; };   // how far a ceiling hangs down now: in the middle, and more to one side and to the back. Never up into what is above it, and the same plane for all that hangs there, so no gaps open in it
 // speck n of the dust over one square of the floor, [x, y, z, size] inside it (0 to 1, metres above the floor), or null while it is not there: loose at its own moment, slowly down, a little to and fro
 function turnDust(i, j, n, e) { const r = (k) => lampHash(i + n * 17.3, j + k * 7.7), s = e - r(1) * 1.3; if (s <= 0) return null; const v = .35 + .75 * r(2), y = OFFICE.high - TURN_END.drop - .02 - v * s * s / (s + .25) - .25 * s * s; return y > .02 ? [r(3) + .05 * Math.sin(s * 2.3 + 6 * r(5)), y, r(4) + .05 * Math.cos(s * 1.9 + 6 * r(6)), .003 + .006 * r(7) ** 2] : null; }
 // the offices where it happens now, the nearest first: { S, e, k, shake }
-function officeReds(W, P, now, eye, calm) { const l = []; for (const [id, t0] of W.reds) { const S = P.by.get(id), q = S && turnAt(t0, now); if (q) l.push({ S, ...q, shake: calm ? [0, 0, 0] : turnShake(q), far: Math.hypot(S.F.x - eye[0], S.F.z - eye[2]) }); } return l.sort((a, b) => a.far - b.far).slice(0, TURN_END.most); }
+function officeReds(W, P, now, eye, calm) { const l = []; if (!officeOptions.turn || !officeOptions.turnStrength) return l; for (const [id, t0] of W.reds) { const S = P.by.get(id), q = S && turnAt(t0, now); if (q) l.push({ S, ...q, k: q.k * officeOptions.turnStrength, shake: calm ? [0, 0, 0] : turnShake({ ...q, k: q.k * officeOptions.turnStrength }), far: Math.hypot(S.F.x - eye[0], S.F.z - eye[2]) }); } return l.sort((a, b) => a.far - b.far).slice(0, TURN_END.most); }
 // the dust, as small squares turned to the eye: on foot what is near, from above a few larger specks. R, U: right and up in the picture
 function officeDust(M, reds, eye, R, U, foot, small) {
+  if (!officeOptions.dust) return;
   const N = [0, 1, 0], col = [.80, .84, .77]; for (const q of reds) { const c = foot ? .5 : 1.1, far = 5.5; M.lit = q.S.base; for (const b of [...q.S.parts, ...q.S.rooms.filter((r) => r.left != null).map((r) => r.box)]) { const i0 = Math.ceil(Math.max(b[0], foot ? eye[0] - far : -1e9) / c), i1 = Math.floor(Math.min(b[2], foot ? eye[0] + far : 1e9) / c) - 1, j0 = Math.ceil(Math.max(b[1], foot ? eye[2] - far : -1e9) / c), j1 = Math.floor(Math.min(b[3], foot ? eye[2] + far : 1e9) / c) - 1;
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (let n = foot && !small ? 2 : 1; n--;) { const p = turnDust(i, j, n, q.e); if (!p) continue; const x = (i + p[0]) * c, y = p[1], z = (j + p[2]) * c, s = foot ? p[3] : p[3] * 3 + .012; if (foot && Math.hypot(x - eye[0], y - eye[1], z - eye[2]) < .5) continue; const at = (a, b) => [x + R[0] * a + U[0] * b, y + R[1] * a + U[1] * b, z + R[2] * a + U[2] * b]; M.quad(at(-s, -s), at(s, -s), at(s, s), at(-s, s), col, 0, N); } } }
 }
 // what this person has in the hands now, or null. u: seconds into the ceremony; with `calm` it stands still at the moment it is held up
-function officeHonour(W, p, now, calm) { const h = W.honours.get(p.sid), q = h && h.on; return q && q.key === p.key && p.there && !p.way ? { ...q, u: calm ? 2.2 : now - q.t0, calm } : null; }
+function officeHonour(W, p, now, calm) { const h = officeOptions.rewards && W.honours.get(p.sid), q = h && h.on; return q && q.key === p.key && p.there && !p.way ? { ...q, u: calm ? 2.2 : now - q.t0, calm } : null; }
 const honourAct = (q, sit) => "laud" + (q.kind === "balloon" ? "loon" : "card") + (sit ? "sat" : "");
 // the thing itself, by the right hand of whoever holds it (`hand`, their place and where they face). sign(lines, opts) gives the words as a picture, null without a graphics card: then the sheet stays blank
 function drawHonour(M, q, hand, face, sign) {
@@ -7104,7 +7411,7 @@ function officeTalk(p, d, t) {
 function clearOfCard(x, y, w, h) { const el = $("nodecard"), c = !el.hidden && el.getBoundingClientRect?.(), b = c && ctx.canvas?.getBoundingClientRect?.(); if (!b || !c.height) return y; const [l, t, r] = [c.left - b.left, c.top - b.top, c.right - b.left]; return x < r && x + w > l && y + h > t - 6 ? Math.max(OFF.walk ? 50 : 32, t - 6 - h) : y; }
 // what they say stands at their head, spoken letter by letter; the card holds the same words and the facts by themselves
 function officeSpeak(W, H, at, now, small, byId) {
-  const p = OFF.who && OFF.world.men.get(OFF.who), d = p && byId.get(p.sid)?.d; if (!p || !d || !p.head) { OFF.talk = null; return; } const s = officeTalk(p, d, Date.now() / 1000 - LAG), T = OFF.talk && OFF.talk.key === p.key && OFF.talk.sig === s.sig ? OFF.talk : (OFF.talk = { key: p.key, sig: s.sig, t0: now, n: 0 }), all = s.says.map((x) => fit(x, 96)).join(" "), n = calmMotion.matches ? all.length : Math.min(all.length, Math.floor((now - T.t0) * 42)); if (n < all.length) OFF.stir = true; if (Math.floor(n / 4) > Math.floor(T.n / 4) && /[a-z]/i.test(all[n - 1] || "")) SOUND.as(p, () => SOUND.murmur(...p.head, .8 + (p.seed % 9) * .07)); T.n = n;
+  const p = OFF.who && OFF.world.men.get(OFF.who), d = p && byId.get(p.sid)?.d; if (!p || !d || !p.head) { OFF.talk = null; return; } const s = officeTalk(p, d, Date.now() / 1000 - LAG), T = OFF.talk && OFF.talk.key === p.key && OFF.talk.sig === s.sig ? OFF.talk : (OFF.talk = { key: p.key, sig: s.sig, t0: now, n: 0 }), all = s.says.map((x) => fit(x, 96)).join(" "), n = officeCalm() ? all.length : Math.min(all.length, Math.floor((now - T.t0) * 42)); if (n < all.length) OFF.stir = true; if (Math.floor(n / 4) > Math.floor(T.n / 4) && /[a-z]/i.test(all[n - 1] || "")) SOUND.as(p, () => SOUND.murmur(...p.head, .8 + (p.seed % 9) * .07)); T.n = n;
   const q = at([p.head[0], p.head[1] + .2, p.head[2]]); if (q[2] < .3 || q[0] < -60 || q[0] > W + 60) return; const px = 12, cw = charW(px), cols = Math.min(small ? 34 : 44, Math.floor((W - 36) / cw)), lines = wrapTo(all, cols, 12), w = Math.max(...lines.map((l) => l.length)) * cw + 22, h = lines.length * 16 + 14, x = LIMIT(q[0] - w * .3, 6, W - w - 6), y = clearOfCard(x, LIMIT(q[1] - h - 14, OFF.walk ? 50 : 32, H - h - 20), w, h);
   ctx.fillStyle = "rgba(233,241,232,.97)"; ctx.fillRect(x, y, w, h); if (q[1] > y + h) { const a = LIMIT(q[0], x + 14, x + w - 14); ctx.beginPath(); ctx.moveTo(a - 7, y + h - .5); ctx.lineTo(a + 7, y + h - .5); ctx.lineTo(LIMIT(q[0], a - 16, a + 16), Math.min(q[1], y + h + 14)); ctx.closePath(); ctx.fill(); }
   ctx.font = fontOf(px, false); ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillStyle = "#13231a"; let left = n; lines.forEach((l, i) => { if (left > 0) ctx.fillText(l.slice(0, left), x + 11, y + 15 + i * 16); left -= l.length + 1; }); OFF.said = [x, y, w, h];
@@ -7244,7 +7551,7 @@ function tubeGrid(height,top,min) {
 }
 function bootScreen() {
   stopBoot();
-  if(calmMotion.matches) return;
+  if(officeCalm() || !officeOptions.jumble) return;
   const B=$("offbody"), E=$("offpop"), w=E.clientWidth,h=E.clientHeight;
   if(!w || !h) return;
   const canvas=document.createElement("canvas"), ctx=canvas.getContext("2d");
@@ -7286,8 +7593,8 @@ function bootScreen() {
   const hold=140, split=520, resolve=960;
   const startFont=16*h/(th-3);
   function draw(now) {
-    const ms=now-start-hold, t=(ms-split)/resolve;
-    if(calmMotion.matches || t>=1) return stopBoot();
+    const ms=(now-start)*officeOptions.jumbleSpeed-hold, t=(ms-split)/resolve;
+    if(officeCalm() || !officeOptions.jumble || t>=1) return stopBoot();
     film.frame=requestAnimationFrame(draw);
     if(ms<=0) return;
     const u=Math.min(1,ms/split), k=u*u*(3-2*u);
@@ -7314,7 +7621,7 @@ function officeUse(u,clicked=false) {
   return true;
 }
 function officeShut(quick) {   // away with it, and back to walking
-  if (!OFF.pop) return; const E = $("offpop"), u = OFF.pop.first, from = OFF.pop.from; stopBoot(); OFF.pop = null; if (from && !quick) refocus($("nodecard"), from); if (OFF.used) OFF.used.open = false; OFF.stir = true; if (u.kind === "till") SOUND.shut(...u.at); else if (u.kind === "drawer") SOUND.shut(...u.at, 1); else SOUND.close(); E.classList.remove("in"); if (quick || calmMotion.matches || (u.kind==="screen" && !u.i)) E.hidden = true; else { E.classList.add("out"); setTimeout(() => { if (!OFF.pop) E.hidden = true; }, 170); } if (!quick && OFF.again) { OFF.again = false; officeLock(); }
+  if (!OFF.pop) return; const E = $("offpop"), u = OFF.pop.first, from = OFF.pop.from; stopBoot(); OFF.pop = null; if (from && !quick) refocus($("nodecard"), from); if (OFF.used) OFF.used.open = false; OFF.stir = true; if (u.kind === "till") SOUND.shut(...u.at); else if (u.kind === "drawer") SOUND.shut(...u.at, 1); else SOUND.close(); E.classList.remove("in"); if (quick || officeCalm() || (u.kind==="screen" && !u.i)) E.hidden = true; else { E.classList.add("out"); setTimeout(() => { if (!OFF.pop) E.hidden = true; }, 170); } if (!quick && OFF.again) { OFF.again = false; officeLock(); }
 }
 function officePopStep(now) { const p = OFF.pop; if (!p) return; if (p.u.sid && !OFF.offices.some((q) => q.d.id === p.u.sid)) return officeShut(); if (now - (p.told || 0) < .5) return; p.told = now; if (!menuHeld(now)) { if(popForm(p)==="term") return termFrame(p); popWrite($("offbody"), popHtml(p)); popFrame(p); } }
 const popParts = (h) => h.split(/(?=<div class="(?:h|muted|s|r[^"]*|btns|it[^"]*|cnt|flt|find)"|<p>|<button type="button" data-(?:web|back|away))/);   // the pieces side by side; no text can hold a "<", and what is inside a row uses none of these names
@@ -7409,7 +7716,7 @@ function gridDraw(p) {
     const line="  "+row.text,cls=on?"selected":row.tone;
     const changed=el.textContent!==line;
     if(changed) {
-      if(!calmMotion.matches && el.textContent && el.dataset) {
+      if(!officeCalm() && el.textContent && el.dataset) {
         el.dataset.last=el.textContent;
         el.onanimationend=()=>{el.classList.remove("trace"); delete el.dataset.last;};
       }
@@ -7509,8 +7816,8 @@ function termFrame(p) {
   E.style.setProperty?.("--glass-width",size.width+"px");
   E.style.setProperty?.("--glass",String(size.ratio));
   E.style.setProperty?.("--row",size.row+"px");
-  B.style.fontSize=size.font+"px";
-  p.minRow=size.row;
+  B.style.fontSize=(size.font * officeOptions.text)+"px";
+  p.minRow=size.row * officeOptions.text;
   const h=termHtml(p,Date.now()/1000-LAG);
   popInto($("offbar"),h.bar); popInto($("offline"),h.line);
   if(p.lastKeys!==h.keys) {
@@ -7563,7 +7870,7 @@ function findSet(B, G) { const f = B.querySelector?.("[data-find]"); if (f && f 
 // by lift to YOU, to the hall or to the door of an office: the doors close, it is dark for a moment, and you are there
 function officeRide(to) { officeShut(true); const k = OFF.walk; if (!k || !OFF.plan) return; k.sit = null; k.low = 0; k.ride = { to, t0: performance.now() / 1000 }; SOUND.doors(k.x, k.y + 1, k.z); if (OFF.again) { OFF.again = false; officeLock(); } }
 function officeRideStep(P, now) {   // gives how dark it is, 0 to 1
-  const k = OFF.walk, r = k && k.ride; if (!r) return 0; const e = now - r.t0, T = calmMotion.matches ? .01 : .45, W = OFF.world; if (!r.there && e >= T) { r.there = true; const S = P.by.get(r.to), up = r.to === "you", h = (up ? P.houses.find((q) => q.key === (k.via || whereIs(P, k.x, k.z, k.up).house?.key)) : S ? S.house : P.houses.find((q) => q.key === k.via)) || P.houses[0], [x, z] = up ? P.you.f.at(0, 1) : S ? S.F.at(0, -1) : h.lift.f.at(0, -1), L = liftAt(W, h.key); Object.assign(k, { sit: null, low: 0, x, z, up, via: h.key, y: up ? OFFICE.up : 0, yaw: up ? P.you.f.th : S ? S.th : h.lift.f.th + Math.PI, pitch: 0, vx: 0, vz: 0 });
+  const k = OFF.walk, r = k && k.ride; if (!r) return 0; const e = now - r.t0, T = officeCalm() ? .01 : .45, W = OFF.world; if (!r.there && e >= T) { r.there = true; const S = P.by.get(r.to), up = r.to === "you", h = (up ? P.houses.find((q) => q.key === (k.via || whereIs(P, k.x, k.z, k.up).house?.key)) : S ? S.house : P.houses.find((q) => q.key === k.via)) || P.houses[0], [x, z] = up ? P.you.f.at(0, 1) : S ? S.F.at(0, -1) : h.lift.f.at(0, -1), L = liftAt(W, h.key); Object.assign(k, { sit: null, low: 0, x, z, up, via: h.key, y: up ? OFFICE.up : 0, yaw: up ? P.you.f.th : S ? S.th : h.lift.f.th + Math.PI, pitch: 0, vx: 0, vz: 0 });
     if (L.phase !== "go" || up) { if (up && W.top && W.top !== h.key) { const o = liftAt(W, W.top); o.y = o.d0 = o.d1 = 0; o.phase = "down"; } if (up) W.top = h.key; else if (W.top === h.key) W.top = null; L.y = up ? 1 : 0; L[up ? "d0" : "d1"] = 0; L.phase = up ? "top" : "down"; L.last = now; if (L.load.length && up) for (const q of L.load.splice(0)) W.flights.push({ sid: q.sid, boss: q.boss, t0: now + .7, from: [q.dx, q.dz, q.y] }); } OFF.gliding = false; SOUND.ding(x, k.y + 1.5, z); if (S && S.id !== current) pick(S.id, true); }
   if (e > T * 2.4) { k.ride = null; return 0; } return e < T ? e / T : LIMIT(1 - (e - T) / (T * 1.4), 0, 1);
 }
@@ -7577,7 +7884,7 @@ function officeFull(on) {
   if (on) { OFF.walk.since = null; officeLock(); const f = E.requestFullscreen || E.webkitRequestFullscreen; if (f) try { const p = f.call(E, { navigationUI: "hide" }); if (p && p.then) p.then(() => { try { const q = navigator.keyboard?.lock?.(["Escape"]); if (q && q.catch) q.catch(() => {}); } catch (e) { /* Esc leaves the whole screen at once */ } if (!OFF.locked) officeLock(); }).catch(() => {}); } catch (e) { /* the page will do */ } }
   else { try { navigator.keyboard?.unlock?.(); } catch (e) { /* never held */ } if (OFF.locked) try { document.exitPointerLock(); } catch (e) { /* free */ } if (doc.fullscreenElement || doc.webkitFullscreenElement) try { const p = (doc.exitFullscreen || doc.webkitExitFullscreen).call(doc); if (p && p.catch) p.catch(() => {}); } catch (e) { /* gone */ } }
 }
-function officeTurn(dx, dy, k) { const w = OFF.walk; w.yaw -= dx * k; w.pitch = LIMIT(w.pitch - dy * k * .85, -1.2, 1.2); }
+function officeTurn(dx, dy, k) { const w = OFF.walk, gain = k * officeOptions.look; w.yaw -= dx * gain; w.pitch = LIMIT(w.pitch - dy * gain * .85 * (officeOptions.invert ? -1 : 1), -1.2, 1.2); }
 function officeLook(dx, dy) { if (OFF.walk && !OFF.pop && Math.abs(dx) < 300 && Math.abs(dy) < 300) officeTurn(dx, dy, .0023); }   // the held mouse. Browsers now and then tell of a leap that no hand made: that one is left out
 // what you point at: with the mouse held the middle of the picture, else the mouse; with a finger what stands before you
 function officePoint(P, W, H, v, C, at, foot, mine, cx, cy) {
@@ -7603,7 +7910,7 @@ function officeWords(W, H, offices, at, v, now, small, S, P, men) {
   wordsFor("office" + (S ? S.id : "") + (OFF.who || ""), now); OFF.hits = []; const px = 11, cw = charW(px), boxes = small ? [[W - 60, H - 52, 60, 52], [0, 0, W, 28]] : [[W - 260, H - 52, 260, 52], [0, H - 30, 420, 30], [0, 0, 560, 32]], free = (x, y, w, h) => x >= 4 && x + w <= W - 4 && y >= 4 && y + h <= H - 4 && !boxes.some((b) => x < b[0] + b[2] && x + w > b[0] && y < b[1] + b[3] && y + h > b[1]), rank = { wait: 0, work: 1, think: 1, load: 2, rest: 3 }, room = offices.length, put = [], marks = []; OFF.ray = { v, at, W, H };
   const size = (p) => { const a = at(p), b = at([p[0] + v.R[0], p[1], p[2] + v.R[2]]); return Math.abs(b[0] - a[0]); }; for (const p of men) if (p.head) { const q = at(p.head); if (q[2] < .2) continue; const k = size(p.head); OFF.hits.push([q[0], q[1] + k * .55, p.key, LIMIT(k * .45, 11, 60), "man"]); boxes.push([q[0] - k * .14, q[1] - k * .16, k * .28, k * .36]); }
   const tag = (p, s, col, a, tries = 5, solid = .85) => { const w = s.length * cw + 8; for (let o = 0; o < tries; o++) { const y = p[1] - 16 - o * 17, x = LIMIT(p[0] - w / 2, 4, W - w - 4); if (!free(x, y, w, 15)) continue; boxes.push([x, y, w, 15]); ctx.fillStyle = `rgba(10,16,12,${solid * a})`; ctx.fillRect(x, y, w, 15); ctx.font = fontOf(px, false); ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.fillStyle = rgba(col, a); ctx.fillText(s, x + 4, y + 8); return true; } return false; };
-  const lamp = (id, x, y, a) => { const b = officeBeat(id, now, calmMotion.matches) * a, g = ctx.createRadialGradient(x, y, 0, x, y, 8); g.addColorStop(0, rgba(LAYER_COL.claude, .55 * b)); g.addColorStop(1, rgba(LAYER_COL.claude, 0)); ctx.fillStyle = g; ctx.fillRect(x - 8, y - 8, 16, 16); ctx.beginPath(); ctx.arc(x, y, 2.4, 0, 6.2832); ctx.fillStyle = rgba(LAYER_COL.claude, .3 * a + .7 * b); ctx.fill(); };   // the small light of a Claude at work
+  const lamp = (id, x, y, a) => { const b = officeBeat(id, now, officeCalm()) * a, g = ctx.createRadialGradient(x, y, 0, x, y, 8); g.addColorStop(0, rgba(LAYER_COL.claude, .55 * b)); g.addColorStop(1, rgba(LAYER_COL.claude, 0)); ctx.fillStyle = g; ctx.fillRect(x - 8, y - 8, 16, 16); ctx.beginPath(); ctx.arc(x, y, 2.4, 0, 6.2832); ctx.fillStyle = rgba(LAYER_COL.claude, .3 * a + .7 * b); ctx.fill(); };   // the small light of a Claude at work
   // whose ground this is, before it: first of all, so that no plate takes its place
   if (!S) for (const g of P.sites) { const f=g.suites[0]?.F||g.hub.F, p=at(f([0,.1,-1])); if (p[2] > .3) tag([p[0], p[1] + 26], `${fit((g.name || "no repository").toUpperCase(), small ? 12 : 20)} ${g.suites.length}`, INK, 1, 6, .96); }
   if (!S) for (const o of offices.slice().sort((a, b) => (b.d.id === current) - (a.d.id === current) || rank[a.d.mode] - rank[b.d.mode] || b.d.last - a.d.last)) { const f = P.by.get(o.d.id), h = OFF.heads.get(o.d.id + "|main") || f.boss.f([0, 1.3, 2.6]), p = at([h[0], h[1] + .25, h[2]]); if (p[2] > .3) marks.push([o.d, p, size(h)]); }
@@ -7657,7 +7964,7 @@ function officeKey(k) {   // true: the key was used
   if (OFF.walk) { if (k === "Escape") { if (OFF.locked) { try { document.exitPointerLock(); } catch (e) { /* free */ } } else if (OFF.who && cardBack()) return true; else if (OFF.who) OFF.who = null; else if (OFF.walk.sit) officeRise(OFF.plan, OFF.walk); else if (OFF.full) officeFull(false); else officeWalk(false); return true; } const q = k.toLowerCase(); if (/^(w|a|s|d|q|e|arrowup|arrowdown|arrowleft|arrowright|shift)$/.test(q)) { OFF.keys.add(q); return true; } return false; }
   if (k === "Escape") { if (!cardBack()) officeGo(OFF.who ? OFF.focus : null); return true; } if (k >= "1" && k <= "9") { const id = OFF.offices.find((q) => String(q.d.no) === k)?.d.id ?? null; if (id && id !== current) pick(id, true); officeGo(id); return true; } return false;
 }
-function officeLeave() { officeShut(true); if (OFF.full) officeFull(false); if (OFF.walk) officeWalk(false); OFF.hot = OFF.used = null; OFF.tills.clear(); SOUND.rest(); OFF.focus = OFF.who = OFF.cam = null; OFF.world.t = null; }
+function officeLeave() { if ($("office-settings").open === true) $("office-settings").close(); officeShut(true); if (OFF.full) officeFull(false); if (OFF.walk) officeWalk(false); OFF.hot = OFF.used = null; OFF.tills.clear(); SOUND.rest(); OFF.focus = OFF.who = OFF.cam = null; OFF.world.t = null; }
 // the card of the office or the person you look at. Each has a card of its own, so the way back finds it as it was: { l: the list that is open { k, ag, tool }, G, back, top }
 const CARD = { all: new Map(), now: null };
 function officeCardShow() {
@@ -7759,8 +8066,8 @@ function frame(ts = performance.now()) {
   catchUp(); if (sceneOpen() || document.hidden) return;   // the Claude scene covers the graph, or nobody is looking
   // a very full picture is drawn 30 times a second, to go easy on the battery; quiet: about 30 are enough for the slow turn, in the brain also while Claude only thinks. A brain
   // that stands still with nothing happening is drawn twice a second, until a hand or an event comes
-  { const q = Date.now() / 1000 - LAG, inBrain = look === "brain" && PIC.ok && !fleetOn && !diffOn && !MEM.on, thinks = state && state.thinking && q - state.thinking < 600, busy = drag || pinch || viewTo || rp || !state || q - (state.last || 0) < 9 || state.talk?.gateAt != null || (thinks && !inBrain), wall = performance.now(), off = inOffice(), hand = off && (OFF.stir || OFF.gliding || OFF.keys.size > 0 || !!OFF.stick || OFF.locked || wall - wokenAt < 600); PIC.rest = !!(inBrain && !echoing && !busy && !thinks && !amb && PIC.ready && (!spinOn || calmMotion.matches) && wall - wokenAt > 3000); const least = framePace(RATE, { rest: PIC.rest, quiet: off && !busy && !OFF.stir && (!spinOn || calmMotion.matches || OFF.walk) && wall - wokenAt > 3000, still: !busy && !hand, cost: frameCost }), gap = ts - RATE.last; if (gap < least - 4) return;   // the 4: a screen's own beat never comes to the millisecond, and one that was left out by a hair would halve the pace
-    RATE.last = ts; if (off) pixelPace(PIX, gap, frameCost, least <= 10); }
+  { const q = Date.now() / 1000 - LAG, inBrain = look === "brain" && PIC.ok && !fleetOn && !diffOn && !MEM.on, thinks = state && state.thinking && q - state.thinking < 600, busy = drag || pinch || viewTo || rp || !state || q - (state.last || 0) < 9 || state.talk?.gateAt != null || (thinks && !inBrain), wall = performance.now(), off = inOffice(), hand = off && (OFF.stir || OFF.gliding || OFF.keys.size > 0 || !!OFF.stick || OFF.locked || wall - wokenAt < 600); PIC.rest = !!(inBrain && !echoing && !busy && !thinks && !amb && PIC.ready && (!spinOn || calmMotion.matches) && wall - wokenAt > 3000); const least = framePace(RATE, { rest: PIC.rest, quiet: off && !busy && !OFF.stir && (!spinOn || calmMotion.matches || OFF.walk) && wall - wokenAt > 3000, still: !busy && !hand, cost: frameCost }), gap = ts - RATE.last; if (gap < (off ? officeFrameLimit(least) : least) - 4) return;   // the 4: a screen's own beat never comes to the millisecond, and one that was left out by a hair would halve the pace
+    RATE.last = ts; if (off && !officeQuality()) pixelPace(PIX, gap * Math.min(1, (officeOptions.fps || 60) / 60), frameCost, least <= 10); }
   const wall = performance.now(), dt = Math.min(.5, (wall - lastFrame) / 1000); lastFrame = wall;
   if (!inOffice() && !ROOM.hidden) { ROOM.on(false); SOUND.rest(); } if (look !== "brain" || fleetOn || diffOn || MEM.on) PIC.on(false); animateMoney(dt, wall); if (MEM.on) return;   // the memory takes the picture's place
   const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
@@ -7769,7 +8076,7 @@ function frame(ts = performance.now()) {
   ctx.fillStyle = `rgb(${WEB_BG})`; ctx.fillRect(0, 0, W, H);
   if (viewTo) { const k = 1 - Math.exp(-dt * 11), v = view; view = { z: v.z + (viewTo.z - v.z) * k, x: v.x + (viewTo.x - v.x) * k, y: v.y + (viewTo.y - v.y) * k }; if (Math.abs(viewTo.z - view.z) < .004 && Math.hypot(viewTo.x - view.x, viewTo.y - view.y) < .5) { view = viewTo; viewTo = null; } }
   $("rp").hidden = fleetOn || diffOn || look === "office";
-  if (inOffice()) { ambientOn = false; nodeHits = []; zoneHits = []; signalDOM(state ? state.sig : BLANK_SIG, Date.now() / 1000 - LAG); if (spinOn && !calmMotion.matches) spinA += dt * .175; drawOffice(W, H, dt); { const t0 = performance.now(); if (t0 - wall < 9) SOUND.work(t0 + 3); SPEED.took("making a sound", t0); } frameCost += (performance.now() - wall - frameCost) * .05; SPEED.drew(performance.now() - wall); return nodeCard(); }
+  if (inOffice()) { ambientOn = false; nodeHits = []; zoneHits = []; signalDOM(state ? state.sig : BLANK_SIG, Date.now() / 1000 - LAG); if (spinOn && !officeCalm()) spinA += dt * .175; drawOffice(W, H, dt); { const t0 = performance.now(); if (t0 - wall < 9) SOUND.work(t0 + 3); SPEED.took("making a sound", t0); } frameCost += (performance.now() - wall - frameCost) * .05; SPEED.drew(performance.now() - wall); return nodeCard(); }
   if (fleetOn) { signalDOM(BLANK_SIG, 0); if (spinOn && !calmMotion.matches) spinA += dt * .175; if (cardsOn()) drawFleet(W, H, wall); else { drawTeam(W, H); frameCost += (performance.now() - wall - frameCost) * .05; } return nodeCard(); }
   const S = state, t = Date.now() / 1000 - LAG; if (spinOn && !calmMotion.matches) spinA += dt * .175;
   { const sess = rp && !diffOn ? sessions.get(current) : null;
@@ -7810,6 +8117,7 @@ const zoomBy = (k) => { const v = viewTo || view, B = webBox; zoomTo({ z: v.z * 
 function setLook(k, space, first) {
   const stay = fleetOn && k === "web" && look === "web";   // the fleet, too, can be seen flat or in space
   look = k; deep = space; localStorage.setItem("cbLook", k); localStorage.setItem("cbDeep", space ? "1" : "0"); for (const v of ["web", "prism", "brain", "office"]) press("v" + v, v === k); $("v2").classList.toggle("office", k === "office"); $("fleet").hidden = k === "office"; if (k !== "office" || first) officeLeave(); press("deep", space); $("deep").hidden = k !== "web"; $("spin").hidden = k === "web" && !space; if (k === "office" && rp) { $("rpr").value = 1000; setReplay(1000); }
+  SPEED.set(k === "office" ? officeOptions.speed : officeStore("cbSpeed") === "1");
   if (MEM.on) setMem(false);
   if (first) { goTab(localStorage.getItem("cbTab") || "work"); setSide(localStorage.getItem("cbSide") ? localStorage.getItem("cbSide") === "1" : innerWidth > 700); return; }
   setFleet(stay); setDiff(false); selNode = selZone = selAgent = null; view = { z: 1, x: 0, y: 0 }; viewTo = null; dragA = dragT = 0; amb = null; if (rp) { rp.phys = new Map(); rp.built = -1; }
@@ -8382,15 +8690,23 @@ function start() {
   document.addEventListener("pointerdown", (e) => { OFF.shutTap = false; if (OFF.pop && !$("offpop").contains(e.target)) { const keep = OFF.again && e.target === cv; OFF.again = false; officeShut(); OFF.again = keep; OFF.shutTap = e.target === cv || $("nodecard").contains(e.target); } }, true);   // a tap beside it closes it, and does nothing else
   document.addEventListener("pointerlockchange", () => { OFF.locked = document.pointerLockElement === cv; $("v2").classList.toggle("held", OFF.locked); OFF.keys.clear(); drag = null; OFF.stir = true; }); for (const k of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(k, () => { if (OFF.full && !(document.fullscreenElement || document.webkitFullscreenElement)) officeFull(false); });
   cv.addEventListener("pointermove", (e) => { if (e.pointerType !== "mouse") return void (OFF.mouse = null); const r = cv.getBoundingClientRect(); OFF.mouse = [e.clientX - r.left, e.clientY - r.top]; }); cv.addEventListener("pointerleave", () => { OFF.mouse = null; });
-  $("walk").onclick = () => { setDiff(false); setMem(false); officeWalk(!OFF.walk); }; press("pbr",officePBR);
-  $("pbr").onclick=()=>{officePBR=!officePBR;press("pbr",officePBR);OFF.stir=true;try{localStorage.setItem("cbOfficePBR",officePBR?"1":"0");}catch{}};
-  press("sound", SOUND.on); $("sound").onclick = () => { SOUND.on = !SOUND.on; press("sound", SOUND.on); if (SOUND.on) SOUND.wake(); };
+  $("walk").onclick = () => { setDiff(false); setMem(false); officeWalk(!OFF.walk); };
+  $("settings").onclick = officeSettingsOpen;
+  $("office-settings-actions").onclick = (e) => officeSettingsAction(e.target.closest("button")?.dataset.setting);
+  $("office-settings").onkeydown = (e) => {
+    const action = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "less", ArrowRight: "more", Escape: "close" }[e.key];
+    if (action) { e.preventDefault(); officeSettingsAction(action); }
+    e.stopPropagation();
+  };
+  SOUND.apply();
   addEventListener("keyup", (e) => { OFF.keys.delete(String(e.key).toLowerCase()); }); addEventListener("blur", () => { OFF.keys.clear(); OFF.stick = null; }); for (const k of ["pointerdown", "keydown"]) addEventListener(k, () => { if (inOffice() && SOUND.on) SOUND.wake(); }, { passive: true }); document.addEventListener("visibilitychange", () => { if (document.hidden) SOUND.rest(); });
   { const pad = $("footpad"), knob = $("footknob"); let held = null; const pull = (e) => { const r = pad.getBoundingClientRect(), R = r.width / 2, x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R, d = Math.max(1, Math.hypot(x, y)); OFF.stick = [x / d, y / d]; knob.style.transform = `translate(${x / d * R * .55}px,${y / d * R * .55}px)`; };
     pad.addEventListener("pointerdown", (e) => { e.preventDefault(); held = e.pointerId; pad.setPointerCapture?.(e.pointerId); pull(e); }); pad.addEventListener("pointermove", (e) => { if (held === e.pointerId) pull(e); }); for (const k of ["pointerup", "pointercancel", "lostpointercapture"]) pad.addEventListener(k, () => { held = OFF.stick = null; knob.style.transform = ""; }); }
-  SPEED.set(localStorage.getItem("cbSpeed") === "1"); $("speed").onclick = () => { SPEED.set(!SPEED.on); localStorage.setItem("cbSpeed", SPEED.on ? "1" : "0"); }; $("softoff").onclick = () => { OFF.softSaid = true; $("softnote").hidden = true; };
+  $("speed").onclick = () => { SPEED.set(!SPEED.on); localStorage.setItem("cbSpeed", SPEED.on ? "1" : "0"); }; $("softoff").onclick = () => { OFF.softSaid = true; $("softnote").hidden = true; };
   press("spin", spinOn); $("spin").onclick = () => { spinOn = !spinOn; localStorage.setItem("cbSpin", spinOn ? "1" : "0"); press("spin", spinOn); }; $("keybtn").onclick = () => press("keybtn", $("v2").classList.toggle("key"));
   $("v2tabs").addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button"); if (b) goTab(b.dataset.go); });
+  officeSettingsStyle();
+  calmMotion.addEventListener?.("change", officeSettingsStyle);
   setLook(look, deep, true);
   $("chatmin").onclick = () => { const c = $("chatsec").classList; c.remove("max"); c.toggle("min"); $("chatlist").dataset.html = ""; if (state) renderChat(state, Date.now() / 1000 - LAG); };
   $("chatmax").onclick = () => { const c = $("chatsec").classList; c.remove("min"); c.toggle("max"); $("chatlist").dataset.html = ""; if (state) renderChat(state, Date.now() / 1000 - LAG); };

@@ -116,6 +116,8 @@ Press **office** (link: `/#v=office`). It is a low-poly office with grey partiti
 
 #### Menu and computers
 
+Open **settings** in the office toolbar. Use Up and Down to pick a line and Less and More to change it. Changes apply immediately and are saved on this device. Reset group restores its defaults.
+
 In the office the menu and the panels look like the office: green enamel for what you steer with, printed forms for what you read. A computer opens as an old terminal: the keys `1` to `9` and `0` (or a tap) turn its pages (status, files, searches, tests, commits, calls, commands, subagents, cost, steps), Esc goes back. Books, folders, the printer, the register and the tank each open in a form of their own.
 
 #### The cash register
