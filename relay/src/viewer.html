@@ -239,9 +239,14 @@
     width:var(--glass-width); height:auto; aspect-ratio:var(--glass); max-height:none; padding:16px 20px;
     font:18px/24px ui-monospace,Menlo,Consolas,monospace; font-variant-numeric:tabular-nums;
     color:var(--text); background:radial-gradient(ellipse at center,#051d13 0%,#02130c 69%,#010906 100%);
-    text-shadow:0 0 5px #1fff8045; box-shadow:inset 0 0 24px #000c; border:0; border-radius:0;
+    text-shadow:0 0 5px #1fff8070,0 0 12px #1fff8040; box-shadow:inset 0 0 24px #000c; border:0; border-radius:4% / 6%; overflow:hidden;
   }
-  #offpop[data-form=term]::after { content:""; position:absolute; inset:0; pointer-events:none; z-index:5; background:repeating-linear-gradient(transparent 0 2px,#00130810 2px 3px) }
+  #offpop[data-form=term]::after { content:""; position:absolute; inset:0; pointer-events:none; z-index:5; background:radial-gradient(ellipse,#00130800 58%,#0006),repeating-linear-gradient(transparent 0 2px,#00130833 2px 3px); animation:glassLight 4.7s ease-in-out infinite alternate }
+  @keyframes glassLight { 50% { opacity:.84 } }
+  #offpop[data-form=term] #offbody > div { position:relative }
+  #offbody .trace::before { content:attr(data-last); position:absolute; opacity:0; color:#45dd91; animation:trace .21s ease-out forwards }
+  @keyframes trace { 0% { opacity:.22 } }
+  @media(prefers-reduced-motion:reduce) { #offbody .trace::before { display:none } }
   #offpop[data-form=term] #offclose { display:none }
   #offpop[data-form=term] #offbar { display:flex; justify-content:space-between; font:inherit; color:var(--dim) }
   #offpop[data-form=term] #offline { display:block; flex:none; padding:0 0 8px; font:inherit }
@@ -6237,14 +6242,46 @@ function drawField(c,x,y,w,h,type,col,now,calm,seed,far) {
     const px=far?19:16+Math.round(glow+hot*3);
     if(px!==size) {size=px;c.font=px+"px ui-monospace, Menlo, Consolas, monospace";}
     c.globalAlpha=Math.min(.96,.46+.075*wave+.19*glow+.4*hot);
-    c.fillText(F.d[i],x+(a+.5)*sx+dx,y+(b+.5)*sy+dy);
+    const X=x+(a+.5)*sx+dx,Y=y+(b+.5)*sy+dy;
+    if(c.drawImage) phosphorStamp(c,F.d[i],X,Y,px);
+    else c.fillText(F.d[i],X,Y);
   }
 }
 const FIGURES = { seed:0 };
+// Rasterize each digit once. Soft shadows on every live glyph are costly.
+const phosphor=new Map();
+function phosphorStamp(c,n,x,y,px) {
+  const key=px*10+n;
+  let stamp=phosphor.get(key);
+  if(!stamp) {
+    stamp=document.createElement("canvas");
+    stamp.width=stamp.height=36;
+    const g=stamp.getContext("2d");
+    g.font=c.font; g.textAlign="center"; g.textBaseline="middle";
+    g.fillStyle=g.shadowColor="#3ef898"; g.shadowBlur=6;
+    g.fillText(n,18,18);
+    phosphor.set(key,stamp);
+  }
+  c.drawImage(stamp,x-18,y-18);
+}
 function drawTube(c,d,now,calm) {
   const [w,h]=TUBE;
   c.save(); c.fillStyle="#02130c"; c.fillRect(0,0,w,h); c.textBaseline="middle";
+  if(!calm && d.previous && c.drawImage) {
+    const prev=d.previous;
+    c.save(); c.globalAlpha=.18;
+    c.drawImage(prev,0,0); c.restore();
+  }
   drawField(c,8,1.5,w-16,h-3,d.type,[62,248,152],now,calm,d.seed||0,d.far);
+  if(c.createRadialGradient) {
+    c.globalAlpha=1;
+    c.fillStyle="#00130840";
+    for(let y=2;y<h;y+=3) c.fillRect(0,y,w,1);
+    const glass=c.createRadialGradient(w/2,h/2,78,w/2,h/2,161);
+    glass.addColorStop(0,"#0000");glass.addColorStop(1,"#000b");
+    c.fillStyle=glass;c.fillRect(0,0,w,h);
+    if(!calm){ c.fillStyle="#000"; c.globalAlpha=.018*(1+Math.sin(now*1.7));c.fillRect(0,0,w,h); }
+  }
   c.restore();
 }
 function boxes(c, todos, x, y, w, h, col, k) { const n = todos.length; if (!n) return; const bw = Math.min(h * 3.3, w / n); todos.forEach((s, i) => { const bx = x + i * bw, W = Math.max(1.5, bw - h * .33); c.strokeStyle = rgba(col, .8 * k); c.lineWidth = h / 8; c.strokeRect(bx + .75, y, W - 1.5, h); if (s !== "pending") { c.fillStyle = rgba(col, .85 * k); c.fillRect(bx + .75, y, (W - 1.5) * (s === "completed" ? 1 : .5), h); } }); }
@@ -6271,8 +6308,15 @@ function officeTubes(list, now, calm, budget) {   // list: [{ key, d, wall }] in
       calm ? "still" : d.far ? "far" : (d.type ? strokes(...d.type).n+"@"+Math.floor(now*16) : "idle"+Math.floor(now*6+fieldRnd(d.seed,1,7)));
     if (OFF.drawn.get(id) === sig || budget <= 0) continue; budget = performance.now() - t0 > 3 ? 0 : budget - 1; OFF.drawn.set(id, sig);
     if (big >= 0) { drawWall(OFF.big.getContext("2d"), d, cw, ch); ROOM.cell(x, y, OFF.big); } else { const c = OFF.tube.getContext("2d"); if (q.paint) q.paint(c); else if (q.wall) drawWall(c, d, cw, ch); else {
+        const monitor=q.r?.monitor;
+        if(monitor && !calm && !d.far && now-monitor.frame?.now<.3) d.previous=monitor.frame.image;
         drawTube(c,d,now,calm);
-        if(q.r) q.r.monitor.frame={d,now,calm};
+        if(monitor) {
+          const image=monitor.frame?.image||document.createElement("canvas");
+          if(image.width!==cw || image.height!==ch) {image.width=cw;image.height=ch;}
+          image.getContext("2d").drawImage(OFF.tube,0,0);
+          monitor.frame={image,now};
+        }
       } ROOM.cell(x, y, OFF.tube); } }
   if (budget <= 0) OFF.stir = true;
 }
@@ -6912,10 +6956,14 @@ function bootScreen(closing=false) {
     film.frame=requestAnimationFrame(elapsed===1?stopBoot:draw);
     if(now-last<32 && last>0 && elapsed<1) return;
     last=now;
-    ctx.fillStyle="#02130c";ctx.fillRect(0,0,w,h);
+    ctx.fillStyle=t>0 && elapsed>0?"#02130cd9":"#02130c";ctx.fillRect(0,0,w,h);
     const frame=(closing?monitor?.frame:origin)||fallback;
     if(t<.43) {
-      if(shown!==frame) {drawTube(c,frame.d,frame.now,frame.calm);shown=frame;}
+      if(shown!==frame) {
+        if(frame.image) c.drawImage(frame.image,0,0);
+        else drawTube(c,frame.d,frame.now,frame.calm);
+        shown=frame;
+      }
       ctx.globalAlpha=Math.min(1,(.43-t)*5);
       const [tw,th]=TUBE;
       for(let r=0;r<7;r++){
@@ -7040,9 +7088,16 @@ function gridDraw(p) {
     const i=g.top+j,row=g.rows[i],on=i===g.i;
     const el=B.children[j] || B.appendChild(document.createElement("div"));
     const line="  "+row.text,cls=on?"selected":row.tone;
-    if(el.textContent!==line) el.textContent=line;
-    if(el.className!==cls) {
-      el.className=cls;
+    if(el.textContent!==line) {
+      if(!calmMotion.matches && el.textContent && el.dataset) {
+        el.dataset.last=el.textContent;
+        el.onanimationend=()=>{el.classList.remove("trace"); delete el.dataset.last;};
+      }
+      el.textContent=line;
+      if(el.dataset?.last) el.className=cls+" trace";
+    }
+    if((el.className||"").replace(/ trace$/,"")!==cls || el.dataset?.last) {
+      el.className=cls+(el.classList?.contains("trace")?" trace":"");
       if(on) el.setAttribute("aria-current","true"); else el.removeAttribute("aria-current");
     }
   }

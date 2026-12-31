@@ -25,7 +25,7 @@ test("office ui: every ink can be read on its ground, and nothing is smaller tha
   for (const m of CSS.matchAll(/font-size:([\d.]+)px/g)) assert.ok(+m[1] >= 11); for (const m of HTML.matchAll(/style="[^"]*font-size:([\d.]+)px/g)) assert.ok(+m[1] >= 11, m[0]);
 });
 test("office ui: the one thing that blinks is slower than once a second, and still with reduced motion", () => {
-  const l = [...CSS.matchAll(/animation:(\w+) ([\d.]+)s/g)]; assert.deepEqual(l.map((m) => m[1]), ["offcaret"]); assert.ok(+l[0][2] >= 2); assert.match(HTML, /@media \(prefers-reduced-motion:reduce\) \{ \* \{ animation:none !important/);
+  const l = [...CSS.matchAll(/animation:(\w+) ([\d.]+)s/g)]; assert.deepEqual(l.map((m) => m[1]), ["glassLight","trace","offcaret"]); assert.ok(+l[0][2] >= 4 && +l[2][2] >= 2); assert.match(HTML, /@media \(prefers-reduced-motion:reduce\) \{ \* \{ animation:none !important/);
 });
 test("office ui: each thing opens in its own form; a computer is a terminal and stays one", () => {
   for (const k of [...Object.keys(g.USE_SOUND), "pile"]) assert.ok(g.POP_FORM[k], k); const list = { ...boss, kind: "list", k: "files" }, book = { ...boss, kind: "book", i: 0 };
