@@ -46,3 +46,24 @@ test("hands: who runs errands and who keeps the books are told apart from the bo
 test("hands: nothing at the desks lies in one plane with something else while somebody types", () => {
   for (const [id, seed] of [["boss", 3], ["desk", 4]]) { const t = g.strokes(seed, 0).list[12].t, q = g.shaper(), info = { more: 0, files: 9, busy: 1, live: true, seed, typing: [seed, t], binned: 9, sit: new Set([0]) }; g.furnish(q, id, (p) => p, info, { block() {}, sign: () => [0, 0, 1, 1] }); g.stir(q, id, (p) => p, info, 5, false); const f = fights({ d: q.d, n: q.n }, { skip: (k) => k === 2 }); assert.equal(f.length, 0, `${id}: ${f.length}, the first ${JSON.stringify(f[0])}`); }
 });
+
+test("seated desk reaches move the shoulders and head with fixed hips and arm lengths", () => {
+  for (const kind of ["boss", "sub", "temp"]) for (const act of ["drop", "grab"]) {
+    let firstHip, firstHead, lean = 0, end;
+    const fig = { probe(i, shoulder, elbow, wrist) {
+      const length = (a, b) => Math.hypot(...a.map((x, j) => x - b[j]));
+      assert.ok(Math.abs(length(shoulder, elbow) - .285) < .001);
+      assert.ok(Math.abs(length(elbow, wrist) - .255) < .001);
+    } };
+    film({ kind, seed: 3, act, carry: "paper", hand: [-.37, .775, .58],
+      x: 0, z: 0, face: 0, down: 1, fig }, 1.8, (body) => {
+      firstHip ??= [...body.hip];
+      firstHead ??= body.head[2];
+      assert.ok(Math.hypot(...body.hip.map((x, j) => x - firstHip[j])) < .012);
+      lean = Math.max(lean, body.head[2] - firstHead);
+      end = body.head[2];
+    });
+    assert.ok(lean > .06, kind + " " + act);
+    assert.ok(Math.abs(end - firstHead) < .06, kind + " sits upright again");
+  }
+});

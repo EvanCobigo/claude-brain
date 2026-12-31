@@ -23,6 +23,7 @@ catch {
 }`);
 
 const signs = step.startsWith("signs and elevator,");
+const seated = step.startsWith("3B part 2,");
 const square = step.startsWith("square loop,");
 if (square) {
   // Only the synthetic page accelerates the ten-minute vacancy clock.
@@ -109,6 +110,18 @@ for (const [i, repo] of ["books", "mail", "maps", "games"].entries()) {
   const sh = (command, secs = 5) => () => call("Bash", { command }, secs), read = (f) => () => call("Read", { file_path: cwd + "/src/" + f }, 1), agent = () => { const agent_id = "day-ag" + n; ev("SubagentStart", { agent_id, agent_type: "Explore" }); setTimeout(() => call("Grep", { pattern: "total" }, 3, { agent_id }), 4000); setTimeout(() => { ev("SubagentStop", { agent_id, agent_type: "Explore", last_assistant_message: "Done." }); refreshSessions(); }, 26000); };
   const day = [sh("cd /sim/daily && NODE_ENV=test npm test -- --watch=false 2>&1 | tail -20"), () => { sh("grep -rn 'total' src | head -40", 2)(); sh("cd web; FOO=1 cargo build --release", 6)(); sh("curl -s https://example.org/a?b=c | jq .", 3)(); }, read("cart.js"), agent, sh("ls -la src/deep/folder", 1), () => call("Edit", { file_path: cwd + "/src/cart.js", old_string: "a", new_string: "b" }, 1), sh("sed -i 's/a/b/' src/deep/viewer.html && echo ok"), () => { agent(); setTimeout(agent, 50); sh("npm run lint -- --fix", 4)(); }];
   ev("SessionStart", { source: "startup" }); ev("UserPromptSubmit", { prompt: "keep the shop in order" }); fillTank(id,cwd,92000); let i = 0; const next = () => { day[i++ % day.length](); refreshSessions(); }; setTimeout(next, 4000); setInterval(next, 12000);
+  if (${seated}) {
+    const deliveries = () => {
+      sh("npm test", 2)();
+      sh("cargo test", 2.5)();
+      call("Grep", { pattern: "invoice" }, 3);
+      agent();
+      ev("UserPromptSubmit", { prompt: "Check the waiting orders" });
+      refreshSessions();
+    };
+    setTimeout(deliveries, 10000);
+    setInterval(deliveries, 41000);
+  }
   for (const [delay, prompt] of [[16000,"check the cart total"],[16600,"verify the shipping fee"]]) setTimeout(() => { ev("UserPromptSubmit",{prompt}); refreshSessions(); }, delay);
 }
 }

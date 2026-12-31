@@ -5361,6 +5361,17 @@ const { PERSON_ACTS, PERSON_CUES, PERSON_SEATED, chairSwing, drawPerson, keyHit,
     const hold = [mix(P[PR] + .06, C.L[0], home), mix(P[PR + 1] + .2, C.L[1], home), mix(P[PR + 2] - .045, C.L[2], home), mix(.1, C.L[3], home), mix(-1.2, C.L[4], home), mix(.2, C.L[5], home), .5, .3]; hands(P, LH, L, hold, S ? 1 - span(t, 2, 2.8) : span(t, .85, 1.75)); if (home === 1) hands(P, LH, C.L, C.L, 1);
     F.holds = S ? t < 1.9 : t >= 1.9;
   }
+  // The reach is made at the waist. The hips and the wrist target stay where the seat and the prop put them.
+  function seatedReach(P, side) {
+    const wrist = side > 0 ? LH : RH, x = side * P[wrist], y = P[wrist + 1], z = P[wrist + 2];
+    const forward = Math.max(0, z - .12), across = x - side * .176;
+    const distance = Math.hypot(across, y - P[HIP] - .36, forward);
+    const reach = cl((distance - .255) / .38, 0, 1) * span(z, .17, .39);
+    P[LEAN] += reach * cl(forward * 1.45, 0, .78);
+    P[ROLL] += reach * cl(across * 1.8, -.58, .58);
+    P[HP] += reach * cl((P[HIP] + .46 - y) * .95, 0, .5);
+    P[HY] += reach * cl(Math.atan2(x, Math.max(.2, z)) * .7, -.52, .52);
+  }
   function wish(P, act, t, o, F, carry) {
     const A = FILM[act], seed = o.seed | 0, sat = A.sit; FING.fill(0); P.fill(0); if (A.slack) t *= paceOf(seed); const since = t; const cyc = Math.floor(t / A.long); t = t < 0 ? 0 : A.once ? Math.min(t, A.long - 1e-3) : t % A.long; if (A.takes != null) F.holds = act === "phone" ? since >= A.takes : t >= A.takes && t < A.lets; HEAP1 = o.heap || 0; P[FREE] = P[FREE + 1] = act === "go" || act === "stand" ? 1 : 0;
     if (A.body) { track(t, A.body, P, HIP, 7); track(t, A.head, P, HP, 3); } if (A.L) track(t, A.L, P, LH, 8); if (A.R) track(t, A.R, P, RH, 8); if (A.hold) track(t, A.hold, P, PR, 7); else for (let i = 0; i < 7; i++) P[PR + i] = NOPROP[i]; for (let i = 0; i < 4; i++) P[FEET + i] = A.feet[i];
@@ -5400,6 +5411,15 @@ if (act === "reach" || act === "shelve") book1(P, act, t, F, !!o.pile); else if 
     fitRoom(P, act); if (A.drinks || act === "phone" || act === "hang" || act === "copy" || act === "lay") own1(P, act, act === "phone" ? since : t, F, A); if (o.tel != null) {   // the portable telephone, in the free right hand on the way: out of the pocket, a few keys with the thumb, to the ear, and away again
       const u = o.tel, out = span(u, .05, .4) * (1 - span(u, 1.55, 1.85)), ear = span(u, .85, 1.08) * (1 - span(u, 1.4, 1.62)), y = P[HIP] - .937, low = [.09, 1.17 + y, .26, .35, .55, 1.0, .6, .5], up = [.15, 1.535 + y, .04, .42, 1.12, 1.0, .8, .75]; for (let i = 0; i < 8; i++) P[RH + i] = mix(P[RH + i], mix(low[i], up[i], ear), out); P[FREE + 1] *= 1 - out; atFace(P, 1, ear, .155, -.012, .032); P[HP] += .22 * out * (1 - ear); P[HY] *= 1 - out; for (const a of CALL.keys) FING[9] += bump(u, a - .06, a + .08);
     } if (act === "type") typing(P, Math.max(0, o.calm ? TYPE_STILL : o.since || 0), seed, o.kind === "boss"); if (lefty(seed) && A.sym) mirror(P);
+    const deskTransfer = o.down === 1 && (act === "drop" || act === "grab");
+    if (deskTransfer) {
+      P[HIP] = .52 * U;
+      P[HX] = P[HZ] = 0;
+      P[LEAN] = .06;
+      P[FEET + 1] = .34;
+      P[FEET + 3] = .38;
+    }
+    if (deskTransfer || sat && (A.tel || A.drinks || act === "lay")) seatedReach(P, -1);
     return t;
   }
   function atFace(P, i, k, x, y, z) { P[FACE + i] = k; P[FACE + 2] = x; P[FACE + 3] = y; P[FACE + 4] = z; }
