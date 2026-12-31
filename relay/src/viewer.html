@@ -1540,6 +1540,7 @@ function advance(sess, until = Infinity) {
       if (k < 0) { I = null; list = byTime(evs); }
       else { const c = I.saved[k]; list = byTime([].concat(...I.saved.slice(k).map((x) => x.rest), list)); I.saved.length = k + 1; c.rest = []; undoPairs(c.S.syn, c.pairs); I.b = builder(sess, { S: copyState(c.S), rr: c.rr }); }
     }
+    if (!I && !sess.root && list[0]?.event?.cwd) sess.root = list[0].event.cwd;   // known from the start, as the first event will say: found out on the way it would look like another folder to the next call, which then began all over
     if (!I) I = { b: builder(sess), saved: [], since: 0, start: list[0], root0: sess.root };
     else if (I.saved.length) I.since = I.saved[I.saved.length - 1].rest.length;
     J = { I, list, i: 0, n, first: evs[0], newest: evs[n - 1], phys: sess.phys, root: sess.root };

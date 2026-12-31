@@ -28,6 +28,10 @@ function steps(seed, evs, size, { trim = 0, phone = false, look = "web", deep = 
 test("feeding only new events gives exactly what a full build gives, after every poll", () => {
   const k = steps(1, genSession(1, 900, { files: 40 }), 25); assert.ok(k.going > 40 && k.again <= 2, JSON.stringify(k));
 });
+test("the folder is known from the first event on: the second build goes on from the first, and does not begin again", () => {
+  const evs = genSession(3, 200, {}).map((x) => ({ ...x, event: { cwd: "/r", ...x.event } })), s = D.api.newSession("s1"); assert.ok(!s.root); s.events.push(...evs.slice(0, 150)); const advance = get("advance"); advance(s); const was = s.inc.b; assert.ok(s.root); s.events.push(...evs.slice(150)); const S = advance(s); assert.equal(s.inc.b, was, "all of it was read twice");
+  const all = D.api.newSession("s1"); all.phys = s.phys; all.events.push(...evs); assert.equal(diff(D.api.build(all), S), "");
+});
 test("the same when events arrive late (it goes back to a saved copy), and with broken events", () => {
   const k = steps(2, genSession(2, 1500, { files: 60, late: .03 }), 30); assert.ok(k.back > 4, JSON.stringify(k));
   steps(3, genSession(3, 500, { files: 30, late: .05, odd: true }), 20);
