@@ -64,7 +64,7 @@
   @media (pointer:coarse), (max-width:700px) { #nodecard > button[data-away] { width:44px; height:44px; } #nodecard :is(.cnt, .flt) button, #offbody .flt button, #offpop .it > .ir, #nodecard .it > .ir, #offbody .dt button, #nodecard .dt button { min-height:40px; } .it { contain-intrinsic-size:auto 40px; } :is(.it > .ir) { align-items:center !important; } #nodecard.open .cnt, .flt { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; overscroll-behavior-x:contain; } #nodecard.open .cnt { padding-right:56px; } }
   #offpop.in { animation:offin .3s cubic-bezier(.2,.75,.2,1); } #offpop.out { animation:offin .17s ease-in reverse forwards; pointer-events:none; } @keyframes offin { from { opacity:.15; transform:translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(var(--s, .1)); } } @media (prefers-reduced-motion:reduce) { #offpop.in, #offpop.out { animation:none; } }
   #fullx { display:none; position:absolute; z-index:5; right:max(10px, var(--sr)); top:max(10px, env(safe-area-inset-top)); width:40px; height:40px; padding:0; font-size:18px; background:var(--panel); } #v2.full.full { position:fixed; inset:0; z-index:40; width:100%; height:100%; height:100dvh; grid-template:minmax(0,1fr) / minmax(0,1fr); grid-template-areas:"left"; background:var(--bg); } #v2.full :is(#v2top, #v2foot, #v2side, #v2lead) { display:none !important; } #v2.full #fullx { display:block; } #v2.full.held :is(#fullx, #cam) { display:none; } #v2.full.held #net { cursor:none; } #v2.full #footpad { bottom:calc(16px + env(safe-area-inset-bottom)); } #v2.full #cam { bottom:calc(8px + env(safe-area-inset-bottom)); } #v2.office.usable #net { cursor:pointer; }
-  #v2:not(.office) :is(#walk, #sound, #pbr, #full), #v2.office #bloom, #v2.office.onfoot #webkey, #v2.office.onfoot :is(#zin, #zout, #spin, #keybtn) { display:none; }
+  #v2:not(.office) :is(#walk, #sound, #settings, #full), #v2.office #bloom, #v2.office.onfoot #webkey, #v2.office.onfoot :is(#zin, #zout, #spin, #keybtn) { display:none; }
   /* foot bar: what to look at, and the last hour */
   #v2foot { grid-area:foot; height:46px; display:flex; align-items:center; gap:6px; padding:0 max(12px, var(--sr)) 0 max(12px, var(--sl)); background:var(--panel); border-top:1px solid var(--line); } #v2foot > button { flex:none; }
   #rp { flex:1; min-width:0; display:flex; align-items:center; gap:10px; margin-left:12px; color:var(--dim); } #rpr { flex:1; min-width:0; min-height:30px; padding:0; border:0; background:none; -webkit-appearance:none; appearance:none; cursor:ew-resize; }
@@ -236,6 +236,20 @@
   /* Phosphor glass. A single line runs in reverse video. */
   #offpop[data-form=term].booting > :is(#offbar,#offline,#offbody,#offkeys) { opacity:0 }
   #offpop[data-form=term] > canvas { filter:drop-shadow(0 0 3px #1fff8070) drop-shadow(0 0 6px #1fff8040) }
+  #office-settings { box-sizing:border-box; width:min(580px,calc(100% - 24px)); height:min(510px,calc(100% - 22px)); padding:16px; flex-direction:column; overflow:hidden;
+    border:1px solid #28774e; border-radius:4% / 6%; color:#45dd91; background:#02130c; color-scheme:dark;
+    font:calc(16px * var(--office-text,1))/1.35 ui-monospace,Menlo,Consolas,monospace; font-variant-numeric:tabular-nums; text-shadow:0 0 5px #1fff8060; }
+  #office-settings[open] { display:flex; } #office-settings::backdrop { background:#00130855; }
+  #office-settings h2 { margin:0; font:inherit; color:#76ffb1; flex:none; }
+  #office-settings-lines { flex:1; min-height:0; margin:12px 0; overflow:auto; overscroll-behavior:contain; scrollbar-color:#28774e transparent; }
+  #office-settings-lines [role=group] { margin:0 0 .8em; }
+  #office-settings-lines h3 { margin:0 0 .3em; font:inherit; color:#76ffb1; }
+  #office-settings-lines [role=option] { display:flex; justify-content:space-between; align-items:baseline; gap:1ch; padding:.15em .45em; overflow-wrap:anywhere; }
+  #office-settings-lines [aria-selected=true] { background:#31f891; color:#002d1c; text-shadow:none; }
+  #office-settings-actions { display:flex; flex-wrap:wrap; gap:0 .65em; flex:none; border-top:1px solid #28774e; padding-top:.25em; }
+  #office-settings-actions button { font:inherit; color:#76ffb1; border:0; background:none; padding:0 .22em; min-height:32px; white-space:nowrap; }
+  #office-settings-actions button:focus-visible { outline:1px solid currentColor; }
+  @media(pointer:coarse) { #office-settings-actions button { min-height:44px; } }
   #offpop[data-form=term].in { animation:none }
   #offpop[data-form=term] {
     width:var(--glass-width); height:auto; aspect-ratio:var(--glass); max-height:none; padding:16px 20px;
@@ -333,6 +347,16 @@
             <feDisplacementMap in="SourceGraphic" in2="warp" xChannelSelector="R" yChannelSelector="G" scale="5"/>
           </filter></defs>
         </svg>
+        <dialog id="office-settings" aria-labelledby="office-settings-title">
+          <h2 id="office-settings-title">Office settings</h2>
+          <div id="office-settings-lines" role="listbox" aria-label="Settings" tabindex="0" autofocus></div>
+          <div id="office-settings-actions">
+            <button type="button" data-setting="up">Up</button><button type="button" data-setting="down">Down</button>
+            <button type="button" data-setting="less">Less</button><button type="button" data-setting="more">More</button>
+            <button type="button" data-setting="group">Next group</button><button type="button" data-setting="reset">Reset group</button>
+            <button type="button" data-setting="close">Close</button>
+          </div>
+        </dialog>
         <div id="offpop" role="dialog" hidden><button id="offclose" type="button" title="close (Esc)" aria-label="close">×</button><div id="offbar"></div><div id="offline"></div><div id="offbody" tabindex="0"></div><div id="offkeys" role="group" aria-label="what this terminal can show"></div></div><button id="fullx" type="button" title="leave the whole screen" aria-label="leave the whole screen">×</button>
         <div id="footpad" role="application" aria-label="walk: drag to move"><i id="footknob"></i></div>
         <div id="webkey" aria-label="key"><div class="k m"><span>claude-brain 2.0</span></div><div class="k"><i class="c"></i><span id="legendAI">Claude</span> and subagents <i class="t"></i>tools <i class="f"></i>files <i class="y"></i>you</div><div class="k m n"><span>● edited</span><span>○ folder, or only read</span><span>ring closing in: read</span><span>ring running out: written</span><span>✕ failed</span><span>ringed: waiting or open</span><span>numbered: a subagent</span><span>in the fleet: 1 is a Claude, 1.2 its second subagent; numbers after a name say who used it; two rings: two Claudes edit it at once</span><span>small dots round a node: its flags, patterns, functions, tests, commits</span><span>thick fibre: used often; faint: long ago</span><span>a light running along: at work now</span><span>a faint, slow one: an echo; a similar way near by was just used, nothing was called</span><span>in the brain: each cell is a node, a dark nucleus a folder or a file only read; more bulbs at a fibre’s end, more use; folds that light up: that part of the work is under way; the engraved surface and the outline are only its shape</span></div><div class="k m o"><span>an open floor: a session that is running; each repository on ground of its own; the more a session has done, the larger its rooms</span><span>the large cubicle in the middle: <span id="cubicleAI">Claude</span>; the small ones behind it: its subagents</span><span>library: a file is read (a book each, brighter once edited) · copier: a search · lab: tests, a lamp for each run · archive: git, a folder for each commit · telephones: the web and connectors · at one’s own desk: edits and commands</span><span>who is new comes out of a staff lift, who leaves goes back in · a blue parcel: a prompt of yours, brought to <span id="parcelAI">Claude</span> (blue cap: a messenger); a green one: a task handed over; carried to the lift in the lobby: finished work, on its way up to you</span><span>break room: a subagent that is done · hand up: waiting on you · hands in the lap: your turn</span><span>figures on a terminal: the tokens of its latest steps; boxes: its todo list</span><span>cash register: what the session has cost, an estimate; a new page: the cost went up</span><span>what lights up when you point at it can be used: books, screens, machines, telephones, folders, the lift</span><span>people walk a little behind the events; the building and its furniture are only the place</span></div></div>
@@ -344,7 +368,7 @@
       <div class="me-sum" id="mesum"></div><div class="me-days" id="medays"></div><div class="me-say" id="mesay" aria-live="polite"></div>
       <div class="me-body"><div class="me-list" id="melist"></div><div class="me-files" id="mefiles"></div></div>
     </section>
-    <footer id="v2foot"><button id="fleet" type="button" aria-pressed="false" title="every running session in one picture, or the one you picked">fleet</button><button id="diff" type="button" aria-pressed="false" title="only what changed">diff</button><button id="memory" type="button" aria-pressed="false" title="every session the relay remembers, day by day">memory</button><button id="bloom" type="button" title="a faint glow, stronger the harder the task (estimate)">bloom</button><button id="walk" type="button" aria-pressed="false" title="walk through the offices yourself: W A S D or arrows, drag to look round">walk</button><button id="full" type="button" aria-pressed="false" title="walk on the whole screen: the mouse looks round, Esc frees it">full screen</button><button id="pbr" type="button" title="Soft reflections on floors and context tanks" aria-pressed="false">PBR</button><button id="sound" type="button" aria-pressed="false" title="the sounds of the office: keyboards, the copier, the lift">sound</button><button id="speed" type="button" aria-pressed="false" title="how fast this page draws, and what the last hold-up was">speed</button><div id="rp"><input id="rpr" type="range" min="0" max="1000" value="1000" aria-label="replay the last hour"><span id="rpt">live</span><button id="rpl" type="button">live</button></div></footer>
+    <footer id="v2foot"><button id="fleet" type="button" aria-pressed="false" title="every running session in one picture, or the one you picked">fleet</button><button id="diff" type="button" aria-pressed="false" title="only what changed">diff</button><button id="memory" type="button" aria-pressed="false" title="every session the relay remembers, day by day">memory</button><button id="bloom" type="button" title="a faint glow, stronger the harder the task (estimate)">bloom</button><button id="walk" type="button" aria-pressed="false" title="walk through the offices yourself: W A S D or arrows, drag to look round">walk</button><button id="full" type="button" aria-pressed="false" title="walk on the whole screen: the mouse looks round, Esc frees it">full screen</button><button id="settings" type="button" aria-haspopup="dialog">settings</button><button id="sound" type="button" aria-pressed="false" title="the sounds of the office: keyboards, the copier, the lift">sound</button><button id="speed" type="button" aria-pressed="false" title="how fast this page draws, and what the last hold-up was">speed</button><div id="rp"><input id="rpr" type="range" min="0" max="1000" value="1000" aria-label="replay the last hour"><span id="rpt">live</span><button id="rpl" type="button">live</button></div></footer>
     <aside id="v2side">
       <nav id="v2tabs" aria-label="panels"><button type="button" data-go="work">work<b id="workn" hidden></b></button><button type="button" data-go="cost">cost</button><button type="button" data-go="talk">talk</button><button type="button" data-go="report">report</button></nav>
       <div id="v2rail">
@@ -6203,7 +6227,112 @@ const byHand = (card) => /swiftshader|llvmpipe|softpipe|lavapipe|swrast|microsof
 function pbrDefault(value,ua) {
   return value==null?!/iPhone|iPod/i.test(ua):value==="1";
 }
-let officePBR=pbrDefault(localStorage.getItem("cbOfficePBR"),window.navigator?.userAgent||"");
+// Office settings. The terminal and device storage use these same rows.
+const OFFICE_SETTINGS = [
+  ["Graphics", "pbr", "PBR", [false, true], pbrDefault(null, window.navigator?.userAgent || "")],
+];
+const OFFICE_SETTINGS_KEY = "cbOfficeSettings";
+function officeStore(key) { try { return localStorage.getItem(key); } catch { return null; } }
+function officeSettingValue(value, range, fallback) {
+  if (Array.isArray(range)) return range.includes(value) ? value : fallback;
+  if (!Number.isFinite(value)) return fallback;
+  return LIMIT(value, range.min, range.max);
+}
+function officeSettingsStore() {
+  let saved;
+  try { saved = JSON.parse(officeStore(OFFICE_SETTINGS_KEY)); } catch { /* start at defaults */ }
+  const legacyPBR = officeStore("cbOfficePBR");
+  return Object.fromEntries(OFFICE_SETTINGS.map(([, key, , range, fallback]) => [key,
+    officeSettingValue(saved?.[key] ?? (key === "pbr" && legacyPBR !== null ? legacyPBR === "1" : undefined), range, fallback)]));
+}
+const officeOptions = officeSettingsStore();
+function officeSettingAdjust(row, value, direction) {
+  const range = row[3];
+  if (Array.isArray(range)) return range[LIMIT(range.indexOf(value) + direction, 0, range.length - 1)];
+  return officeSettingValue(Number((value + direction * range.step).toFixed(6)), range, row[4]);
+}
+function officeSettingsSave() { try { localStorage.setItem(OFFICE_SETTINGS_KEY, JSON.stringify(officeOptions)); } catch { /* memory only */ } }
+function officeSettingsChange(row, direction) {
+  const key = row[1];
+  const value = officeSettingAdjust(row, officeOptions[key], direction);
+  if (value === officeOptions[key]) return;
+  officeOptions[key] = value;
+  officeSettingsApply();
+}
+function officeSettingsReset(group) {
+  for (const [name, key, , , fallback] of OFFICE_SETTINGS) if (name === group) officeOptions[key] = fallback;
+  officeSettingsApply();
+}
+function officeSettingsApply() {
+  OFF.stir = true;
+  officeSettingsSave();
+}
+const officeSettingsMenu = { index: 0, lines: [] };
+function officeSettingsDisplay(index) {
+  const row = OFFICE_SETTINGS[index], el = officeSettingsMenu.lines[index];
+  if (!el) return;
+  const value = officeOptions[row[1]];
+  el.lastChild.textContent = row[5]?.(value) ?? (typeof value === "boolean" ? (value ? "On" : "Off") : String(value));
+}
+function officeSettingsSelect(index) {
+  const menu = officeSettingsMenu, list = $("office-settings-lines");
+  menu.lines[menu.index]?.setAttribute("aria-selected", "false");
+  menu.index = LIMIT(index, 0, OFFICE_SETTINGS.length - 1);
+  const row = menu.lines[menu.index];
+  row.setAttribute("aria-selected", "true");
+  list.setAttribute("aria-activedescendant", row.id);
+  row.scrollIntoView({ block: "nearest" });
+}
+function officeSettingsOpen() {
+  const dialog = $("office-settings"), list = $("office-settings-lines"), menu = officeSettingsMenu;
+  if (dialog.open) return;
+  officeShut(true);
+  if (OFF.locked) document.exitPointerLock?.();
+  OFF.keys.clear();
+  OFF.stick = null;
+  if (!menu.lines.length) {
+    let group, section;
+    for (const [name, key, label] of OFFICE_SETTINGS) {
+      if (group !== name) {
+        group = name;
+        section = list.appendChild(document.createElement("div"));
+        section.setAttribute("role", "group");
+        section.setAttribute("aria-label", group);
+        section.appendChild(document.createElement("h3")).textContent = group;
+      }
+      const line = section.appendChild(document.createElement("div"));
+      line.id = "office-setting-" + key;
+      line.setAttribute("role", "option");
+      line.setAttribute("aria-selected", "false");
+      line.appendChild(document.createElement("span")).textContent = label;
+      line.appendChild(document.createElement("span"));
+      menu.lines.push(line);
+    }
+  }
+  OFFICE_SETTINGS.forEach((_, index) => officeSettingsDisplay(index));
+  dialog.showModal();
+  officeSettingsSelect(menu.index);
+}
+function officeSettingsAction(action) {
+  const { index } = officeSettingsMenu, row = OFFICE_SETTINGS[index];
+  switch (action) {
+    case "up": case "down": officeSettingsSelect(index + (action === "up" ? -1 : 1)); break;
+    case "less": case "more":
+      officeSettingsChange(row, action === "less" ? -1 : 1);
+      officeSettingsDisplay(index);
+      break;
+    case "group": {
+      const next = OFFICE_SETTINGS.findIndex((other, i) => i > index && other[0] !== row[0]);
+      officeSettingsSelect(Math.max(0, next));
+      break;
+    }
+    case "reset":
+      officeSettingsReset(row[0]);
+      OFFICE_SETTINGS.forEach((other, i) => { if (other[0] === row[0]) officeSettingsDisplay(i); });
+      break;
+    case "close": $("office-settings").close(); break;
+  }
+}
 const ROOM = (() => {
   const E = $("room"); let gl = null, G = null, off = false, shown = false, lostAt = 0, gen = 0; E.hidden = true; const PV = 28;
   const VS = `#version 300 es
@@ -6431,7 +6560,7 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
     { const q = v.follow; if (q) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, G.follow); if (G.followIs !== q.ver) { G.followIs = q.ver; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, FOLLOW.N, FOLLOW.N, 0, gl.RGBA, gl.UNSIGNED_BYTE, q.d); } } }
     { const q = v.glow; gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, G.glow); if (G.glowIs !== q) { G.glowIs = q; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, q.w, q.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, q.d); q.fresh = null; } if (q.fresh) { const [a, b, c, e] = q.fresh; q.fresh = null; gl.pixelStorei(gl.UNPACK_ROW_LENGTH, q.w); gl.texSubImage2D(gl.TEXTURE_2D, 0, a, b, c - a + 1, e - b + 1, gl.RGBA, gl.UNSIGNED_BYTE, q.d, (b * q.w + a) * 4); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); } }
     // Separate program: disabled materials add no sampling, uniforms or branches.
-    G.main=officePBR ? (G.materials ||= G.own(false,false,true)) : G.plain;
+    G.main=officeOptions.pbr ? (G.materials ||= G.own(false,false,true)) : G.plain;
     tell(G.main, v); if (v.haze) tell(G.light, v); const soft = haze(v, v.haze); if (L) { gl.bindFramebuffer(gl.FRAMEBUFFER, L.f); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, w, h); } gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST);
     pick(v, 1); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.disable(gl.BLEND); solids(v, false);
     gl.useProgram(G.main.p); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); gl.bindVertexArray(HEAP.v); run(SHADE); own1(1); gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindVertexArray(HEAP.v); run(CLEAR); own1(2); gl.depthMask(true); gl.bindVertexArray(null);
@@ -7657,7 +7786,7 @@ function officeKey(k) {   // true: the key was used
   if (OFF.walk) { if (k === "Escape") { if (OFF.locked) { try { document.exitPointerLock(); } catch (e) { /* free */ } } else if (OFF.who && cardBack()) return true; else if (OFF.who) OFF.who = null; else if (OFF.walk.sit) officeRise(OFF.plan, OFF.walk); else if (OFF.full) officeFull(false); else officeWalk(false); return true; } const q = k.toLowerCase(); if (/^(w|a|s|d|q|e|arrowup|arrowdown|arrowleft|arrowright|shift)$/.test(q)) { OFF.keys.add(q); return true; } return false; }
   if (k === "Escape") { if (!cardBack()) officeGo(OFF.who ? OFF.focus : null); return true; } if (k >= "1" && k <= "9") { const id = OFF.offices.find((q) => String(q.d.no) === k)?.d.id ?? null; if (id && id !== current) pick(id, true); officeGo(id); return true; } return false;
 }
-function officeLeave() { officeShut(true); if (OFF.full) officeFull(false); if (OFF.walk) officeWalk(false); OFF.hot = OFF.used = null; OFF.tills.clear(); SOUND.rest(); OFF.focus = OFF.who = OFF.cam = null; OFF.world.t = null; }
+function officeLeave() { if ($("office-settings").open === true) $("office-settings").close(); officeShut(true); if (OFF.full) officeFull(false); if (OFF.walk) officeWalk(false); OFF.hot = OFF.used = null; OFF.tills.clear(); SOUND.rest(); OFF.focus = OFF.who = OFF.cam = null; OFF.world.t = null; }
 // the card of the office or the person you look at. Each has a card of its own, so the way back finds it as it was: { l: the list that is open { k, ag, tool }, G, back, top }
 const CARD = { all: new Map(), now: null };
 function officeCardShow() {
@@ -8382,8 +8511,14 @@ function start() {
   document.addEventListener("pointerdown", (e) => { OFF.shutTap = false; if (OFF.pop && !$("offpop").contains(e.target)) { const keep = OFF.again && e.target === cv; OFF.again = false; officeShut(); OFF.again = keep; OFF.shutTap = e.target === cv || $("nodecard").contains(e.target); } }, true);   // a tap beside it closes it, and does nothing else
   document.addEventListener("pointerlockchange", () => { OFF.locked = document.pointerLockElement === cv; $("v2").classList.toggle("held", OFF.locked); OFF.keys.clear(); drag = null; OFF.stir = true; }); for (const k of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(k, () => { if (OFF.full && !(document.fullscreenElement || document.webkitFullscreenElement)) officeFull(false); });
   cv.addEventListener("pointermove", (e) => { if (e.pointerType !== "mouse") return void (OFF.mouse = null); const r = cv.getBoundingClientRect(); OFF.mouse = [e.clientX - r.left, e.clientY - r.top]; }); cv.addEventListener("pointerleave", () => { OFF.mouse = null; });
-  $("walk").onclick = () => { setDiff(false); setMem(false); officeWalk(!OFF.walk); }; press("pbr",officePBR);
-  $("pbr").onclick=()=>{officePBR=!officePBR;press("pbr",officePBR);OFF.stir=true;try{localStorage.setItem("cbOfficePBR",officePBR?"1":"0");}catch{}};
+  $("walk").onclick = () => { setDiff(false); setMem(false); officeWalk(!OFF.walk); };
+  $("settings").onclick = officeSettingsOpen;
+  $("office-settings-actions").onclick = (e) => officeSettingsAction(e.target.closest("button")?.dataset.setting);
+  $("office-settings").onkeydown = (e) => {
+    const action = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "less", ArrowRight: "more", Escape: "close" }[e.key];
+    if (action) { e.preventDefault(); officeSettingsAction(action); }
+    e.stopPropagation();
+  };
   press("sound", SOUND.on); $("sound").onclick = () => { SOUND.on = !SOUND.on; press("sound", SOUND.on); if (SOUND.on) SOUND.wake(); };
   addEventListener("keyup", (e) => { OFF.keys.delete(String(e.key).toLowerCase()); }); addEventListener("blur", () => { OFF.keys.clear(); OFF.stick = null; }); for (const k of ["pointerdown", "keydown"]) addEventListener(k, () => { if (inOffice() && SOUND.on) SOUND.wake(); }, { passive: true }); document.addEventListener("visibilitychange", () => { if (document.hidden) SOUND.rest(); });
   { const pad = $("footpad"), knob = $("footknob"); let held = null; const pull = (e) => { const r = pad.getBoundingClientRect(), R = r.width / 2, x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R, d = Math.max(1, Math.hypot(x, y)); OFF.stick = [x / d, y / d]; knob.style.transform = `translate(${x / d * R * .55}px,${y / d * R * .55}px)`; };

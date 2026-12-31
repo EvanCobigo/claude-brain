@@ -52,6 +52,7 @@ claude-brain is a read-only live visualizer for Claude Code sessions. The web vi
 - **Echoes** (between the `ECHOES` markers; the user asked for them): after a use, a similar way near it (same kind, used before it) lights up faintly (`echoPick`, `stepEchoes`). They are the one light that stands for no action, so they stay slower and weaker than a real one, run only on fibres that are there, are counted nowhere, thicken nothing, and are off in the cards and with reduced motion (tested).
 
 ## The office
+- Put every new adjustable office value in OFFICE_SETTINGS in relay/src/viewer.html with its group, name, range and current default.
 - Use event `ai` for office names. Missing means Claude, `chatgpt` means ChatGPT, anything else gets AI. Only Claude feeds the learned limit. Unknown prices contribute no money.
 - Between the `OFFICE` markers: a low-poly office in the manner of Severance (the user asked for that, and for everything in this section). **Only sessions that run or wait for the user have a wing** (`officeList`; the user asked for that), none left out, nobody else; those on their way out keep it until they are gone (`officeClosing`).
 - **One building** (`officePlan`, `officeLoop`). The lobby opens onto a four-sided loop, with the staff lifts round the tower and YOU above it. Fit the whole loop in the available screen from above. On foot each side has a quiet mark. Use the shorter arc for routes and arrows (`loopWay`, `loopDelta`). Use `officeSight` before drawing what might be round a corner.
