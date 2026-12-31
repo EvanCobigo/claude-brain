@@ -84,6 +84,26 @@ def collect(line):
         conn.close()
 
 
+def send_lock(spool):
+    path = spool.path("send.lock")
+    if os.name != "nt":
+        return relay.lock(path, 1.5, spool.sent)
+    # Windows has no flock. Serialize drainers so a retry can immediately
+    # deliver older events before its own. Closing the descriptor releases it.
+    import msvcrt
+    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    while relay.left(1.5) > 0:
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            return fd
+        except OSError:
+            if spool.sent():
+                break
+            time.sleep(0.03)
+    os.close(fd)
+    return None
+
+
 def main():
     url = (os.getenv("CODEX_BRAIN_RELAY") or LOCAL).rstrip("/")
     if not url.startswith(("https://", "http://127.0.0.1:")):
@@ -97,7 +117,7 @@ def main():
         return
     local = url == LOCAL
     key = os.getenv("CLAUDE_BRAIN_KEY") if url.startswith("https://") else None
-    lock = relay.lock(spool.path("send.lock"), 1.5, spool.sent)
+    lock = send_lock(spool)
     if lock is None:
         return
     try:

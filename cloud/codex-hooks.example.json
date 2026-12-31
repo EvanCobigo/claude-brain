@@ -6,7 +6,7 @@
           {
             "type": "command",
             "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
-            "timeout": 4,
+            "timeout": 3,
             "async": true
           }
         ]
@@ -18,8 +18,7 @@
           {
             "type": "command",
             "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
-            "timeout": 4,
-            "async": true
+            "timeout": 3
           }
         ]
       }
@@ -30,7 +29,7 @@
           {
             "type": "command",
             "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
-            "timeout": 4,
+            "timeout": 3,
             "async": true
           }
         ]
@@ -42,7 +41,7 @@
           {
             "type": "command",
             "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
-            "timeout": 4,
+            "timeout": 3,
             "async": true
           }
         ]
@@ -54,7 +53,7 @@
           {
             "type": "command",
             "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
-            "timeout": 4,
+            "timeout": 3,
             "async": true
           }
         ]
@@ -66,7 +65,7 @@
           {
             "type": "command",
             "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
-            "timeout": 4,
+            "timeout": 3,
             "async": true
           }
         ]
@@ -78,7 +77,7 @@
           {
             "type": "command",
             "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
-            "timeout": 4,
+            "timeout": 3,
             "async": true
           }
         ]
@@ -90,7 +89,7 @@
           {
             "type": "command",
             "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
-            "timeout": 4,
+            "timeout": 3,
             "async": true
           }
         ]
@@ -102,7 +101,7 @@
           {
             "type": "command",
             "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
-            "timeout": 4,
+            "timeout": 3,
             "async": true
           }
         ]
@@ -114,7 +113,7 @@
           {
             "type": "command",
             "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
-            "timeout": 4,
+            "timeout": 3,
             "async": true
           }
         ]
@@ -126,7 +125,7 @@
           {
             "type": "command",
             "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
-            "timeout": 4,
+            "timeout": 3,
             "async": true
           }
         ]
@@ -138,7 +137,7 @@
           {
             "type": "command",
             "command": "py -3 \"C:/Tools/claude-brain/cloud/codex_brain.py\"",
-            "timeout": 4,
+            "timeout": 3,
             "async": true
           }
         ]

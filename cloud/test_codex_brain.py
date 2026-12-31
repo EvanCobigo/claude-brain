@@ -29,6 +29,11 @@ class Sender(unittest.TestCase):
         for kind in ("PermissionRequest", "PreToolUse", "PostToolUse"):
             h = hook(kind, tool_name="Bash", tool_input={"command": "echo sample"})
             self.assertEqual(list(cb.events(h)), [dict(h, ai="chatgpt")])
+        start, = cb.events(hook("SubagentStart", agent_id="worker", agent_type="explorer"))
+        self.assertEqual(start["agent_id"], "worker")
+        spawn, = cb.events(hook("PreToolUse", tool_name="spawn_agent",
+                               tool_input=dict(message="Sort samples", agent_type="explorer")))
+        self.assertEqual((spawn["tool_name"], spawn["tool_input"]["prompt"]), ("Agent", "Sort samples"))
         for kind in ("Stop", "SubagentStop"):
             typed, end = cb.events(hook(kind, last_assistant_message="Two words", **(
                 {"agent_id": "worker"} if kind == "SubagentStop" else {})))
