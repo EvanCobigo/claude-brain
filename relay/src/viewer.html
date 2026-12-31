@@ -3409,6 +3409,65 @@ const LAND = { gap: 3.8, hub: 1, wings: 4, further: 6, shared: ["library", "arch
 const wingAt = (k) => { if (k < LAND.wings) { const c = k >> 1; return { nth: 0, col: c < LAND.hub ? c : c + 1, back: k & 1 }; } const j = (k - LAND.wings) % LAND.further; return { nth: wingPlaces(k), col: j >> 1, back: j & 1 }; };
 const tankRows = (k) => Math.max(LAND.rows, (k >> 1) + 1);
 // one building for these offices: [{ id, repo, k, n, desks, more }], repos: the offices that stand: a name, or { key, name, at: [places], more, rows }. In the middle stands a tower: the lobby runs round three sides of it, the room of the user lies on top. A hallway leads out of the lobby to both sides; every repository has a stretch of it for itself, with doorways at its beginning, and an office opens off each side of it at every OFFICE.pitch metres
+// Distances increase clockwise, starting at the north-west corner. Dimensions
+// include the walls. A strip yields its first corner to the previous strip.
+function officeLoop(outer, inner, z, flank, mode = "near") {
+  const strips = [[], [], [], []], sizes = [0, 0, 0, 0], depths = sizes.slice();
+  for (const room of inner) {
+    const i = sizes.indexOf(Math.min(...sizes));
+    strips[i].push(room); sizes[i] += room.width; depths[i] = Math.max(depths[i], room.depth);
+  }
+  const margin = OFFICE.hall + OFFICE.wall + .45;
+  const need = sizes.map((s, i) => s + depths[(i + 3) % 4] + 2 * margin);
+  const minW = Math.max(2 * flank + 6, need[0], need[2], depths[1] + depths[3] + 2 * margin);
+  const minH = Math.max(10, need[1], need[3], depths[0] + depths[2] + 2 * margin);
+  // Split the outside run into two walks from the lobby. Each walk packs
+  // full suites up to a corner before starting the next wall.
+  function trySize(w, h) {
+    const length = 2 * (w + h), lobby = w / 2;
+    function pack(dir, count) {
+      const doors = [], ends = [w / 2, w / 2 + h, w + h + w / 2, w + 2 * h + w / 2, length - flank];
+      let i = 0, pos = flank + .3;
+      for (let j = 0; j < count; j++) {
+        const o = outer[dir > 0 ? j : outer.length - 1 - j];
+        while (i < 5 && pos + o.width > ends[i] - (i === 0 ? 1.3 : .2) + 1e-6) pos = ends[i++] + (i === 4 ? 1.3 : .2);
+        if (i === 5) return null;
+        const d = pos + (dir > 0 ? o.left : o.width - o.left);
+        doors.push((lobby + dir * d + length) % length);
+        pos += o.width;
+      }
+      return { doors, pos };
+    }
+    let best = null;
+    const mid = Math.ceil(outer.length / 2);
+    for (const n of mode === "forward" ? [outer.length] : mode === "balanced" ? [mid] : [mid, mid - 1, mid + 1, outer.length]) {
+      if (n < 0 || n > outer.length) continue;
+      const a = pack(1, n), b = pack(-1, outer.length - n);
+      if (!a || !b || a.pos + b.pos > length + 1e-6) continue;
+      const doors = a.doors.concat(b.doors.reverse()), distances = doors.map(d => Math.min(Math.abs(d - lobby), length - Math.abs(d - lobby)));
+      const max = Math.max(0, ...distances), sum = distances.reduce((x, y) => x + y, 0);
+      if (!best || max < best.max || max === best.max && sum < best.sum) best = { doors, max, sum, length, lobby, width:w, height:h };
+    }
+    return best;
+  }
+  let best;
+  for (const ratio of mode === "near" ? [1, .9, 1.1, .8, 1.25] : [1]) {
+    let lo = Math.ceil(Math.max(minW, minH / ratio) * 10), hi = lo;
+    while (!trySize(hi / 10, hi * ratio / 10)) hi *= 2;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (trySize(m / 10, m * ratio / 10)) hi = m; else lo = m + 1; }
+    const q = trySize(lo / 10, lo * ratio / 10);
+    if (!best || q.max < best.max || q.max === best.max && q.length < best.length) best = q;
+  }
+  const { width:w, height:h } = best, corners = [[-w/2,z],[w/2,z],[w/2,z+h],[-w/2,z+h]];
+  best.inside = new Map();
+  best.sides = corners.map((a,i) => {
+    const start = [0,w,w+h,2*w+h][i], length = i % 2 ? h : w;
+    let u = margin + depths[(i+3)%4] + (length - need[i])/2;
+    for (const r of strips[i]) { best.inside.set(r.key, start + u + r.width/2); u += r.width; }
+    return { a, b:corners[(i+1)%4], start, length, i };
+  });
+  return best;
+}
 function officePlan(offices, repos) {
   const H = OFFICE, T = H.wall, P = { suites: [], hubs: [], rooms: new Map(), by: new Map(), sites: [], segs: [], halls: [], walls: null }, rect = (f, a0, b0, a1, b1) => { const [xa, za] = f.at(a0, b0), [xb, zb] = f.at(a1, b1); return [Math.min(xa, xb), Math.min(za, zb), Math.max(xa, xb), Math.max(za, zb)]; }; P.rect = rect;
   const room = (key, o) => { const A = o.A ?? OROOM[o.id].A, B = o.B ?? OROOM[o.id].B + (o.more || 0), r = { key, A, B, box: rect(o.f, -A / 2, 0, A / 2, B), ...o }; P.rooms.set(key, r); return r; }, all = offices.map((o, i) => ({ repo: "", n: i, k: 0, desks: 0, more: {}, ...o })).sort((a, b) => !!a.over - !!b.over);   // who is on the way out has no say
