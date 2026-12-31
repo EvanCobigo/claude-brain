@@ -192,3 +192,15 @@ test("staff volume combines with the sound channel and the overlay responds imme
   office.officeSettingsReset("Graphics");
   assert.equal(office.SPEED.on, false);
 });
+
+test("unchanged shader controls keep the default rendering path", () => {
+  const office = open(device()), custom = office.get("officeCustomShader");
+  assert.equal(custom(0), false);
+  assert.equal(custom(8), true);
+  for (const key of ["vignette", "grade", "grain", "occlusion", "shadows", "glow", "scan"]) {
+    change(office, key, -1);
+    assert.equal(custom(0), true, key);
+    office.officeSettingsReset(key === "glow" || key === "scan" ? "Office" : "Graphics");
+    assert.equal(custom(0), false, key);
+  }
+});

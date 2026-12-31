@@ -6334,6 +6334,14 @@ function officeSettingsStore() {
     officeSettingValue(saved?.[key] ?? (legacy[key] == null ? undefined : legacy[key] === "1"), range, fallback)]));
 }
 const officeOptions = officeSettingsStore();
+const OFFICE_SHADER_SETTINGS = new Map(OFFICE_SETTINGS.filter(([, key]) =>
+  ["vignette", "grade", "grain", "occlusion", "shadows", "glow", "scan"].includes(key)
+).map(([, key, , , value]) => [key, value]));
+function officeCustomShader(distance) {
+  if (distance) return true;
+  for (const [key, fallback] of OFFICE_SHADER_SETTINGS) if (officeOptions[key] !== fallback) return true;
+  return false;
+}
 function officeSettingAdjust(row, value, direction) {
   const range = row[3];
   if (Array.isArray(range)) return range[LIMIT(range.indexOf(value) + direction, 0, range.length - 1)];
@@ -6448,7 +6456,12 @@ const ROOM = (() => {
 layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec4 c; layout(location=3) in vec2 k; uniform mat4 VP; uniform vec4 upAt; uniform float cut, redN; uniform vec4 redBox[4]; uniform vec3 redShake[4]; out vec3 P, N, C; out vec2 K; out float Y; flat out int kind; flat out float lit, floorUp;
 uniform sampler2D lamps;
 void main(){ kind=int(c.a*255.+.5); P=p; N=n; C=c.rgb; K=k; if(kind==12) P+=n*.05*just; if(redN>.5&&(kind==7||kind==9)&&p.y<${OFFICE.up.toFixed(1)}) for(int i=0;i<4;i++){ vec4 b=redBox[i]; vec2 m=(b.xy+b.zw)*.5, h=(b.zw-b.xy)*.5; if(all(lessThan(abs(p.xz-m),h+.06))) P.y-=dot(redShake[i],vec3(1.,(p.xz-m)/h)); } bool over=(kind>=7&&kind<=9)||kind==11||kind==12||kind==20||kind==21; if(kind==4||kind==5) P.y=k.y+min(p.y-k.y,mix(1.,${OFFICE.high.toFixed(2)},cut)); Y=P.y; floorUp=p.y>${(OFFICE.up - .05).toFixed(2)}&&all(greaterThan(p.xz,upAt.xy))&&all(lessThan(p.xz,upAt.zw))?1.:0.; if(floorUp>.5){ Y-=${OFFICE.up.toFixed(2)}; } int i=int(k.x+.5); if(kind==1||kind==2||kind==3||kind==6||kind==8||kind==12) i=0; lit=texelFetch(lamps,ivec2(i&63,i>>6),0).r; gl_Position=(over&&cut<.6)||(kind==13&&cut>=.6)?vec4(2.,2.,2.,1.):VP*vec4(P,1.); }`, FS = `#version 300 es
-precision highp float; in vec3 P, N, C; in vec2 K; in float Y; flat in int kind; flat in float lit, floorUp; uniform vec3 eye; uniform float cut, now, still; uniform sampler2D tubes, signs, glow, follow; uniform vec4 glowAt, followAt, flick, screen, hotAt; uniform vec3 hotIs; uniform vec2 nookUp; uniform vec4 finish; uniform vec4 drawOptions; out vec4 o;
+precision highp float; in vec3 P, N, C; in vec2 K; in float Y; flat in int kind; flat in float lit, floorUp; uniform vec3 eye; uniform float cut, now, still; uniform sampler2D tubes, signs, glow, follow; uniform vec4 glowAt, followAt, flick, screen, hotAt; uniform vec3 hotIs; uniform vec2 nookUp; out vec4 o;
+#ifdef CUSTOM_FINISH
+uniform vec4 finish, drawOptions;
+#else
+const vec4 finish=vec4(1.), drawOptions=vec4(0.,1.,1.,1.);
+#endif
 const float FARK[4]=float[4](${FAR.lamps.map((v) => v.toFixed(2)).join()});
 float grid(vec2 p,float w){ vec2 f=abs(fract(p)-.5), d=fwidth(p)+.0001; vec2 g=smoothstep(.5-w-d,vec2(.5-w),f); return max(g.x,g.y)*clamp(1.-max(d.x,d.y)*3.,0.,1.); }
 float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
@@ -6488,7 +6501,11 @@ float nook(vec2 b, vec3 n, float y){ float k=0.;
 // the small light on the sign of a Claude at work, each in its own time (K.x); the same as officeBeat
 float beat(){ float q=.5+.5*cos(3.14159265*now-6.2831853*K.x); return still>0.?1.:.12+.88*q*q*q; }
 float hot(){ vec3 q=P-hotAt.xyz; float s=sin(hotAt.w), g=cos(hotAt.w); q=vec3(q.x*g-q.z*s,q.y,q.x*s+q.z*g); return hotIs.x>0.&&all(lessThan(abs(q),hotIs))?1.:0.; }
+#ifdef CUSTOM_FINISH
 void paintRoom(){
+#else
+void main(){
+#endif
 #ifndef GAP
   if(just>0.&&kind!=1&&kind!=3&&kind!=9&&kind!=12&&kind<19){ o=vec4(vec3(0.),kind==6||kind==8?1.:0.); return; }   // it only hides
 #endif
@@ -6555,7 +6572,9 @@ void paintRoom(){
   }
 #endif
   float h=hot(); c+=h*max(vec3(0.),vec3(.88,1.12,.94)*(.06+.22*c)*(1.3-c)); o=vec4(far(c,1.),1.); }
-void main(){ paintRoom(); if(drawOptions.x>0.) { float d=length(P.xz-eye.xz); float fogOut=smoothstep(drawOptions.x*.58,drawOptions.x,d); o.rgb=mix(o.rgb,just>0.?vec3(0.):vec3(.018,.036,.027),fogOut); } }`;
+#ifdef CUSTOM_FINISH
+void main(){ paintRoom(); if(drawOptions.x>0.) { float d=length(P.xz-eye.xz); float fogOut=smoothstep(drawOptions.x*.58,drawOptions.x,d); o.rgb=mix(o.rgb,just>0.?vec3(0.):vec3(.018,.036,.027),fogOut); } }
+#endif`;
   // the halos: one triangle over the whole picture; made soft along one way (each step with the picture before it, at half its size), and laid over the building, never over a sign or a screen, with a grain of less than one shade so that no rings show
   const FULL = `#version 300 es
 out vec2 q; void main(){ q=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(q*2.-1.,0.,1.); }`, SOFT = `#version 300 es
@@ -6571,9 +6590,29 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
     if (G || off || lostAt) return !!G; try { gl = E.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: "high-performance" }); } catch (e) { gl = null; } if (!gl || gl.isContextLost() !== false) { off = true; gl = null; return false; }
     // all shaders are asked for at once and looked at only when they are needed: the card's driver gets them ready beside the page, also those for a wall that opens, so that none is made in the middle of a walk
     try { const begin = (vs, fs) => { const p = gl.createProgram(), l = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([t, s]) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); return x; }); gl.linkProgram(p); return { p, l }; }, done = ({ p, l }) => { if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(l.map((x) => gl.getShaderInfoLog(x)).join("") || gl.getProgramInfoLog(p)); return p; }, make = (vs, fs) => done(begin(vs, fs));
-      const asked = new Map(), ask = (just, gap, materials=false) => begin(...[VS, FS].map((t) => t.replace(/precision highp float;|(?=layout)/, (q) => `${q}\n${gap ? "#define GAP\n" : ""}${materials ? "#define MATERIALS\n" : ""}const float just=${just ? "1." : "0."};\n`))); for (const k of [[false, false], [true, false], [false, true], [true, true]]) asked.set(k.join(), ask(...k));
-      const own = (just, gap = false, materials=false) => { const p = done(materials ? ask(false,false,true) : asked.get([just, gap].join())); return { p, ...Object.fromEntries(["still", "VP", "eye", "cut", "now", "lamps", "tubes", "signs", "glow", "glowAt", "upAt", "nookUp", "follow", "followAt", "flick", "screen", "hotAt", "hotIs", "redN", "redBox", "redAt", "redShake", "gapAt", "gapIs", "finish", "drawOptions"].map((k) => [k, gl.getUniformLocation(p, k)])) }; }, main = own(false), light = own(true), tex = (min, mag = gl.LINEAR) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, mag], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
-      who(); gen++; G = { main, plain:main, light, own, lamps: tex(gl.NEAREST, gl.NEAREST), tubes: tex(gl.LINEAR), signs: tex(gl.LINEAR_MIPMAP_LINEAR), glow: tex(gl.LINEAR), glowIs: null, follow: tex(gl.LINEAR), followIs: -1, tw: 0, th: 0, sver: -1, parts: new Map(), split: new Map(), many: gl.getExtension("WEBGL_multi_draw"), make, tex, hz: null }; heap(); const an = gl.getExtension("EXT_texture_filter_anisotropic"); if (an) { gl.bindTexture(gl.TEXTURE_2D, G.signs); gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8); } } catch (e) { console.warn("office: drawn without the graphics card:", e.message); if (!gl.isContextLost()) off = true; G = null; return false; } return true;
+      const asked = new Map();
+      const ask = (just, gap, materials = false, custom = false) => begin(...[VS, FS].map((t) =>
+        t.replace(/precision highp float;|(?=layout)/, (q) => q + "\n" +
+          (gap ? "#define GAP\n" : "") + (materials ? "#define MATERIALS\n" : "") +
+          (custom ? "#define CUSTOM_FINISH\n" : "") + (just ? "const float just=1.;\n" : "const float just=0.;\n"))));
+      function prepare(just, gap, materials = false, custom = false) {
+        const key = +just + 2 * +gap + 4 * +materials + 8 * +custom;
+        if (!asked.has(key)) asked.set(key, ask(just, gap, materials, custom));
+        return asked.get(key);
+      }
+      const variants = [[false, false], [true, false], [false, true], [true, true], [false, false, true]];
+      for (const args of variants) prepare(...args);
+      const own = (just, gap = false, materials = false, custom = false) => { const p = done(prepare(just, gap, materials, custom)); return { p, ...Object.fromEntries(["still", "VP", "eye", "cut", "now", "lamps", "tubes", "signs", "glow", "glowAt", "upAt", "nookUp", "follow", "followAt", "flick", "screen", "hotAt", "hotIs", "redN", "redBox", "redAt", "redShake", "gapAt", "gapIs", "finish", "drawOptions"].map((k) => [k, gl.getUniformLocation(p, k)])) }; }, main = own(false), light = own(true), tex = (min, mag = gl.LINEAR) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, mag], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
+      who(); gen++; G = { main, plain:main, light, baseLight: light, own, lamps: tex(gl.NEAREST, gl.NEAREST), tubes: tex(gl.LINEAR), signs: tex(gl.LINEAR_MIPMAP_LINEAR), glow: tex(gl.LINEAR), glowIs: null, follow: tex(gl.LINEAR), followIs: -1, tw: 0, th: 0, sver: -1, parts: new Map(), split: new Map(), many: gl.getExtension("WEBGL_multi_draw"), make, tex, hz: null }; heap();
+      const current = G;
+      const warm = (index = 0) => {
+        if (G !== current || index === variants.length) return;
+        const [just, gap, materials] = variants[index];
+        prepare(just, gap, materials, true);
+        globalThis.requestIdleCallback?.(() => warm(index + 1));
+      };
+      globalThis.requestIdleCallback?.(() => warm());
+      const an = gl.getExtension("EXT_texture_filter_anisotropic"); if (an) { gl.bindTexture(gl.TEXTURE_2D, G.signs); gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8); } } catch (e) { console.warn("office: drawn without the graphics card:", e.message); if (!gl.isContextLost()) off = true; G = null; return false; } return true;
   }
   // Which card draws this, and is it one at all? Without one the browser works out every point by itself: that is slow, and somebody should be told
   let card = null; const who = () => { try { const x = gl.getExtension("WEBGL_debug_renderer_info"); card = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || "").replace(/^ANGLE \((?:[^,]*, )?(.*?)(?: \(0x[0-9A-F]+\))?(?: Direct3D.*| vs_.*|, [^,]*)?\)$/i, "$1"); const soft = byHand(card); if (soft) card = soft[0]; } catch (e) { card = ""; } };
@@ -6654,13 +6693,15 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
   const own1 = (a, b = a + 1) => { const o = G.move; if (!o || o.at[b] <= o.at[a]) return; COUNT.draws++; COUNT.tris += (o.at[b] - o.at[a]) / 3; gl.bindVertexArray(o.v); gl.drawArrays(gl.TRIANGLES, o.at[a], o.at[b] - o.at[a]); };
   function solids(v, light) {
     gl.useProgram((light ? G.light : G.main).p); own1(0); gl.bindVertexArray(HEAP.v); run(SOLID);
-    if (WALL.n) { const k = light ? "lightGap" : "mainGap"; if (!G[k]) { G[k] = G.own(light, true); } tell(G[k], v); gl.useProgram(G[k].p); run(WALL); }
+    if (WALL.n) { const k = (light ? "lightGap" : "mainGap") + (G.custom ? "Custom" : ""); if (!G[k]) { G[k] = G.own(light, true, false, G.custom); } tell(G[k], v); gl.useProgram(G[k].p); run(WALL); }
   }
   // what a shader has to know of this picture
   function tell(U, v) {
     gl.useProgram(U.p);
-    gl.uniform4f(U.finish, officeOptions.vignette, officeOptions.grade, officeOptions.grain, officeOptions.occlusion ? 1 : 0);
-    gl.uniform4f(U.drawOptions, v.distance || 0, officeOptions.shadows ? 1 : 0, officeOptions.glow, officeOptions.scan ? 1 : 0);
+    if (U.finish) {
+      gl.uniform4f(U.finish, officeOptions.vignette, officeOptions.grade, officeOptions.grain, officeOptions.occlusion ? 1 : 0);
+      gl.uniform4f(U.drawOptions, v.distance || 0, officeOptions.shadows ? 1 : 0, officeOptions.glow, officeOptions.scan ? 1 : 0);
+    }
     gl.uniform1f(U.still, v.still ? 1 : 0); gl.uniformMatrix4fv(U.VP, false, v.VP); gl.uniform3fv(U.eye, v.eye); gl.uniform1f(U.cut, v.cut); gl.uniform1f(U.now, v.now); gl.uniform1i(U.lamps, 0); gl.uniform1i(U.tubes, 1); gl.uniform1i(U.signs, 2); gl.uniform1i(U.glow, 3); gl.uniform1i(U.follow, 7);
     const q = v.follow, g = v.glow, f = v.flick || [0, 0, 0], h = v.hot, l = v.reds || []; if (q) gl.uniform4f(U.followAt, q.at[0], q.at[1], 1 / (FOLLOW.N * FOLLOW.C), 1); else gl.uniform4f(U.followAt, 0, 0, 0, 0); gl.uniform4f(U.upAt, ...(v.upAt || [-1e4, -1e4, 1e4, 1e4])); gl.uniform4f(U.glowAt, g.x0, g.z0, 1 / (g.w * g.S), 1 / (g.h * g.S)); gl.uniform2f(U.nookUp, 0, g.up[1] / g.h); gl.uniform4f(U.flick, f[0], f[1], f[2], v.dim || 0); gl.uniform4f(U.screen, v.w, v.h, Math.max(1, v.dpr * .8), v.grain || 0); if (h) { gl.uniform4f(U.hotAt, h.at[0], h.at[1], h.at[2], h.yaw); gl.uniform3f(U.hotIs, h.is[0], h.is[1], h.is[2]); } else gl.uniform3f(U.hotIs, 0, 0, 0);
     if (v.rift && U.gapAt) { const f = v.rift.f; gl.uniform4f(U.gapAt, f.x, f.z, Math.sin(f.th), Math.cos(f.th)); gl.uniform2fv(U.gapIs, Float32Array.from(v.rift.edges.flat())); }
@@ -6673,7 +6714,10 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
     { const q = v.follow; if (q) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, G.follow); if (G.followIs !== q.ver) { G.followIs = q.ver; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, FOLLOW.N, FOLLOW.N, 0, gl.RGBA, gl.UNSIGNED_BYTE, q.d); } } }
     { const q = v.glow; gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, G.glow); if (G.glowIs !== q) { G.glowIs = q; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, q.w, q.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, q.d); q.fresh = null; } if (q.fresh) { const [a, b, c, e] = q.fresh; q.fresh = null; gl.pixelStorei(gl.UNPACK_ROW_LENGTH, q.w); gl.texSubImage2D(gl.TEXTURE_2D, 0, a, b, c - a + 1, e - b + 1, gl.RGBA, gl.UNSIGNED_BYTE, q.d, (b * q.w + a) * 4); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); } }
     // Separate program: disabled materials add no sampling, uniforms or branches.
-    G.main=officeOptions.pbr ? (G.materials ||= G.own(false,false,true)) : G.plain;
+    G.custom = officeCustomShader(v.distance);
+    G.main = G.custom ? (officeOptions.pbr ? (G.materialsCustom ||= G.own(false, false, true, true)) : (G.plainCustom ||= G.own(false, false, false, true)))
+      : (officeOptions.pbr ? (G.materials ||= G.own(false, false, true)) : G.plain);
+    G.light = G.custom && v.haze ? (G.lightCustom ||= G.own(true, false, false, true)) : G.baseLight;
     tell(G.main, v); if (v.haze) tell(G.light, v); const soft = haze(v, v.haze); if (L) { gl.bindFramebuffer(gl.FRAMEBUFFER, L.f); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, w, h); } gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST);
     pick(v, 1); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.disable(gl.BLEND); solids(v, false);
     gl.useProgram(G.main.p); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); gl.bindVertexArray(HEAP.v); run(SHADE); own1(1); gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindVertexArray(HEAP.v); run(CLEAR); own1(2); gl.depthMask(true); gl.bindVertexArray(null);
