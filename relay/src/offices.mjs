@@ -244,10 +244,10 @@ export class Offices {
 export const openArgs = (p) => [Math.max(0, +p.get("since") || 0), String(p.get("open") || "").split(",").map((q) => q.split(":").map(Number)).filter((q) => q[0] > 0 && q[1] >= 0).slice(0, 500)];
 
 export function sqlOffices(sql) {
-  sql.exec("CREATE TABLE IF NOT EXISTS office (k TEXT PRIMARY KEY, g TEXT NOT NULL, t REAL NOT NULL, v INTEGER NOT NULL, d TEXT NOT NULL) WITHOUT ROWID"); sql.exec("CREATE INDEX IF NOT EXISTS office_group ON office(g, v)"); sql.exec("CREATE INDEX IF NOT EXISTS office_time ON office(t)");
+  sql.exec("CREATE TABLE IF NOT EXISTS office (k TEXT PRIMARY KEY, g TEXT NOT NULL, t REAL NOT NULL, v INTEGER NOT NULL, d TEXT NOT NULL) WITHOUT ROWID"); sql.exec("CREATE INDEX IF NOT EXISTS office_group ON office(g, v)"); sql.exec("DROP INDEX IF EXISTS office_time");   // it cost a row written for every row kept, and is asked for only by the clean-up every six hours
   const row = (r) => ({ ...r, d: JSON.parse(r.d) });
   return { get: (k) => { const r = sql.exec("SELECT k, g, t, v, d FROM office WHERE k = ?", k).toArray()[0]; return r ? row(r) : null; }, list: (g, v) => sql.exec("SELECT k, g, t, v, d FROM office WHERE g = ? AND v > ? ORDER BY v", g, v).toArray().map(row),
-    put: (r) => { sql.exec("INSERT INTO office (k, g, t, v, d) VALUES (?, ?, ?, ?, ?) ON CONFLICT (k) DO UPDATE SET g = excluded.g, t = excluded.t, v = excluded.v, d = excluded.d", r.k, r.g, r.t, r.v, JSON.stringify(r.d)); }, old: (t) => sql.exec("SELECT k, g, t, v, d FROM office WHERE t < ? AND g >= 'b:' AND g < 'b;'", t).toArray().map(row).filter((r) => r.d.s), drop: (t) => { sql.exec("DELETE FROM office WHERE t < ?", t); } };
+    put: (r) => { sql.exec("INSERT INTO office (k, g, t, v, d) VALUES (?, ?, ?, ?, ?) ON CONFLICT (k) DO UPDATE SET g = excluded.g, t = excluded.t, v = excluded.v, d = excluded.d", r.k, r.g, r.t, r.v, JSON.stringify(r.d)); }, old: (t) => sql.exec("SELECT k, g, t, v, d FROM office WHERE g >= 'b:' AND g < 'b;' AND +t < ?", t).toArray().map(row).filter((r) => r.d.s), drop: (t) => { sql.exec("DELETE FROM office WHERE t < ?", t); } };
 }
 export const sqlPast = (sql, at) => ({ at, past: (from, n) => sql.exec("SELECT b FROM notes ORDER BY json_extract(b, '$.first'), session LIMIT ? OFFSET ?", n, from).toArray().map((r) => r.b) });
 // the same without a database
