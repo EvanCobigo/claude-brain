@@ -235,8 +235,8 @@
   #offpop[data-form="lamps"] .ir::before { content:""; flex:none; align-self:center; width:9px; height:9px; border-radius:50%; border:1px solid var(--dim); } #offpop[data-form="lamps"] .it.ok .ir::before { background:var(--c); border-color:var(--c); } #offpop[data-form="lamps"] .it.bad .ir::before { background:var(--red); border-color:var(--red); } #offpop[data-form="lamps"] .it.on .ir::before { background:var(--hot); border-color:var(--hot); }
   /* Phosphor glass. A single line runs in reverse video. */
   #offpop[data-form=term] {
-    width:min(840px,96%); height:min(88%,720px); max-height:none; padding:16px 20px;
-    font:14px/20px ui-monospace,Menlo,Consolas,monospace; font-variant-numeric:tabular-nums;
+    width:var(--glass-width); height:auto; aspect-ratio:var(--glass); max-height:none; padding:16px 20px;
+    font:18px/24px ui-monospace,Menlo,Consolas,monospace; font-variant-numeric:tabular-nums;
     color:var(--text); background:radial-gradient(ellipse at center,#051d13 0%,#02130c 69%,#010906 100%);
     text-shadow:0 0 5px #1fff8045; box-shadow:inset 0 0 24px #000c; border:0; border-radius:0;
   }
@@ -251,14 +251,14 @@
   @keyframes offcaret { 60% { opacity:0; } }
   #offpop[data-form=term] #offbody { flex:1;min-height:0;font:inherit; padding:0; white-space:pre; overflow:hidden; touch-action:none; user-select:none }
   #v2.office #offpop[data-form=term] #offbody:focus-visible { outline:none }
-  #offpop[data-form=term] #offbody > div { height:20px; line-height:20px; overflow:hidden }
+  #offpop[data-form=term] #offbody > div { height:var(--row); line-height:var(--row); overflow:hidden }
   #offpop[data-form=term] .title { color:var(--hot) }
   #offpop[data-form=term] .selected { color:#002d1c; background:#31f891; text-shadow:none; box-shadow:0 0 13px #22ff8940 }
   #offpop[data-form=term] #offkeys { display:flex; flex-wrap:wrap; align-items:center; padding-top:6px; gap:0; flex:none }
   #offkeys :is(.nav,.pages) { display:contents }
   #offpop[data-form=term] #offkeys button {
     display:flex; align-items:center; gap:.5ch; min-width:0; padding:0 1.6ch 0 0; min-height:30px;
-    font:12px/16px ui-monospace,Menlo,Consolas,monospace; white-space:nowrap; color:var(--mid); text-shadow:inherit;
+    font:inherit,Menlo,Consolas,monospace; white-space:nowrap; color:var(--mid); text-shadow:inherit;
     border:0; border-radius:0; background:none; box-shadow:none;
   }
   #offkeys kbd { font:inherit; font-weight:700; color:var(--hot) }
@@ -267,11 +267,11 @@
   #offkeys #termfind:not([hidden]) { flex:1 0 100%; font:16px/36px monospace; background:var(--panel); color:var(--hot); border:0; border-radius:0 }
   #offkeys #termfind[hidden] { display:none }
   @media(max-width:700px),(pointer:coarse) {
-    #offpop[data-form=term] { width:100%; height:100%; padding:10px; font-size:13px }
-    #offpop[data-form=term] #offkeys button { width:20%; min-height:44px; flex-direction:column; justify-content:center; gap:1px; font-size:11px; padding:0 }
+    #offpop[data-form=term] { padding:8px; font:15px/19px ui-monospace,Menlo,Consolas,monospace }
+    #offpop[data-form=term] #offkeys button { width:20%; min-height:44px; flex-direction:column; justify-content:center; gap:0; font-size:15px; padding:0 }
     #offkeys i { display:none }
   }
-  @media(max-height:480px) { #offpop[data-form=term] #offkeys button { width:12.5%; min-height:40px } }
+  @media(max-height:480px) { #offpop[data-form=term] #offkeys button { width:12.5%; min-height:36px } }
   #v2.office #v2foot {overflow-x:auto;scrollbar-width:none}
   #v2.office #v2foot::-webkit-scrollbar {display:none}
   @media (pointer:coarse), (max-width:700px) {
@@ -6259,7 +6259,8 @@ function monitorPlane(r, surface=OROOM[r.id].screens) {
   const lo=a.map((v,i)=>Math.min(v,b[i])),hi=a.map((v,i)=>Math.max(v,b[i]));
   let seed=17;
   for(const ch of r.key) seed=Math.imul(seed,31)+ch.charCodeAt(0)|0;
-  return {key:"monitor:"+r.key,points,seed,nx:a[2]-e[2],nz:e[0]-a[0],lo,hi,box:[lo[0],lo[2],hi[0],hi[2]]};
+  const length=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]));
+  return {ratio:length(a,e)/length(e,b),key:"monitor:"+r.key,points,seed,nx:a[2]-e[2],nz:e[0]-a[0],lo,hi,box:[lo[0],lo[2],hi[0],hi[2]]};
 }
 function officeTubes(list, now, calm, budget) {   // list: [{ key, d, wall }] in the order of their nearness
   if (!ROOM.ok) return; const t0 = performance.now(), rows = Math.max(4, Math.pow(2, Math.ceil(Math.log2(Math.ceil((list.length + 8) / 8))))), W = 8 * TUBE[0], top = WALLPIC[1], H = top + rows * TUBE[1], new_ = ROOM.sheet(W, H); if (new_ || OFF.sheet !== ROOM.gen + ":" + H) { OFF.sheet = ROOM.gen + ":" + H; OFF.drawn.clear(); OFF.cells = new Map(); } const cells = OFF.cells, used = new Set(list.map((q) => q.key)); for (const [k] of cells) if (!used.has(k)) { cells.delete(k); OFF.drawn.delete(k); } const taken = new Set(cells.values()); let free = 0, wide = 0;
@@ -6994,7 +6995,7 @@ function gridMove(g,dir) {
 function gridDraw(p) {
   const B=$("offbody"),g=p.grid;
   if(!B.replaceChildren || !g) return;
-  g.height=Math.max(1,Math.floor(B.clientHeight/20));
+  g.height=Math.max(1,Math.floor(B.clientHeight/p.row));
   g.top=LIMIT(g.top,0,Math.max(0,g.rows.length-g.height));
   const n=Math.min(g.height,g.rows.length-g.top);
   while(B.childElementCount>n) B.lastChild.remove();
@@ -7023,7 +7024,7 @@ function gridDraw(p) {
 }
 function gridRefresh(p) {
   const B=$("offbody"),g=p.grid ||= {i:0,top:0};
-  const cols=Math.max(16,Math.floor((B.clientWidth||600)/(parseFloat(B.style.fontSize)||14)/.61));
+  const cols=Math.max(16,Math.floor((B.clientWidth||600)/(parseFloat(B.style.fontSize)||18)/.61));
   // Identity, project and page name already occupy the fixed prompt.
   const report=useHtml(p.u,Date.now()/1000-LAG,p.G);
   const html=p.u.kind!=="screen" && p.u.kind!=="list" ? report : report.replace(/^<div class="h">[^<]*<\/div>(?:<div class="muted">[^<]*<\/div>)?/,"");
@@ -7052,13 +7053,27 @@ function gridKey(p,k) {
   } else return false;
   gridDraw(p);return true;
 }
+function glassSize(ratio,w,h,phone) {
+  const portrait=phone && w<h;
+  const width=portrait?w:Math.min(790,w*.94,Math.min(660,h*(phone?.96:.84))*ratio);
+  return {width,ratio:portrait?w/h:ratio,font:phone?15:18,row:phone?19:24};
+}
 function termFrame(p) {
   const E=$("offpop"), B=$("offbody"), K=$("offkeys");
   E.dataset.form="term";
   if(!p.grid){
     B.innerHTML=""; WRITTEN.delete(B); WRITTEN.delete(K);
-    B.style.fontSize=window.innerWidth<700?"13px":"14px";
+    const r=OFF.plan?.rooms.get(p.first.room);
+    p.monitor=r?.f && OROOM[r.id]?.screens ? (r.monitor ||= monitorPlane(r)) : null;
   }
+  const host=E.parentElement;
+  const size=glassSize(p.monitor?.ratio || TUBE[0]/TUBE[1],host?.clientWidth||window.innerWidth,
+    host?.clientHeight||window.innerHeight,window.innerWidth<=700 || window.matchMedia?.("(pointer:coarse)").matches);
+  E.style.setProperty?.("--glass-width",size.width+"px");
+  E.style.setProperty?.("--glass",String(size.ratio));
+  E.style.setProperty?.("--row",size.row+"px");
+  B.style.fontSize=size.font+"px";
+  p.row=size.row;
   const h=termHtml(p,Date.now()/1000-LAG);
   popInto($("offbar"),h.bar); popInto($("offline"),h.line);
   if(p.lastKeys!==h.keys) {
