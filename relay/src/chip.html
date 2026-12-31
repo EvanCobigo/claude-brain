@@ -1748,7 +1748,8 @@ async function poll(key) { // every second; less often while nobody looks, and s
   for (;;) {
     try {
       if (first) { const list = await O.start(), t = Date.now() / 1000; first = false; live = true; learnCeiling(); follow(); sessionList(); flags(); for (const h of list) if (openFirst(h, t)) need(sessions.get(h.session)); }
-      await O.news(); wait = 1000; if (!RP) status("live"); follow();
+      await O.news(); { const t = Date.now() / 1000; wait = [...sessions.values()].some((x) => !x.ended && t - x.last < 600) ? 1000 : 10000; }   // nobody at work: every 10 s is enough
+      if (!RP) status("live"); follow();
     } catch (err) { if (err === "key") { status("wrong key"); return; } if (!RP) status("offline"); wait = Math.min(30000, wait * 1.7); }
     await new Promise((res) => { wake = res; setTimeout(res, document.hidden ? Math.max(6000, wait) : wait); }); wake = null;
   }
