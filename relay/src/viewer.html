@@ -234,6 +234,7 @@
   .gauge i { flex:1; align-self:stretch; min-height:22px; border:1px solid var(--dim); background:var(--bg); display:block; position:relative; } .gauge b { display:block; height:100%; background:var(--c); } .gauge i::after { content:""; position:absolute; inset:0; background:repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), var(--dim) calc(25% - 1px) 25%); } #offbody .gauge { align-items:center; margin:12px 0; } #offbody .gauge span:first-child { min-width:0; }
   #offpop[data-form="lamps"] .ir::before { content:""; flex:none; align-self:center; width:9px; height:9px; border-radius:50%; border:1px solid var(--dim); } #offpop[data-form="lamps"] .it.ok .ir::before { background:var(--c); border-color:var(--c); } #offpop[data-form="lamps"] .it.bad .ir::before { background:var(--red); border-color:var(--red); } #offpop[data-form="lamps"] .it.on .ir::before { background:var(--hot); border-color:var(--hot); }
   /* Phosphor glass. A single line runs in reverse video. */
+  #offpop[data-form=term].in { animation:none }
   #offpop[data-form=term] {
     width:var(--glass-width); height:auto; aspect-ratio:var(--glass); max-height:none; padding:16px 20px;
     font:18px/24px ui-monospace,Menlo,Consolas,monospace; font-variant-numeric:tabular-nums;
@@ -6232,7 +6233,7 @@ function drawField(c,x,y,w,h,type,col,now,calm,seed,far) {
   for(let i=0;i<91;i+=far?2:1) {
     const a=i%13,b=Math.floor(i/13), u=phase+t*.57-a*.41+b*.32;
     const glow=far?0:lit[i], hot=heat?heat[i]:0, wave=Math.sin(u);
-    const dx=far?0:Math.sin(u*.71+t*.13)*(1.5+glow*2.4), dy=far?0:Math.cos(i*1.91+t*.67+phase)*(1+glow);
+    const dx=far?0:Math.sin(u*.71+t*.13)*(1.5+glow*2.4), dy=0;
     const px=far?19:16+Math.round(glow+hot*3);
     if(px!==size) {size=px;c.font=px+"px ui-monospace, Menlo, Consolas, monospace";}
     c.globalAlpha=Math.min(.96,.46+.075*wave+.19*glow+.4*hot);
@@ -6243,7 +6244,7 @@ const FIGURES = { seed:0 };
 function drawTube(c,d,now,calm) {
   const [w,h]=TUBE;
   c.save(); c.fillStyle="#02130c"; c.fillRect(0,0,w,h); c.textBaseline="middle";
-  drawField(c,8,10,w-16,h-20,d.type,[62,248,152],now,calm,d.seed||0,d.far);
+  drawField(c,8,1.5,w-16,h-3,d.type,[62,248,152],now,calm,d.seed||0,d.far);
   c.restore();
 }
 function boxes(c, todos, x, y, w, h, col, k) { const n = todos.length; if (!n) return; const bw = Math.min(h * 3.3, w / n); todos.forEach((s, i) => { const bx = x + i * bw, W = Math.max(1.5, bw - h * .33); c.strokeStyle = rgba(col, .8 * k); c.lineWidth = h / 8; c.strokeRect(bx + .75, y, W - 1.5, h); if (s !== "pending") { c.fillStyle = rgba(col, .85 * k); c.fillRect(bx + .75, y, (W - 1.5) * (s === "completed" ? 1 : .5), h); } }); }
@@ -6269,7 +6270,10 @@ function officeTubes(list, now, calm, budget) {   // list: [{ key, d, wall }] in
     q.uv = [(x + 1.5) / W, (y + 1.5) / H, (x + cw - 1.5) / W, (y + ch - 1.5) / H]; const sig = q.paint ? q.sig : q.wall ? [q.key,d.mode,d.text,d.no,d.fail>0,d.todos.join(""),d.goal,d.info.files,d.info.commits,d.subs.length,costText(d, d.usd)].join("|") :
       calm ? "still" : d.far ? "far" : (d.type ? strokes(...d.type).n+"@"+Math.floor(now*16) : "idle"+Math.floor(now*6+fieldRnd(d.seed,1,7)));
     if (OFF.drawn.get(id) === sig || budget <= 0) continue; budget = performance.now() - t0 > 3 ? 0 : budget - 1; OFF.drawn.set(id, sig);
-    if (big >= 0) { drawWall(OFF.big.getContext("2d"), d, cw, ch); ROOM.cell(x, y, OFF.big); } else { const c = OFF.tube.getContext("2d"); if (q.paint) q.paint(c); else if (q.wall) drawWall(c, d, cw, ch); else drawTube(c, d, now, calm); ROOM.cell(x, y, OFF.tube); } }
+    if (big >= 0) { drawWall(OFF.big.getContext("2d"), d, cw, ch); ROOM.cell(x, y, OFF.big); } else { const c = OFF.tube.getContext("2d"); if (q.paint) q.paint(c); else if (q.wall) drawWall(c, d, cw, ch); else {
+        drawTube(c,d,now,calm);
+        if(q.r) q.r.monitor.frame={d,now,calm};
+      } ROOM.cell(x, y, OFF.tube); } }
   if (budget <= 0) OFF.stir = true;
 }
 // ---- the camera ---- where it looks, from which side, how high and how far, and px for one unit at one unit's distance. All of it glides
@@ -6861,6 +6865,7 @@ let bootFilm=null;
 function stopBoot() {
   if(!bootFilm) return;
   cancelAnimationFrame(bootFilm.frame);
+  if(bootFilm.closing) $("offpop").hidden=true;
   bootFilm.canvas.remove(); bootFilm=null;
 }
 function bootLetter(ch,i,t) {
@@ -6869,52 +6874,80 @@ function bootLetter(ch,i,t) {
   const n=Math.floor(26*fieldRnd(k,i*10007,17));
   return t<.23 ? String(n%10) : String.fromCharCode(65+n);
 }
+// The atlas samples 1.5 pixels inside each edge. Subdivide its seven bands
+// into whole text lines and start the body on the next available baseline.
+function tubeGrid(height,top,min) {
+  const band=height/7, row=band/Math.max(1,Math.floor(band/min));
+  const inset=((band-row)/2-top)%row;
+  return {row,pad:inset<-.001?row+inset:Math.max(0,inset)};
+}
+function slideCell(x,y,target,t) {
+  return [x+(target-x)*t*t*(3-2*t),y];
+}
 function bootScreen(closing=false) {
   stopBoot();
   if(calmMotion.matches) return;
-  const B=$("offbody"), E=$("offpop"), w=B.clientWidth,h=B.clientHeight;
+  const B=$("offbody"), E=$("offpop"), w=E.clientWidth,h=E.clientHeight;
   if(!w || !h) return;
   const canvas=document.createElement("canvas"), ctx=canvas.getContext("2d");
   canvas.setAttribute("aria-hidden","true");
-  canvas.style.cssText='position:absolute;pointer-events:none;z-index:4;left:'+B.offsetLeft+'px;top:'+B.offsetTop+'px;width:'+w+'px;height:'+h+'px';
+  canvas.style.cssText="position:absolute;pointer-events:none;z-index:4;inset:0;width:100%;height:100%";
   const scale=Math.min(2,window.devicePixelRatio||1);
   canvas.width=w*scale; canvas.height=h*scale; ctx.scale(scale,scale);
   const style=getComputedStyle(B);
   ctx.font=style.fontSize+" "+style.fontFamily; ctx.textBaseline="middle";
-  const cw=ctx.measureText("0").width,lh=parseFloat(style.lineHeight)||20;
-  const lines=Array.from(B.children,e=>e.textContent).slice(0,Math.ceil(h/lh));
+  const cw=ctx.measureText("0").width, monitor=OFF.pop.monitor;
+  const origin=monitor?.frame, fallback={d:{seed:monitor?.seed||0},now:0,calm:true};
+  const lines=Array.from(B.children,e=>[e.textContent,e.offsetLeft,e.offsetTop+OFF.pop.row/2]);
   const N=Math.max(1,lines.length*Math.floor(w/cw)), start=performance.now();
   E.appendChild(canvas);
   const film=bootFilm={canvas,closing};
-  let last=-1;
+  const tube=document.createElement("canvas");
+  [tube.width,tube.height]=TUBE;
+  const c=tube.getContext("2d");
+  let last=-1,shown;
   function draw(now) {
-    const elapsed=(now-start)/(closing?160:1500),t=closing?1-elapsed:elapsed;
-    if(elapsed>=1 || calmMotion.matches) return stopBoot();
-    film.frame=requestAnimationFrame(draw);
-    if(now-last<32 && last>0) return;
-    last=now; ctx.fillStyle="#02130c";ctx.fillRect(0,0,w,h);ctx.fillStyle="#45dd91";
-    for(let r=0;r<lines.length;r++) {
-      const row=lines[r],y=(r+.5)*lh;
-      for(let j=0;j<row.length && j*cw<w;j++) {
-        const i=r*Math.floor(w/cw)+j;
-        if(row[j]===" ") continue;
-        const scatter=Math.max(0,1-t*2.6)*(.2+Math.sin(t*8));
-        ctx.fillText(bootLetter(row[j],i/N,t),j*cw+scatter*(fieldRnd(i,4,7)-.5)*w*.36,y+scatter*(fieldRnd(i,8,3)-.5)*h*.4);
+    const elapsed=Math.min(1,(now-start)/1500),t=closing?1-elapsed:elapsed;
+    if(calmMotion.matches || (elapsed===1 && !closing)) return stopBoot();
+    film.frame=requestAnimationFrame(elapsed===1?stopBoot:draw);
+    if(now-last<32 && last>0 && elapsed<1) return;
+    last=now;
+    ctx.fillStyle="#02130c";ctx.fillRect(0,0,w,h);
+    const frame=(closing?monitor?.frame:origin)||fallback;
+    if(t<.43) {
+      if(shown!==frame) {drawTube(c,frame.d,frame.now,frame.calm);shown=frame;}
+      ctx.globalAlpha=Math.min(1,(.43-t)*5);
+      const [tw,th]=TUBE;
+      for(let r=0;r<7;r++){
+        const dx=t*t*w*(r%2?1:-1);
+        ctx.drawImage(tube,1.5,1.5+r*(th-3)/7,tw-3,(th-3)/7,dx,r*h/7,w,h/7);
       }
     }
+    ctx.globalAlpha=Math.min(1,t*5);
+    ctx.fillStyle="#45dd91";
+    for(let r=0;r<lines.length;r++) {
+      const [row,left,y]=lines[r];
+      for(let j=0;j<row.length;j++) {
+        if(row[j]===" ") continue;
+        const i=(r*Math.floor(w/cw)+j)/N, x=left+j*cw;
+        const k=Math.min(1,t/(.4+i*.53));
+        ctx.fillText(bootLetter(row[j],i,t),...slideCell(x+(fieldRnd(j,r,7)-.5)*w*.45,y,x,k));
+      }
+    }
+    ctx.globalAlpha=1;
   }
   draw(start);
 }
 function officeUse(u,clicked=false) {
   stopBoot(); if (!u || !useSay(u)) return false; if (u.kind === "chair") return officeSit(u); if (OFF.pop) officeShut(true); const E = $("offpop"), B = $("offbody"), c = officeOf(u); if (u.sid && u.sid !== current) pick(u.sid, true); if (c.s) need(c.s); OFF.keys.clear(); OFF.stick = null; OFF.pop = { u, first: u, back: [], G: newLook(), at: performance.now() / 1000 }; OFF.used = { key: u.room, i: u.i, t0: OFF.pop.at, open: true }; OFF.stir = true;
   if (OFF.locked) { OFF.again = true; try { document.exitPointerLock(); } catch (e) { /* it is free */ } } SOUND.open(); if (USE_SOUND[u.kind]) SOUND[USE_SOUND[u.kind]](...u.at);
-  E.hidden = false; popShow(0); B.scrollTop = 0; E.classList.remove("out"); const r = E.getBoundingClientRect?.(), q = OFF.hotAt || [r ? r.left + r.width / 2 : 0, r ? r.top + r.height / 2 : 0, 40], v = cv.getBoundingClientRect?.() || { left: 0, top: 0 };
+  E.style.pointerEvents=""; E.hidden = false; popShow(0); B.scrollTop = 0; E.classList.remove("out"); const r = E.getBoundingClientRect?.(), q = OFF.hotAt || [r ? r.left + r.width / 2 : 0, r ? r.top + r.height / 2 : 0, 40], v = cv.getBoundingClientRect?.() || { left: 0, top: 0 };
   if (r && r.width) { E.style.setProperty("--dx", `${v.left + q[0] - r.left - r.width / 2}px`); E.style.setProperty("--dy", `${v.top + q[1] - r.top - r.height / 2}px`); E.style.setProperty("--s", String(LIMIT(q[2] / r.width, .04, .8))); } E.classList.remove("in"); void E.offsetWidth; E.classList.add("in"); B.focus?.({ preventScroll: true });
   if(clicked && u.kind==="screen" && !u.i) bootScreen();
   return true;
 }
 function officeShut(quick) {   // away with it, and back to walking
-  if (!OFF.pop) return; const E = $("offpop"), u = OFF.pop.first, from = OFF.pop.from; stopBoot(); if(!quick && u.kind==="screen" && !u.i) bootScreen(true); OFF.pop = null; if (from && !quick) refocus($("nodecard"), from); if (OFF.used) OFF.used.open = false; OFF.stir = true; if (u.kind === "till") SOUND.shut(...u.at); else if (u.kind === "drawer") SOUND.shut(...u.at, 1); else SOUND.close(); E.classList.remove("in"); if (quick || calmMotion.matches) E.hidden = true; else { E.classList.add("out"); setTimeout(() => { if (!OFF.pop) E.hidden = true; }, 170); } if (!quick && OFF.again) { OFF.again = false; officeLock(); }
+  if (!OFF.pop) return; const E = $("offpop"), u = OFF.pop.first, from = OFF.pop.from; stopBoot(); if(!quick && u.kind==="screen" && !u.i) bootScreen(true); OFF.pop = null; if (from && !quick) refocus($("nodecard"), from); if (OFF.used) OFF.used.open = false; OFF.stir = true; if (u.kind === "till") SOUND.shut(...u.at); else if (u.kind === "drawer") SOUND.shut(...u.at, 1); else SOUND.close(); E.classList.remove("in"); if(bootFilm?.closing) E.style.pointerEvents="none"; else if (quick || calmMotion.matches) E.hidden = true; else { E.classList.add("out"); setTimeout(() => { if (!OFF.pop) E.hidden = true; }, 170); } if (!quick && OFF.again) { OFF.again = false; officeLock(); }
 }
 function officePopStep(now) { const p = OFF.pop; if (!p) return; if (p.u.sid && !OFF.offices.some((q) => q.d.id === p.u.sid)) return officeShut(); if (now - (p.told || 0) < .5) return; p.told = now; if (!menuHeld(now)) { if(popForm(p)==="term") return termFrame(p); popWrite($("offbody"), popHtml(p)); popFrame(p); } }
 const popParts = (h) => h.split(/(?=<div class="(?:h|muted|s|r[^"]*|btns|it[^"]*|cnt|flt|find)"|<p>|<button type="button" data-(?:web|back|away))/);   // the pieces side by side; no text can hold a "<", and what is inside a row uses none of these names
@@ -6929,7 +6962,7 @@ function popShow(top, key) {
     const input=$("termfind"); if(input) input.hidden=true;
     termFrame(p);return;
   }
-  $("offbody").style.fontSize="";
+  $("offbody").style.fontSize=""; $("offbody").style.paddingTop="";
   const B = $("offbody"), h = popHtml(p); const l = popParts(h); l.h = h; WRITTEN.set(B, l); B.innerHTML = h; B.scrollTop = top; const f = findSet(B, p.G); if (f) { if (!key && window.matchMedia?.("(pointer:fine)").matches) setTimeout(() => f.focus({ preventScroll: true }), 0); } p.told = performance.now() / 1000; $("offpop").setAttribute?.("aria-label", useName(p.u)); popFrame(p); if (key) refocus(B, key); }
 function popGo(u) { const p = OFF.pop, B = $("offbody"); p.back.push({ u: p.u, G: p.G, top: B.scrollTop, key: btnKey(document.activeElement) }); p.u = u; p.G = newLook(); popShow(0); B.focus?.({ preventScroll: true }); }
 function popBack() { const p = OFF.pop, q = p && p.back.pop(); if (!q) return false; p.u = q.u; p.G = q.G; popShow(q.top, q.key || "-"); return true; }
@@ -6995,7 +7028,11 @@ function gridMove(g,dir) {
 function gridDraw(p) {
   const B=$("offbody"),g=p.grid;
   if(!B.replaceChildren || !g) return;
-  g.height=Math.max(1,Math.floor(B.clientHeight/p.row));
+  const {row,pad}=tubeGrid($("offpop").clientHeight||600,B.offsetTop||0,p.minRow||24);
+  p.row=row;
+  B.style.setProperty?.("--row",row+"px");
+  B.style.paddingTop=pad+"px";
+  g.height=Math.max(1,Math.floor((B.clientHeight-pad)/row));
   g.top=LIMIT(g.top,0,Math.max(0,g.rows.length-g.height));
   const n=Math.min(g.height,g.rows.length-g.top);
   while(B.childElementCount>n) B.lastChild.remove();
@@ -7073,7 +7110,7 @@ function termFrame(p) {
   E.style.setProperty?.("--glass",String(size.ratio));
   E.style.setProperty?.("--row",size.row+"px");
   B.style.fontSize=size.font+"px";
-  p.row=size.row;
+  p.minRow=size.row;
   const h=termHtml(p,Date.now()/1000-LAG);
   popInto($("offbar"),h.bar); popInto($("offline"),h.line);
   if(p.lastKeys!==h.keys) {
