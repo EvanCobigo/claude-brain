@@ -6959,7 +6959,6 @@ let bootFilm=null;
 function stopBoot() {
   if(!bootFilm) return;
   cancelAnimationFrame(bootFilm.frame);
-  if(bootFilm.closing) $("offpop").hidden=true;
   bootFilm.canvas.remove(); bootFilm=null;
 }
 function bootLetter(ch,i,t) {
@@ -6975,72 +6974,7 @@ function tubeGrid(height,top,min) {
   const inset=((band-row)/2-top)%row;
   return {row,pad:inset<-.001?row+inset:Math.max(0,inset)};
 }
-function slideCell(x,y,target,t) {
-  return [x+(target-x)*t*t*(3-2*t),y];
-}
-// Quarter each digit first, then halve the coarser axis until one
-// digit occupies one terminal cell. Clamp the last split on each axis.
-function bootGrids(cols,rows) {
-  let x=FIELD.cols,y=FIELD.rows;
-  const grids=[[x,y]];
-  x=Math.min(cols,x*2); y=Math.min(rows,y*2);
-  grids.push([x,y]);
-  while(x<cols || y<rows) {
-    if(cols/x>=rows/y) x=Math.min(cols,x*2);
-    else y=Math.min(rows,y*2);
-    grids.push([x,y]);
-  }
-  return grids;
-}
-function splitScreen(ctx,tube,w,h,body,lines,cw,style,film,start) {
-  const row=OFF.pop.row, font=parseFloat(style.fontSize);
-  const left=lines[0]?.[1]??body.offsetLeft, top=(lines[0]?.[2]??(body.offsetTop+row/2))-row/2;
-  const cols=Math.max(1,Math.floor((body.clientWidth||w-left)/cw));
-  const rows=Math.max(1,Math.floor(((body.clientHeight||h-body.offsetTop)-(top-body.offsetTop)+.01)/row));
-  const grids=bootGrids(cols,rows), splitTime=(grids.length-1)*180;
-  const [tw,th]=TUBE;
-  ctx.drawImage(tube,1.5,1.5,tw-3,th-3,0,0,w,h);
-  ctx.textAlign="center";
-  function draw(now) {
-    const ms=now-start, t=(ms-splitTime)/800;
-    if(calmMotion.matches || t>=1) return stopBoot();
-    film.frame=requestAnimationFrame(draw);
-    if(ms<=0) return;
-    ctx.fillStyle="#02130c"; ctx.fillRect(0,0,w,h);
-    ctx.fillStyle="#45dd91";
-    if(t<0) {
-      const step=Math.floor(ms/180), u=ms/180-step, k=u*u*(3-2*u);
-      const [px,py]=grids[step], [nx,ny]=grids[step+1];
-      // The first parents are on the monitor glass. All later grids
-      // subdivide the same rectangle as the visible menu.
-      const x0=step?left:6.5*w/(tw-3), y0=step?top:0;
-      const dx=(step?cols*cw:240*w/(tw-3))/px, dy=(step?rows*row:h)/py;
-      const sx=cols*cw/nx, sy=rows*row/ny;
-      const size=Math.min(dx/cw,dy/row), next=Math.min(sx/cw,sy/row);
-      ctx.font=font*(size+(next-size)*k)+"px "+style.fontFamily;
-      for(let r=0;r<ny;r++) {
-        const y=y0+(Math.floor((r+.5)*py/ny)+.5)*dy;
-        for(let j=0;j<nx;j++) {
-          const x=x0+(Math.floor((j+.5)*px/nx)+.5)*dx;
-          const n=Math.floor(10*fieldRnd(step,j+r*nx,17));
-          ctx.fillText(String(n),x+(left+(j+.5)*sx-x)*k,y+(top+(r+.5)*sy-y)*k);
-        }
-      }
-      return;
-    }
-    ctx.font=style.fontSize+" "+style.fontFamily;
-    for(let r=0;r<rows;r++) {
-      const line=lines[r]?.[0]||"";
-      for(let j=0;j<cols;j++) {
-        const i=(r*cols+j)/(rows*cols);
-        const ch=bootLetter(line[j]||" ",i,t);
-        if(ch!==" ") ctx.fillText(ch,left+(j+.5)*cw,top+(r+.5)*row);
-      }
-    }
-  }
-  film.frame=requestAnimationFrame(draw);
-}
-function bootScreen(closing=false) {
+function bootScreen() {
   stopBoot();
   if(calmMotion.matches) return;
   const B=$("offbody"), E=$("offpop"), w=E.clientWidth,h=E.clientHeight;
@@ -7050,64 +6984,45 @@ function bootScreen(closing=false) {
   canvas.style.cssText="position:absolute;pointer-events:none;z-index:4;inset:0;width:100%;height:100%";
   const scale=Math.min(2,window.devicePixelRatio||1);
   canvas.width=w*scale; canvas.height=h*scale; ctx.scale(scale,scale);
-  const style=getComputedStyle(B);
-  ctx.font=style.fontSize+" "+style.fontFamily; ctx.textBaseline="middle";
-  const cw=ctx.measureText("0").width, monitor=OFF.pop.monitor;
-  const origin=monitor?.frame, fallback={d:{seed:monitor?.seed||0},now:0,calm:true};
-  const lines=Array.from(B.children,e=>[e.textContent,B.offsetLeft+e.offsetLeft,B.offsetTop+e.offsetTop+OFF.pop.row/2]);
-  const N=Math.max(1,lines.length*Math.floor(w/cw)), start=performance.now();
-  E.appendChild(canvas);
-  const film=bootFilm={canvas,closing};
-  const tube=document.createElement("canvas");
-  [tube.width,tube.height]=TUBE;
+  const style=getComputedStyle(B), font=parseFloat(style.fontSize), family=style.fontFamily;
+  ctx.font=font+"px "+family; ctx.textBaseline="middle"; ctx.textAlign="center";
+  const {monitor,row,grid}=OFF.pop, cw=ctx.measureText("0").width;
+  const lines=Array.from(B.children,e=>e.textContent);
+  // Use the layout's row count and fractional inset, not rounded DOM row offsets.
+  const left=B.offsetLeft, top=B.offsetTop+parseFloat(style.paddingTop||0);
+  const cols=Math.max(1,Math.floor(B.clientWidth/cw)), rows=grid.height;
+  const [tw,th]=TUBE, tube=document.createElement("canvas");
+  tube.width=tw; tube.height=th;
   const c=tube.getContext("2d");
-  if(!closing) {
-    const frame=origin||fallback;
-    if(frame.image) c.drawImage(frame.image,0,0);
-    else drawTube(c,frame.d,frame.now,frame.calm);
-    return splitScreen(ctx,tube,w,h,B,lines,cw,style,film,start);
-  }
-  let last=-1,shown;
+  if(monitor?.frame?.image) c.drawImage(monitor.frame.image,0,0);
+  else drawTube(c,{seed:monitor?.seed||0},0,true);
+  ctx.drawImage(tube,1.5,1.5,tw-3,th-3,0,0,w,h);
+  E.appendChild(canvas);
+  const film=bootFilm={canvas}, start=performance.now();
+  // Map each destination cell to one source digit, including uneven splits.
+  const dx=(tw-16)*w/(tw-3)/FIELD.cols, dy=h/FIELD.rows;
+  const size=Math.min(dx/cw,dy/row);
+  const xs=Array.from({length:cols},(_,j)=>6.5*w/(tw-3)+(Math.floor((j+.5)*FIELD.cols/cols)+.5)*dx);
+  const ys=Array.from({length:rows},(_,r)=>(Math.floor((r+.5)*FIELD.rows/rows)+.5)*dy);
   function draw(now) {
-    const elapsed=Math.min(1,(now-start)/1500),t=1-elapsed;
-    if(calmMotion.matches) return stopBoot();
-    film.frame=requestAnimationFrame(elapsed===1?stopBoot:draw);
-    if(now-last<32 && last>0 && elapsed<1) return;
-    last=now;
-    ctx.fillStyle=t>0 && elapsed>0?"#02130cd9":"#02130c";ctx.fillRect(0,0,w,h);
-    const frame=monitor?.frame||fallback;
-    if(t<.43) {
-      if(shown!==frame) {
-        if(frame.image) c.drawImage(frame.image,0,0);
-        else drawTube(c,frame.d,frame.now,frame.calm);
-        shown=frame;
-      }
-      ctx.globalAlpha=Math.min(1,(.43-t)*5);
-      const [tw,th]=TUBE;
-      for(let r=0;r<7;r++){
-        const dx=t===0?0:t*t*w*(r%2?1:-1);
-        ctx.drawImage(tube,1.5,1.5+r*(th-3)/7,tw-3,(th-3)/7,dx,r*h/7,w,h/7);
-      }
-    }
-    ctx.globalAlpha=Math.min(1,t*5);
+    const ms=now-start, t=(ms-360)/800;
+    if(calmMotion.matches || t>=1) return stopBoot();
+    film.frame=requestAnimationFrame(draw);
+    if(ms<=0) return;
+    const u=Math.min(1,ms/360), k=u*u*(3-2*u);
+    ctx.fillStyle="#02130c"; ctx.fillRect(0,0,w,h);
     ctx.fillStyle="#45dd91";
-    for(let r=0;r<lines.length;r++) {
-      const [row,left,y]=lines[r];
-      for(let j=0;j<row.length;j++) {
-        if(row[j]===" ") continue;
-        const i=(r*Math.floor(w/cw)+j)/N, x=left+j*cw;
-        const k=Math.min(1,t/(.4+i*.53));
-        // Collapse each aligned line back into its digit band on close.
-        const band=Math.round(y*7/h-.5), aligned=Math.abs((band+.5)*h/7-y)<1;
-        const col=Math.min(12,Math.floor(j*13/row.length));
-        const startX=aligned ? (6.5+(col+.5)*240/13)*w/253-cw/2 : x;
-        const from=startX+(aligned?(band%2?1:-1)*w*.055:0);
-        ctx.fillText(bootLetter(row[j],i,t),...slideCell(from,y,x,k));
+    ctx.font=font*(1+(size-1)*(1-k))+"px "+family;
+    for(let r=0;r<rows;r++) {
+      const y=ys[r]*(1-k)+(top+(r+.5)*row)*k;
+      for(let j=0;j<cols;j++) {
+        const i=(r*cols+j)/(rows*cols);
+        const ch=bootLetter(lines[r]?.[j]||" ",i,Math.max(0,t));
+        if(ch!==" ") ctx.fillText(ch,xs[j]*(1-k)+(left+(j+.5)*cw)*k,y);
       }
     }
-    ctx.globalAlpha=1;
   }
-  draw(start);
+  film.frame=requestAnimationFrame(draw);
 }
 function officeUse(u,clicked=false) {
   stopBoot(); if (!u || !useSay(u)) return false; if (u.kind === "chair") return officeSit(u); if (OFF.pop) officeShut(true); const E = $("offpop"), B = $("offbody"), c = officeOf(u); if (u.sid && u.sid !== current) pick(u.sid, true); if (c.s) need(c.s); OFF.keys.clear(); OFF.stick = null; OFF.pop = { u, first: u, back: [], G: newLook(), at: performance.now() / 1000 }; OFF.used = { key: u.room, i: u.i, t0: OFF.pop.at, open: true }; OFF.stir = true;
@@ -7118,7 +7033,7 @@ function officeUse(u,clicked=false) {
   return true;
 }
 function officeShut(quick) {   // away with it, and back to walking
-  if (!OFF.pop) return; const E = $("offpop"), u = OFF.pop.first, from = OFF.pop.from; stopBoot(); if(!quick && u.kind==="screen" && !u.i) bootScreen(true); OFF.pop = null; if (from && !quick) refocus($("nodecard"), from); if (OFF.used) OFF.used.open = false; OFF.stir = true; if (u.kind === "till") SOUND.shut(...u.at); else if (u.kind === "drawer") SOUND.shut(...u.at, 1); else SOUND.close(); E.classList.remove("in"); if(bootFilm?.closing) E.style.pointerEvents="none"; else if (quick || calmMotion.matches) E.hidden = true; else { E.classList.add("out"); setTimeout(() => { if (!OFF.pop) E.hidden = true; }, 170); } if (!quick && OFF.again) { OFF.again = false; officeLock(); }
+  if (!OFF.pop) return; const E = $("offpop"), u = OFF.pop.first, from = OFF.pop.from; stopBoot(); OFF.pop = null; if (from && !quick) refocus($("nodecard"), from); if (OFF.used) OFF.used.open = false; OFF.stir = true; if (u.kind === "till") SOUND.shut(...u.at); else if (u.kind === "drawer") SOUND.shut(...u.at, 1); else SOUND.close(); E.classList.remove("in"); if (quick || calmMotion.matches || (u.kind==="screen" && !u.i)) E.hidden = true; else { E.classList.add("out"); setTimeout(() => { if (!OFF.pop) E.hidden = true; }, 170); } if (!quick && OFF.again) { OFF.again = false; officeLock(); }
 }
 function officePopStep(now) { const p = OFF.pop; if (!p) return; if (p.u.sid && !OFF.offices.some((q) => q.d.id === p.u.sid)) return officeShut(); if (now - (p.told || 0) < .5) return; p.told = now; if (!menuHeld(now)) { if(popForm(p)==="term") return termFrame(p); popWrite($("offbody"), popHtml(p)); popFrame(p); } }
 const popParts = (h) => h.split(/(?=<div class="(?:h|muted|s|r[^"]*|btns|it[^"]*|cnt|flt|find)"|<p>|<button type="button" data-(?:web|back|away))/);   // the pieces side by side; no text can hold a "<", and what is inside a row uses none of these names
@@ -8096,7 +8011,7 @@ function start() {
   cv.addEventListener("wheel", (e) => { if (cardsOn()) return; e.preventDefault(); if (inOffice() && OFF.walk) return; const r = cv.getBoundingClientRect(), B = webBox, d = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 200 : 1); viewTo = null; view = zoomAt(view, B.cx, B.cy, e.clientX - r.left, e.clientY - r.top, Math.exp(-Math.max(-160, Math.min(160, d)) * (e.ctrlKey ? .011 : .0022)), B.hw, B.hh); }, { passive: false });
   for (const k of ["gesturestart", "gesturechange"]) $("stage").addEventListener(k, (e) => e.preventDefault(), { passive: false });   // Safari must not zoom the page while the graph is pinched
   $("zin").onclick = () => zoomBy(1.6); $("zout").onclick = () => zoomBy(1 / 1.6);
-  for(const name of ["keydown","pointerdown","wheel"]) addEventListener(name,()=>{ if(bootFilm && !bootFilm.closing) stopBoot(); },true);
+  for(const name of ["keydown","pointerdown","wheel"]) addEventListener(name,()=>{ if(bootFilm) stopBoot(); },true);
   addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName || "") || sceneOpen()) return; const k = e.key; if (MEM.on) { if (k === "Escape") setMem(false); return; }
     if (inOffice() && OFF.pop && !(k==="Enter" && e.target?.closest?.("#offkeys button:focus-visible")) && termKey(k)) return e.preventDefault();
     if (inOffice() && k !== "Escape" && (OFF.pop || (/^(Enter| )$/.test(k) && e.target?.closest?.("#nodecard button")))) return; if (inOffice() && officeKey(k)) return e.preventDefault(); if (k === "+" || k === "=") zoomBy(1.6); else if (k === "-" || k === "_") zoomBy(1 / 1.6); else if (k === "0") zoomTo({ z: 1, x: 0, y: 0 }); else if (k >= "1" && k <= String(ZONES.length)) { selNode = selAgent = null; selZone = selZone === ZONES[k - 1][0] ? null : ZONES[k - 1][0]; } else if (k === "Escape") selNode = selZone = selAgent = null; });
