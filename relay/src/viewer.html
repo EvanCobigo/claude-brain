@@ -6119,7 +6119,7 @@ function* officeShellBits(m, P, plain = false) {   // plain: without the woodwor
   { const f = P.up.f, col = OB.dark;
     m.lit = 0;
     for (const edge of [-1, 1]) {
-      const x = edge * H.cabin, a = edge < 0 ? H.wall : H.deep + H.wall, b = edge < 0 ? H.deep + H.wall : H.wall;
+      const x = edge * H.cabin, a = edge < 0 ? H.deep + H.wall : H.wall, b = edge < 0 ? H.wall : H.deep + H.wall;
       m.quad(f([x, H.high, a]), f([x, H.high, b]), f([x, H.up, b]), f([x, H.up, a]), col, 11, [edge, 0, 0]);
     }
   }
@@ -7390,7 +7390,7 @@ function officeLift(M, P, W, h) {
   M.lit = 0;
   Q.box(-w, y - .08, z1, w, y, z0, floor, live);
   for (const side of [-1, 1]) {
-    const x = side * w, a = side < 0 ? z1 : z0, b = side < 0 ? z0 : z1;
+    const x = side * w, a = side < 0 ? z0 : z1, b = side < 0 ? z1 : z0;
     Q.quad([x, y, a], [x, y, b], [x, y + tall, b], [x, y + tall, a], walls, live, [-side, 0, 0]);
     if (foot) {
       const rail = side * (w - .07);

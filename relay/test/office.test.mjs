@@ -114,7 +114,18 @@ test("office: everything that is sent arrives, whichever office it is from", () 
 });
 test("office: every sign with an arrow points where it says, read from the side on which it can be read", () => {
   for (const n of [1, 3, 7]) { const P = planOf(n, 6), m = g.shaper(), by = new Map(P.suites.map((s, i) => [s.id, { id: s.id, no: i, project: "shop", start: 1.7e9, goal: "look round", mode: "work" }])); g.SIGNS.at.clear(); g.SIGNS.x = g.SIGNS.y = g.SIGNS.h = 0; const said = []; g.officeSigns(m, P, { by, desks: new Map(), said });
-    let seen = 0; for (const { t, x, z, face, at, to: target, dir } of said) { if (!/[←→↑]/.test(t)) continue; seen++;
+    let seen = 0; for (const { t, x, z, face, at, to: target, dir, routes } of said) {
+      if (routes) {
+        if (routes.some(row => row.kind === "lobby")) {
+          const lines = t.split("   ");
+          routes.forEach((row, i) => {
+            assert.ok(lines[i].startsWith(row.dir === 1 ? "→" : "←"), lines[i]);
+            const forward = (row.to - row.at + P.loop.length) % P.loop.length;
+            assert.ok((row.dir === 1 ? forward : P.loop.length - forward) <= P.loop.length / 2 + 1e-6);
+          });
+        }
+        continue;
+      } if (!/[←→↑]/.test(t)) continue; seen++;
       if (Number.isFinite(at)) {
         const L = P.loop, forward = (target - at + L.length) % L.length;
         const side = L.sides.find(s => at>=s.start && at<s.start+s.length);
