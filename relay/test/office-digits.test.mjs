@@ -24,3 +24,12 @@ test("boot goes from digits through letters to real text in reading order",()=>{
   assert.notEqual(letter("!",.9,.6),"!");
   assert.equal(letter("!",.99,1),"!");
 });
+test("the face of each monitor points to its seat, including rotated rooms",()=>{
+  const {monitorPlane,OTERM,OROOM,frameAt}=load().get("({monitorPlane,OTERM,OROOM,frameAt})");
+  for(const id of Object.keys(OTERM)) for(const yaw of [0,1.57,3.14,-1.57]) {
+    const f=frameAt(2,0,7,yaw), q=monitorPlane({id,key:id,f}), a=q.points[0];
+    const {a:x,b:z}=OROOM[id].spots[0],eye=f([x,1.5,z]);
+    assert.ok((eye[0]-a[0])*q.nx+(eye[2]-a[2])*q.nz>0,id);
+    for(const p of q.points) for(const i of [0,1,2]) assert.ok(p[i]>=q.lo[i]-1e-6 && p[i]<=q.hi[i]+1e-6);
+  }
+});

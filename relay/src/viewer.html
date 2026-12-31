@@ -3754,6 +3754,8 @@ function promptMail(q,d,W,S,men,t,now,o){
       if(o.board(p)){q.posts++;men.push(p);m.sent=true;}
     }
   }
+  // Finish the scheduled desk reading between errands before picking up the next box.
+  if(!lead.give && lead.jobs && (q.papers.length || q.books.some(x=>!x.used)) && lead.at?.r===S.boss && lead.there) return;
   if(!W.drops.has(m.key) || lead.plan.length || lead.stage || lead.carry || lead.ride || lead.call || post?.plan[0]?.lay===m.key) return;
   lead.plan=[
     {room:"boss",at:[11],act:"pick",to:"parcel",say:"takes your prompt",prompt:true,
@@ -5978,7 +5980,14 @@ void main(){
   if(kind==6||kind==8){ o=vec4(far(texture(signs,K).rgb*(.94+.06*n.y),.22),1.); return; }
   if(kind==4){ o=vec4(far(C*(.40+.58*L),1.),1.); return; }
   vec3 c=C; float y=Y; c*=1.-vec3(1.,.97,.95)*nook(floorUp>.5?texture(glow,at+nookUp).ba:two.ba,n,y);
-  if(kind==10){ float dk=C.g-max(C.r,C.b), near=clamp(1.4-length(fwidth(P.xz))*60.,0.,1.); float g=grid(P.xz/(dk>.06?.9:.6),.006); c*=1.-.16*g; if(dk>.06) c*=1.+(hash(floor(P.xz*180.))-.5)*.16*near; }
+#ifdef MATERIALS
+  float floorSeam=0.;
+#endif
+  if(kind==10){ float dk=C.g-max(C.r,C.b), near=clamp(1.4-length(fwidth(P.xz))*60.,0.,1.); float g=grid(P.xz/(dk>.06?.9:.6),.006); c*=1.-.16*g;
+#ifdef MATERIALS
+    floorSeam=g;
+#endif
+    if(dk>.06) c*=1.+(hash(floor(P.xz*180.))-.5)*.16*near; }
   if(kind==7){ o=vec4(far(c*mix(.40+.60*L,.10+.52*L,cut)*mix(vec3(1.),mix(vec3(.80,1.,.90),vec3(1.),L),cut),1.),1.); return; }
   // the substance in the tank (C.r how dense, C.g how deep below its surface, C.b its surface or its side; K.y where in it): thick bands that a few sines fold into each other, slower than one can watch. No noise and no loop over the depth: it costs as little as a wall
   if(kind==14){ vec3 e=normalize(eye-P), q=vec3(P.x,K.y*1.25,P.z)*1.5; float t=still>0.?7.:now*.085, dn=C.r; for(int i=0;i<3;i++) q+=.62*sin(q.yzx*1.55+vec3(t,t*.7+1.3,2.6-t*.8)); float w=sin(q.x+q.y*1.4+q.z), v=pow(1.-abs(w),5.), f=max(dot(n,e),0.), dp=C.g*2.5; vec3 deep=vec3(.012,.085,.055), mid=vec3(.06,.31,.215), milk=vec3(.47,.80,.63); c=mix(deep,mid,.42+.30*w+.22*f); c+=milk*v*(.13+.12*dn); if(C.b>.5){ c=c*1.12+mid*.22; vec3 r=reflect(-e,normalize(n+vec3(.10*cos(q.x*2.),0.,.10*sin(q.z*2.)))); c+=milk*(.45*pow(max(r.y,0.),26.)+.35*pow(1.-f,4.)); } else { c+=mid*.8*exp(-dp*7.)+milk*.42*exp(-dp*70.); c*=.72+.28*f; } c*=mix(1.,.40,dn);
@@ -6001,10 +6010,8 @@ void main(){
 #ifdef MATERIALS
   if(kind==10 && n.y>.9){
     vec3 V=normalize(eye-P);
-    vec2 tile=P.xz*vec2(2.,5.);
-    vec2 cell=floor(tile), f=fract(tile); f=f*f*(3.-2.*f);
-    float wear=mix(mix(hash(cell),hash(cell+vec2(1.,0.)),f.x),
-                   mix(hash(cell+vec2(0.,1.)),hash(cell+vec2(1.)),f.x),f.y)-.5;
+    // Reuse occlusion and the existing floor joint mask. No extra noise samples.
+    float wear=clamp(.35-two.b-.55*two.a-.55*floorSeam,-.5,.5);
     float carpet=step(.06,C.g-max(C.r,C.b));
     float rough=.48+.21*carpet+.06*wear;
     float sheen=panels(reflect(-V,n),floorUp)*min(.095,polish(clamp(V.y,0.,1.),rough)*1.7);
@@ -6212,12 +6219,14 @@ function drawField(c,x,y,w,h,type,col,now,calm,seed,far) {
   const t=calm?0:now, heat=S && !far && fieldPulse(S), lit=!far && fieldLit(seed,t);
   const sx=w/FIELD.cols, sy=h/FIELD.rows, phase=fieldRnd(seed,2,9)*63;
   c.textAlign="center";
+  c.fillStyle=rgba(col,1); let size=0;
   for(let i=0;i<91;i+=far?2:1) {
     const a=i%13,b=Math.floor(i/13), u=phase+t*.57-a*.41+b*.32;
     const glow=far?0:lit[i], hot=heat?heat[i]:0, wave=Math.sin(u);
     const dx=far?0:Math.sin(u*.71+t*.13)*(1.5+glow*2.4), dy=far?0:Math.cos(i*1.91+t*.67+phase)*(1+glow);
-    c.font=(far?19:16+Math.round(glow+hot*3))+"px ui-monospace, Menlo, Consolas, monospace";
-    c.fillStyle=rgba(col,Math.min(.96,.46+.075*wave+.19*glow+.4*hot));
+    const px=far?19:16+Math.round(glow+hot*3);
+    if(px!==size) {size=px;c.font=px+"px ui-monospace, Menlo, Consolas, monospace";}
+    c.globalAlpha=Math.min(.96,.46+.075*wave+.19*glow+.4*hot);
     c.fillText(F.d[i],x+(a+.5)*sx+dx,y+(b+.5)*sy+dy);
   }
 }
@@ -6236,12 +6245,19 @@ function drawWall(c, d, w, h) {
   font(6 * u, true); c.fillStyle = rgba(col, k); c.fillText(fit(`${OFF_MARK[d.mode]} ${d.text}`, 44), 5 * u, 63 * u); boxes(c, d.todos, 5 * u, 71 * u, w - 10 * u, 7 * u, col, k); font(5 * u); c.fillStyle = rgba(INK_DIM, k); c.fillText([d.todos.length ? `${d.todos.filter((x) => x === "completed").length} of ${d.todos.length} todos` : "", d.info.files ? memN(d.info.files, "file") : "", d.info.commits ? memN(d.info.commits, "commit") : "", d.subs.length ? memN(d.subs.length, "subagent") : "", money(d.usd)].filter(Boolean).join(" · "), 5 * u, 90 * u); c.restore();
 }
 // every terminal has its cell on one sheet; a few a frame are drawn again and sent. Two large cells at the top are the walls of the offices you are in or look at
+function monitorPlane(r, surface=OROOM[r.id].screens) {
+  const points=surface.map(x=>inRoom(r,x)), [a,e,b]=points;
+  const lo=a.map((v,i)=>Math.min(v,b[i])),hi=a.map((v,i)=>Math.max(v,b[i]));
+  let seed=17;
+  for(const ch of r.key) seed=Math.imul(seed,31)+ch.charCodeAt(0)|0;
+  return {key:"monitor:"+r.key,points,seed,nx:a[2]-e[2],nz:e[0]-a[0],lo,hi,box:[lo[0],lo[2],hi[0],hi[2]]};
+}
 function officeTubes(list, now, calm, budget) {   // list: [{ key, d, wall }] in the order of their nearness
   if (!ROOM.ok) return; const t0 = performance.now(), rows = Math.max(4, Math.pow(2, Math.ceil(Math.log2(Math.ceil((list.length + 8) / 8))))), W = 8 * TUBE[0], top = WALLPIC[1], H = top + rows * TUBE[1], new_ = ROOM.sheet(W, H); if (new_ || OFF.sheet !== ROOM.gen + ":" + H) { OFF.sheet = ROOM.gen + ":" + H; OFF.drawn.clear(); OFF.cells = new Map(); } const cells = OFF.cells, used = new Set(list.map((q) => q.key)); for (const [k] of cells) if (!used.has(k)) { cells.delete(k); OFF.drawn.delete(k); } const taken = new Set(cells.values()); let free = 0, wide = 0;
   if (!OFF.tube) { OFF.tube = document.createElement("canvas"); [OFF.tube.width, OFF.tube.height] = TUBE; OFF.big = document.createElement("canvas"); [OFF.big.width, OFF.big.height] = WALLPIC; }
-  for (const q of list) { if (!cells.has(q.key)) { while (taken.has(free)) free++; taken.add(free); cells.set(q.key, free); } const n = cells.get(q.key), big = q.wall && wide < 2 ? wide++ : -1, d = q.d, on = !calm && (d.mode === "work" || d.mode === "think"), x = big >= 0 ? big * WALLPIC[0] : (n % 8) * TUBE[0], y = big >= 0 ? 0 : top + Math.floor(n / 8) * TUBE[1], [cw, ch] = big >= 0 ? WALLPIC : TUBE, id = big >= 0 ? "wall" + big : q.key;
+  for (const q of list) { if (!cells.has(q.key)) { while (taken.has(free)) free++; taken.add(free); cells.set(q.key, free); } const n = cells.get(q.key), big = q.wall && wide < 2 ? wide++ : -1, d = q.d, x = big >= 0 ? big * WALLPIC[0] : (n % 8) * TUBE[0], y = big >= 0 ? 0 : top + Math.floor(n / 8) * TUBE[1], [cw, ch] = big >= 0 ? WALLPIC : TUBE, id = big >= 0 ? "wall" + big : q.key;
     q.uv = [(x + 1.5) / W, (y + 1.5) / H, (x + cw - 1.5) / W, (y + ch - 1.5) / H]; const sig = q.paint ? q.sig : q.wall ? [q.key,d.mode,d.text,d.no,d.fail>0,d.todos.join(""),d.goal,d.info.files,d.info.commits,d.subs.length,money(d.usd)].join("|") :
-      calm ? "still" : d.far ? "far" : (d.type ? strokes(...d.type).n+"@"+Math.floor(now*16) : "idle"+Math.floor(now*6));
+      calm ? "still" : d.far ? "far" : (d.type ? strokes(...d.type).n+"@"+Math.floor(now*16) : "idle"+Math.floor(now*6+fieldRnd(d.seed,1,7)));
     if (OFF.drawn.get(id) === sig || budget <= 0) continue; budget = performance.now() - t0 > 3 ? 0 : budget - 1; OFF.drawn.set(id, sig);
     if (big >= 0) { drawWall(OFF.big.getContext("2d"), d, cw, ch); ROOM.cell(x, y, OFF.big); } else { const c = OFF.tube.getContext("2d"); if (q.paint) q.paint(c); else if (q.wall) drawWall(c, d, cw, ch); else drawTube(c, d, now, calm); ROOM.cell(x, y, OFF.tube); } }
   if (budget <= 0) OFF.stir = true;
@@ -6414,22 +6430,29 @@ function drawOffice(W, H, dt) {
   for (const q of OFF.world.drops.values()) { const r = P.rooms.get(q.room), e = t - q.t0, s = !q.you && e > 12.6 ? Math.max(.01, 1 - (e - 12.6) / 1.2) : 1, w = inRoom(r, OROOM[r.id].drop); M.lit = r.light; drawParcel(M, ...w, r.f.th, s, big(...w) > 120 ? 2 : 1, q.you); M.shade(w[0], w[2], .3, .26, .35 * s, w[1] + .002); }
   for (const h of [P.house, ...P.house.inns]) officeLift(M, P, OFF.world, h); officeFlights(M, P, OFF.world, now, total);
   // the terminals and the walls
-  { const order = offices.slice().sort((a, b) => (b.d.id === OFF.focus) - (a.d.id === OFF.focus) || (mine && mine.suite ? (b.d.id === mine.suite.id) - (a.d.id === mine.suite.id) : 0) || Math.hypot(P.by.get(a.d.id).boss.f.x - eye[0], P.by.get(a.d.id).boss.f.z - eye[2]) - Math.hypot(P.by.get(b.d.id).boss.f.x - eye[0], P.by.get(b.d.id).boss.f.z - eye[2])), cells = [], size0 = (p) => foot ? C.K * V.z / Math.max(.4, Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])) : big(...p); let pages = 0, desks = 0; for (const o of order) { const Q = P.by.get(o.d.id), own = Q.id === o.d.id, size = (p) => foot ? C.K * V.z / Math.max(.4, Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])) : big(...p), px = size(Q.boss.f([0, 1, 2])); if (px < 5 && foot) continue; if (own) { const q = OFF.tills.get(o.d.id); if (q) q.uv = {}; const at = inRoom(Q.boss, [1.64, 1.1, 2.85]), big1 = size(at); if (q && q.cur && big1 > (foot ? 60 : 130) && pages < 3) { pages++; const d = o.d, one = (k, p, f) => cells.push({ key: k + d.id, d, r: Q.boss, paint: (c) => f(c, p, d), sig: k + p.n + "|" + money(p.total) + d.project, page: [q.uv, k] }); one("now", q.cur, drawPage); one("sum", q.cur, drawSum); if (q.prev && now - q.t0 < 3) one("was", q.prev, drawPage); } } { const q = own && OFF.world.staff.get(o.d.id), S = sessions.get(o.d.id)?.state; if (q) { q.uv = {}; if (S && S.layers && (q.papers.length || q.books.length) && size(inRoom(Q.boss, [.8, .8, 2.7])) > (foot ? 90 : 200) && desks++ < 2) for (const x of deskCells(q, officeFiles(S), o.d.info.eds || "")) cells.push({ key: "k" + x.k + o.d.id, d: o.d, r: Q.boss, paint: x.paint, sig: x.k + "|" + x.sig, page: [q.uv, x.k] }); } }
+  { const facing=surface=>{
+      const [a,,b]=surface.points;
+      return (eye[0]-a[0])*surface.nx+(eye[2]-a[2])*surface.nz>0 &&
+        seen(surface.box,a[1],b[1],6) && (!sight||sight.sees(surface.lo,surface.hi));
+    };
+    const order = offices.slice().sort((a, b) => (b.d.id === OFF.focus) - (a.d.id === OFF.focus) || (mine && mine.suite ? (b.d.id === mine.suite.id) - (a.d.id === mine.suite.id) : 0) || Math.hypot(P.by.get(a.d.id).boss.f.x - eye[0], P.by.get(a.d.id).boss.f.z - eye[2]) - Math.hypot(P.by.get(b.d.id).boss.f.x - eye[0], P.by.get(b.d.id).boss.f.z - eye[2])), cells = [], size0 = (p) => foot ? C.K * V.z / Math.max(.4, Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])) : big(...p); let pages = 0, desks = 0; for (const o of order) { const Q = P.by.get(o.d.id), own = Q.id === o.d.id, size = (p) => foot ? C.K * V.z / Math.max(.4, Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])) : big(...p), px = size(Q.boss.f([0, 1, 2])); if (px < 5 && foot) continue; if (own) { const q = OFF.tills.get(o.d.id); if (q) q.uv = {}; const at = inRoom(Q.boss, [1.64, 1.1, 2.85]), big1 = size(at); if (q && q.cur && big1 > (foot ? 60 : 130) && pages < 3) { pages++; const d = o.d, one = (k, p, f) => cells.push({ key: k + d.id, d, r: Q.boss, paint: (c) => f(c, p, d), sig: k + p.n + "|" + money(p.total) + d.project, page: [q.uv, k] }); one("now", q.cur, drawPage); one("sum", q.cur, drawSum); if (q.prev && now - q.t0 < 3) one("was", q.prev, drawPage); } } { const q = own && OFF.world.staff.get(o.d.id), S = sessions.get(o.d.id)?.state; if (q) { q.uv = {}; if (S && S.layers && (q.papers.length || q.books.length) && size(inRoom(Q.boss, [.8, .8, 2.7])) > (foot ? 90 : 200) && desks++ < 2) for (const x of deskCells(q, officeFiles(S), o.d.info.eds || "")) cells.push({ key: "k" + x.k + o.d.id, d: o.d, r: Q.boss, paint: x.paint, sig: x.k + "|" + x.sig, page: [q.uv, x.k] }); } }
          { const r = P.rooms.get(o.d.id + "|context"), at = r && inRoom(r, [0, 1.95, 1.3]), q = OFF.tanks.get(o.d.id); if (r && size(at) > (foot ? 24 : 60)) { const l = tankWords(o.d.context, q && (q.t0 != null || o.d.context.compacts.at(-1)?.t > t), bayName(o.d)); cells.push({ key: "c" + o.d.id, d: o.d, r, paint: (c) => drawTank(c, l), sig: l.join("|") }); } }
-         if (own) cells.push({key:"w"+o.d.id,d:{...o.d,goal:OFF.world.staff.get(o.d.id)?.wallGoal??o.d.goal},wall:true,r:Q.boss,near:px>34});
+         if(own) {
+           const wall=Q.boss.displayPlane ||= monitorPlane(Q.boss,OROOM.boss.wall);
+           if(facing(wall)) cells.push({key:"w"+o.d.id,d:{...o.d,goal:OFF.world.staff.get(o.d.id)?.wallGoal??o.d.goal},wall:true,r:Q.boss,points:wall.points});
+         }
     }
     // Only the monitor quad and the typing clock enter a computer cell.
-    const monitors=[];
-    for(const r of all) {
+    // Room visibility and distance ordering were computed above. Cache the fixed
+    // monitor plane, including its outward normal, for the lifetime of this plan.
+    for(const [,r] of near) {
       if(!Object.hasOwn(OTERM,r.id)) continue;
-      const corners=OROOM[r.id].screens, a=inRoom(r,corners[0]), b=inRoom(r,corners[2]);
-      if(!seen([Math.min(a[0],b[0]),Math.min(a[2],b[2]),Math.max(a[0],b[0]),Math.max(a[2],b[2])],a[1],b[1],6) || sight && !sight.sees(a,b)) continue;
-      const px=size0(a); if(px<10) continue;
-      let seed=17; for(const ch of r.key) seed=Math.imul(seed,31)+ch.charCodeAt(0)|0;
-      monitors.push({key:"monitor:"+r.key,r,px,d:{seed,type:busy.get(r.key)?.type,far:px<80}});
+      const screen=r.monitor ||= monitorPlane(r);
+      const px=size0(screen.points[0]);
+      if(px<10 || !facing(screen)) continue;
+      cells.push({key:screen.key,r,points:screen.points,d:{seed:screen.seed,type:busy.get(r.key)?.type,far:px<120}});
     }
-    cells.push(...monitors.sort((a,b)=>b.px-a.px));
-    { const tb = performance.now(); officeTubes(cells, now, calm, small ? 4 : 7); SPEED.took("writing on the screens", tb); } if (gl) for (const c of cells) { if (c.page) { c.page[0][c.page[1]] = OFF.drawn.has(c.key) ? c.uv : null; continue; } const o = OROOM[c.r.id], q = c.wall ? o.wall : o.screens; if (q && c.uv && (c.paint || c.wall || OFF.drawn.has(c.key))) { const p = q.map((x) => inRoom(c.r, x)); M.pic(p[0], p[1], p[2], p[3], c.uv, 1, [1, 1, 1]); } } }
+    { const tb = performance.now(); officeTubes(cells, now, calm, small ? 4 : 7); SPEED.took("writing on the screens", tb); } if (gl) for (const c of cells) { if (c.page) { c.page[0][c.page[1]] = OFF.drawn.has(c.key) ? c.uv : null; continue; } const o = OROOM[c.r.id], q = c.wall ? o.wall : o.screens; if (q && c.uv && (c.paint || c.wall || OFF.drawn.has(c.key))) { const p = c.points || q.map((x) => inRoom(c.r, x)); M.pic(p[0], p[1], p[2], p[3], c.uv, 1, [1, 1, 1]); } } }
   for (const [what, x, y, z, more, by] of OFF.world.sounds) { if (what === "step") { if (!OFF.walk || Math.hypot(x - eye[0], z - eye[2]) > 9) continue; } SOUND.as(by, () => SOUND[what === "pick" ? "pick" : what]?.(x, y, z, more === undefined ? false : more)); } officeNoise(men, now, dt);
   officePoint(P, W, H, v, C, at, foot, mine, cx, cy); officePopStep(now);
   if (gl) {
