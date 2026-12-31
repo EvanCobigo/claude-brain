@@ -3365,19 +3365,19 @@ function gitHome(s) {
 // A session with `leaving` is on its way out, and its wing may be given to the next one
 const officePlaces = () => ({ repos: [], at: new Map(), homes: new Map() });
 const wingPlaces = (k) => k < LAND.wings ? 0 : 1 + Math.floor((k - LAND.wings) / LAND.further);   // which of its places a wing lies in
-const OFF_STAND = 3600;   // seconds an office stands when nobody is in it any more: its books are there for whoever comes next
+const OFF_STAND = 600;   // seconds an office stands when nobody is in it any more: its books are there for whoever comes next
 function officeSlots(M, list, L = null, now = Date.now() / 1000) {
   const at = M.at, homes = M.homes, on = !!(L && L.on); if (on) for (const k of homes.keys()) if (k[0] === "#" && !L.offices.has(+k.slice(1))) homes.delete(k);   // joined to another office: its place is free
   const led = (s) => { const q = on && L.sessions.get(s.id); return q && q.o != null && L.offices.has(q.o) ? q : null; }, gitOf = gitHome, lowest = (has) => { let i = 0; while (has(i)) i++; return i; };
   const keyOf = (s) => { const q = led(s); if (q) return "#" + q.o; if (L && L.on !== false && !s.leaving) { const t = L.seen.get(s.id) ?? (L.seen.set(s.id, now), now); if (now - t < LEDGER_WAIT) return null; } return (gitOf(s) && gitOf(s).repo) || projOf(s); }, taken = () => { const t = new Set([...homes.values()].flatMap((h) => h.at)); if (on) for (const e of L.offices.values()) { t.add(e.place); for (const p of e.more) t.add(p); } return t; };
   const homeOf = (key, name) => { let h = homes.get(key); if (!h) homes.set(key, h = { key, name, at: [], e: officeHome(key), more: {}, people: 0, rows: LAND.rows, seen: -1e9 }); return h; }, kept = (e) => { const h = homeOf("#" + e.id, e.name); h.e = e; h.name = e.name || h.name; const l = [e.place, ...e.more]; if (l.join() !== h.at.slice(0, l.length).join()) h.at = l; return h; };   // the relay's word on an office: its name, its places, its books
   const home = (s, key) => { const q = led(s); if (q) return kept(L.offices.get(q.o)); const g = gitOf(s), h = homeOf(key, projOf(s)); if (g && g.repo) h.name = base(g.repo); if (!h.at.length) { const t = taken(); h.at.push(lowest((i) => t.has(i))); } return h; };
-  const here = new Map(); for (const s of list) { const k = keyOf(s); if (k != null) here.set(s.id, k); } for (const [id, q] of at) if (here.get(id) !== q.repo) at.delete(id); const stand = new Set(here.values()); if (on) for (const e of L.offices.values()) if (now - e.last < OFF_STAND) { kept(e); stand.add("#" + e.id); } for (const h of homes.values()) if (now - h.seen < OFF_STAND && !stand.has(h.key) && !(on && !/^#/.test(h.key))) stand.add(h.key); M.repos = M.repos.filter((r) => stand.has(r));
+  const here = new Map(); for (const s of list) { const k = keyOf(s); if (k != null) here.set(s.id, k); } for (const [id, q] of at) if (here.get(id) !== q.repo) at.delete(id); const stand = new Set(here.values()); for(const key of M.occupied || []) if(homes.has(key)) stand.add(key); for(const s of list) if(!s.leaving && here.has(s.id)) home(s,here.get(s.id)).seen=now; if (on) for (const e of L.offices.values()) if (now - e.last < OFF_STAND) { kept(e); stand.add("#" + e.id); } for (const h of homes.values()) if (now - h.seen < OFF_STAND && !stand.has(h.key) && !(on && !/^#/.test(h.key))) stand.add(h.key); M.repos = M.repos.filter((r) => stand.has(r));
   for (const s of list.filter((s) => here.has(s.id) && !at.has(s.id)).sort((a, b) => officeStart(a) - officeStart(b) || (a.id < b.id ? -1 : 1))) {
     const repo = here.get(s.id), h = home(s, repo), q = led(s), used = new Set([...at].filter(([id, x]) => x.repo === repo && !list.find((o) => o.id === id)?.leaving).map(([, x]) => x.k)), ns = new Set([...at.values()].map((x) => x.n)); if (!M.repos.includes(repo)) M.repos.push(repo);
     const k = q && q.w != null && !used.has(q.w) ? q.w : lowest((i) => used.has(i)); at.set(s.id, { repo, k, n: lowest((i) => ns.has(i)) }); while (h.at.length <= wingPlaces(k)) { const t = taken(); h.at.push(lowest((i) => t.has(i))); } h.rows = Math.max(h.rows, tankRows(k));
   }
-  for (const k of stand) if (!M.repos.includes(k)) M.repos.push(k); for (const s of list) { const x = at.get(s.id); if (!x || !s.state) continue; const h = home(s, x.repo), q = led(s), g = gitOf(s); if (!s.leaving) h.seen = now; const root = (q && q.root) || s.root || "", top = (q && q.top) || (g && g.top) || "", o = s.state.offHome; if (!o || o.e !== h.e || o.root !== root || o.top !== top) s.state.offHome = { e: h.e, root, top }; }
+  for (const k of stand) if (!M.repos.includes(k)) M.repos.push(k); for (const s of list) { const x = at.get(s.id); if (!x || !s.state) continue; const h = home(s, x.repo), q = led(s), g = gitOf(s); const root = (q && q.root) || s.root || "", top = (q && q.top) || (g && g.top) || "", o = s.state.offHome; if (!o || o.e !== h.e || o.root !== root || o.top !== top) s.state.offHome = { e: h.e, root, top }; }
   return M;
 }
 // the branch a session works on: its own word, the relay's, or that of another session in the same folder. "" when nobody said
@@ -3405,8 +3405,8 @@ const denStart = () => OFFICE.first + 3 * OFFICE.row, POOL = 6;   // where the c
 // what stands about in the main room: [what, u, v, turn, the ground it takes [u0, v0, u1, v1] as seen from there]
 const OLAY = [["green", -3.1, 1.45, 0, [-.8, -.24, .8, .24]], ["green", 3.1, 1.45, 0, [-.8, -.24, .8, .24]], ["green", -3.98, 14.2, Math.PI / 2, [-.24, -.8, .24, .8]], ["green", 3.98, 14.2, Math.PI / 2, [-.24, -.8, .24, .8]]];
 // Places retain their relay numbers. Only occupied columns consume a pitch.
-const LAND = { gap: 3.8, hub: 1, wings: 4, further: 6, shared: ["library", "archive", "breakroom"], back: { breakroom: -11.2, tanks: -4.7, archive: 1.9 }, library: [26.5, 40], security: [5, 13.2, 9], tank: 2.1, row: 4, rows: 2 };   // tank, row: how far from the middle of the context room its tanks stand, and how far one row of two is from the next; rows: how many there are at least
-const wingAt = (k) => { if (k < LAND.wings) { const c = k >> 1; return { nth: 0, col: c < LAND.hub ? c : c + 1, back: k & 1 }; } const j = (k - LAND.wings) % LAND.further; return { nth: wingPlaces(k), col: j >> 1, back: j & 1 }; };
+const LAND = { wings: 4, further: 6, shared: ["library", "archive", "breakroom"], tank: 2.1, row: 4, rows: 2 };
+const wingAt = k => ({ nth: wingPlaces(k), col:k });
 const tankRows = (k) => Math.max(LAND.rows, (k >> 1) + 1);
 // one building for these offices: [{ id, repo, k, n, desks, more }], repos: the offices that stand: a name, or { key, name, at: [places], more, rows }. In the middle stands a tower: the lobby runs round three sides of it, the room of the user lies on top. A hallway leads out of the lobby to both sides; every repository has a stretch of it for itself, with doorways at its beginning, and an office opens off each side of it at every OFFICE.pitch metres
 // Distances increase clockwise, starting at the north-west corner. Dimensions
@@ -3470,7 +3470,7 @@ function officeLoop(outer, inner, z, flank, mode = "near") {
 }
 function loopSide(L,d) { return L.sides.find(s => d < s.start + s.length) || L.sides[0]; }
 function loopPoint(L,d) {
-  d = (d % L.length + L.length) % L.length;
+  d %= L.length; if (d < 0) d += L.length; if (d > L.length - 1e-8) d = 0;
   const s = loopSide(L,d), t = (d-s.start)/s.length;
   return s.a.map((v,i)=>v+(s.b[i]-v)*t);
 }
@@ -3502,7 +3502,7 @@ function officePlan(offices, repos) {
   const hall = (b, floor, site = null, way = false) => P.halls.push({ b, floor, site, way, light: 0 }); hall(h.b, [-out - half, Z - half, out + half, Z + H.front + half]);
   for (const s of [1, -1]) hall(s > 0 ? [X, -H.hall - 1.2, out, Z] : [-out, -H.hall - 1.2, -X, Z], s > 0 ? [X - half, -H.hall - 1.2 - half, out + half, Z - half] : [-out - half, -H.hall - 1.2 - half, -X + half, Z - half]);
   // the offices and their places. Whoever needs one more than there are gets the lowest free one
-  const homes = (repos || [...new Set(all.map((o) => o.repo))]).map((q, i) => typeof q === "string" ? { key: q, name: q, at: [i] } : { ...q, at: q.at.slice() }), used = new Set(homes.flatMap((q) => q.at)), put = (place, o) => { const side = place & 1 ? -1 : 1; P.sites.push({ place, side, suites: [], hub: null, ...o }); return P.sites[P.sites.length - 1]; };
+  const homes = (repos || [...new Set(all.map((o) => o.repo))]).map((q, i) => typeof q === "string" ? { key: q, name: q, at: [i] } : { ...q, at: q.at.slice() }), used = new Set(homes.flatMap((q) => q.at)), put = (place, o) => { P.sites.push({ place, suites: [], hub: null, ...o }); return P.sites[P.sites.length - 1]; };
   for (const q of homes) {
     const mine = all.filter((o) => o.repo === q.key), more = {}; for (const o of [q, ...mine]) for (const [k, v] of Object.entries(o.more || {})) more[k] = Math.max(more[k] || 0, v); const nth = Math.max(0, ...mine.map((o) => wingAt(o.k).nth)); while (q.at.length <= nth) { let i = 0; while (used.has(i)) i++; used.add(i); q.at.push(i); }
     for (let i = 0; i <= nth; i++) { const l = mine.filter((o) => wingAt(o.k).nth === i); if (i && !l.length) continue; const t = put(q.at[i], { key: i ? `${q.key}+${i}` : q.key, repo: q.key, name: q.name ?? q.key, books: q.books ? q.books() : null, more, mine: l, rows: Math.max(q.rows || 0, ...mine.map((o) => tankRows(o.k)), LAND.rows), all: mine }); }
@@ -3538,11 +3538,11 @@ function officePlan(offices, repos) {
   for (const site of P.sites) {
     const first=L.doors[site.entries.values().next().value] ?? L.inside.get(site.key+"|library");
     site.side=loopDelta(L,L.lobby,first)>=0?1:-1;
-    const e=site.side>0?0:1;
+    
     if(site.key===site.repo)officeHub(P,site,room);
     for (const o of site.mine.sort((a, b) => a.k - b.k)) {
       const w = wingAt(o.k), had = site.suites.find((q) => q.k === o.k); if (had) { P.by.set(o.id, had); for (const r of [...had.rooms, had.open]) P.rooms.set(o.id + r.key.slice(had.id.length), r); continue; }   // the wing has gone to the next session already: whoever is still in it leaves from there
-      const door=L.doors[site.entries.get(o.k)], F=loopFrame(L,door), th=F.th, back=false, base = 1 + (o.n % 63) * 64, both = site.mine.filter((q) => q.k === o.k), more = (id) => Math.max(0, ...both.map((q) => q.more[id] || 0)), rows = denRows(Math.max(...both.map((q) => q.desks))), S = { id: o.id, k: o.k, house: h, inn: h.inns[e], site, door, back, F, th, desks: 4 * rows - 6, rows, rooms: [], base, col: w.col }; let n = base + 1; const lamp = () => Math.min(base + 63, n++), add = (key, q) => { const r = room(o.id + "|" + key, { suite: S, sid: o.id, light: base, ...q }); S.rooms.push(r); return r; }, put = (u, v, turn = 0) => { const [x, z] = F.at(u, v); return frameAt(x, 0, z, th + turn); };
+      const door=L.doors[site.entries.get(o.k)], F=loopFrame(L,door), th=F.th, back=false, base = 1 + (o.n % 63) * 64, both = site.mine.filter((q) => q.k === o.k), more = (id) => Math.max(0, ...both.map((q) => q.more[id] || 0)), rows = denRows(Math.max(...both.map((q) => q.desks))), S = { id: o.id, k: o.k, house: h, inn: h.inns[loopDelta(L,L.lobby,door)>=0?0:1], site, door, back, F, th, desks: 4 * rows - 6, rows, rooms: [], base, col: w.col }; let n = base + 1; const lamp = () => Math.min(base + 63, n++), add = (key, q) => { const r = room(o.id + "|" + key, { suite: S, sid: o.id, light: base, ...q }); S.rooms.push(r); return r; }, put = (u, v, turn = 0) => { const [x, z] = F.at(u, v); return frameAt(x, 0, z, th + turn); };
       const v0 = denStart(), v1 = v0 + H.claude, end = S.end = v0 + H.den * rows - T, V = v0 + 2 * H.den; S.deep = end + T;
       S.boss = add("boss", { id: "boss", left: false, light: lamp(), f: put(0, v1) });
       H.tasks.forEach((id, i) => { if (LAND.shared.includes(id)) return; const left = i > 2; add(id, { id, left, more: more(id), light: lamp(), f: put((left ? -1 : 1) * (H.half + T), H.first + H.row * (i % 3) + (H.row - T) / 2, (left ? -1 : 1) * Math.PI / 2) }); });
@@ -3571,7 +3571,7 @@ function loopBounds(boxes) {
   return [0,1,2,3].map(i=>(i<2?Math.min:Math.max)(...boxes.map(b=>b[i])));
 }
 function officeHub(P,site,room) {
-  const H = OFFICE, T = H.wall, id = "@" + site.key, base = 1 + (((62 - site.place) % 63) + 63) % 63 * 64,
+  const H = OFFICE, T = H.wall, id = "@" + site.key, base = 1 + (((62 - P.hubs.length) % 63) + 63) % 63 * 64,
     door=k=>P.loop.inside.get(site.key+"|"+k), at=k=>loopFrame(P.loop,door(k),true),
     F=at("library"), B=at("tanks"), S = { id, hub: true, house: P.house, inn: P.house.inns[site.side > 0 ? 0 : 1], site, F, B, th: F.th, back: false, base, rooms: [], parts: [], floors: [], stands: [] }, add = (k, f, more, o) => { const r = room(`${id}|${k}`, { id: k, suite: S, sid: null, door:door(k), left: false, more, light: base + 1 + S.rooms.length, f, ...o }); S.rooms.push(r); return r; }, stage = Math.floor(LIMIT(site.more.library || 0, 0, 3));
   add("library", F, 0, { A: 2 * LIB.half[stage], B: LIB.deep[stage], stage, high: LIB.high[stage], books: site.books || null }); for (const k of ["breakroom", "tanks", "archive"]) add(k, at(k), k === "tanks" ? (site.rows - 1) * LAND.row : site.more[k] || 0); S.tanks = S.rooms[2]; S.tanks.bays = []; S.tanks.rows = site.rows;
@@ -6603,11 +6603,16 @@ function hubSid(u, l = hubMen(u.hub)) {   // l: whoever asks for many things at 
   return (l.find((o) => u.kind === "book" ? !!ownBook(o.S, u.i) : (u.kind === "drawer" || u.kind === "folder") && o.filed(u.kind, u.i)) || l[0])?.id ?? null;
 }
 function drawOffice(W, H, dt) {
-  const now = performance.now() / 1000, wall = Date.now() / 1000, t = wall - LAG, calm = calmMotion.matches, small = W < 560, live = officeList([...sessions.values()]), in0 = OFF.walk && !OFF.walk.up && OFF.plan ? whereIs(OFF.plan, OFF.walk.x, OFF.walk.z).suite : null, list = [...live, ...officeClosing(OFF.leaving, OFF.slots, live, (id) => sessions.get(id), OFF.world, OFF.tanks, in0 && !in0.hub ? in0 : null, now, calm)]; OFF.runs = new Set(live.map((s) => s.id)); OFF.stir = false; if (opened) ledgerPoll(LEDGER, live, wall); officeSlots(OFF.slots, list, opened ? LEDGER : null, wall); teamNumbers(TEAM.nos, live.filter(officeLive).map((s) => s.id).sort()); if (list.some((s) => !OFF.slots.at.has(s.id))) OFF.stir = true; for (const s of list) if (opened && s.note && now - (s.askedAt || -9) > 5) { s.askedAt = now; need(s); }   // whoever has an office is shown with its subagents, not only the session on the screen
+  const now = performance.now() / 1000, wall = Date.now() / 1000, t = wall - LAG, calm = calmMotion.matches, small = W < 560, live = officeList([...sessions.values()]), in0 = OFF.walk && !OFF.walk.up && OFF.plan ? whereIs(OFF.plan, OFF.walk.x, OFF.walk.z).suite : null, list = [...live, ...officeClosing(OFF.leaving, OFF.slots, live, (id) => sessions.get(id), OFF.world, OFF.tanks, in0 && !in0.hub ? in0 : null, now, calm)]; OFF.runs = new Set(live.map((s) => s.id)); OFF.stir = false; if (opened) ledgerPoll(LEDGER, live, wall); const occupied=OFF.slots.occupied=new Set();
+  if(in0)occupied.add(in0.site.repo);
+  for(const p of OFF.world.men.values()) if(p.room?.suite)occupied.add(p.room.suite.site.repo);
+  officeSlots(OFF.slots, list, opened ? LEDGER : null, wall); teamNumbers(TEAM.nos, live.filter(officeLive).map((s) => s.id).sort()); if (list.some((s) => !OFF.slots.at.has(s.id))) OFF.stir = true; for (const s of list) if (opened && s.note && now - (s.askedAt || -9) > 5) { s.askedAt = now; need(s); }   // whoever has an office is shown with its subagents, not only the session on the screen
  
   const every = list.filter((s) => OFF.slots.at.has(s.id)).map((s) => { const d = Object.assign(officeState(s, t), { no: TEAM.nos.get(s.id) ?? OFF.nos.get(s.id) ?? null }); if (d.no != null) OFF.nos.set(s.id, d.no); const h = OFF.slots.homes.get(OFF.slots.at.get(s.id).repo); if (h && h.name) d.project = h.name; return { d, ...OFF.slots.at.get(s.id), desks: officeDesks(d.crew) }; }).sort((a, b) => a.n - b.n); for (const m of [OFF.most, OFF.nos]) for (const id of m.keys()) if (!OFF.slots.at.has(id)) m.delete(id); for (const h of OFF.slots.homes.values()) h.people = Math.max(h.people, every.reduce((n, o) => n + (o.repo === h.key ? o.d.crew.length : 0), 0));
   // the plan is worked out again only when an office is taken, left, or needs more rooms or deeper ones; what an office once had it keeps while the session is here
-  const plan = every.map((o) => { let q = OFF.most.get(o.d.id); if (!q) OFF.most.set(o.d.id, q = { desks: 0, more: {} }); q.desks = Math.max(q.desks, o.desks.n); for (const [k, v] of Object.entries(officeMore(o.d.info, o.d.crew.length))) q.more[k] = Math.max(q.more[k] || 0, v); const more = { ...q.more }; for (const id of LAND.shared) delete more[id]; return { id: o.d.id, repo: o.repo, k: o.k, n: o.n, desks: q.desks, more, ...(o.d.over && every.some((x) => x !== o && x.repo === o.repo && x.k === o.k && !x.d.over) ? { over: true } : {}) }; }), homes = homesOf(OFF.slots), sig = JSON.stringify([homes, plan, small]);
+  const plan = every.map((o) => { let q = OFF.most.get(o.d.id); if (!q) OFF.most.set(o.d.id, q = { desks: 0, more: {} }); q.desks = Math.max(q.desks, o.desks.n); for (const [k, v] of Object.entries(officeMore(o.d.info, o.d.crew.length))) q.more[k] = Math.max(q.more[k] || 0, v); const more = { ...q.more }; for (const id of LAND.shared) delete more[id]; return { id: o.d.id, repo: o.repo, k: o.k, n: o.n, desks: q.desks, more, ...(o.d.over && every.some((x) => x !== o && x.repo === o.repo && x.k === o.k && !x.d.over) ? { over: true } : {}) }; }), homes = homesOf(OFF.slots).sort((a,b)=>a.at[0]-b.at[0]);
+  plan.sort((a,b)=>a.repo.localeCompare(b.repo)||a.k-b.k||a.id.localeCompare(b.id));
+  const sig = JSON.stringify([homes,plan,small]);
   const gl = ROOM.on(true); if (gl && OFF.gen !== ROOM.gen) { OFF.gen = ROOM.gen; OFF.shellAt = OFF.next = null; OFF.signSig = ""; for (const q of OFF.rooms.values()) q.sig = q.laid = ""; } if (!gl) OFF.next = null;
   if (!OFF.plan || !gl && sig !== OFF.planSig || gl && !OFF.shellAt && !OFF.next || !OFF.plan.suites.length && plan.length) { if (!OFF.plan || sig !== OFF.planSig) officeAdopt(officePlan(plan, homes), sig, plan.length); OFF.next = null; }
   else if (!OFF.next && sig !== OFF.planSig) { OFF.next = { P: officePlan(plan, homes), sig, many: plan.length, key: OFF.key ? "" : "2", had: new Map() }; OFF.next.job = officeReady(OFF.next); }
