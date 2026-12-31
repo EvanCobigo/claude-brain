@@ -15,7 +15,10 @@ export function init(sql) {
       session TEXT NOT NULL,
       body TEXT NOT NULL
     )`);
-  sql.exec("CREATE INDEX IF NOT EXISTS events_session ON events(session, seq)");
+  // where each session begins: with that its events are read from there on, without an index over all events, which would cost a second row written for every event that comes and another when it goes
+  sql.exec("CREATE TABLE IF NOT EXISTS began (session TEXT PRIMARY KEY, seq INTEGER NOT NULL) WITHOUT ROWID");
+  if (!sql.exec("SELECT seq FROM began LIMIT 1").toArray().length) sql.exec("INSERT INTO began SELECT session, min(seq) FROM events GROUP BY session");   // a store from before this table
+  sql.exec("DROP INDEX IF EXISTS events_session");
   sql.exec("CREATE TABLE IF NOT EXISTS push (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID");   // what alerts.mjs keeps, the private push key too: nothing that answers a request reads this table
 }
 
@@ -49,7 +52,9 @@ export function rowsFrom(data, now = Date.now() / 1000, retention = RETENTION_SE
 }
 
 export function append(sql, rows, now = Date.now() / 1000) {
+  const at = sql.exec("SELECT max(seq) AS n FROM events").toArray()[0]?.n || 0, is = new Set(rows.map((r) => r.session));
   for (const r of rows) sql.exec("INSERT INTO events (ts, session, body) VALUES (?, ?, ?)", r.ts, r.session, r.body);
+  for (const id of is) sql.exec("INSERT INTO began (session, seq) VALUES (?, ?) ON CONFLICT (session) DO NOTHING", id, at);   // no row is written for one that is there
   sweep(sql, now - RETENTION_SECONDS, rows.length + SWEEP_ROWS);
   return rows.length;
 }
@@ -80,6 +85,7 @@ export function page(rows, since, limit) {
 }
 
 export function read(sql, since, limit, session) {
+  if (session) since = Math.max(since, (sql.exec("SELECT seq FROM began WHERE session = ?", session).toArray()[0]?.seq ?? 0) - 1);
   return page(session
     ? sql.exec("SELECT seq, body FROM events WHERE seq > ? AND session = ? ORDER BY seq LIMIT ?", since, session, limit)
     : sql.exec("SELECT seq, body FROM events WHERE seq > ? ORDER BY seq LIMIT ?", since, limit), since, limit);
