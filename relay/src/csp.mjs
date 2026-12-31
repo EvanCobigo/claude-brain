@@ -11,6 +11,9 @@ export function inlineScripts(html) {
   return out;
 }
 
+// the page with the text of those scripts taken out
+export const withoutScripts = (html) => String(html).replace(/(<script(\s[^>]*)?>)[\s\S]*?<\/script>/gi, (all, open, a) => /\bsrc\s*=/i.test(a || "") ? all : open);
+
 export async function sha256b64(text) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   let s = ""; for (const b of new Uint8Array(buf)) s += String.fromCharCode(b);

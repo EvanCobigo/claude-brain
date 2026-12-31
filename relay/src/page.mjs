@@ -1,5 +1,5 @@
 // Serves an HTML view with its headers, and 304 when the browser already has this version. Used by the worker and the dev relay.
-import { sha256b64 } from "./csp.mjs";
+import { sha256b64, withoutScripts } from "./csp.mjs";
 
 // The ETag covers the policy as well as the page: a browser may keep the old Content-Security-Policy after a 304, so a
 // changed policy must count as a new version. It is weak because Cloudflare compresses the page on its way.
@@ -12,7 +12,7 @@ export async function pageOf(html, csp) {
       "Content-Security-Policy": csp,
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
-      ETag: `W/"${await sha256b64(csp + "\n" + html)}"`,
+      ETag: `W/"${await sha256b64(csp + "\n" + withoutScripts(html))}"`,   // the policy already holds the hash of every script, which is nearly all of the page: no need to hash them again
     },
   };
 }
