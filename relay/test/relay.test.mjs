@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 // The relay itself: storage (store.mjs), page serving (page.mjs), the worker's fetch handler and the dev relay, without
 // Cloudflare. `sql` is node:sqlite behind the same exec()/toArray() as a Durable Object; those tests need Node 22.13+.
 import test from "node:test";
@@ -164,7 +165,7 @@ test("worker: what is posted comes back from /events and /sessions", { skip }, a
 
 // ---------- the dev relay ----------
 test("dev relay: the same pages and events as the worker", async (t) => {
-  const port = 20000 + process.pid % 40000, base = `http://127.0.0.1:${port}`, p = spawn(process.execPath, [new URL("../dev-relay.mjs", import.meta.url).pathname, String(port)], { stdio: ["ignore", "pipe", "inherit"] });
+  const port = 20000 + process.pid % 40000, base = `http://127.0.0.1:${port}`, p = spawn(process.execPath, [fileURLToPath(new URL("../dev-relay.mjs", import.meta.url)), String(port)], { stdio: ["ignore", "pipe", "inherit"] });
   t.after(() => p.kill()); await new Promise((ok, no) => { p.stdout.once("data", ok); p.once("exit", () => no(new Error("the dev relay did not start"))); });
   for (const path of ["/", "/chip"]) { const r = await fetch(base + path), tag = r.headers.get("etag"); assert.equal(r.status, 200); const html = await r.text(); assert.equal(r.headers.get("content-security-policy"), await cspFor(html)); assert.equal((await fetch(base + path, { headers: { "If-None-Match": tag } })).status, 304); }
   assert.equal((await fetch(base + "/factory/")).status, 200);

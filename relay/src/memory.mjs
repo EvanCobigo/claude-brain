@@ -46,6 +46,7 @@ export function step(N, ts, body) {
   if (!(READ.has(kind) || (kind === "PostToolUse" && TELLS.test(body)) || (!h.root && body.includes('"cwd":')))) return;
   let e; try { e = JSON.parse(body).event || {}; } catch { return; }
   const ag = e.agent_id || "main", main = ag === "main", tool = String(e.tool_name || ""), x = e.tool_input && typeof e.tool_input === "object" ? e.tool_input : {};
+  if (typeof e.ai === "string" && e.ai) h.ai = b.ai = e.ai.slice(0, 40);
   if (!h.root && e.cwd) h.root = b.root = String(e.cwd).slice(0, 500);
   if (!main && kind !== "SubagentStop") { const k = hash(ag); if (!o.agents.includes(k)) { push(o.agents, k, MOST.agents); b.agents++; } }
   const rest = () => { if (h.turn) { b.busy += Math.max(0, ts - h.turn); h.turn = 0; } h.wait = 0; };

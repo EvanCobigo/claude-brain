@@ -1,7 +1,8 @@
+import { fileURLToPath } from "node:url";
 // Does the page hold its pace while events keep coming, and does it get slower with time?  node bench/long.mjs [file.html] [--kind=busy] [--scene=above] [--mins=8] [--rate=6] [--port=8950] [--phone=1]
 // Minutes of the page's own clock. Nothing is painted, so all of it is the page's own code: every minute the pace, the memory in use after a cleanup, and at the end what the slowest moments were made of.
 import { browser, open, relay, settle, T0 } from "./page.mjs"; import path from "node:path";
-const arg = (k, d) => (process.argv.find((a) => a.startsWith("--" + k + "=")) || "=" + d).split("=")[1], file = process.argv.slice(2).find((a) => !a.startsWith("--")) || new URL("../src/viewer.html", import.meta.url).pathname, kind = arg("kind", "busy"), mins = +arg("mins", 8), rate = +arg("rate", 6);
+const arg = (k, d) => (process.argv.find((a) => a.startsWith("--" + k + "=")) || "=" + d).split("=")[1], file = process.argv.slice(2).find((a) => !a.startsWith("--")) || fileURLToPath(new URL("../src/viewer.html", import.meta.url)), kind = arg("kind", "busy"), mins = +arg("mins", 8), rate = +arg("rate", 6);
 const R = await relay(kind, +arg("port", 8950), { v: path.resolve(file) }), b = await browser(); try {
   const p = await open(b, `${R.base}/v${kind === "busy" ? "?many" : ""}`, { side: arg("side", "0"), phone: arg("phone", "0") === "1" }); await settle(p, arg("scene", "above"), 60);
   await p.evaluate(() => { __b.mute = __b.live = true; const B = __b, stack = []; B.spent = {}; B.slow = [];   // every function that may take long, with the time it took itself

@@ -313,7 +313,7 @@ const shade = memo((c, k) => blend([6, 11, 9], c, k)), tint = memo((c, k) => ble
 const fonts = new Map(), font = (px) => { const k = Math.round(px * 2); let f = fonts.get(k); if (!f) fonts.set(k, (f = k / 2 + "px ui-monospace,monospace")); return f; };
 const halfTurn = (d) => d - Math.round(d / (2 * Math.PI)) * 2 * Math.PI; // an angle, taken the short way round
 const lerp = (a, b, t) => a + (b - a) * t, ease = (t) => t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-const price = (model) => { const m = String(model).toLowerCase(), p = PRICES.find((p) => m.includes(p[0])); return p ? p.slice(1) : [4, 20, .2]; };
+const price = (model) => { const m = String(model).toLowerCase(), p = PRICES.find((p) => m.includes(p[0])); return p ? p.slice(1) : null; };
 function packets(text) { // phrase packets of 2 to 5 words
   const w = String(text).trim().split(/\s+/).filter(Boolean), out = [];
   for (let i = 0; i < w.length;) { const n = 2 + ((i * 7 + w.length) % 4); out.push(w.slice(i, i + n).length); i += n; }
@@ -521,15 +521,17 @@ function hist(o, ts, text) { o.hist.push([ts, text]); if (o.hist.length > 5) o.h
 function apply(row, live) { const e = row.event || {}, cx = { ag: e.agent_id || "main", sub: !!e.agent_id && e.agent_id !== "main", ...core(row, live) }; mods("event", cx.woke ? { ...e, hook_event_name: "TaskNews" } : e, row.ts || clock(), live, cx); return cx; }
 function core(row, live) {
   const e = row.event || {}, ts = row.ts || clock(), news = newsOf(e), k = news ? "TaskNews" : e.hook_event_name, ag = e.agent_id || "main", sub = ag !== "main";
+  if (e.ai && e.ai !== "claude") M.external = true;
   M.lastTs = Math.max(M.lastTs, ts); if (!M.root && e.cwd) M.root = e.cwd;
   if (!sub) { if (["UserPromptSubmit", "PostToolUse", "PostToolUseFailure"].includes(k)) M.think = k === "UserPromptSubmit" ? ts : M.think ?? ts; else if (["PreToolUse", "Stop", "StopFailure", "SessionEnd", "Interrupt"].includes(k)) M.think = null; }
   if (k === "Usage") {
     if (e.message_id && M.seen.has(e.message_id)) return; if (e.message_id) M.seen.add(e.message_id);
     if (e.model === "<synthetic>") return;
-    const [pi, po, pr] = price(e.model), w5 = e.cache_write_5m || 0, w1 = e.cache_write_1h || 0, rd = e.cache_read || 0;
+    const [pi, po, pr] = price(e.model) || [0, 0, 0], w5 = e.cache_write_5m || 0, w1 = e.cache_write_1h || 0, rd = e.cache_read || 0;
     const cost = ((e.input || 0) * pi + (e.output || 0) * po + w5 * pi * 1.25 + w1 * pi * 2 + rd * pr) / 1e6;
+    if (!price(e.model)) M.unpriced = true;
     M.cost += cost; M.tokens += (e.input || 0) + (e.output || 0) + w5 + w1 + rd;
-    M.thought += sub ? 0 : +e.think || 0; if (!sub) { M.ctx = (e.input || 0) + w5 + w1 + rd; M.peakCtx = Math.max(M.peakCtx, M.ctx); if (e.model) M.model = e.model; }
+    M.thought += sub ? 0 : +e.think || 0; if (!sub) { M.ctx = M.external ? 0 : (e.input || 0) + w5 + w1 + rd; M.peakCtx = Math.max(M.peakCtx, M.ctx); if (e.model) M.model = e.model; }
     const tot = (e.input || 0) + w5 + w1 + rd;
     if (tot > 0) { const share = rd / tot, before = M.cache.filter((c) => c.ag === ag).slice(-3).map((c) => c.share), avg = before.length ? before.reduce((x, y) => x + y, 0) / before.length : 0;
       M.cache.push({ ts, ag, share, drop: before.length > 0 && avg >= .5 && avg - share >= .3 }); if (M.cache.length > 100) M.cache.shift(); }
@@ -1388,14 +1390,14 @@ function panels() { // called every frame: the open tab is brought up to date a 
 }
 const windowSize = () => (/\[1m\]\s*$/i.test(M.model) || M.peakCtx > 2e5 ? 1e6 : 2e5);
 function hud() {
-  put("tok", toks(M.tokens)); put("usd", money(M.cost)); put("budget", budget ? `of ${money(budget)}` : ""); put("model", String(M.model || "—").replace(/^claude-/, "").replace(/-\d{8}$/, ""));
+  put("tok", toks(M.tokens)); put("usd", M.unpriced ? "cost not known" : money(M.cost)); put("budget", budget ? `of ${money(budget)}` : ""); put("model", String(M.model || "—").replace(/^claude-/, "").replace(/-\d{8}$/, ""));
   const win = windowSize(), r = Math.min(1, M.ctx / win), bar = (id, r) => { const w = (r * 100).toFixed(1) + "%", c = r > .85 ? "var(--red)" : r > .7 ? "var(--amber)" : "var(--silk)"; if (said["b" + id] !== w) { said["b" + id] = w; const i = $(id).firstElementChild; i.style.width = w; i.style.background = c; } };
-  bar("ctx", r); put("ctxt", W < 1300 ? `${Math.round(r * 100)}%` : `${Math.round(r * 100)}% ${toks(M.ctx)}/${toks(win)}`);
+  bar("ctx", r); put("ctxt", M.external ? "not known" : W < 1300 ? `${Math.round(r * 100)}%` : `${Math.round(r * 100)}% ${toks(M.ctx)}/${toks(win)}`);
   const c = M.cache.findLast((x) => x.ag === "main") || M.cache[M.cache.length - 1], t = clock(), drop = M.cache.find((x) => x.drop && t - x.ts < 90);
   put("cache", c ? (drop ? `▼${Math.round(drop.share * 100)}%` : `${Math.round(c.share * 100)}%`) : "—"); if (said.drop !== !!drop) { said.drop = !!drop; $("cache").classList.toggle("drop", !!drop); }
   // the 5-hour gauge: every session's tokens, so not the one being viewed only
-  const used = windowAt(t), top = ceiling(), hit = limitNow(t); bar("winb", top ? Math.min(1, used / top) : 0);
-  put("win", hit ? "limit hit" + (hit.reset ? ` · until ${hhmm(hit.reset, true)}` : "") : top ? `${Math.round(used / top * 100)}%${W < 700 ? "" : " " + toks(used)}` : toks(used));
+  const used = windowAt(t), top = !M.external && ceiling(), hit = limitNow(t); bar("winb", top ? Math.min(1, used / top) : 0);
+  put("win", M.external ? "not known" : hit ? "limit hit" + (hit.reset ? ` · until ${hhmm(hit.reset, true)}` : "") : top ? `${Math.round(used / top * 100)}%${W < 700 ? "" : " " + toks(used)}` : toks(used));
 }
 function gain(cost) { const g = $("gain"); g.textContent = "+" + money(cost); g.classList.remove("go"); void g.offsetWidth; g.classList.add("go"); }
 $("logbtn").onclick = () => { sideOpen = !sideOpen; layout(); tabInView(); logDirty = true; paneT = -9; if (picked) card(null); };
@@ -1442,9 +1444,9 @@ function checkPrompt(s, p) { // a prompt was just sent: would it pass the learne
 // ---------- Claude waits for you: a flag for every running session, whichever one is on the board
 function watchRow(s, e, ts) { // what is kept per session besides its events: 5-hour samples, limits, prompts' costs, what waits
   const k = e.hook_event_name, main = !e.agent_id || e.agent_id === "main", tool = String(e.tool_name || ""), id = e.tool_use_id;
-  if (k === "Usage") { if (e.model === "<synthetic>" || (e.message_id && s.seen.has(e.message_id))) return; if (e.message_id) s.seen.add(e.message_id); s.usd += rowUsd(e); const n = (e.input || 0) + (e.output || 0) + (e.cache_write_5m || 0) + (e.cache_write_1h || 0) + (e.cache_read || 0); s.use.push([ts, n]); const p = s.asks[s.asks.length - 1]; if (p) p.tok += n; return; }
-  if (k === "Limit") { s.limits.push({ ts, reset: typeof e.reset === "number" ? e.reset : null }); if (live) learnCeiling(); return; }
-  if (k === "UserPromptSubmit" && main && !newsOf(e)) { s.ended = false; s.asks.push({ ts, w: promptWeight(String(e.prompt || "")), tok: 0 }); if (s.asks.length > 12) s.asks.shift(); if (live && Date.now() / 1000 - ts < 30) checkPrompt(s, s.asks[s.asks.length - 1]); }
+  if (k === "Usage") { if (e.model === "<synthetic>" || (e.message_id && s.seen.has(e.message_id))) return; if (e.message_id) s.seen.add(e.message_id); s.usd += rowUsd(e); const n = (e.input || 0) + (e.output || 0) + (e.cache_write_5m || 0) + (e.cache_write_1h || 0) + (e.cache_read || 0); if (!e.ai || e.ai === "claude") s.use.push([ts, n]); const p = s.asks[s.asks.length - 1]; if (p) p.tok += n; return; }
+  if (k === "Limit" && (!e.ai || e.ai === "claude")) { s.limits.push({ ts, reset: typeof e.reset === "number" ? e.reset : null }); if (live) learnCeiling(); return; }
+  if (k === "UserPromptSubmit" && main && !newsOf(e)) { s.ended = false; s.asks.push({ ts, w: promptWeight(String(e.prompt || "")), tok: 0 }); if (s.asks.length > 12) s.asks.shift(); if ((!e.ai || e.ai === "claude") && live && Date.now() / 1000 - ts < 30) checkPrompt(s, s.asks[s.asks.length - 1]); }
   if (k === "PermissionRequest" && tool !== "AskUserQuestion") s.waits.set(id || "p:" + tool, { ts, tool, main, kind: "permission" });
   else if (k === "PreToolUse" && tool === "AskUserQuestion") s.waits.set(id || "p:" + tool, { ts, tool, main, kind: "question" });
   else if (k === "Notification" && !s.waits.size && (e.notification_type === "permission_prompt" || e.notification_type === "elicitation_dialog" || (!e.notification_type && /permission/i.test(e.message || "")))) s.waits.set("note", { ts, tool: "", main, kind: "permission" });
@@ -1706,7 +1708,7 @@ const OPEN_NEAR = 600, OPEN_ASKS = 86400, sidOf = (row) => String(row.event?.ses
 const openFirst = (h, t) => h.ended == null && (t - h.last < OPEN_NEAR || (h.wait > 0 && t - h.last < OPEN_ASKS));   // it runs, or it waits for you: fetched without being asked for
 const noteUse = (h) => (h.tok || []).map(([slot, n]) => [slot * 300 + 150, n]);   // its tokens by five minutes, for the 5-hour gauge, while its events are not here
 // What stands in the session menu: what runs or waits for you, what is on the screen, and of the past only what cost more than LIST_USD. A past session is told by its date, never by an id
-const LIST_USD = 10, useUsd = ([, model, inp, out, read, w5, w1]) => { const [pi, po, pr] = price(model); return (inp * pi + out * po + w5 * pi * 1.25 + w1 * pi * 2 + read * pr) / 1e6; };
+const LIST_USD = 10, useUsd = ([, model, inp, out, read, w5, w1]) => { const [pi, po, pr] = price(model) || [0, 0, 0]; return (inp * pi + out * po + w5 * pi * 1.25 + w1 * pi * 2 + read * pr) / 1e6; };
 const noteUsd = (h) => (h.use || []).reduce((a, u) => a + useUsd(u), 0), rowUsd = (e) => useUsd([0, e.model, e.input || 0, e.output || 0, e.cache_read || 0, e.cache_write_5m || 0, e.cache_write_1h || 0]);
 const inMenu = (s, shown, open) => open || s.id === shown || (s.usd || 0) > LIST_USD, aboutUsd = (x) => x >= 1 ? "$" + Math.round(x) : "<$1";   // whole dollars, so the menu does not change under your hand
 const dateOf = (() => { const f = [0, 1].map((y) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", ...(y ? { year: "numeric" } : {}) })), t = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true }); return (ts) => { const d = new Date(ts * 1000); return f[d.getFullYear() === new Date().getFullYear() ? 0 : 1].format(d) + ", " + t.format(d).replace(/\u202f/g, " "); }; })();
@@ -1735,7 +1737,7 @@ function opening({ get, known, fill, add }) {
 }
 // ---- END OPENING ----
 let O = null; // what is downloaded; null in the demo
-function known(h) { let s = sessions.get(h.session); if (s?.events.length) return; if (!s) sessions.set(h.session, (s = newSes(h.session))); s.note = h; s.last = h.last; s.root = h.root; s.ended = h.ended != null; s.turn = h.turn > 0; s.use = noteUse(h); s.usd = noteUsd(h); s.limits = h.lim.map((ts) => ({ ts, reset: null })); if (h.wait) s.waits.set("note", { ts: h.wait, tool: "", main: true, kind: "permission" }); }
+function known(h) { let s = sessions.get(h.session); if (s?.events.length) return; if (!s) sessions.set(h.session, (s = newSes(h.session))); s.note = h; s.last = h.last; s.root = h.root; s.ended = h.ended != null; s.turn = h.turn > 0; const external = h.ai && h.ai !== "claude"; s.use = external ? [] : noteUse(h); s.usd = noteUsd(h); s.limits = external ? [] : h.lim.map((ts) => ({ ts, reset: null })); if (h.wait) s.waits.set("note", { ts: h.wait, tool: "", main: true, kind: "permission" }); }
 function fill(id, rows) { const s = newSes(id), old = sessions.get(id); s.root = old?.root || ""; s.filling = true; sessions.set(id, s); for (const r of rows) addRow(r, false); s.filling = false; if (old?.last > s.last) s.last = old.last; s.usd = Math.max(s.usd, old?.usd || 0); if (id === cur && !RP) show(id); } // `filling`: read in one go, then shown
 const need = (s) => { if (s?.note && O && !O.busy(s.id)) O.load(s.id, s.note.events).catch(() => {}); };
 const loading = (s) => { const b = s?.note && O?.busy(s.id); return b ? (b.n ? `loading ${b.n.toLocaleString("en-US")} of ${Math.max(b.n, b.of).toLocaleString("en-US")} events` : "loading its events") : ""; };
@@ -5348,7 +5350,7 @@ let openAgentRoom = () => false; // (agent id) -> true when its room opened; the
     const S = M.ext.agentrooms, k = e.hook_event_name; if (!S) return; const id = cx?.sub ? String(cx.ag) : null, spawns = e.tool_name === "Agent" || e.tool_name === "Task";
     if (k === "Usage") { // the same sum and price table as the page's own counter
       if (!id || e.model === "<synthetic>" || (e.message_id && S.seen.has(e.message_id))) return; if (e.message_id) { S.seen.add(e.message_id); if (S.seen.size > 5000) S.seen.delete(S.seen.values().next().value); }
-      const [pi, po, pr] = price(e.model), w5 = e.cache_write_5m || 0, w1 = e.cache_write_1h || 0, rd = e.cache_read || 0; let a = S.ag.get(id);
+      const [pi, po, pr] = price(e.model) || [0, 0, 0], w5 = e.cache_write_5m || 0, w1 = e.cache_write_1h || 0, rd = e.cache_read || 0; let a = S.ag.get(id);
       if (!a) { a = S.early.get(id); if (!a) { a = { tokens: 0, cost: 0 }; S.early.set(id, a); if (S.early.size > 40) S.early.delete(S.early.keys().next().value); } }
       a.tokens += (e.input || 0) + (e.output || 0) + w5 + w1 + rd; a.cost += ((e.input || 0) * pi + (e.output || 0) * po + w5 * pi * 1.25 + w1 * pi * 2 + rd * pr) / 1e6; S.ver++; return;
     }

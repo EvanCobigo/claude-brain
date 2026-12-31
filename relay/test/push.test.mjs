@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 // Alerts: Web Push encryption against the RFC's own example, the rules of when to alert, and the relay's side with a made-up push
 // service (nothing here goes over the network). Uses node:sqlite behind the same exec() as a Durable Object where it can.
 import test from "node:test";
@@ -206,7 +207,7 @@ test("worker: /push/ needs the read key, bodies are small, the alarm sends, and 
 });
 test("dev relay: the same endpoints; a push goes to the local receiver", async (t) => {
   const got = [], sink = http.createServer((q, s) => { const c = []; q.on("data", (x) => c.push(x)); q.on("end", () => { got.push([q.headers["x-endpoint"], Buffer.concat(c)]); s.writeHead(201); s.end(); }); }); await new Promise((ok) => sink.listen(0, "127.0.0.1", ok));
-  const port = 21000 + (process.pid * 7) % 30000, base = `http://127.0.0.1:${port}`, p = spawn(process.execPath, [new URL("../dev-relay.mjs", import.meta.url).pathname, String(port)], { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, PUSH_SINK: `http://127.0.0.1:${sink.address().port}` } });
+  const port = 21000 + (process.pid * 7) % 30000, base = `http://127.0.0.1:${port}`, p = spawn(process.execPath, [fileURLToPath(new URL("../dev-relay.mjs", import.meta.url)), String(port)], { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, PUSH_SINK: `http://127.0.0.1:${sink.address().port}` } });
   t.after(() => { p.kill(); sink.close(); }); await new Promise((ok, no) => { p.stdout.once("data", ok); p.once("exit", () => no(new Error("the dev relay did not start"))); });
   const call = (a, body, key = "x") => fetch(base + "/push/" + a, { method: body ? "POST" : "GET", headers: key ? { Authorization: "Bearer " + key } : {}, ...(body ? { body: JSON.stringify(body) } : {}) }), d = device(), endpoint = "https://web.push.apple.com/dev";
   assert.equal((await call("key", null, "")).status, 401); assert.equal(unb64u((await (await call("key")).json()).key).length, 65); assert.equal((await call("subscribe", { endpoint, keys: { p256dh: d.pub, auth: d.auth } })).status, 200); assert.equal((await call("subscribe", { a: "x".repeat(5000) })).status, 413);
