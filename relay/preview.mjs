@@ -22,6 +22,7 @@ catch {
   } });
 }`);
 
+const signs = step.startsWith("signs and elevator,");
 const square = step.startsWith("square loop,");
 if (square) {
   // Only the synthetic page accelerates the ten-minute vacancy clock.
@@ -41,7 +42,22 @@ const fillTank = (session_id,cwd,input) => take(sessOf(session_id),{ts:Date.now(
   cache_write_1h:0,model:"claude-opus-5-5",message_id:"preview-"+session_id
 }});
 fillTank(SIMR.id,"/sim/shop",134000);
-if (${square}) {
+if (${signs}) {
+  for (const [i, repo] of ["shop", "books", "books", "maps", "mail"].entries()) {
+    const id = "signs-" + i, cwd = "/sim/" + repo;
+    const now = Date.now() / 1000;
+    const git = { repo: "github.com/example/" + repo, top: cwd, branch: i % 2 ? "main" : "feature/wayfinding" };
+    const emit = (hook_event_name, data = {}, sid = id) =>
+      take(sessOf(sid), { ts: now, event: { session_id: sid, cwd, hook_event_name, ...data } });
+    emit("SessionStart", { source: "startup" });
+    emit("Git", git);
+    emit("UserPromptSubmit", { prompt: "Review " + repo });
+    fillTank(id, cwd, 54000 + i * 8000);
+    if (repo === "shop") emit("Git", { ...git, branch: "main" }, SIMR.id);
+    setInterval(() => { emit("UserPromptSubmit", { prompt: "Check the next change" }); refreshSessions(); }, 45000);
+  }
+  refreshSessions();
+} else if (${square}) {
   for(const [i,repo] of ["shop","shop","books","maps","mail"].entries()) {
     const id="sample-"+i,cwd="/sim/"+repo;
     const emit=(hook_event_name,data={})=>take(sessOf(id),{ts:Date.now()/1000,event:{session_id:id,cwd,hook_event_name,...data}});

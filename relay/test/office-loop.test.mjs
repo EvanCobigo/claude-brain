@@ -264,27 +264,18 @@ test("loop: sessions arriving together wait for a single change after 30 seconds
   assert.ok(draw(33000)===next, "no second change");
 });
 
-test("loop: each side has its own mark and directions to every project, library and lobby",()=>{
-  const {officeSigns,shaper}=D.get("({officeSigns,shaper})");
-  for (const n of [4,12]) {
-    const P=building(n,1), said=[];
-    const by=new Map(P.suites.map((s,i)=>[s.id,{id:s.id,no:i,project:s.site.name,start:1.7e9,goal:"inspect",mode:"work"}]));
-    officeSigns(shaper(),P,{by,desks:new Map(),said});
-    const directions=["NORTH","EAST","SOUTH","WEST"];
-    for (const [i,side] of P.loop.sides.entries()) {
-      const signs=said.filter(q=>q.at>=side.start && q.at<side.start+side.length);
-      assert.ok(said.some(q=>q.t===directions[i]));
-      assert.ok(signs.some(q=>q.to===P.loop.lobby && q.t.includes("LOBBY")));
-      for(const S of P.suites) {
-        const library=S.common.rooms.find(r=>r.id==="library");
-        assert.ok(signs.some(q=>q.to===S.door && q.t.includes(S.site.name)));
-        assert.ok(signs.some(q=>q.to===library.door && q.t.includes("LIBRARY") && q.t.includes(S.site.name)));
-      }
-      for (const q of signs) {
-        const delta=(q.to-q.at+P.loop.length)%P.loop.length;
-        assert.ok(q.y>0 && q.y+q.h<g.OFFICE.high);
-        assert.ok(q.t.includes(q.dir===1?"\u2192":"\u2190"));
-        close(q.dir===1?delta:P.loop.length-delta,shortest(P.loop,q.at,q.to));
+test("loop: the directory and four corners follow the shorter arc", () => {
+  const { officeGuide } = D.get("({officeGuide})");
+  for (const n of [4, 12]) {
+    const P = building(n, 1), { directory, arrows } = officeGuide(P);
+    assert.equal(directory.length, n);
+    assert.equal(arrows.length, 6);
+    for (const { rows } of arrows) {
+      assert.ok(rows.length <= 4);
+      assert.equal(rows.at(-1).to, P.loop.lobby);
+      for (const { dir, at, to } of rows) {
+        const delta = (to - at + P.loop.length) % P.loop.length;
+        close(dir === 1 ? delta : P.loop.length - delta, shortest(P.loop, at, to));
       }
     }
   }

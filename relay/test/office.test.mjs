@@ -114,7 +114,18 @@ test("office: everything that is sent arrives, whichever office it is from", () 
 });
 test("office: every sign with an arrow points where it says, read from the side on which it can be read", () => {
   for (const n of [1, 3, 7]) { const P = planOf(n, 6), m = g.shaper(), by = new Map(P.suites.map((s, i) => [s.id, { id: s.id, no: i, project: "shop", start: 1.7e9, goal: "look round", mode: "work" }])); g.SIGNS.at.clear(); g.SIGNS.x = g.SIGNS.y = g.SIGNS.h = 0; const said = []; g.officeSigns(m, P, { by, desks: new Map(), said });
-    let seen = 0; for (const { t, x, z, face, at, to: target, dir } of said) { if (!/[←→↑]/.test(t)) continue; seen++;
+    let seen = 0; for (const { t, x, z, face, at, to: target, dir, routes } of said) {
+      if (routes) {
+        if (routes.some(row => row.kind === "lobby")) {
+          const lines = t.split("   ");
+          routes.forEach((row, i) => {
+            assert.ok(lines[i].startsWith(row.dir === 1 ? "→" : "←"), lines[i]);
+            const forward = (row.to - row.at + P.loop.length) % P.loop.length;
+            assert.ok((row.dir === 1 ? forward : P.loop.length - forward) <= P.loop.length / 2 + 1e-6);
+          });
+        }
+        continue;
+      } if (!/[←→↑]/.test(t)) continue; seen++;
       if (Number.isFinite(at)) {
         const L = P.loop, forward = (target - at + L.length) % L.length;
         const side = L.sides.find(s => at>=s.start && at<s.start+s.length);
@@ -162,7 +173,7 @@ test("signs: raised letters, each made once, with sides and a shadow near and on
   assert.equal(g.letter("A", "#eaf5ed", "#16241c"), a, "made once"); assert.ok(zs.size >= 4 && far.n * 3 < a.n, "depth and shadow near, a face far"); assert.ok(far.n > 0);
   const P = planOf(3, 6), groups = new Map(), said = [], long = "feature/a-very-long-branch-name-that-goes-on-and-on-for-ever";
   g.officeSigns(g.shaper(), P, { by: new Map(P.suites.map((s, i) => [s.id, { id: s.id, no: i, project: "my-repository-with-a-very-long-name", branch: long, start: 1.7e9, goal: "look", mode: "work" }])), desks: new Map(), said }, groups);
-  assert.ok(said.some((q) => q.t.endsWith(long)), "the whole branch name"); assert.ok(said.some((q) => q.t === "LIFT · YOU"));
+  assert.ok(said.some((q) => q.t.includes("feature/") && q.t.endsWith("…")), "long branch names end in an ellipsis"); assert.ok(said.some((q) => q.t === "LIFT · YOU"));
   let near = 0, little = 0; for (const q of groups.values()) { near += q.near.n; little += q.far.n; } assert.ok(near > 0 && little * 3 < near);
   for (const q of groups.values()) for (const m of [q.near, q.far]) for (let i = 0; i < m.n; i++) { const [x, y, z] = m.d.slice(i * 12, i * 12 + 3); assert.ok(said.some((s) => Math.hypot(s.x - x, s.z - z) <= s.w / 2 + .2 && y >= s.y - .02 && y <= s.y + s.h + .02), "a letter stands on its plate"); }
   for (const q of said) for (const l of g.lettersOf(q.t.split("   "), q.w, q.h)) { assert.ok((l.text.length * 6 - 1) * l.cell <= q.w + 1e-9, l.text + " fits across"); assert.ok(l.y >= -q.h / 2 - 1e-9 && l.y + 7 * l.cell <= q.h / 2 + 1e-9, l.text + " fits upright"); }
