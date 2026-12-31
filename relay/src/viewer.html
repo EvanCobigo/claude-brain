@@ -243,7 +243,7 @@
   #v2.office #cam #settings { padding-inline:8px; }
   #v2.office :is(#offpop:not([data-form=term]), #nodecard) { zoom:var(--office-text,1); }
   #v2.office #offpop[data-form=term], #v2.office #office-settings { text-shadow:0 0 calc(5px * var(--office-phosphor,1)) #1fff8070,0 0 calc(12px * var(--office-phosphor,1)) #1fff8040; }
-  #v2.office:is(.office-no-scan,.office-no-flicker,.office-still-screen) #offpop[data-form=term]::after { animation:none; }
+  #v2.office:is(.office-no-flicker,.office-still-screen) #offpop[data-form=term]::after { animation:none; }
   #v2.office.office-no-scan #offpop[data-form=term]::after { background:radial-gradient(ellipse,#00130800 58%,#0006); }
   #v2.office.office-no-curve #offpop[data-form=term] { filter:none; }
   #v2.office.office-no-flicker #offbody .trace::before { display:none; }
@@ -7057,7 +7057,14 @@ function drawOffice(W, H, dt) {
     M.lit=r.light;drawParcel(M,...w,r.f.th,1,big(...w)>120?2:1,true);
   }
   // parcels on desks, the lift and what it carries
-  for (const q of OFF.world.drops.values()) { const r = P.rooms.get(q.room), e = t - q.t0, s = !q.you && e > 12.6 ? Math.max(.01, 1 - (e - 12.6) / 1.2) : 1, w = inRoom(r, OROOM[r.id].drop); M.lit = r.light; drawParcel(M, ...w, r.f.th, s, big(...w) > 120 ? 2 : 1, q.you); M.shade(w[0], w[2], .3, .26, .35 * s, w[1] + .002); }
+  for (const q of OFF.world.drops.values()) {
+    const r = P.rooms.get(q.room), drop = OROOM[r?.id]?.drop;
+    if (!drop) continue;
+    const e = t - q.t0, s = !q.you && e > 12.6 ? Math.max(.01, 1 - (e - 12.6) / 1.2) : 1, w = inRoom(r, drop);
+    M.lit = r.light;
+    drawParcel(M, ...w, r.f.th, s, big(...w) > 120 ? 2 : 1, q.you);
+    M.shade(w[0], w[2], .3, .26, .35 * s, w[1] + .002);
+  }
   for (const h of [P.house, ...P.house.inns]) officeLift(M, P, OFF.world, h); officeFlights(M, P, OFF.world, now, total);
   // the terminals and the walls
   { const facing=surface=>{
