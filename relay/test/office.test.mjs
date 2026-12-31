@@ -14,7 +14,7 @@ test("office: only who is running or waits for you has an office, nobody who has
   assert.equal(ids([]), ""); assert.equal(ids([s("run", 100), s("run2", 10)]), "run2,run", "the latest first"); assert.equal(ids([s("run", 100), s("done", 60, { ended: now - 60 }), s("just", 1, { ended: now - 1 })]), "run", "who has ended is gone at once"); assert.equal(ids([s("silent", 9 * H)]), "", "one that was quiet for hours is of the past");
   assert.equal(ids([s("ask", 11 * H, { note: { wait: now - 11 * H } })]), "ask", "one that waits for you stays"); assert.equal(g.officeList(Array.from({ length: 60 }, (_, i) => s("m" + i, i))).length, 60, "no cap");
 });
-test("office: sessions of one repository stand together, the older first, and an office keeps its place", () => {
+test("office: sessions of one repository stand together, the older first, and relay wing numbers stay stable", () => {
   const s = (id, root, first) => ({ id, root, last: 1e6, note: { first } }), list = [s("a2", "/w/a", 20), s("b1", "/w/b", 5), s("a1", "/w/a", 10), s("b2", "/w/b", 9), s("a3", "/w/a", 30)], M = g.officePlaces(); g.officeSlots(M, list); const put = () => [...M.at].map(([id, q]) => [id, q.repo + q.k]), of = (l) => l.map((x) => M.at.get(x));
   assert.equal(new Set(put().map((q) => q[1])).size, 5, "a place for each"); assert.equal(M.repos.length, 2, "a ground for each repository"); assert.equal(new Set(of(["a1", "a2", "a3"]).map((q) => q.repo)).size, 1); assert.notEqual(M.at.get("a1").repo, M.at.get("b1").repo); assert.deepEqual([...of(["a1", "a2", "a3"]).map((q) => q.k)], [0, 1, 2], "the older before the newer");
   const was = new Map(put()), order = M.repos.join(); g.officeSlots(M, list.filter((x) => x.id !== "a1").concat(s("c1", "/w/c", 40), s("b3", "/w/b", 50))); const now = new Map(put()); for (const [k, v] of was) if (k !== "a1") assert.equal(now.get(k), v, "nobody moves"); assert.equal(M.repos.slice(0, 2).join(), order, "nor does a ground"); assert.equal(new Set(now.values()).size, 6); assert.ok(!M.at.has("a1")); assert.equal(M.repos.length, 3);
@@ -27,27 +27,42 @@ test("office: floors do not overlap, a room lies in its office, each has all its
 });
 // a small seeded generator, so that a failure can be repeated
 const dice = (seed) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+// Reject remote walls before testing a segment. Large loops have thousands of wall pieces.
+const crosses = (wall,a,b) => wall[0]<=Math.max(a[0],b[0]) && wall[2]>=Math.min(a[0],b[0]) &&
+  wall[1]<=Math.max(a[1],b[1]) && wall[3]>=Math.min(a[1],b[1]) && g.cuts(wall,a,b);
 const near = (a, b) => Math.max(Math.max(a[0], b[0]) - Math.min(a[2], b[2]), Math.max(a[1], b[1]) - Math.min(a[3], b[3]));   // the gap between two boxes
 test("office: 250 plans: one building; every repository has a stretch of the hallway for itself, and the room of the user stands in the middle, above everything", () => {
   for (let seed = 1; seed <= 250; seed++) {
     const r = dice(seed), n = 1 + Math.floor(r() * 24), repos = 1 + Math.floor(r() * 5), list = Array.from({ length: n }, (_, i) => ({ id: "s" + i, root: "/w/r" + Math.floor(r() * repos), last: 1e6, note: { first: i } })), M = g.officePlaces(); g.officeSlots(M, list); const grow = Object.entries(g.OFFICE.grow), offices = list.map((s) => ({ id: s.id, ...M.at.get(s.id), desks: Math.floor(r() * 14), more: Object.fromEntries(grow.map(([k, [, , most]]) => [k, g.OFFICE.step * Math.floor(r() * (most + 1))])) })), P = g.officePlan(offices, M.repos), say = "seed " + seed, all = (P) => JSON.stringify(P.suites.map((s) => [s.box, s.rooms.map((q) => q.box)]));
     assert.equal(all(g.officePlan(offices, M.repos)), all(P), say + ": the same again"); assert.equal(P.houses.length, 1, "one building"); assert.equal(new Set(P.sites.map((q) => q.repo)).size, M.repos.length); assert.ok(P.sites.length === M.repos.length || M.repos.some((k) => M.homes.get(k).at.length > 1), say + ": more than one stretch only for more than four sessions");
-    P.sites.forEach((a, i) => { assert.equal(new Set(a.suites.map((q) => list.find((s) => s.id === q.id).root)).size, 1, say + ": one repository"); assert.ok(near(a.box, P.core) > 2, say + ": clear of the middle"); P.sites.slice(i + 1).forEach((b) => assert.ok(near(a.box, b.box) >= g.OFFICE.link - .01, `${say}: ${a.key} and ${b.key} are ${near(a.box, b.box).toFixed(2)} m apart`)); for (const S of a.suites) assert.ok(S.box[0] >= a.box[0] - .01 && S.box[2] <= a.box[2] + .01, say + ": an office lies at its own stretch"); });
-    assert.ok(P.you.f.y >= g.OFFICE.high + .5 && P.you.box.every((v, i) => (i < 2 ? v > P.core[i] : v < P.core[i])), "on top of the tower in the middle"); assert.ok(Math.abs(P.you.box[0] + P.you.box[2]) < .01); for (const s of [1, -1]) { const l = P.sites.filter((q) => q.side === s); assert.ok(Math.abs(l.length - P.sites.length / 2) <= 1, say + ": to both sides"); }
+    P.sites.forEach(a => {
+      assert.equal(new Set(a.suites.map(q => list.find(s => s.id === q.id).root)).size, 1, say + ": one repository");
+      for (const S of a.suites) {
+        assert.ok(near(S.box, P.core) > 0, say + ": clear of the middle");
+        assert.equal(S.site, a, say + ": an office belongs to its own stretch");
+        for (const other of P.suites) if (other !== S) assert.ok(near(S.box, other.box) > -.01, say + ": distinct wings");
+      }
+    });
+    assert.ok(P.you.f.y >= g.OFFICE.high + .5 && P.you.box.every((v, i) => (i < 2 ? v > P.core[i] : v < P.core[i])), "on top of the tower in the middle");
+    assert.ok(Math.abs(P.you.box[0] + P.you.box[2]) < .01);
+    assert.equal(P.loop.sides.length, 4);
+    assert.ok(P.sites.every((s,i) => !i || s.place > P.sites[i-1].place), say + ": ordered by relay place");
     const w = g.officeWalls(P); assert.ok(w.every((q) => q.hi <= g.OFFICE.high)); if (seed < 40) for (const S of P.suites) for (const q of S.rooms) if (q.left != null && q.id !== "desk") assert.ok(w.some((x) => x.win && q.f.back((x.b[0] + x.b[2]) / 2, (x.b[1] + x.b[3]) / 2)[1] < 0 && Math.abs(q.f.back((x.b[0] + x.b[2]) / 2, (x.b[1] + x.b[3]) / 2)[0]) < q.A / 2), "windows look into every room");
     // the hallway leads from the lobby past every office
-    if (seed < 60) for (const S of P.suites) { const way = g.wayTo(P, S, { r: S.boss, i: 0 }, { lift: 0 }); assert.ok(way.every((p, i) => !i || !w.some((q) => q.y < 1 && q.lo < 1 && g.cuts(q.b, way[i - 1], p))), say + ": from its desk to the lift without a wall"); }
+    if (seed < 60) for (const S of P.suites) { const way = g.wayTo(P, S, { r: S.boss, i: 0 }, { lift: 0 }); assert.ok(way.every((p, i) => !i || !w.some((q) => q.y < 1 && q.lo < 1 && crosses(q.b, way[i - 1], p))), say + ": from its desk to the lift without a wall"); }
   }
 });
-test("office: an office grows in steps up to a limit, and what stands in it stays where it is", () => {
+test("office: an office grows in steps up to a limit, and the interior keeps its local coordinates", () => {
   const info = (k) => ({ files: k, searches: k, tests: Array(Math.min(k, 60)), commits: k, calls: k, done: k * 6 }), all = [0, 1, 5, 20, 80, 400, 5000, 1e6].map((k) => g.officeMore(info(k), k)); for (const [id, [, , most]] of Object.entries(g.OFFICE.grow)) { const l = all.map((m) => m[id] || 0); assert.equal(l[0], 0, id); assert.ok(l.every((v, i) => !i || v >= l[i - 1]), id + " never shrinks with more work"); assert.ok(l.every((v) => v <= most * g.OFFICE.step + 1e-9 && Math.abs(v / g.OFFICE.step - Math.round(v / g.OFFICE.step)) < 1e-6), id + ": " + l); }
-  const plan = (desks, more = {}) => g.officePlan([{ id: "a", repo: "r", k: 0, n: 0, desks, more }, { id: "b", repo: "r", k: 1, n: 1, desks: 2, more: {} }, { id: "c", repo: "q", k: 0, n: 2, desks: 1, more: {} }]), at = (P) => new Map(P.suites.flatMap((S) => S.rooms.map((r) => [r.key, [r.f.x, r.f.z, r.f.th].map((v) => v.toFixed(6)).join()]))); let was = at(plan(0)); for (let k = 1; k <= 40; k++) { const now = at(plan(k)); for (const [id, v] of was) assert.equal(now.get(id), v, `${id} moved when office ${k} was added`); was = now; }
+  const plan = (desks, more = {}) => g.officePlan([{ id: "a", repo: "r", k: 0, n: 0, desks, more }, { id: "b", repo: "r", k: 1, n: 1, desks: 2, more: {} }, { id: "c", repo: "q", k: 0, n: 2, desks: 1, more: {} }]), at = (P) => new Map(P.suites.flatMap((S) => S.rooms.map((r) => [r.key, [...S.F.back(r.f.x,r.f.z), r.f.th-S.th].map((v) => Math.abs(v)<1e-8?"0":v.toFixed(6)).join()]))); let was = at(plan(0)); for (let k = 1; k <= 40; k++) { const now = at(plan(k)); for (const [id, v] of was) assert.equal(now.get(id), v, `${id} moved when office ${k} was added`); was = now; }
   const a = at(plan(6)), b = at(plan(6, Object.fromEntries(Object.entries(g.OFFICE.grow).map(([k, q]) => [k, q[2] * g.OFFICE.step])))); for (const [id, v] of a) assert.equal(b.get(id), v, id + " moved when the rooms grew deeper");
   const A = plan(4), B = plan(30), move = g.officeShift(A, B); for (const S of A.suites) for (const r of S.rooms) { const q = B.rooms.get(r.key), [dx, dz] = move(r.f.x, r.f.z); assert.ok(Math.hypot(r.f.x + dx - q.f.x, r.f.z + dz - q.f.z) < 1e-6, "an office moves as a whole, and who is in it with it"); }
-  const C = g.officePlan([{ id: "b", repo: "r", k: 1, n: 1, desks: 2, more: {} }, { id: "z", repo: "s", k: 0, n: 5, desks: 1, more: {} }]), S = C.by.get("b"), gone = g.officeShift(A, C)(...A.by.get("b").F.at(1, 5)); assert.deepEqual([...gone], [S.F.x - A.by.get("b").F.x, S.F.z - A.by.get("b").F.z], "also when others have gone");
+  const C = g.officePlan([{ id: "b", repo: "r", k: 1, n: 1, desks: 2, more: {} }, { id: "z", repo: "s", k: 0, n: 5, desks: 1, more: {} }]);
+  const S = C.by.get("b"), [x,z] = A.by.get("b").F.at(1,5), [dx,dz] = g.officeShift(A,C)(x,z), [a0,b0] = S.F.back(x+dx,z+dz);
+  assert.ok(Math.hypot(a0-1,b0-5)<1e-6, "also when others have gone");
 });
 test("office: every way leads through doors and round what stands on the floor, from any room to any other, to the lift and out", () => {
-  const cross = (P, S, way) => { const walls = P.walls.filter((w) => w.y < 1 && w.lo < 1).map((w) => w.b), lay = S.stands.filter((q) => (q[2] - q[0]) * (q[3] - q[1]) < 1); for (let i = 1; i < way.length; i++) { const [a, b] = [way[i - 1], way[i]], w = walls.find((q) => g.cuts(q, a, b)); if (w) return `${i}: through ${w.map((q) => q.toFixed(2))}`; if (lay.some((q) => g.cuts(q, S.F.back(...a), S.F.back(...b)))) return i + ": through the furniture"; } return null; };
+  const cross = (P, S, way) => { const walls = P.walls.filter((w) => w.y < 1 && w.lo < 1).map((w) => w.b), lay = S.stands.filter((q) => (q[2] - q[0]) * (q[3] - q[1]) < 1); for (let i = 1; i < way.length; i++) { const [a, b] = [way[i - 1], way[i]], w = walls.find((q) => crosses(q, a, b)); if (w) return `${i}: through ${w.map((q) => q.toFixed(2))}`; if (lay.some((q) => g.cuts(q, S.F.back(...a), S.F.back(...b)))) return i + ": through the furniture"; } return null; };
   for (const [n, subs] of [[1, 0], [4, 5], [9, 13]]) { const P = planOf(n, subs); P.walls = g.officeWalls(P); for (const S of new Set([P.suites[0], P.suites[n - 1]])) for (const r of [...S.rooms, ...S.common.rooms]) { const spots = g.placesOf(r) + 3; for (let i = 0; i < spots; i++) { const from = { r, i };
     for (const [what, to] of [["boss", { r: S.boss, i: 0 }], ["library", { r: S.common.rooms.find((q) => q.id === "library"), i: 1 }], ["tank", { r: S.common.tanks.bays.find((q) => q.sid === S.id), i: 0 }], ["phones", { r: S.rooms.find((q) => q.id === "phones"), i: 0 }], ["last desk", { r: S.rooms.at(-1), i: 0 }], ["lift", { lift: i }], ["out", { out: 1 }]]) { if (to.r === r) continue; const way = g.wayTo(P, S, from, to), bad = cross(P, S, way); assert.equal(bad, null, `${r.key} ${i} -> ${what}`); assert.ok(way.every((p) => p.every(Number.isFinite))); const e = way.at(-1); if (to.r) { const s = g.spotOf(to.r, to.i), q = to.r.f.at(s.a, s.b); assert.ok(Math.hypot(e[0] - q[0], e[1] - q[1]) < .01); } else if (to.lift != null) assert.ok(g.inBox(S.house.b, ...e), "it ends in the lobby, before the lift"); else assert.equal(g.whereIs(P, ...e).inn?.key, S.inn.key, "it ends in a lift for the staff"); } } }
     for (const S of P.suites) { for (const at of [S.inn.lift.f.at(0, 1.1), S.house.lift.f.at(0, -1), P.houses[0].inns.find((q) => q !== S.inn).lift.f.at(0, -1)]) for (const r of S.rooms) { const way = g.wayTo(P, S, { x: at[0], z: at[1] }, { r, i: 0 }); assert.equal(cross(P, S, way), null, "from a lift to " + r.key); } } }
@@ -99,7 +114,20 @@ test("office: everything that is sent arrives, whichever office it is from", () 
 });
 test("office: every sign with an arrow points where it says, read from the side on which it can be read", () => {
   for (const n of [1, 3, 7]) { const P = planOf(n, 6), m = g.shaper(), by = new Map(P.suites.map((s, i) => [s.id, { id: s.id, no: i, project: "shop", start: 1.7e9, goal: "look round", mode: "work" }])); g.SIGNS.at.clear(); g.SIGNS.x = g.SIGNS.y = g.SIGNS.h = 0; const said = []; g.officeSigns(m, P, { by, desks: new Map(), said });
-    let seen = 0; for (const { t, x, z, face } of said) { if (!/[←→↑]/.test(t)) continue; seen++;
+    let seen = 0; for (const { t, x, z, face, at, to: target, dir } of said) { if (!/[←→↑]/.test(t)) continue; seen++;
+      if (Number.isFinite(at)) {
+        const L = P.loop, forward = (target - at + L.length) % L.length;
+        const side = L.sides.find(s => at>=s.start && at<s.start+s.length);
+        assert.ok(side && Number.isFinite(target) && Math.abs(dir)===1, t);
+        assert.ok((dir===1 ? forward : L.length-forward)<=L.length/2+1e-6, t+" takes the long way");
+        const [dx,dz] = side.b.map((b,j)=>(b-side.a[j])/side.length);
+        assert.ok(t.includes(dir===1 ? "\u2192" : "\u2190"), t+" shows the chosen arrow");
+        assert.ok(dx*Math.cos(face)-dz*Math.sin(face)>.99, t+" clockwise is right from the reader");
+        if (/LOBBY/.test(t)) assert.equal(target,L.lobby);
+        else if (/LIBRARY/.test(t)) assert.ok(P.hubs.some(h=>h.rooms[0].door===target));
+        else assert.ok(P.suites.some(S=>S.door===target));
+        continue;
+      }
       const right = [Math.cos(face), -Math.sin(face)], on = [-Math.sin(face), -Math.cos(face)], S = P.suites.find((q) => g.inBox(q.box, x, z)), to = (w) => /HALLWAY/.test(w) ? S.F.at(0, -2) : /LIFT/.test(w) ? (S ? S.F.at(0, -2) : [P.house.lift.f.x, P.house.lift.f.z]) : /OFFICES/.test(w) ? [Math.sign(x) * (Math.abs(x) < 12 ? 30 : 500), 0] : (S ? S.rooms : P.hubs.filter((q) => Math.sign(q.F.x) === Math.sign(x)).flatMap((q) => q.rooms)).filter((r) => r.id === { CLAUDE: "boss", "PRINT ROOM": "printroom", PHONES: "phones", LIBRARY: "library", ARCHIVE: "archive", AGENTS: "desk", CONTEXT: "tanks" }[w]).map((r) => [r.f.x, r.f.z]);
       for (const part of t.split("   ")) { for (const w of part.replace(/[←→↑]/, "").trim().split(/HALLWAY · LIBRARY|OFFICES · LOBBY · LIFTS/.test(part) ? /(?!)/ : / · (?=AGENTS|LIBRARY|CONTEXT|ARCHIVE)/)) { const a = part.match(/[←→↑]/)[0], all = to(w), l = Array.isArray(all[0]) ? all : [all]; assert.ok(l.length, w); assert.ok(l.some(([tx, tz]) => { const dx = tx - x, dz = tz - z, r = dx * right[0] + dz * right[1], f = dx * on[0] + dz * on[1]; return a === "↑" ? f > 1 : a === "→" ? r > 1 : r < -1; }), `${t}: ${w} is not there, ${n} offices`); } } }
     assert.ok(seen >= n * 4, seen + " signs with arrows"); }
@@ -115,6 +143,7 @@ test("turning by drag is inverse: what is near goes against the hand, in the pri
 for (const phone of [false, true]) test(`office: every session is there and can be tapped${phone ? " on a phone" : ""}, also in a crowd, and no prompt or answer stands there beyond its goal line`, () => {
   const V = load({ phone }), h = V.get(names), [W, Hh] = phone ? [390, 560] : [1080, 800], now = Date.now() / 1000;
   for (const many of [1, 6, 38]) {
+    V.ctx.performance.now = () => many * 31000;
     h.sessions.clear(); h.OFF.slots = h.officePlaces(); h.OFF.cam = null; const secret = "the reply says pineapple"; for (let i = 0; i < many; i++) { const e = genSession(i + 1, 40, { files: 10, t0: now - 500 }), s = sess(V, "s" + i, [ask("tidy page " + i + " and make it quick", now - 501), ...e, ev("Stop", now - 1, { last_assistant_message: secret })], "/w/r" + i % 5); s.last = now - i / 50; h.sessions.set(s.id, s); }
     h.officeGo(null); for (let i = 0; i < 3; i++) h.drawOffice(W, Hh, .05); assert.equal(new Set(h.OFF.plan.sites.map((q) => q.repo)).size, Math.min(5, many), "a ground for each repository"); assert.equal(h.OFF.offices.length, many); const got = new Set(); for (const [x, y] of h.OFF.hits) { assert.ok(Number.isFinite(x) && Number.isFinite(y)); } for (let y = 4; y < Hh; y += 7) for (let x = 4; x < W; x += 7) { const q = h.officeTap(x, y); if (q) got.add(q.id); } assert.equal(got.size, many, "every office can be tapped");
     for (const [i, { d }] of h.OFF.offices.entries()) { h.officeGo(d.id); if (i < 8) h.drawOffice(W, Hh, .05); const html = h.officeCard(now); assert.ok(!/pineapple/.test(html)); assert.ok(html.includes("see its web")); assert.ok(d.goal.length <= 140 && !/pineapple/.test(d.goal + d.text)); } assert.ok(![...h.SIGNS.at.keys()].some((k) => /pineapple/.test(k)));

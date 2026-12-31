@@ -3613,7 +3613,7 @@ function officeShift(A,B) {
     let f=w.far?.f || w.room?.f || w.suite?.F;
     let g=w.far?B.far.find(q=>q.key===w.far.key)?.f:w.room?B.rooms.get(w.room.key)?.f:B.by.get(w.suite?.id)?.F;
     if(!f && !w.lift && !w.inn) {
-      if((inBox(A.house.b,x,z) && z<A.house.b[3]-.35) || (Math.abs(x)<A.house.b[2] && z<A.core[3]))return [0,0,0];
+      if((inBox(A.house.b,x,z) && z<=A.loop.sides[0].a[1]) || (Math.abs(x)<A.house.b[2] && z<A.core[3]))return [0,0,0];
       let best=Infinity;
       for(const [a,b] of doors) {
         const [u,v]=a.back(x,z), d=u*u+v*v;
@@ -6401,7 +6401,8 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
   const outside = (lo, hi) => { for (let i = 0; i < 20; i += 4) if ((FR[i] > 0 ? hi[0] : lo[0]) * FR[i] + (FR[i + 1] > 0 ? hi[1] + .1 : lo[1] - .1) * FR[i + 1] + (FR[i + 2] > 0 ? hi[2] : lo[2]) * FR[i + 2] + FR[i + 3] < 0) return true; return false; };
   function pick(v, dot) {   // dot: how large a point of this picture is, in points of the page
     SOLID.n = WALL.n = SHADE.n = CLEAR.n = NEAR.length = 0; const foot = v.cut >= .6, [ex, ey, ez] = v.eye; sides(v.VP); const look = (k) => { const l = G.split.get(k); if (l) { for (const q of l) look(q); return; } const o = G.parts.get(k); if (!o || !o.at[GROUPS] || outside(o.lo, o.hi) || (v.sees && !v.sees(o.lo, o.hi))) return; const x = Math.max(o.lo[0] - ex, ex - o.hi[0], 0), y = Math.max(o.lo[1] - ey, ey - o.hi[1], 0), z = Math.max(o.lo[2] - ez, ez - o.hi[2], 0); o.far = Math.hypot(x, y, z); o.wall = !!v.rift && k.startsWith("shell"); NEAR.push(o); }; for (const k of v.parts) look(k); NEAR.sort((a, b) => a.far - b.far); COUNT.pieces = NEAR.length;
-    for (const o of NEAR) { const least = LOD_PX * dot * o.far / v.size; let g = 1; while (g < K && LOD[g - 1] > least) g++; const l = o.wall ? WALL : SOLID, a = o.at, f = o.from; if (foot) { if (g === K) put(l, f, a[K + 1]); else { put(l, f, a[g]); put(l, f + a[K], a[K + 1] - a[K]); } } else { put(l, f, a[g]); put(l, f + a[K + 1], a[K + 2] - a[K + 1]); } put(SHADE, f + a[K + 2], a[K + 3] - a[K + 2]); }
+    // From above, stop at one screen pixel. Retain half-pixel detail on foot.
+    for (const o of NEAR) { const least = (foot ? LOD_PX : 1) * dot * o.far / v.size; let g = 1; while (g < K && LOD[g - 1] > least) g++; const l = o.wall ? WALL : SOLID, a = o.at, f = o.from; if (foot) { if (g === K) put(l, f, a[K + 1]); else { put(l, f, a[g]); put(l, f + a[K], a[K + 1] - a[K]); } } else { put(l, f, a[g]); put(l, f + a[K + 1], a[K + 2] - a[K + 1]); } put(SHADE, f + a[K + 2], a[K + 3] - a[K + 2]); }
     for (let i = NEAR.length - 1; i >= 0; i--) { const o = NEAR[i], a = o.at; put(CLEAR, o.from + a[K + 3], a[K + 4] - a[K + 3]); }
   }
   const LOD_PX = .5;
@@ -6726,7 +6727,7 @@ function drawOffice(W, H, dt) {
   const every = list.filter((s) => OFF.slots.at.has(s.id)).map((s) => { const d = Object.assign(officeState(s, t), { no: TEAM.nos.get(s.id) ?? OFF.nos.get(s.id) ?? null }); if (d.no != null) OFF.nos.set(s.id, d.no); const h = OFF.slots.homes.get(OFF.slots.at.get(s.id).repo); if (h && h.name) d.project = h.name; return { d, ...OFF.slots.at.get(s.id), desks: officeDesks(d.crew) }; }).sort((a, b) => a.n - b.n); for (const m of [OFF.most, OFF.nos]) for (const id of m.keys()) if (!OFF.slots.at.has(id)) m.delete(id); for (const h of OFF.slots.homes.values()) h.people = Math.max(h.people, every.reduce((n, o) => n + (o.repo === h.key ? o.d.crew.length : 0), 0));
   // the plan is worked out again only when an office is taken, left, or needs more rooms or deeper ones; what an office once had it keeps while the session is here
   const plan = every.map((o) => { let q = OFF.most.get(o.d.id); if (!q) OFF.most.set(o.d.id, q = { desks: 0, more: {} }); q.desks = Math.max(q.desks, o.desks.n); for (const [k, v] of Object.entries(officeMore(o.d.info, o.d.crew.length))) q.more[k] = Math.max(q.more[k] || 0, v); const more = { ...q.more }; for (const id of LAND.shared) delete more[id]; return { id: o.d.id, repo: o.repo, k: o.k, n: o.n, desks: q.desks, more, ...(o.d.over && every.some((x) => x !== o && x.repo === o.repo && x.k === o.k && !x.d.over) ? { over: true } : {}) }; }), homes = homesOf(OFF.slots).sort((a,b)=>a.at[0]-b.at[0]);
-  plan.sort((a,b)=>a.repo.localeCompare(b.repo)||a.k-b.k||a.id.localeCompare(b.id));
+  plan.sort((a,b)=>(a.repo<b.repo?-1:a.repo>b.repo?1:0)||a.k-b.k||a.id.localeCompare(b.id));
   const sig = JSON.stringify([homes,plan,small]);
   const gl = ROOM.on(true); if (gl && OFF.gen !== ROOM.gen) { OFF.gen = ROOM.gen; OFF.shellAt = OFF.next = null; OFF.signSig = ""; for (const q of OFF.rooms.values()) q.sig = q.laid = ""; } if (!gl) OFF.next = null;
   const due=now-(OFF.changed??-Infinity)>=30;
