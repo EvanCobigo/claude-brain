@@ -6159,10 +6159,10 @@ function officeMottoes(m, P) {
 }
 // ---- signs ---- words on plates, painted once each on one sheet
 const SIGNS = { c: null, at: new Map(), x: 0, y: 0, h: 0, ver: 0, gen: 0, k: 1, W: 2048, H: 2048 };   // k: many offices share the sheet, so each word gets fewer pixels
-function signOf(lines, { w = 1, h = .3, ink = "#eaf5ed", ground = "#16241c", bold = true, align = "center", px = 150, size = null } = {}) {
-  px *= SIGNS.k; lines = [].concat(lines); const key = JSON.stringify([lines, w, h, ink, ground, bold, align, px, size]), had = SIGNS.at.get(key); if (had) return had; const S = SIGNS; if (!S.c) { S.c = document.createElement("canvas"); S.c.width = S.W; S.c.height = S.H; } const W = Math.min(S.W, Math.ceil(w * px / 4) * 4), H = Math.ceil(h * px / 4) * 4;
+function signOf(lines, { w = 1, h = .3, ink = "#eaf5ed", ground = "#16241c", bold = true, align = "center", px = 150, size = null, fixed = null } = {}) {
+  px *= SIGNS.k; lines = [].concat(lines); const key = JSON.stringify([lines, w, h, ink, ground, bold, align, px, size, fixed]), had = SIGNS.at.get(key); if (had) return had; const S = SIGNS; if (!S.c) { S.c = document.createElement("canvas"); S.c.width = S.W; S.c.height = S.H; } const W = Math.min(S.W, Math.ceil(w * px / 4) * 4), H = Math.ceil(h * px / 4) * 4;
   if (S.x + W > S.W) { S.x = 0; S.y += S.h; S.h = 0; } if (S.y + H > S.H) { S.at.clear(); S.x = S.y = S.h = 0; S.gen++; } const { x, y } = S, c = S.c.getContext("2d"), n = lines.length, font = (z, b) => { c.font = `${b ? 700 : 500} ${z}px ui-monospace, Menlo, Consolas, monospace`; };
-  c.save(); c.beginPath(); c.rect(x, y, W, H); c.clip(); c.fillStyle = ground; c.fillRect(x, y, W, H); c.fillStyle = ink; c.textBaseline = "middle"; c.textAlign = align; const rows = size || lines.map(() => 1), sum = rows.reduce((a, b) => a + b, 0), pad = H * .1; let at = y + pad; for (let i = 0; i < n; i++) { const lh = (H - pad * 2) * rows[i] / sum, t = String(lines[i]); let z = lh * .74; font(z, bold && (!i || n < 3)); const tw = c.measureText(t).width || 1; if (tw > W * .92) { z *= W * .92 / tw; font(z, bold && (!i || n < 3)); } c.fillText(t, align === "center" ? x + W / 2 : x + W * .04, at + lh / 2); at += lh; } c.restore();
+  c.save(); c.beginPath(); c.rect(x, y, W, H); c.clip(); c.fillStyle = ground; c.fillRect(x, y, W, H); c.fillStyle = ink; c.textBaseline = "middle"; c.textAlign = align; const rows = size || lines.map(() => 1), sum = rows.reduce((a, b) => a + b, 0), pad = H * .1; let at = y + pad; for (let i = 0; i < n; i++) { const lh = (H - pad * 2) * rows[i] / sum, t = String(lines[i]); let z = fixed ? fixed[i] * H / h : lh * .74; font(z, bold && (fixed || !i || n < 3)); const tw = c.measureText(t).width || 1; if (!fixed && tw > W * .92) { z *= W * .92 / tw; font(z, bold && (!i || n < 3)); } c.fillText(t, align === "center" ? x + W / 2 : x + W * .04, at + lh / 2); at += lh; } c.restore();
   const uv = [(x + .6) / S.W, (y + .6) / S.H, (x + W - .6) / S.W, (y + H - .6) / S.H]; S.x += W; S.h = Math.max(S.h, H); S.at.set(key, uv); S.ver++; return uv;
 }
 // ---- raised letters ---- a sign's words stand off their plate: each letter is made once, from 5 by 7 dots with its steps cut to slopes, and set down again wherever it is written
@@ -6200,21 +6200,36 @@ const wrapTo = (s, n, max) => { const out = []; let l = ""; for (const w of Stri
 const ROOM_NAME = (r, who, d) => r.id === "you" ? "YOU" : r.id === "boss" ? aiName(d).toUpperCase() : r.id === "desk" ? (who != null ? `AGENT ${who}` : "FREE") : r.id === "pool" ? (r.i ? `ASSISTANT ${r.i}` : "ACCOUNTANT") : OROOM[r.id].name;
 // signs: o.by: id -> { no, project, start, goal }, desks: "suite|desk3" -> the number of who sits there. They hang over the doorways, and from the ceiling where the floor is open
 const OSIGN = OFFICE.lintel + OFFICE.trim + .05;
-const loopNames = ["NORTH","EAST","SOUTH","WEST"];
-function loopDestinations(P,at) {
-  const L=P.loop, result=[];
-  const add=(label,to,kind)=>{
-    const delta=loopDelta(L,at,to);
-    result.push({label,at,to,kind,dir:delta>=0?1:-1,dist:Math.abs(delta)});
+function loopDestinations(P, at) {
+  const L = P.loop, projects = new Map();
+  const toDoor = (label, to, kind, project) => {
+    const delta = loopDelta(L, at, to);
+    return { label, at, to, kind, project, dir: delta >= 0 ? 1 : -1, dist: Math.abs(delta) };
   };
-  add("LOBBY · LIFTS",L.lobby,"lobby");
-  for(const H of P.hubs){
-    const project=H.site.name||"NO REPOSITORY", suites=P.suites.filter(s=>s.site.repo===H.site.repo);
-    const distance=s=>Math.abs(loopDelta(L,at,s.door));
-    if(suites.length)add(project,suites.reduce((a,b)=>distance(a)<=distance(b)?a:b).door,"office");
-    add(project+" · LIBRARY",H.rooms[0].door,"library");
+  for (const S of P.suites) {
+    const { repo, name } = S.site;
+    const row = toDoor(name || "NO REPOSITORY", S.door, "office", repo);
+    if (!projects.has(repo) || row.dist < projects.get(repo).dist) projects.set(repo, row);
   }
-  return result.sort((a,b)=>a.dist-b.dist);
+  return [toDoor("LIFT", L.lobby, "lobby"), ...projects.values()].sort((a, b) => a.dist - b.dist);
+}
+function officeGuide(P) {
+  const L = P.loop, directory = loopDestinations(P, L.lobby).filter(r => r.kind === "office");
+  const nearby = P.house.b[2] / 2;
+  const stops = [...L.sides.map(edge => edge.start + OFFICE.hall * 2), L.lobby - nearby, L.lobby + nearby];
+  const arrows = stops.map((at, i) => {
+    const rows = loopDestinations(P, at), lift = rows.find(r => r.kind === "lobby");
+    const projects = rows.filter(r => r.kind === "office" && r.dir !== lift.dir).slice(0, 3);
+    const f = i < L.sides.length ? loopFrame(L, at, true, -OFFICE.hall + OFFICE.trim / 2)
+      : frameAt(at - L.lobby, 0, P.core[3] + OFFICE.front / 2, 0);
+    return { f, rows: [...projects, lift] };
+  });
+  return { directory, arrows };
+}
+function fitOfficeSign(text, width, em) {
+  const count = Math.floor(width * .90 / (.62 * em));
+  const chars = Array.from(String(text));
+  return chars.length <= count ? text : chars.slice(0, count - 1).join("") + "?";
 }
 function officeSigns(m, P, o, groups = null) {
   const H = OFFICE, G = { claude: "#1f7a5e", you: "#26406e", plain: "#123126", pale: "#dfece3" }, plate = (x, y, z, w, h, face, uv, k = 8) => { const s = Math.sin(face), c = Math.cos(face), p = (a, b) => [x + a * c, y + b, z - a * s]; m.pic(p(-w / 2, 0), p(w / 2, 0), p(w / 2, h), p(-w / 2, h), uv, k, [1, 1, 1]); }, word = (x, y, z, w, h, face, text, { ground = "#16241c", ink = "#eaf5ed", px = 150, size = null, align = "center" } = {}) => {
@@ -6224,34 +6239,51 @@ function officeSigns(m, P, o, groups = null) {
     const s = Math.sin(face), c = Math.cos(face), X = [c, 0, -s], Z = [s, 0, c]; let G = null; if (groups) { const k = Math.floor(x / LETTER.cell) + "," + Math.floor(z / LETTER.cell) + (y > OFFICE.up - .4 ? "u" : ""); G = groups.get(k); if (!G) groups.set(k, G = { x: (Math.floor(x / LETTER.cell) + .5) * LETTER.cell, z: (Math.floor(z / LETTER.cell) + .5) * LETTER.cell, near: shaper(), far: shaper() }); }
     if (groups !== false) for (const l of lettersOf(lines, w, h, size)) { /* false: from above, where no letter is seen */ const wide = (l.text.length * 6 - 1) * l.cell; let a = align === "left" ? -w * .47 : -wide / 2; for (const ch of l.text) { if (ch !== " ") { const o = [x + a * c, y + h / 2 + l.y, z - a * s], put = (to, far) => to.stamp(letter(ch, ink, ground, far), o, X, [0, 1, 0], Z, l.cell); put(G ? G.near : m, false); if (G) put(G.far, true); } a += l.cell * 6; } }
   }, over2 = (x, y, z, w, h, face, A, B, ga, gb) => { const e = .012; word(x + Math.sin(face) * e, y, z + Math.cos(face) * e, w, h, face, A, { ground: ga, px: 180 }); word(x - Math.sin(face) * e, y, z - Math.cos(face) * e, w, h, face + Math.PI, B, { ground: gb, px: 180 }); }, both = (x, y, z, w, h, face, A, B) => { const e = .012; plate(x + Math.sin(face) * e, y, z + Math.cos(face) * e, w, h, face, A); plate(x - Math.sin(face) * e, y, z - Math.cos(face) * e, w, h, face + Math.PI, B); }, name = (s, n = 18) => fit(s || "no repository", n).toUpperCase();
+  const em = officeOptions.signText, small = officeOptions.signBranch;
+  const fixed = (x, y, z, w, face, rows, { textSize = rows.map(() => em), ground = G.plain, routes = [] } = {}) => {
+    const h = textSize.reduce((total, size) => total + size * 1.36, 0);
+    const bands = textSize;
+    const lines = rows.map((t, i) => fitOfficeSign(t, w, textSize[i]));
+    plate(x, y, z, w, h, face, signOf(lines, { w, h, ground, px: 115, fixed: textSize, size: bands, align: "left" }));
+    o.said?.push({ t: lines.join("   "), x, y, z, w, h, face, textSize, routes });
+  };
   for (const S of P.suites) {
-    const d = o.by.get(S.id); if (!d) continue; const F = S.F, back = S.th + Math.PI, no = d.no != null ? d.no + "  " : "", e = H.wall + .04; { const [x, z] = F.at(0, -e); word(x, OSIGN, z, 2.2, .38, back, no + fit(d.branch || "branch not known", 64), { ground: G.pale, ink: "#17402f" }); }
+    const d = o.by.get(S.id); if (!d) continue;
+    const F = S.F, back = S.th + Math.PI, e = H.wall + .04;
+    const [x, z] = F.at(0, -e), branch = d.branch || "branch unknown";
+    fixed(x, OSIGN, z, 2.8, back, [S.site.name || d.project || "NO REPOSITORY", (d.no == null ? "" : d.no + "  ") + branch],
+      { textSize: [em, small] });
     { const [x, z] = F.at(-2.6, -H.wall - .03), g = wrapTo(d.goal, 34, 3), l = [d.project || "no repository", `${d.branch ? fit(d.branch, 40) + " · " : ""}started ${dateOf(d.start)}`, ...g]; word(x, 1.2, z, 1.6, .82, back, l, { ground: G.plain, align: "left", px: 240, size: l.map((_, i) => i ? 1 : 1.5) }); }   // the plate beside the way in: which repository, since when, what for
     { const [x, z] = F.at(0, .04); word(x, OSIGN, z, 2.2, .3, S.th, "HALLWAY · LIFTS"); }
     for (const r of S.rooms) { const who = o.desks.get(r.key), text = ROOM_NAME(r, who, d), hue = r.id === "boss" ? G.claude : r.id === "library" ? "#4b3f74" : r.id === "desk" && who == null ? "#4a5f53" : G.plain;
       if (r.left != null) { const [x, z] = r.f.at(0, -H.wall - .04), w = r.id === "boss" ? 2.2 : 1.5, h = r.id === "boss" ? .36 : .28; word(x, OSIGN, z, w, h, r.f.th + Math.PI, text, { ground: hue }); } else { const h = .13, [x, z] = r.f.at(-r.A / 2 + .2, -.025); word(x, 1.12, z, .36, h, r.f.th + Math.PI, r.i ? String(r.i) : "ACC.", { ground: hue, px: 300 }); } }   // over every door; at the assistants' places a small one on the partition
     const over = (v, a, b) => { const [x, z] = F.at(0, v), w = 2.9; over2(x, 2.52, z, w, .26, S.th + Math.PI, a, b, G.claude, G.you); }; over(2.2, `← PRINT ROOM   ↑ ${aiName(d).toUpperCase()}   PHONES →`, "↑ HALLWAY · LIBRARY"); over(9.9, `← AGENTS   ↑ ${aiName(d).toUpperCase()}${S.rows > 2 ? "   AGENTS →" : ""}`, "↑ HALLWAY · LIBRARY");
   }
-  // the rooms an office shares: their names over their doors, and on the way to them from both sides
-  for (const S of P.hubs) { for (const r of S.rooms) { const [x, z] = r.f.at(0, -H.wall - .04), w = r.id === "tanks" ? 2.2 : 1.5, h = r.id === "tanks" ? .36 : .28; word(x, OSIGN, z, w, h, r.f.th + Math.PI, OROOM[r.id].name, { ground: r.id === "library" ? "#4b3f74" : G.plain }); }
+  for (const S of P.hubs) for (const r of S.rooms) {
+    const [x, z] = r.f.at(0, -H.wall - .04);
+    fixed(x, OSIGN, z, 2.2, r.f.th + Math.PI, [OROOM[r.id].name]);
   }
-  // the lobby: over the lift to the room of the user, over the lifts of the staff, and round the corners of the tower
-  { const h = P.house, [x, z] = h.lift.f.at(0, -.04), Q = Math.PI / 2; word(x, OSIGN + .02, z, 1.4, .3, h.lift.f.th + Math.PI, "LIFT · YOU", { ground: G.you }); for (const q of h.inns) { const [a, b] = q.lift.f.at(0, -.04); word(a, OSIGN + .02, b, 1.4, .3, q.lift.f.th + Math.PI, "STAFF LIFT");
-      const names = P.sites.filter((t) => t.side === q.side).map((t) => name(t.name, 14)).join(" · "), X = q.side * (P.core[2] + H.flank / 2), w = 2.4; if (names) over2(X, 2.52, P.core[3] - 1.6, w, .26, Math.PI, q.side > 0 ? "LIFT · YOU →" : "← LIFT · YOU", q.side > 0 ? "OFFICES →" : "← OFFICES", G.you, G.claude); } }
-  // The outside wall reads clockwise from left to right. Split long
-  // directories into columns, keeping each plate below the ceiling.
-  for(const edge of P.loop.sides) {
-    const first=P.suites.find(s=>loopSide(P.loop,s.door)===edge);
-    const at=first?first.door-8.3:edge.start+edge.length/2+(edge.i?0:4.3);
-    const f=loopFrame(P.loop,at,true,edge.i||first?-H.hall+.035:-H.front+H.hall+.035);
-    const rows=loopDestinations(P,at), cols=Math.ceil(rows.length/9), width=1.83/cols;
-    word(f.x,2.48,f.z,1.83,.21,f.th,loopNames[edge.i],{ground:G.you});
-    rows.forEach(({label,dir,to,kind},i)=>{
-      const [x,z]=f.at((Math.floor(i/9)-(cols-1)/2)*width,0);
-      const line=fit(label,25), n=o.said?.length;
-      word(x,2.29-(i%9)*.18,z,width-.012,.17,f.th,dir>0?line+" →":"← "+line,{ground:kind==="library"?"#4b3f74":G.plain,px:120});
-      if(o.said?.length>n)Object.assign(o.said.at(-1),{at,to,dir});
-    });
+  const house = P.house, [liftX, liftZ] = house.lift.f.at(0, -.04);
+  fixed(liftX, OSIGN, liftZ, 1.5, house.lift.f.th + Math.PI, ["LIFT ? YOU"], { ground: G.you });
+  for (const q of house.inns) {
+    const [x, z] = q.lift.f.at(0, -.04);
+    fixed(x, OSIGN, z, 1.5, q.lift.f.th + Math.PI, ["STAFF LIFT"]);
+  }
+  const guide = officeGuide(P);
+  for (const { f, rows } of guide.arrows) {
+    fixed(f.x, 1.44, f.z, 2, f.th,
+      rows.map(r => (r.dir > 0 ? "? " : "? ") + r.label), { routes: rows });
+  }
+  const directoryWidth = 2.25, directoryDepth = P.core[3] + H.front - H.trim;
+  for (const dir of [1, -1]) {
+    const rows = guide.directory.filter(r => r.dir === dir);
+    const rowsPerColumn = Math.floor((H.high - 1.05) / (em * 1.36)) - 1;
+    for (let i = 0; i < Math.max(1, Math.ceil(rows.length / rowsPerColumn)); i++) {
+      const column = rows.slice(i * rowsPerColumn, (i + 1) * rowsPerColumn);
+      const lines = [dir > 0 ? "? LEFT" : "RIGHT ?", ...column.map(r => r.label)];
+      fixed(dir * (i + .5) * directoryWidth, 2.8 - lines.length * 1.36 * em, directoryDepth,
+        directoryWidth, Math.PI, lines, { ground: G.you, routes: column });
+    }
   }
   { const [x, z] = P.you.f.at(0, .04); word(x, H.up + OSIGN, z, 1.1, .24, P.you.f.th, "LIFT · LOBBY"); } farPlates(m, P); officeMottoes(m, P); return m;
 }
@@ -6298,6 +6330,8 @@ const OFFICE_SETTINGS = [
   ["Movement", "invert", "Invert look vertically", [false, true], false],
   ["Movement", "fov", "Field of view", officeRange(1.35, .05, .65), 1, officePercent],
   ["Movement", "head", "Head movement", officeRange(1, .1), 1, officePercent],
+  ["Office", "signText", "Sign letter size", officeRange(.18, .01, .13), .15],
+  ["Office", "signBranch", "Branch letter size", officeRange(.12, .01, .10), .11],
   ["Office", "fissures", "Fissure chance", officeRange(.05, .005), RIFT, (n) => (n * 100).toFixed(1) + "%"],
   ["Office", "turn", "End-of-turn effect", [false, true], true],
   ["Office", "turnStrength", "End-of-turn strength", officeRange(1, .1), 1, officePercent],
@@ -7045,7 +7079,7 @@ function drawOffice(W, H, dt) {
   const rift = OFF.world.rift, dim = OFF.dim = riftDim(rift, now, officeNoFlicker()); if (rift && OFF.flick) { OFF.flick.t = -9; OFF.flick.next = Math.max(OFF.flick.next, now + 4); }   // no lamp stutters by itself while all of them do
   const follow = officeLights(P, men, now, Math.min(dt, .1), officeNoFlicker());
   // signs
-  { const desks = new Map(); for (const o of offices) for (const a of o.d.subs) desks.set(`${o.d.id}|desk${o.desks.get(a.id)}`, a.n); const s = P.suites.length + sig + offices.map((o) => [o.d.ai, o.d.no, o.d.project, o.d.branch, o.d.goal].join()).join("|") + [...desks].join() + !!OFF.walk; if (gl && (s !== OFF.signSig || OFF.sgen !== SIGNS.gen)) { const tb = performance.now(); OFF.signSig = s; const o = { by: new Map(offices.map((q) => [q.d.id, q.d])), desks }; let words = new Map(); const wordsOf = () => OFF.walk ? words : false; officeSigns(OFF.signs.clear(), P, o, wordsOf()); if (OFF.sgen !== SIGNS.gen) { OFF.sgen = SIGNS.gen; for (const q of OFF.rooms.values()) q.sig = ""; if (SIGNS.k > .3) SIGNS.k *= .8; words = new Map(); officeSigns(OFF.signs.clear(), P, o, wordsOf()); OFF.sgen = SIGNS.gen; } ROOM.send("signs", OFF.signs, true); for (const k of OFF.words.keys()) if (!words.has(k)) { ROOM.drop("sg" + k); ROOM.drop("sf" + k); } for (const [k, q] of words) { ROOM.send("sg" + k, q.near, true); ROOM.send("sf" + k, q.far, true); q.near = q.far = null; } OFF.words = words; SPEED.took("painting the signs", tb); } const on = offices.filter((o) => officeActive(o.d)).map((o) => o.d.id), b = [OFF.gen, sig, ...on].join("|"); if (on.length && !calm) OFF.stir = true; if (gl && b !== OFF.beaconSig) { OFF.beaconSig = b; ROOM.send("beacons", officeBeacons(OFF.beacons.clear(), P, new Map(offices.map((o) => [o.d.id, o.d]))), true); } }
+  { const desks = new Map(); for (const o of offices) for (const a of o.d.subs) desks.set(`${o.d.id}|desk${o.desks.get(a.id)}`, a.n); const s = P.suites.length + sig + offices.map((o) => [o.d.ai, o.d.no, o.d.project, o.d.branch, o.d.goal].join()).join("|") + [...desks].join() + !!OFF.walk + "|" + officeOptions.signText + "|" + officeOptions.signBranch; if (gl && (s !== OFF.signSig || OFF.sgen !== SIGNS.gen)) { const tb = performance.now(); OFF.signSig = s; const o = { by: new Map(offices.map((q) => [q.d.id, q.d])), desks }; let words = new Map(); const wordsOf = () => OFF.walk ? words : false; officeSigns(OFF.signs.clear(), P, o, wordsOf()); if (OFF.sgen !== SIGNS.gen) { OFF.sgen = SIGNS.gen; for (const q of OFF.rooms.values()) q.sig = ""; if (SIGNS.k > .3) SIGNS.k *= .8; words = new Map(); officeSigns(OFF.signs.clear(), P, o, wordsOf()); OFF.sgen = SIGNS.gen; } ROOM.send("signs", OFF.signs, true); for (const k of OFF.words.keys()) if (!words.has(k)) { ROOM.drop("sg" + k); ROOM.drop("sf" + k); } for (const [k, q] of words) { ROOM.send("sg" + k, q.near, true); ROOM.send("sf" + k, q.far, true); q.near = q.far = null; } OFF.words = words; SPEED.took("painting the signs", tb); } const on = offices.filter((o) => officeActive(o.d)).map((o) => o.d.id), b = [OFF.gen, sig, ...on].join("|"); if (on.length && !calm) OFF.stir = true; if (gl && b !== OFF.beaconSig) { OFF.beaconSig = b; ROOM.send("beacons", officeBeacons(OFF.beacons.clear(), P, new Map(offices.map((o) => [o.d.id, o.d]))), true); } }
   // the lamps: a room burns brighter while somebody is in it
   const lamps = OFF.lamps ||= new Uint8Array(64 * 64 * 4), light = (i, want) => { const was = OFF.lit.get(i) ?? want, v = was + (want - was) * (calm ? 1 : 1 - Math.exp(-dt * 3)); OFF.lit.set(i, v); if (Math.abs(want - v) > .02) OFF.stir = true; lamps[i * 4] = 255 * v; }, inside = new Map(); for (const p of men) if (p.room) inside.set(p.room.key, (inside.get(p.room.key) || 0) + 1); const mine = OFF.walk && whereIs(P, OFF.walk.x, OFF.walk.z, OFF.walk.up);
   if (mine && mine.suite && !mine.suite.hub && (OFF.asked !== mine.suite.id || now - OFF.askedAt > 5)) { OFF.asked = mine.suite.id; OFF.askedAt = now; need(sessions.get(mine.suite.id)); }   // whoever walks into an office sees its books: they are in the events
@@ -7937,15 +7971,8 @@ function officeLine(offices, W, H, small) {
 // ---- on foot ---- where you are and what lies ahead, and who stands near
 function officePlace(P, w, byId) { if (w.lift) return ["LIFT", "lobby and the room of you"]; if (w.room && w.room.id === "you") return ["YOU", "what was finished arrives here"]; if (w.far) return ["NO OFFICES HERE", (OFF.walk && Math.cos(OFF.walk.yaw - w.far.f.th) < 0 ? "↑" : "↓") + " the way back"]; if (w.suite && w.suite.hub && w.room) return [ROOM_NAME(w.room), `${w.site.name || "no repository"} · shared by its sessions`]; const o = w.suite && byId.get(w.suite.id), d = o && o.d; if (!d) return w.site ? [(w.site.name || "no repository").toUpperCase(), ""] : w.hall ? ["LOBBY", ""] : ["", ""]; const who = `${d.no != null ? d.no + " " : ""}${d.project} · ${d.branch || hhmm(d.start)}`; if (!w.room) return [who.toUpperCase(), fit(d.goal, 60)]; const a = w.room.id === "desk" && d.subs.find((x) => o.desks.get(x.id) === w.room.i); return [w.room.id === "desk" ? (a ? `AGENT ${a.n}` : "FREE OFFICE") : ROOM_NAME(w.room, null, d), a ? `${a.task || ""}` : who]; }
 function officeHud(W, H, P, byId, men, at, now, small, w) {
-  const k = OFF.walk, [title, b] = officePlace(P, w, byId); const a=w.hall?.way?loopNames[loopSide(P.loop,loopNearest(P.loop,k.x,k.z)).i]+" HALL":title; OFF.hits = []; OFF.ray = { at, W, H }; let next = b; if (w.hall && !w.suite) {   // in the hallway and the lobby: which way to the offices and to the lift, seen from how you stand
-    const way = (x, z) => { const a = Math.atan2(x - k.x, z - k.z) - k.yaw, q = Math.atan2(Math.sin(a), Math.cos(a)); return Math.abs(q) < .75 ? "↑" : Math.abs(q) > 2.4 ? "↓" : q > 0 ? "←" : "→"; };
-    const L=P.loop, at=loopNearest(L,k.x,k.z);
-    next=loopDestinations(P,at).map(({label,dir,dist})=>{
-      const [x,z]=loopPoint(L,at+dir*Math.min(.6,dist));
-      const [a,b]=loopPoint(L,at);
-      return (dist<1?"•":way(k.x+x-a,k.z+z-b))+" "+fit(label,small?16:26);
-    }).join("   ");
-  }
+  const k = OFF.walk, [title, next] = officePlace(P, w, byId), a = w.hall?.way ? "HALLWAY" : title;
+  OFF.hits = []; OFF.ray = { at, W, H };
   ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.font = fontOf(12, true); const l1 = fit(a, small ? 30 : 60), l2 = fit(next, small ? 44 : 90), w1 = ctx.measureText(l1).width; ctx.font = fontOf(11, false); const [ix, iy] = officeInset(W, H), wd = Math.min(W - 16 - (OFF.full ? ix * 2 + 48 : 0), Math.max(w1, ctx.measureText(l2).width) + 20), h = l2 ? 38 : 24; ctx.fillStyle = "rgba(10,16,12,.86)"; ctx.fillRect(8 + ix, 8 + iy, wd, h); ctx.fillStyle = rgba(INK, 1); ctx.font = fontOf(12, true); ctx.fillText(l1, 18 + ix, 20 + iy); if (l2) { ctx.font = fontOf(11, false); ctx.fillStyle = rgba(INK_DIM, 1); ctx.fillText(l2, 18 + ix, 36 + iy, wd - 20); }
   wordsFor("office-foot", now); const cw = charW(11), said = []; for (const p of men.slice().sort((a, b) => Math.hypot(a.x - k.x, a.z - k.z) - Math.hypot(b.x - k.x, b.z - k.z))) { if (!p.head || p.hid || OFF.sight && !OFF.sight.sees([p.x-.14,0,p.z-.14],[p.x+.14,2,p.z+.14])) continue; const far = Math.hypot(p.x - k.x, p.z - k.z), q = at([p.head[0], p.head[1] + .24, p.head[2]]), d = byId.get(p.sid)?.d; if (!d || q[2] < .3 || k.up) continue; const px = OFF.cam.K / q[2]; if (far < 14) OFF.hits.push([q[0], q[1] + px * .7, p.key, LIMIT(px * .45, 14, 200), "man"]); const here = whereIs(P, p.x, p.z), same = (w.room && here.room === w.room) || (!w.room && !here.room && here.suite === w.suite) || far < 1.4, m = wordOf(p.key, now), alpha = fadeWord(m, same && far < 9 && q[0] > -20 && q[0] < W + 20 && mayShow(m, now), now); if (alpha < .03 || p.key === OFF.who) continue;
     const s = p.boss ? d : d.subs.find((x) => x.id === p.id); if (!s && !p.role || s && !p.boss && s.ended != null && far > 4) continue; const t = !s ? `${p.role === "clerk" ? "accountant" : p.role === "post" ? "messenger" : p.role === "sub" ? "agent " + p.n : p.tell ? "errand" : "assistant"}${p.tell ? " ▸ " + fit(p.tell, small ? 20 : 30) : ""}` : `${p.boss ? (d.no != null ? d.no + " " + aiName(d) : aiName(d)) : s.n} ${p.boss ? OFF_MARK[d.mode] : AG_MARK[s.state] || ""} ${fit(s.text, small ? 24 : 34)}`, tw = t.length * cw + 12, x = LIMIT(q[0] - tw / 2, 4, W - tw - 4); let y = Math.max(52, q[1] - 22), up = 1; for (let i = 0; i < 12; i++) { const b = said.find((b) => x < b[0] + b[2] && x + tw > b[0] && y < b[1] + 20 && y + 20 > b[1]); if (!b) break; if (b[1] - 21 < 52) up = -1; y = b[1] - 21 * up; } said.push([x, y, tw]); ctx.fillStyle = `rgba(10,16,12,${.86 * alpha})`; ctx.fillRect(x, y, tw, 18); ctx.font = fontOf(11, false); ctx.fillStyle = rgba(INK, alpha); ctx.fillText(t, x + 6, y + 9); }
