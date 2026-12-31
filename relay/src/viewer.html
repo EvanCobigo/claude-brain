@@ -6056,7 +6056,12 @@ function* officeShellBits(m, P, plain = false) {   // plain: without the woodwor
   // from above the halls that go too far are not there, and the wall is whole
   m.lit = 0; for (const q of P.far) { const f = (...p) => q.f(p), a = FAR.door, u = -H.wall + .02, v = -.02, k = 1; m.quad(f(a, 0, u), f(-a, 0, u), f(-a, k, u), f(a, k, u), OC.wall, 13); m.quad(f(-a, 0, v), f(a, 0, v), f(a, k, v), f(-a, k, v), OC.wall, 13); m.quad(f(-a, k, v), f(a, k, v), f(a, k, u), f(-a, k, u), OC.cap, 13); }
   const sill = (f, b0, b1, y, lit) => { const [x0, z0, x1, z1] = P.rect(f, -.55, b0, .55, b1); m.lit = lit; m.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], OC.metal, 0, [0, 1, 0]); }; for (const f of lifts) sill(f, half, H.wall + .02, 0, 0); sill(P.up.f, H.wall + H.deep - .02, H.deep + H.wall + half, H.up, YOU_LIT);   // the sills of the lift's doors
-  { const h = P.house; h.blocks = []; h.uses = []; const fit = (f) => ({ use: (kind, g, b, i) => h.uses.push(boxOf(kind, g, b, i ?? 100 + h.uses.length)), block: (a0, b0, a1, b1) => { const p = f.at(a0, b0), s = f.at(a1, b1); h.blocks.push([Math.min(p[0], s[0]), Math.min(p[1], s[1]), Math.max(p[0], s[0]), Math.max(p[1], s[1])]); } }), put = (id, f, info) => furnish(m, id, f, info, fit(f)); m.lit = 0; put("lobby", frameAt(0, 0, P.core[3], 0), { free:(u,w)=>!P.hubs.some(h=>h.rooms.some(r=>loopSide(P.loop,r.door).i===0&&Math.abs(r.f.x+u)<w+r.A/2+.1)) }); for(const [seed,S] of P.suites.entries()){ const [x,z]=S.F.at(0,-H.wall); put("hall",frameAt(x,0,z,S.th+Math.PI),{open:true,seed}); } } return m;
+  { const h = P.house; h.blocks = []; h.uses = []; const fit = (f) => ({ use: (kind, g, b, i) => h.uses.push(boxOf(kind, g, b, i ?? 100 + h.uses.length)), block: (a0, b0, a1, b1) => { const p = f.at(a0, b0), s = f.at(a1, b1); h.blocks.push([Math.min(p[0], s[0]), Math.min(p[1], s[1]), Math.max(p[0], s[0]), Math.max(p[1], s[1])]); } }), put = (id, f, info) => furnish(m, id, f, info, fit(f)); m.lit = 0; put("lobby", frameAt(0, 0, P.core[3], 0), { free:(u,w)=>!P.hubs.some(h=>h.rooms.some(r=>loopSide(P.loop,r.door).i===0&&Math.abs(r.f.x+u)<w+r.A/2+.1)) }); for(const [seed,S] of P.suites.entries()){ const [x,z]=S.F.at(0,-H.wall); put("hall",frameAt(x,0,z,S.th+Math.PI),{open:true,seed}); }
+    // Keep the benches along a clear outer wall when the south side has no wings.
+    const south=P.loop.sides[2];
+    if(south.length>=23 && !P.suites.some(s=>loopSide(P.loop,s.door)===south))
+      put("hall",loopFrame(P.loop,south.start+south.length/2,true,-H.hall),{open:true,seed:3});
+  } return m;
 }
 // the halls that go too far, seen on foot only. Every step of FAR.step metres is the same as the one before it, but for its lamp and one plant: being set back must not show
 function officeFar(m, P) {
