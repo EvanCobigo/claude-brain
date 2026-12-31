@@ -234,10 +234,12 @@
   .gauge i { flex:1; align-self:stretch; min-height:22px; border:1px solid var(--dim); background:var(--bg); display:block; position:relative; } .gauge b { display:block; height:100%; background:var(--c); } .gauge i::after { content:""; position:absolute; inset:0; background:repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), var(--dim) calc(25% - 1px) 25%); } #offbody .gauge { align-items:center; margin:12px 0; } #offbody .gauge span:first-child { min-width:0; }
   #offpop[data-form="lamps"] .ir::before { content:""; flex:none; align-self:center; width:9px; height:9px; border-radius:50%; border:1px solid var(--dim); } #offpop[data-form="lamps"] .it.ok .ir::before { background:var(--c); border-color:var(--c); } #offpop[data-form="lamps"] .it.bad .ir::before { background:var(--red); border-color:var(--red); } #offpop[data-form="lamps"] .it.on .ir::before { background:var(--hot); border-color:var(--hot); }
   /* Phosphor glass. A single line runs in reverse video. */
+  #offpop[data-form=term].booting > :is(#offbar,#offline,#offbody,#offkeys) { opacity:0 }
+  #offpop[data-form=term] > canvas { filter:drop-shadow(0 0 3px #1fff8070) drop-shadow(0 0 6px #1fff8040) }
   #offpop[data-form=term].in { animation:none }
   #offpop[data-form=term] {
     width:var(--glass-width); height:auto; aspect-ratio:var(--glass); max-height:none; padding:16px 20px;
-    font:18px/24px ui-monospace,Menlo,Consolas,monospace; font-variant-numeric:tabular-nums;
+    filter:var(--tube-filter,none); font:20px/26px ui-monospace,Menlo,Consolas,monospace; font-variant-numeric:tabular-nums;
     color:var(--text); background:radial-gradient(ellipse at center,#051d13 0%,#02130c 69%,#010906 100%);
     text-shadow:0 0 5px #1fff8070,0 0 12px #1fff8040; box-shadow:inset 0 0 24px #000c; border:0; border-radius:4% / 6%; overflow:hidden;
   }
@@ -273,8 +275,8 @@
   #offkeys #termfind:not([hidden]) { flex:1 0 100%; font:16px/36px monospace; background:var(--panel); color:var(--hot); border:0; border-radius:0 }
   #offkeys #termfind[hidden] { display:none }
   @media(max-width:700px),(pointer:coarse) {
-    #offpop[data-form=term] { padding:8px; font:15px/19px ui-monospace,Menlo,Consolas,monospace }
-    #offpop[data-form=term] #offkeys button { width:20%; min-height:44px; flex-direction:column; justify-content:center; gap:0; font-size:15px; padding:0 }
+    #offpop[data-form=term] { padding:8px; font:17px/22px ui-monospace,Menlo,Consolas,monospace }
+    #offpop[data-form=term] #offkeys button { width:20%; min-height:44px; flex-direction:column; justify-content:center; gap:0; font-size:16px; padding:0 }
     #offkeys i { display:none }
   }
   @media(max-height:480px) and (pointer:coarse) {
@@ -325,6 +327,12 @@
       </div>
       <div id="v2stage">
         <div id="stage"><canvas id="gl" aria-hidden="true" hidden></canvas><canvas id="room" aria-hidden="true" hidden></canvas><canvas id="net"></canvas><div id="simbox" aria-label="simulation" hidden><b>SIMULATED</b><div><button id="simp5">5</button><button id="simp16">16</button><button id="simp60">60</button><button id="simp200">200</button></div><div><button id="sims1">1x</button><button id="sims5">5x</button><button id="sims20">20x</button></div><div><button id="simgo">Start</button><button id="simpause">Pause</button><button id="simstop">Stop</button></div><p><span>running <i id="sim-running">0</i></span> <span>waiting <i id="sim-waiting">0</i></span> <span>done <i id="sim-done">0</i></span> <span>failed <i id="sim-failed">0</i></span></p></div><div id="tag"><span id="loopTag" hidden>LOOP?</span><span id="stallTag" hidden></span><span id="waitTag" hidden>AWAITING INPUT</span></div><span id="compactTag" hidden>CONTEXT COMPACTED</span><div id="warnTag" hidden></div><div id="speedbox" hidden><div id="sp1"></div><div id="sp2"></div><div id="sp3"></div><div id="sp4"></div><div id="sp5"></div></div><div id="softnote" role="alert" hidden><b>Slow: your graphics card is not used</b><p id="softwhy"></p><button id="softoff" type="button">close</button></div><div id="nodecard" tabindex="-1" hidden></div></div>
+        <svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none">
+          <defs><filter id="tubeCurve" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+            <feImage id="tubeMap" width="100%" height="100%" preserveAspectRatio="none" result="warp"/>
+            <feDisplacementMap in="SourceGraphic" in2="warp" xChannelSelector="R" yChannelSelector="G" scale="5"/>
+          </filter></defs>
+        </svg>
         <div id="offpop" role="dialog" hidden><button id="offclose" type="button" title="close (Esc)" aria-label="close">×</button><div id="offbar"></div><div id="offline"></div><div id="offbody" tabindex="0"></div><div id="offkeys" role="group" aria-label="what this terminal can show"></div></div><button id="fullx" type="button" title="leave the whole screen" aria-label="leave the whole screen">×</button>
         <div id="footpad" role="application" aria-label="walk: drag to move"><i id="footknob"></i></div>
         <div id="webkey" aria-label="key"><div class="k m"><span>claude-brain 2.0</span></div><div class="k"><i class="c"></i><span id="legendAI">Claude</span> and subagents <i class="t"></i>tools <i class="f"></i>files <i class="y"></i>you</div><div class="k m n"><span>● edited</span><span>○ folder, or only read</span><span>ring closing in: read</span><span>ring running out: written</span><span>✕ failed</span><span>ringed: waiting or open</span><span>numbered: a subagent</span><span>in the fleet: 1 is a Claude, 1.2 its second subagent; numbers after a name say who used it; two rings: two Claudes edit it at once</span><span>small dots round a node: its flags, patterns, functions, tests, commits</span><span>thick fibre: used often; faint: long ago</span><span>a light running along: at work now</span><span>a faint, slow one: an echo; a similar way near by was just used, nothing was called</span><span>in the brain: each cell is a node, a dark nucleus a folder or a file only read; more bulbs at a fibre’s end, more use; folds that light up: that part of the work is under way; the engraved surface and the outline are only its shape</span></div><div class="k m o"><span>an open floor: a session that is running; each repository on ground of its own; the more a session has done, the larger its rooms</span><span>the large cubicle in the middle: <span id="cubicleAI">Claude</span>; the small ones behind it: its subagents</span><span>library: a file is read (a book each, brighter once edited) · copier: a search · lab: tests, a lamp for each run · archive: git, a folder for each commit · telephones: the web and connectors · at one’s own desk: edits and commands</span><span>who is new comes out of a staff lift, who leaves goes back in · a blue parcel: a prompt of yours, brought to <span id="parcelAI">Claude</span> (blue cap: a messenger); a green one: a task handed over; carried to the lift in the lobby: finished work, on its way up to you</span><span>break room: a subagent that is done · hand up: waiting on you · hands in the lap: your turn</span><span>figures on a terminal: the tokens of its latest steps; boxes: its todo list</span><span>cash register: what the session has cost, an estimate; a new page: the cost went up</span><span>what lights up when you point at it can be used: books, screens, machines, telephones, folders, the lift</span><span>people walk a little behind the events; the building and its furniture are only the place</span></div></div>
@@ -6264,7 +6272,7 @@ function fieldPulse(S) {
   }
   return heat;
 }
-function drawField(c,x,y,w,h,type,col,now,calm,seed,far) {
+function drawField(c,x,y,w,h,type,col,now,calm,seed,far,field) {
   const S=!calm && type && strokes(...type), F=fieldAt(S?type[0]:seed,S?S.n:0);
   const t=calm?0:now, heat=S && !far && fieldPulse(S), lit=!far && fieldLit(seed,t);
   const sx=w/FIELD.cols, sy=h/FIELD.rows, phase=fieldRnd(seed,2,9)*63;
@@ -6278,6 +6286,7 @@ function drawField(c,x,y,w,h,type,col,now,calm,seed,far) {
     if(px!==size) {size=px;c.font=px+"px ui-monospace, Menlo, Consolas, monospace";}
     c.globalAlpha=Math.min(.96,.46+.075*wave+.19*glow+.4*hot);
     const X=x+(a+.5)*sx+dx,Y=y+(b+.5)*sy+dy;
+    if(field) { field[3*i]=F.d[i]; field[3*i+1]=X; field[3*i+2]=Y; }
     if(c.canvas?.width && c.drawImage) phosphorStamp(c,F.d[i],X,Y,px);
     else c.fillText(F.d[i],X,Y);
   }
@@ -6314,7 +6323,7 @@ function tubeGlass(w,h) {
   c.fillStyle=glass;c.fillRect(0,0,w,h);
   return tubeMask=mask;
 }
-function drawTube(c,d,now,calm) {
+function drawTube(c,d,now,calm,field) {
   const [w,h]=TUBE;
   c.save(); c.fillStyle="#02130c"; c.fillRect(0,0,w,h); c.textBaseline="middle";
   if(!calm && d.previous && c.drawImage) {
@@ -6322,7 +6331,7 @@ function drawTube(c,d,now,calm) {
     c.save(); c.globalAlpha=.18;
     c.drawImage(prev,0,0); c.restore();
   }
-  drawField(c,8,1.5,w-16,h-3,d.type,[62,248,152],now,calm,d.seed||0,d.far);
+  drawField(c,8,1.5,w-16,h-3,d.type,[62,248,152],now,calm,d.seed||0,d.far,field);
   if(c.canvas?.width && c.drawImage) {
     c.globalAlpha=1;
     c.drawImage(tubeGlass(w,h),0,0);
@@ -6356,13 +6365,14 @@ function officeTubes(list, now, calm, budget) {   // list: [{ key, d, wall }] in
     if (big >= 0) { drawWall(OFF.big.getContext("2d"), d, cw, ch); ROOM.cell(x, y, OFF.big); } else { const c = OFF.tube.getContext("2d"); if (q.paint) q.paint(c); else if (q.wall) drawWall(c, d, cw, ch); else {
         const monitor=q.r?.monitor;
         if(monitor && !calm && !d.far && now-monitor.frame?.now<.3) d.previous=monitor.frame.image;
-        drawTube(c,d,now,calm);
+        const field=monitor && !d.far ? monitor.frame?.field || new Float32Array(3*FIELD.cols*FIELD.rows) : null;
+        drawTube(c,d,now,calm,field);
         if(monitor) {
           // Keep the actual atlas source. Reuse its predecessor as the next
           // scratch buffer instead of copying a whole second canvas.
           const spare=monitor.frame?.image||document.createElement("canvas");
           if(spare.width!==cw || spare.height!==ch) {spare.width=cw;spare.height=ch;}
-          monitor.frame={image:OFF.tube,now};
+          monitor.frame={image:OFF.tube,now,field};
           ROOM.cell(x,y,OFF.tube);
           OFF.tube=spare;
           continue;
@@ -6959,7 +6969,7 @@ let bootFilm=null;
 function stopBoot() {
   if(!bootFilm) return;
   cancelAnimationFrame(bootFilm.frame);
-  bootFilm.canvas.remove(); bootFilm=null;
+  bootFilm.canvas.remove(); $("offpop").classList.remove("booting"); bootFilm=null;
 }
 function bootLetter(ch,i,t) {
   const u=fieldRnd(31,i*10007,19), k=Math.floor(t*9);
@@ -6998,29 +7008,42 @@ function bootScreen() {
   else drawTube(c,{seed:monitor?.seed||0},0,true);
   ctx.drawImage(tube,1.5,1.5,tw-3,th-3,0,0,w,h);
   E.appendChild(canvas);
+  E.classList.add("booting");
   const film=bootFilm={canvas}, start=performance.now();
-  // Map each destination cell to one source digit, including uneven splits.
-  const dx=(tw-16)*w/(tw-3)/FIELD.cols, dy=h/FIELD.rows;
-  const size=Math.min(dx/cw,dy/row);
-  const xs=Array.from({length:cols},(_,j)=>6.5*w/(tw-3)+(Math.floor((j+.5)*FIELD.cols/cols)+.5)*dx);
-  const ys=Array.from({length:rows},(_,r)=>(Math.floor((r+.5)*FIELD.rows/rows)+.5)*dy);
+  // The atlas reuses its buffers. Keep the clicked glyphs and their drift
+  // positions stable even if the live monitor is repainted mid-split.
+  const field=monitor?.frame?.field?.slice();
+  const cells=[];
+  for(let r=0;r<rows;r++) for(let j=0;j<cols;j++) {
+    const a=Math.floor((j+.5)*FIELD.cols/cols), b=Math.floor((r+.5)*FIELD.rows/rows);
+    const p=(b*FIELD.cols+a)*3;
+    const x=field?.[p+1] || 8+(a+.5)*(tw-16)/FIELD.cols;
+    const y=field?.[p+2] || 1.5+(b+.5)*(th-3)/FIELD.rows;
+    // Keep one copy legible while the other copies separate from it.
+    const primary=j===Math.floor((a+.5)*cols/FIELD.cols) && r===Math.floor((b+.5)*rows/FIELD.rows);
+    cells.push({x:(x-1.5)*w/(tw-3),y:(y-1.5)*h/(th-3),primary,
+      digit:String(field?.[p]??(a+b)%10), endX:left+(j+.5)*cw,endY:top+(r+.5)*row,
+      ch:lines[r]?.[j]||" "});
+  }
+  const hold=140, split=520, resolve=960;
+  const startFont=16*h/(th-3);
   function draw(now) {
-    const ms=now-start, t=(ms-360)/800;
+    const ms=now-start-hold, t=(ms-split)/resolve;
     if(calmMotion.matches || t>=1) return stopBoot();
     film.frame=requestAnimationFrame(draw);
     if(ms<=0) return;
-    const u=Math.min(1,ms/360), k=u*u*(3-2*u);
-    ctx.fillStyle="#02130c"; ctx.fillRect(0,0,w,h);
+    const u=Math.min(1,ms/split), k=u*u*(3-2*u);
+    ctx.clearRect(0,0,w,h);
     ctx.fillStyle="#45dd91";
-    ctx.font=font*(1+(size-1)*(1-k))+"px "+family;
-    for(let r=0;r<rows;r++) {
-      const y=ys[r]*(1-k)+(top+(r+.5)*row)*k;
-      for(let j=0;j<cols;j++) {
-        const i=(r*cols+j)/(rows*cols);
-        const ch=bootLetter(lines[r]?.[j]||" ",i,Math.max(0,t));
-        if(ch!==" ") ctx.fillText(ch,xs[j]*(1-k)+(left+(j+.5)*cw)*k,y);
-      }
+    ctx.font=(font+(startFont-font)*(1-k)**2)+"px "+family;
+    for(let i=0;i<cells.length;i++) {
+      const cell=cells[i];
+      const ch=t<0?cell.digit:bootLetter(cell.ch,i/cells.length,t);
+      if(ch===" ") continue;
+      ctx.globalAlpha=cell.primary?1:Math.min(1,k*k*1.6);
+      ctx.fillText(ch,cell.x*(1-k)+cell.endX*k,cell.y*(1-k)+cell.endY*k);
     }
+    ctx.globalAlpha=1;
   }
   film.frame=requestAnimationFrame(draw);
 }
@@ -7184,15 +7207,40 @@ function gridKey(p,k) {
   } else return false;
   gridDraw(p);return true;
 }
+// A fourth-power falloff follows the rounded rectangle of the glass.
+// SVG samples backwards, so pull samples inward to bow the image out.
+function glassMap(n) {
+  const pixels=new Uint8ClampedArray(n*n*4);
+  for(let j=0;j<n;j++) for(let i=0;i<n;i++) {
+    const x=2*i/(n-1)-1, y=2*j/(n-1)-1;
+    const bend=150*(1-x**4)*(1-y**4), p=(j*n+i)*4;
+    pixels[p]=127.5-x*bend;
+    pixels[p+1]=127.5-y*bend;
+    pixels[p+3]=255;
+  }
+  return pixels;
+}
+function prepareGlass() {
+  const map=$("tubeMap");
+  if(!map?.hasAttribute || map.hasAttribute("href")) return;
+  const n=129, canvas=document.createElement("canvas");
+  canvas.width=canvas.height=n;
+  const ctx=canvas.getContext("2d"), image=ctx.createImageData(n,n);
+  image.data.set(glassMap(n));
+  ctx.putImageData(image,0,0);
+  map.setAttribute("href",canvas.toDataURL());
+}
 function glassSize(ratio,w,h,phone) {
   const portrait=phone && w<h;
   const width=portrait?w:Math.min(790,w*.94,Math.min(660,h*(phone?.96:.84))*ratio);
-  return {width,ratio:portrait?w/h:ratio,font:phone?15:18,row:phone?19:24};
+  return {width,ratio:portrait?w/h:ratio,font:phone?17:20,row:phone?22:26};
 }
 function termFrame(p) {
   const E=$("offpop"), B=$("offbody"), K=$("offkeys");
   E.dataset.form="term";
   if(!p.grid){
+    prepareGlass();
+    E.style.setProperty?.("--tube-filter","url(#tubeCurve)");
     B.innerHTML=""; WRITTEN.delete(B); WRITTEN.delete(K);
     const r=OFF.plan?.rooms.get(p.first.room);
     p.monitor=r?.f && OROOM[r.id]?.screens ? (r.monitor ||= monitorPlane(r)) : null;
