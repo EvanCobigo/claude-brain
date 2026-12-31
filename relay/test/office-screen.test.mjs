@@ -8,21 +8,31 @@ test("the whole terminal fits the glass except on an upright phone",()=>{
     const plane=g.monitorPlane({id:"boss",key:"sample",f:g.frameAt(0,0,0,1)},[[0,0,0],[ratio,0,0],[ratio,1,0],[0,1,0]]);
     for(const [w,h,phone] of [[1400,900,false],[844,390,true],[390,740,true]]){
       const size=g.glassSize(plane.ratio,w,h,phone);
-      assert.ok(size.font>=(phone?15:18));
+      assert.ok(size.font>=(phone?17:20));
       if(w<h) assert.equal(size.width,w);
       else assert.ok(Math.abs(size.ratio-ratio)<1e-6 && size.width/ratio<h);
     }
   }
 });
+test("the glass bows out slightly with a flat rim and rounded-square contours",()=>{
+  const n=129, map=D.get("glassMap")(n);
+  const dx=(x,y)=>5*(map[4*(y*n+x)]/255-.5);
+  assert.ok(Math.abs(dx(64,64))<.02 && Math.abs(dx(128,64))<.02);
+  assert.ok(dx(96,64)<-1 && dx(32,64)>1);
+  assert.ok(Math.abs(dx(96,96))>Math.abs(dx(96,64))*.9);
+  for(let i=0;i<map.length;i+=4) assert.ok(Math.abs(5*(map[i]/255-.5))<1.65);
+});
 test("one split fills the measured menu grid before the digits resolve",()=>{
   for(const [cols,rows] of [[52,14],[67,13],[31,9]]){
     const w=700,h=560,top=72,{row,pad}=g.tubeGrid(h,top,24);
     const children=Array.from({length:Math.min(rows,12)},(_,i)=>({textContent:"ABC",offsetLeft:0,offsetTop:pad+i*row}));
-    const calls=[],frames=[],screen={clientWidth:w,clientHeight:h,appendChild(){}};
+    const classes=new Set(),calls=[],frames=[],screen={classList:{add:x=>classes.add(x),remove:x=>classes.delete(x)},clientWidth:w,clientHeight:h,appendChild(){}};
     const d=load(),ctx=d.ctx;
-    const monitor={frame:{image:{pixels:"clicked"}}};
+    const field=new Float32Array(91*3);
+    d.get("drawField")({fillText(){}},8,1.5,240,205,null,[62,248,152],2,false,78,false,field);
+    const monitor={frame:{image:{pixels:"clicked"},field}};
     let tick,removed=false;
-    const out={scale(){},fillRect(){},measureText:()=>({width:10}),
+    const out={scale(){},clearRect(){},measureText:()=>({width:10}),
       drawImage:(image,...args)=>frames.push([image.pixels,...args,out.globalAlpha]),
       fillText:(ch,x,y)=>calls.push([x,y,ch])};
     let main=true;
@@ -39,7 +49,14 @@ test("one split fills the measured menu grid before the digits resolve",()=>{
     assert.equal(frames[0][0],"clicked");
     assert.deepEqual(frames[0].slice(5,9),[0,0,w,h]);
     const at=t=>{calls.length=0;tick(t);return calls;};
-    for(const ms of [60,180,360]) {
+    assert.ok(classes.has("booting"));
+    assert.equal(at(120).length,0);
+    const digit=String(field[0]), x=(field[1]-1.5)*w/253;
+    field.fill(0);
+    at(141);
+    assert.equal(calls[0][2],digit);
+    assert.ok(Math.abs(calls[0][0]-x)<.01);
+    for(const ms of [200,400,660]) {
       assert.equal(at(ms).length,cols*rows);
       assert.ok(calls.every(([x,y,ch])=>/^\d$/.test(ch) && x>=0 && x<w && y>=0 && y<h));
       assert.equal(new Set(calls.map(([x,y])=>x+","+y)).size,cols*rows);
@@ -48,15 +65,16 @@ test("one split fills the measured menu grid before the digits resolve",()=>{
       assert.equal(x,15+i%cols*10);
       assert.equal(y,top+pad+(Math.floor(i/cols)+.5)*row);
     }
-    assert.ok(at(600).every(([,,ch])=>/^[A-Z]$/.test(ch)));
-    assert.equal(at(1159).length,children.length*3);
+    assert.ok(at(950).every(([,,ch])=>/^[A-Z]$/.test(ch)));
+    assert.equal(at(1619).length,children.length*3);
     for(const [i,[x,y,ch]] of calls.entries()){
       assert.equal(ch,"ABC"[i%3]);
       assert.equal(x,15+i%3*10);
       assert.equal(y,top+pad+(Math.floor(i/3)+.5)*row);
     }
     assert.equal(removed,false);
-    tick(1160);
+    tick(1620);
+    assert.ok(!classes.has("booting"));
     assert.equal(removed,true);
   }
 });
