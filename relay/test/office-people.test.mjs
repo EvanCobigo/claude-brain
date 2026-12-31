@@ -11,13 +11,20 @@ const start = [ev("SessionStart", T0), ask("fix the cart", T0 + 1)];
 
 // one session played from T0 on, a step of 1/20 s: see(world, plan, t) after every step
 function play(evs, secs, see, { from = 0, step = .05, me = null } = {}) {
-  const W = g.officeWorld(); let P = null, sig = "", desks = null; for (let i = 0; i * step < secs; i++) { const t = T0 + from + i * step, s = sess(D, "a", evs.filter((e) => e.ts <= t)); if (!s.state.calls && !s.events.length) continue; const d = g.officeState(s, t); desks = g.officeDesks(d.crew); const more = g.officeMore(d.info, d.crew.length); if (sig !== desks.n + JSON.stringify(more)) { sig = desks.n + JSON.stringify(more); P = g.officePlan([{ id: "a", wing: "shop", k: 0, n: 0, desks: desks.n, more }]); P.walls = g.officeWalls(P); } g.officeStep(W, P, [{ d, desks }], t, 100 + i * step, step, false, me); see(W, P, t, d); } return W;
+  const W = g.officeWorld(); let P = null, sig = "", desks = null; for (let i = 0; i * step < secs; i++) { const t = T0 + from + i * step, s = sess(D, "a", evs.filter((e) => e.ts <= t)); if (!s.state.calls && !s.events.length) continue; const d = g.officeState(s, t); desks = g.officeDesks(d.crew); const more = g.officeMore(d.info, d.crew.length); if (sig !== desks.n + JSON.stringify(more)) { sig = desks.n + JSON.stringify(more); const old=P; P = g.officePlan([{ id: "a", wing: "shop", k: 0, n: 0, desks: desks.n, more }]); P.walls = g.officeWalls(P); if(old) g.officeMove(W,g.officeShift(old,P),me); } g.officeStep(W, P, [{ d, desks }], t, 100 + i * step, step, false, me); see(W, P, t, d); } return W;
 }
 const sub = (id, ts, more = {}) => ev("SubagentStart", ts, { agent_id: id, agent_type: "Explore", ...more });
 
 const post = (tool_name, tool_input, ts, id, more = {}) => ev("PostToolUse", ts, { tool_name, tool_input, tool_use_id: id, tool_response: {}, ...more }), call = (tool, input, ts, secs = .5) => { const a = pre(tool, input, ts); return [a, post(tool, input, ts + secs, a.event.tool_use_id)]; }, file = (n) => ({ file_path: `/w/shop/${n}.js` });
 const watch = (evs, secs, opt = {}) => { const log = new Map(), out = { log, most: 0, binned: 0, papers: 0, world: null, carried: new Set(), jumps: 0 }, was = new Map(); let plan = null;   // who stands at the back wall goes a step with it when the room gets deeper
   out.world = play(evs, secs, (W, P, t, d) => {
+  if (plan && plan !== P) {
+    const shift=g.officeShift(plan,P);
+    for (const last of was.values()) {
+      const [dx,dz]=shift(...last);
+      last[0]+=dx; last[1]+=dz;
+    }
+  }
   let temps = 0; plan ??= P; for (const p of W.men.values()) { if (p.role === "temp") temps++; const l = log.get(p.key) || []; log.set(p.key, l); const at = p.there && p.at?.r ? `${p.at.r.id}:${p.act}` : null; if (at && l.at(-1) !== at) l.push(at); if (p.carry) out.carried.add(p.role + ":" + p.carry); const o = was.get(p.key); if (o && Math.hypot(p.x - o[0], p.z - o[1]) > (g.OFFICE.fast + .9) * (opt.step || .1) + .02 + (P !== plan ? g.OFFICE.step : 0)) out.jumps++; was.set(p.key, [p.x, p.z]); const bad = P.walls.find((w) => w.y < 1 && w.lo < 1 && p.x > w.b[0] && p.x < w.b[2] && p.z > w.b[1] && p.z < w.b[3]); assert.ok(!bad, p.key + " not through a wall"); }
   plan = P; out.most = Math.max(out.most, temps); const q = W.staff.get("a"); if (q) { out.binned = q.binned; out.papers = Math.max(out.papers, q.papers.length); } opt.see?.(W, P, t, d); }, { step: .1, ...opt }); return out; };
 const of = (o, who) => (o.log.get("a|" + who) || []).join(" ");

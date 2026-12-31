@@ -53,7 +53,7 @@ test("rift: the dark behind it is drawn only while it is open, and lies in and b
   const P = plan(2), { f } = g.riftPlaces(P)[0], M = g.shaper(), R = { f, seed: 7 }; g.riftDraw(M, R, g.riftEdges(0, 7)); assert.equal(M.n, 0); g.riftDraw(M, R, g.riftEdges(1, 7)); assert.ok(M.n > 100 && M.n < 600); for (let i = 0; i < M.n; i++) { const o = i * g.OV, [, b] = f.back(M.d[o], M.d[o + 2]); assert.ok(b > -.001 && b < 1.5); }
 });
 test("rift: a stretch of the hallway that moves takes the gap and who is in it along; where the wall is gone, it ends", () => {
-  const W = g.officeWorld(), P = plan(1), f = g.riftPlaces(P)[0].f; W.men.set("a|x", { key: "a|x", inn: g.RIFT_KEY, x: f.at(0, .7)[0], z: f.at(0, .7)[1], fig: {} }); g.riftOpen(W, P, f, "a|x", 5); g.officeMove(W, () => [2, 0]); assert.ok(Math.abs(W.rift.f.x - f.x - 2) < 1e-9); assert.ok(Math.abs(W.men.get("a|x").x - f.at(0, .7)[0] - 2) < 1e-9);
+  const W = g.officeWorld(), P = plan(1), f = g.riftPlaces(P)[0].f; W.men.set("a|x", { key: "a|x", inn: g.RIFT_KEY, x: f.at(0, .7)[0], z: f.at(0, .7)[1], fig: {} }); g.riftOpen(W, P, f, "a|x", 5); g.officeMove(W, () => [2, 0, 0]); assert.ok(Math.abs(W.rift.f.x - f.x - 2) < 1e-9); assert.ok(Math.abs(W.men.get("a|x").x - f.at(0, .7)[0] - 2) < 1e-9);
   assert.ok(!g.riftFree(P, g.frameAt(P.house.b[2] / 2, 0, P.core[3], 0)), "in the middle of the lobby is no wall");
 });
 test("rift: it can be asked for, for testing; and its sounds are quiet", () => {

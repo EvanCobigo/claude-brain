@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./harness.mjs";
 
-const D = load(), g = D.get("({ OFFICE, OROOM, OFF_TEMPS, BREAK, officePlan, officeMore, officeWalls, officeWorld, officeStep, officeDesks, officeState, officePlaces, officeSlots, officeShell, officeHits, OFF, whereIs, wayTo, liftAt, innGate, innSlot, inBox, cuts, spotOf, inRoom, shaper, drawPerson })"), T0 = Date.now() / 1000 - 400, H = 3600;
+const D = load(), g = D.get("({ OFFICE, OROOM, OFF_TEMPS, BREAK, officePlan, officeShift, officeMove, officeMore, officeWalls, officeWorld, officeStep, officeDesks, officeState, officePlaces, officeSlots, officeShell, officeHits, OFF, whereIs, wayTo, liftAt, innGate, innSlot, inBox, cuts, spotOf, inRoom, shaper, drawPerson })"), T0 = Date.now() / 1000 - 400, H = 3600;
 const sess = (id, evs, root = "/w/shop", t = 0) => { const s = D.api.newSession(id); s.root = root; s.events = evs.map(({ ts, event }) => ({ ts, event: { cwd: root, ...event, session_id: id } })); s.state = D.api.build(s); s.last = Math.max(s.state.last || 0, Date.now() / 1000 - 5); return s; };
 let n = 0; const ev = (hook_event_name, ts, more = {}) => ({ ts, event: { hook_event_name, ...more } }), ask = (prompt, ts) => ev("UserPromptSubmit", ts, { prompt }), sub = (id, ts) => ev("SubagentStart", ts, { agent_id: id, agent_type: "Explore" }), done = (id, ts) => ev("SubagentStop", ts, { agent_id: id });
 const call = (tool_name, tool_input, ts, secs = .5) => { const o = { tool_name, tool_input, tool_use_id: "t" + ++n }; return [ev("PreToolUse", ts, o), ev("PostToolUse", ts + secs, { ...o, tool_response: {} })]; }, grep = (ts) => call("Grep", { pattern: "p" + ts }, ts);
@@ -16,7 +16,19 @@ function play(all, secs, see = () => {}, { from = 0, step = .1, calm = false, lo
   for (let i = 0; i * step < secs; i++) {
     const at = i * step, t = T0 + from + at, now = 100 + at, list = Object.keys(all).filter((id) => at >= (hide[id] || 0) && all[id].some((e) => e.ts <= t)).map((id) => { const l = all[id].filter((e) => e.ts <= t), root = "/w/" + id[0]; let q = memo.get(id); if (!q || q.n !== l.length) memo.set(id, q = { n: l.length, s: sess(id, l, root) }); return q.s; }); g.officeSlots(M, list);
     const offices = list.map((s) => { let d = g.officeState(s, t); if (at < (late[s.id] || 0)) d = { ...d, mode: "load", subs: [], crew: [], tasks: [], given: null }; return { d, ...M.at.get(s.id), desks: g.officeDesks(d.crew) }; }), plan = offices.map((o) => { const q = most[o.d.id] ||= { desks: 0, more: {} }; q.desks = Math.max(q.desks, o.desks.n); for (const [k, v] of Object.entries(g.officeMore(o.d.info, o.d.crew.length))) q.more[k] = Math.max(q.more[k] || 0, v); return { id: o.d.id, repo: o.repo, k: o.k, n: o.n, desks: q.desks, more: { ...q.more } }; });
-    const s = JSON.stringify([M.repos, plan]), grew = s !== sig; if (grew) { sig = s; P = g.officePlan(plan, M.repos); P.walls = g.officeWalls(P); } const doors = new Map(P.house.inns.map((h) => [h.key, g.liftAt(W, h.key).d0 || 0])); g.officeStep(W, P, offices, t, now, step, calm, null);
+    const s = JSON.stringify([M.repos, plan]), grew = s !== sig; if (grew) {
+      const old=P;
+      sig=s; P=g.officePlan(plan,M.repos); P.walls=g.officeWalls(P);
+      if (old) {
+        const move=g.officeShift(old,P);
+        g.officeMove(W,move);
+        // Compare the step in the new frame, including the previous position.
+        for (const pos of was.values()) {
+          const [dx,dz]=move(...pos);
+          pos[0]+=dx; pos[1]+=dz;
+        }
+      }
+    } const doors = new Map(P.house.inns.map((h) => [h.key, g.liftAt(W, h.key).d0 || 0])); g.officeStep(W, P, offices, t, now, step, calm, null);
     for (const [k, p] of W.men) {
       const o = was.get(k), w = g.whereIs(P, p.x, p.z); assert.equal(p.fade, 1, "always there as a whole"); const inn = P.house.inns.find((h) => { const [a, b] = h.lift.f.back(p.x, p.z); return Math.abs(a) < .9 && b > -.02 && b < .12; }); if (inn && !calm) assert.ok(g.liftAt(W, inn.key).d0 > .8, k + " in the doorway while the doors are shut");
       if (!o) { came.set(k, w.inn && p.ride ? w.inn.key : "there"); if (i >= still && !calm && !free) { assert.ok(w.inn, `${k} appears at ${at.toFixed(1)} s outside a lift`); assert.equal(g.liftAt(W, w.inn.key).d0, 0, k + ": its doors are shut"); } }

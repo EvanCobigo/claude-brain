@@ -10,7 +10,7 @@ const gap = (a, b) => Math.max(Math.max(a[0], b[0]) - Math.min(a[2], b[2]), Math
 const corners = (m) => Array.from({ length: m.n }, (_, i) => [...m.d.slice(i * V, i * V + V)]);
 
 test("halls: a few of them, clear of every office, of the tower and of each other", () => {
-  for (const [n, repos, keys] of [[1, 1, 3], [2, 2, 4], [9, 3, 5], [12, 5, 5], [30, 6, 5]]) for (const desks of [0, 30]) {
+  for (const [n, repos, keys] of [[1, 1, 4], [2, 2, 4], [9, 3, 4], [12, 5, 4], [30, 6, 4]]) for (const desks of [0, 30]) {
     const P = plan(n, repos, desks); assert.equal(P.far.length, keys, "few, however large the building is"); assert.equal(new Set(P.far.map((q) => q.key)).size, keys);
     P.far.forEach((q, i) => { for (const S of P.suites) assert.ok(gap(q.b, S.box) >= g.OFFICE.wall - 1e-6, `${q.key} and ${S.id}: ${gap(q.b, S.box)}`); assert.ok(gap(q.b, P.core) > .2); for (const h of P.halls) assert.ok(gap(q.b, h.b) > .05, q.key + " begins behind a wall"); P.far.slice(i + 1).forEach((o) => assert.ok(gap(q.b, o.b) > .2, q.key + " " + o.key)); }); }
 });

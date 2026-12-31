@@ -1,4 +1,4 @@
-// The library of an office (viewer.html): it grows in stages, never shrinks, moves nothing, and every book in it is found, by hand, by foot and by its name.
+// The library of an office (viewer.html): it grows in stages, never shrinks, can change sides, and every book in it is found, by hand, by foot and by its name.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./harness.mjs";
@@ -20,10 +20,22 @@ test("library: it never looks empty: books in every bay soon after it has grown,
   for (const [k, n] of sizes.entries()) { if (!n) continue; const e = books(g, paths(n)), r = room(g, e), seen = new Set(Array.from({ length: n }, (_, i) => g.bookAt(r, i).bay)); assert.equal(r.stage, k); assert.ok(seen.size >= g.BAYS_IN[k - 1], `all shelves from before are in use at ${n}`); const later = room(g, books(g, paths(Math.round(n * 1.25)))), all = new Set(Array.from({ length: Math.round(n * 1.25) }, (_, i) => g.bookAt(later, i).bay)); assert.ok(all.size > g.BAYS_IN[k] * .5, `${all.size} of ${g.BAYS_IN[k]} bays at ${Math.round(n * 1.25)}`); }
   const e = books(g, paths(2500, 30)), Q = g.shelfOf(e, 2499); for (const d of Q.dirs.values()) { const s = d.units.map((u) => u.bay); assert.ok(s.every((b) => b.s === s[0].s && Math.abs(b.j - s[0].j) <= 5), "a folder's shelves are near each other"); }
 });
-test("library: every stage stands on the land kept for it, and no other room, wing or wall outside it moves", () => {
-  const first = plan(0), at = new Map([...first.rooms].filter(([k]) => !k.endsWith("|library")).map(([k, r]) => [k, box([...r.box, r.f.x, r.f.z])])), halls = first.halls.map((h) => box(h.floor)).join(" ");
-  for (const k of [0, 1, 2, 3]) for (const wings of [4, 6]) { const P = plan(k, wings), r = lib(P), T = g.OFFICE.wall, site = P.sites[0], [land, safe] = site.reserve; assert.equal(r.stage, k); if (wings === 4) { assert.equal(P.halls.map((h) => box(h.floor)).join(" "), halls); for (const [key, b] of at) assert.equal(box([...P.rooms.get(key).box, P.rooms.get(key).f.x, P.rooms.get(key).f.z]), b, `${key} at stage ${k}`); }
-    assert.ok(r.box[0] >= land[0] && r.box[1] >= land[1] - T && r.box[2] <= land[2] && r.box[3] <= land[3], "on its own land"); assert.ok(!over(r.box, safe), "the land for a security room stays free"); for (const S of P.all) for (const q of S.hub ? S.rooms : [S]) if (q !== r) assert.ok(!over([r.box[0] - T, r.box[1] - T, r.box[2] + T, r.box[3] + T], q.box) || q.id === "library", q.key || q.id); assert.ok(P.halls.every((h) => !over(r.box, h.floor))); }
+test("library: the current stage fits without setting aside land for future rooms", () => {
+  for (const wings of [4, 6]) {
+    const first = plan(0, wings);
+    for (const k of [0, 1, 2, 3]) {
+      const P = plan(k, wings), r = lib(P), T = g.OFFICE.wall;
+      assert.equal(r.stage, k);
+      assert.ok(!("reserve" in P.sites[0]));
+      for (const [key, q] of first.rooms) if (q.id !== "library") {
+        const a = P.rooms.get(key);
+        assert.deepEqual([a.A, a.B], [q.A, q.B], key);
+      }
+      for (const S of P.all) for (const q of S.hub ? S.rooms : [S]) if (q !== r)
+        assert.ok(!over([r.box[0]-T, r.box[1]-T, r.box[2]+T, r.box[3]+T], q.box), q.key || q.id);
+      assert.ok(P.halls.every((h) => !over(r.box, h.floor)));
+    }
+  }
 });
 test("library: no two faces in one plane, on foot and from above, at every stage, near, far and while it opens", () => {
   const gone = (k) => k === SOFT || (k >= 7 && k <= 9) || k === 11; for (const k of [0, 1, 2, 3]) for (const near of [true, false]) { const n = [100, 400, 1300, 2600][k], e = books(g, paths(n)), r = room(g, e, k), { m } = build(g, r, n, {}, (p) => p, near); for (const [what, skip] of [["on foot", (q) => q === SOFT], ["from above", gone]]) { const f = fights({ d: m.d, n: m.n }, { skip }); assert.equal(f.length, 0, `stage ${k}, ${near}, ${what}: ${f.length}, ${JSON.stringify(f[0])}`); } }
@@ -80,7 +92,7 @@ test("catalogue: the search finds a book by any part of its path, and says where
 test("catalogue: the card index and the books near it can be pointed at in the library the page draws", () => {
   const P = c.OFF.plan, r = hub(), u = [...c.OFF.rooms.values()].flatMap((q) => q.uses || []), idx = u.filter((q) => q.kind === "index"); assert.equal(idx.length, 1); assert.ok(u.filter((q) => q.kind === "book").every((q) => q.room && c.officeFiles(S)[q.i])); const eye = r.f([0, 1.5, .6]), at = idx[0].at, d = at.map((v, i) => v - eye[i]), l = Math.hypot(...d); assert.equal(c.officeAim(idx, eye, d.map((v) => v / l), 3).u.kind, "index"); assert.ok(P.rooms.get("s|library") === r);
 });
-test("library: a new book changes no wall, a new stage changes only the library", () => {
-  const P = c.OFF.plan, sig = c.OFF.planSig, at = new Map([...P.rooms].map(([k, r]) => [k, JSON.stringify([r.box, r.f.at(0, 0)])])), add = (from, to) => { const s = c.sessions.get("s"), t = now - 30; for (let i = from; i < to; i++) for (const h of ["PreToolUse", "PostToolUse"]) s.events.push({ ts: t + i * .001, event: { session_id: "s", hook_event_name: h, tool_name: "Read", tool_input: { file_path: `/w/shop/new/${i >> 5}/f${i}.js` }, tool_use_id: "n" + i } }); s.state = E.api.build(s); for (let i = 0; i < 40; i++) c.drawOffice(1200, 800, .05); };
-  add(0, 1); assert.equal(c.OFF.planSig, sig); assert.equal(c.OFF.plan, P); add(1, 700); assert.notEqual(c.OFF.plan, P); assert.equal(hub().stage, 3); for (const [k, v] of at) { const r = c.OFF.plan.rooms.get(k); assert.equal(JSON.stringify([r.id === "library" ? P.rooms.get(k).box : r.box, r.f.at(0, 0)]), v, k); } assert.equal(c.listOf(c.sessions.get("s").state, "books", now).length, 904 + 700);
+test("library: a new book changes no wall, the next stage changes only the library dimensions", () => {
+  const P = c.OFF.plan, sig = c.OFF.planSig, at = new Map([...P.rooms].map(([k, r]) => [k, [r.A,r.B]])), add = (from, to) => { const s = c.sessions.get("s"), t = now - 30; for (let i = from; i < to; i++) for (const h of ["PreToolUse", "PostToolUse"]) s.events.push({ ts: t + i * .001, event: { session_id: "s", hook_event_name: h, tool_name: "Read", tool_input: { file_path: `/w/shop/new/${i >> 5}/f${i}.js` }, tool_use_id: "n" + i } }); s.state = E.api.build(s); for (let i = 0; i < 40; i++) c.drawOffice(1200, 800, .05); };
+  add(0, 1); assert.equal(c.OFF.planSig, sig); assert.equal(c.OFF.plan, P); E.ctx.performance.now = () => 31000; add(1, 700); assert.notEqual(c.OFF.plan, P); assert.equal(hub().stage, 3); for (const [k, v] of at) { const r = c.OFF.plan.rooms.get(k); if (r.id === "library") assert.ok(r.B>v[1]); else assert.deepEqual([r.A,r.B],v,k); } assert.equal(c.listOf(c.sessions.get("s").state, "books", now).length, 904 + 700);
 });

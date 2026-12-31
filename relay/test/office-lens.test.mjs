@@ -11,7 +11,9 @@ const cell = (G, x, z, y, c) => { const i = Math.floor((x - G.x0) / G.S), j = Ma
 test("corners: the floor and the ceiling are darker along the walls, most where two meet, and clear in the middle", () => {
   const P = plan(4), G = g.officeGlow(P), Q = g.officeGlow(plan(4)); assert.equal(Buffer.compare(Buffer.from(G.d), Buffer.from(Q.d)), 0, "the same building, the same picture"); assert.equal(G.d.length, G.w * G.h * 4); assert.ok(G.h <= 2048 && G.w <= 2048);
   for (const [r, y] of [...P.suites.map((S) => [S.boss, 0]), [P.you, g.OFFICE.up]]) for (const c of [2, 3]) {
-    const [x0, z0, x1, z1] = r.box, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, corner = cell(G, x0 + .12, z0 + .12, y, c), wall = cell(G, x0 + .12, mz, y, c), mid = cell(G, mx, mz, y, c);
+    // On a turned wing, the west wall can be the entrance. Sample the solid side in room coordinates.
+    const side = -r.A/2+.12, corner = cell(G, ...r.f.at(side, r.B-.12), y, c),
+      wall = cell(G, ...r.f.at(side, r.B/2), y, c), mid = cell(G, ...r.f.at(0, r.B/2), y, c);
     assert.ok(mid < .02, `${r.id}: the middle is clear, ${mid}`); assert.ok(wall > .15 && wall < .6, `${r.id}: along the wall ${wall}`); assert.ok(corner > wall + .08 && corner < .8, `${r.id}: in the corner ${corner} against ${wall}`);
   }
 });

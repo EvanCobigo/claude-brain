@@ -14,6 +14,11 @@ swap('SIM = vm?.[1] === "office" && /[#&]sim\\b/.test(location.hash);', 'SIM = t
 swap("<script>", `<script>
 try { localStorage.getItem("x"); } catch (e) { const m = new Map(); Object.defineProperty(window, "localStorage", { value: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) } }); }`);
 
+const square = step.startsWith("square loop,");
+if (square) {
+  // Only the synthetic page accelerates the ten-minute vacancy clock.
+  swap(page.match(/const OFF_STAND = [0-9]+;/)[0], "const OFF_STAND = 45;");
+}
 const compact = step === "3B part 1, 6";
 const mixed = compact || step === "hooks, 4";
 if (compact) swap("officeSlots(OFF.slots, list, opened ? LEDGER : null, wall)", "officeSlots(OFF.slots, list, LEDGER, wall)");
@@ -28,7 +33,17 @@ const fillTank = (session_id,cwd,input) => take(sessOf(session_id),{ts:Date.now(
   cache_write_1h:0,model:"claude-opus-5-5",message_id:"preview-"+session_id
 }});
 fillTank(SIMR.id,"/sim/shop",134000);
-if (${mixed}) {
+if (${square}) {
+  for(const [i,repo] of ["shop","shop","books","maps","mail"].entries()) {
+    const id="sample-"+i,cwd="/sim/"+repo;
+    const emit=(hook_event_name,data={})=>take(sessOf(id),{ts:Date.now()/1000,event:{session_id:id,cwd,hook_event_name,...data}});
+    let on=false;
+    const start=()=>{on=true;emit("SessionStart",{source:"startup"});emit("UserPromptSubmit",{prompt:"Review "+repo});fillTank(id,cwd,55000+i*9000);refreshSessions();};
+    start();
+    setInterval(()=>{if(on){emit("UserPromptSubmit",{prompt:"Check the next change"});refreshSessions();}},45000);
+    if(repo==="mail")setInterval(()=>{if(!on)return start();on=false;emit("SessionEnd",{reason:"other"});refreshSessions();},150000);
+  }
+} else if (${mixed}) {
   const id = "sim-codex", cwd = "/sim/shop";
   const send = (hook_event_name, data) => take(sessOf(id), { ts: Date.now()/1000,
     event: { session_id: id, cwd, ai: "chatgpt", hook_event_name, ...data } });

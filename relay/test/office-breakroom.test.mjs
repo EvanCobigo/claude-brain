@@ -1,4 +1,4 @@
-// The break room an office shares grows in stages with the people who may rest there: on its own land, never back, and no other room moves.
+// The break room an office shares grows in stages with the people who may rest there: with space made for it at each stage.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Offices, listOffices } from "../src/offices.mjs";
@@ -13,9 +13,22 @@ test("break room: its stages, and the measure", () => {
   assert.deepEqual([0, 9, 10, 15, 16, 21, 22, 500].map(g.restStage), [0, 0, 1, 1, 2, 2, 3, 3]);
   for (const k of stages) { const r = plan(k).hubs[0].rooms[1]; assert.equal(r.id, "breakroom"); assert.ok(Math.abs(r.B - 4.6 - k * REST.step) < 1e-9); assert.equal(g.IDLE_SPOTS.filter((i) => i < g.placesOf(r)).length, 9 + 6 * k); }
 });
-test("break room: no other room moves, and it stays on the land kept for it", () => {
-  const first = plan(0); for (const k of stages) { const P = plan(k); for (const [key, r] of first.rooms) if (r.id !== "breakroom") assert.deepEqual([...P.rooms.get(key).box], [...r.box], key);
-    for (const H of P.hubs) { const r = H.rooms[1], land = H.site.reserve[2]; assert.ok(r.box[0] >= land[0] && r.box[1] >= land[1] && r.box[2] <= land[2] && r.box[3] <= land[3]); assert.ok(!over(land, H.site.reserve[0]) && !over(land, H.site.reserve[1])); for (const [key, q] of P.rooms) if (q !== r) assert.ok(!over(land, q.box), key); for (const q of P.far) assert.ok(!over(land, q.b), q.key); } }
+test("break room: each stage fits among the rooms actually present", () => {
+  const first = plan(0);
+  for (const k of stages) {
+    const P = plan(k);
+    for (const [key, r] of first.rooms) if (r.id !== "breakroom") {
+      const q = P.rooms.get(key);
+      assert.deepEqual([q.A, q.B], [r.A, r.B], key);
+    }
+    for (const H of P.hubs) {
+      const r = H.rooms[1];
+      assert.ok(!("reserve" in H.site));
+      for (const [key, q] of P.rooms) if (q !== r) assert.ok(!over(r.box, q.box), key);
+      for (const q of P.far) assert.ok(!over(r.box, q.b), q.key);
+      for (const h of P.halls) assert.ok(!over(r.box, h.floor));
+    }
+  }
 });
 test("break room: every seat is reached without going through anything, and nobody sits in another", () => {
   for (const k of stages) { const P = plan(k), r = P.hubs[0].rooms[1], blocks = [], uses = [], m = g.shaper(), kit = { use: (kind, f, b, i) => uses.push([kind, i]), sign: () => [0, 0, 1, 1], block: (a, b, face, a0, b0, a1, b1) => { const l = [[a0, b0], [a1, b1]].map(([x, z]) => [a + x * Math.cos(face) + z * Math.sin(face), b - x * Math.sin(face) + z * Math.cos(face)]); blocks.push([Math.min(l[0][0], l[1][0]), Math.min(l[0][1], l[1][1]), Math.max(l[0][0], l[1][0]), Math.max(l[0][1], l[1][1])]); } };
