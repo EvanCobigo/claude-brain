@@ -7215,8 +7215,8 @@ function drawOffice(W, H, dt) {
   }
   // Closed doors and the shaft hide lifts outside the viewer's sight.
   const [towerLeft, towerBack, towerRight, towerFront] = P.core;
-  if (seen(P.core, 0, OFFICE.up + OFFICE.high, 40) &&
-    (!sight || sight.sees([towerLeft, 0, towerBack], [towerRight, OFFICE.up + OFFICE.high, towerFront]))) {
+  if (mine?.lift || (seen(P.core, 0, OFFICE.up + OFFICE.high, 40) &&
+    (!sight || sight.sees([towerLeft, 0, towerBack], [towerRight, OFFICE.up + OFFICE.high, towerFront])))) {
     officeLift(M, P, OFF.world, P.house);
     for (const h of P.house.inns) officeStaffLift(M, P, OFF.world, h);
   }
