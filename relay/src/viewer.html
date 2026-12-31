@@ -4960,7 +4960,7 @@ const { PERSON_ACTS, PERSON_CUES, PERSON_SEATED, chairSwing, drawPerson, keyHit,
     // takes the handset off its fork, a few keys with the other hand, says it, and puts it back. The clock is the call's own (CALL)
     dial: { long: CALL.long, once: 1, sit: 1, still: 1.2, prop: "phone", tel: [CALL.up, CALL.down], lets: 1e9, feet: [.1, .35, .1, .39], talks: [.96, 1.24],
       body: [at(0, 0, SIT, [, , .02, .1]), at(.24, .24, SIT, [, , .03, .2, -.03, -.16]), at(.44, .2, SIT, [, , .03, .2, -.02, -.3]), at(.92, .24, SIT, [, , .02, .0, 0, .0]), at(1.62, .26, SIT, [, , .03, .18, -.03, -.14]), at(1.9, .22, SIT, [, , .02, .1])], head: [[0, 0, .2, 0, 0], [.24, .24, .34, -.4, 0], [.7, .3, .36, -.3, -.08], [.92, .2, .02, .08, -.1], [1.6, .26, .3, -.34, 0], [1.9, .26, .2, 0, 0]],
-      L: [at(0, 0, KEYS), [.43, .28, -.43, .9, .36, .5, -.35, .1, .45, .6], [.7, .1, -.43, .9, .36, .5, -.35, .1, .45, .6], at(1.0, .28, KEYS)],
+      L: [at(0, 0, KEYS), [.43, .28, -.3, .9, .43, .5, -.35, .1, .45, .6], [.7, .1, -.3, .9, .43, .5, -.35, .1, .45, .6], at(1.0, .28, KEYS)],
       R: [at(0, 0, KEYS), [.24, .24, .56, .9, .34, .0, -.3, .15, .5, .5], [.5, .25, .15, 1.12, .06, .42, 1.12, 1.0, .8, .75], [1.4, .1, .15, 1.12, .06, .42, 1.12, 1.0, .8, .75], [1.66, .25, .56, .9, .34, .0, -.3, .15, .5, .5], at(1.88, .2, KEYS)], hold: [[0, 0, 0, 0, 0, 0, 0, 0, 0]] },
     // their telephone rings: takes it, listens, lays it back. From the first ring on
     answer: { long: 1.3, once: 1, sit: 1, still: .6, prop: "phone", tel: [CALL.take, CALL.lay], lets: 1e9, feet: [.1, .35, .1, .39],
