@@ -4631,15 +4631,21 @@ const OFIT = (() => {
   const flats = (m, f, [x, y, z]) => { for (let i = 0; i < 3; i++) { const d = (i - 1) * .006; box(m, f, x - .168 + d, y - .018 + i * .006, z - .138 - d, x + .168 + d, y - .0122 + i * .006, z + .138 - d, O_KRAFT, dim(O_KRAFT, .8)); } };
   const STILL = {
     lobby(m, f, info, kit) {   // f: on the floor before the lift to the room of the user, which is in the wall behind; the front door is across from it
+      const hang = (g, w, h, y, ...style) => kit?.picture
+        ? kit.picture(g, w, h, y, target => picture(target, g, w, h, y, ...style))
+        : picture(m, g, w, h, y, ...style);
       const far = OFFICE.front, W = OPUT(f, 0, 0, far, OPI), at = (a, b, ...r) => block(kit, -a, far - b, OPI, ...r); flat(m, f, -1.9, .5, 1.9, far - .35, .0045, C.rugEdge); flat(m, f, -1.8, .6, 1.8, far - .45, .009, OMIX(C.rug, C.rugEdge, .4));
-      for (const s of [1, -1]) { if (info.free(s*5,2)) { sofa(m, OPUT(W, s * 5.1, 0, .06), 1.9, 3, C.cloth); places(kit, OPUT(W, s * 5.1, 0, .06), 1.66, 3); at(s * 5.1, .06, -.95, 0, .95, .82); picture(m, OPUT(W, s * 5.1, 0, 0), 1.5, .75, 1.3, 6 + s, s < 0 ? C.cloth : C.panel); { const t = OPUT(W, s * 3.7, 0, .45); shade(m, t, -.35, -.35, .35, .35, .4); m.turned([[0, .16], [.02, .15], [.03, .025], [.4, .025], [.41, .24], [.43, .26]], C.cream, 9, t); m.turned([[.43, .05], [.47, .09], [.5, .1]], C.glass, 9, t); disc(m, t, 0, .504, 0, .085, 9, C.panel); at(s * 3.7, .45, -.24, -.24, .24, .24); } }
-        for (const [a, h, k] of [[s * 7.0, 1.6, 1.2 + s * .3], [s * 9.5, 1.8, 2 + s * .3]]) { if (!info.free(a,.6)) continue; plant(m, OPUT(W, a, 0, .5), h, k); at(a, .5, -.2, -.2, .2, .2); } plant(m, OPUT(f, s * 2.35, 0, .4), 1.5, 3 + s); block(kit, s * 2.35, .4, 0, -.2, -.2, .2, .2); picture(m, OPUT(f, s * 4.9, 0, 0), 1.9, .95, 1.15, 9 + s, C.deep);
+      for (const s of [1, -1]) { if (info.free(s*5,2)) { sofa(m, OPUT(W, s * 5.1, 0, .06), 1.9, 3, C.cloth); places(kit, OPUT(W, s * 5.1, 0, .06), 1.66, 3); at(s * 5.1, .06, -.95, 0, .95, .82); hang(OPUT(W, s * 5.1, 0, 0), 1.5, .75, 1.3, 6 + s, s < 0 ? C.cloth : C.panel); { const t = OPUT(W, s * 3.7, 0, .45); shade(m, t, -.35, -.35, .35, .35, .4); m.turned([[0, .16], [.02, .15], [.03, .025], [.4, .025], [.41, .24], [.43, .26]], C.cream, 9, t); m.turned([[.43, .05], [.47, .09], [.5, .1]], C.glass, 9, t); disc(m, t, 0, .504, 0, .085, 9, C.panel); at(s * 3.7, .45, -.24, -.24, .24, .24); } }
+        for (const [a, h, k] of [[s * 7.0, 1.6, 1.2 + s * .3], [s * 9.5, 1.8, 2 + s * .3]]) { if (!info.free(a,.6)) continue; plant(m, OPUT(W, a, 0, .5), h, k); kit?.plant?.(W, a, .5, h); at(a, .5, -.2, -.2, .2, .2); } plant(m, OPUT(f, s * 2.35, 0, .4), 1.5, 3 + s); kit?.plant?.(f, s * 2.35, .4, 1.5); block(kit, s * 2.35, .4, 0, -.2, -.2, .2, .2); hang(OPUT(f, s * 4.9, 0, 0), 1.9, .95, 1.15, 9 + s, C.deep);
         { const t = OPUT(f, s * 4.9, 0, .04); shade(m, t, -.95, -.05, .95, .45, .4); legs(m, t, -.8, .04, .8, .3, .4, C.steelDark, .03); box(m, t, -.85, .4, 0, .85, .46, .36, C.cream, C.panel, ""); m.box(-.8, .46, .02, .8, .52, .34, C.cloth, t, .02, C.clothDark); places(kit, t, 1.6, 2, .24); block(kit, s * 4.9, .04, 0, -.85, 0, .85, .38); } }
       // the front door: two leaves of glass in a frame, the day outside
       if(!info.free(0,1.5))return; const D = W, day = OMIX(C.white, C.glass, .22); for (const s of [-1, 1]) { box(m, D, s > 0 ? 1.2 : -1.3, 0, .002, s > 0 ? 1.3 : -1.2, 2.36, .1, C.cream, C.panel, "dbt"); const a0 = s > 0 ? .012 : -1.19, a1 = s > 0 ? 1.19 : -.012; for (const [p, q, y0, y1] of [[a0, a0 + .09, .02, 2.34], [a1 - .09, a1, .02, 2.34], [a0 + .09, a1 - .09, .02, .26], [a0 + .09, a1 - .09, 2.24, 2.34], [a0 + .09, a1 - .09, 1.0, 1.05]]) box(m, D, p, y0, .004, q, y1, .062, C.steel, C.steelDark, "b"); front(m, D, a0 + .09, .26, a1 - .09, 1.0, .034, day, 3); front(m, D, a0 + .09, 1.05, a1 - .09, 2.24, .034, OMIX(day, C.white, .5), 3); rod(m, D, [s * .16, .82, .11], [s * .16, 1.42, .11], .014, C.steelDark, 6); for (const y of [.88, 1.36]) rod(m, D, [s * .16, y, .06], [s * .16, y, .11], .009, C.steelDark, 4); } box(m, D, -1.3, 2.36, .002, 1.3, 2.44, .1, C.cream, C.panel, "blr"); flat(m, D, -1.1, .14, 1.1, 1.0, .0135, C.gap); at(0, 0, -1.3, 0, 1.3, .12);
     },
     hall(m, f, info, kit) {   // one side of the hallway for the length of one office: benches, pictures and plants. f: on the floor at the middle of its wall, looking away from it. hub: the shared rooms open here, so there are things only where the wall is whole
-      for (const s of info.hub ? [-1] : [-1, 1]) { const t = OPUT(f, s * 6.4, 0, .04); shade(m, t, -.95, -.05, .95, .45, .4); legs(m, t, -.8, .04, .8, .3, .4, C.steelDark, .03); box(m, t, -.85, .4, 0, .85, .46, .36, C.cream, C.panel, ""); m.box(-.8, .46, .02, .8, .52, .34, C.cloth, t, .02, C.clothDark); places(kit, t, 1.6, 2, .24); block(kit, s * 6.4, .04, 0, -.85, 0, .85, .38); picture(m, OPUT(f, s * 6.4, 0, 0), 1.6, .8, 1.25, 4 + s + num(info.seed), s < 0 ? C.cloth : C.panel); plant(m, OPUT(f, s * 10.4, 0, .34), 1.35, 2 + s * .4); block(kit, s * 10.4, .34, 0, -.19, -.19, .19, .19); } if (!info.open) picture(m, OPUT(f, 0, 0, 0), 2.2, 1.0, 1.15, 11, C.deep);
+      const hang = (g, w, h, y, ...style) => kit?.picture
+        ? kit.picture(g, w, h, y, target => picture(target, g, w, h, y, ...style))
+        : picture(m, g, w, h, y, ...style);
+      for (const s of info.hub ? [-1] : [-1, 1]) { const t = OPUT(f, s * 6.4, 0, .04); shade(m, t, -.95, -.05, .95, .45, .4); legs(m, t, -.8, .04, .8, .3, .4, C.steelDark, .03); box(m, t, -.85, .4, 0, .85, .46, .36, C.cream, C.panel, ""); m.box(-.8, .46, .02, .8, .52, .34, C.cloth, t, .02, C.clothDark); places(kit, t, 1.6, 2, .24); block(kit, s * 6.4, .04, 0, -.85, 0, .85, .38); hang(OPUT(f, s * 6.4, 0, 0), 1.6, .8, 1.25, 4 + s + num(info.seed), s < 0 ? C.cloth : C.panel); plant(m, OPUT(f, s * 10.4, 0, .34), 1.35, 2 + s * .4); kit?.plant?.(f, s * 10.4, .34, 1.35); block(kit, s * 10.4, .34, 0, -.19, -.19, .19, .19); } if (!info.open) hang(OPUT(f, 0, 0, 0), 2.2, 1.0, 1.15, 11, C.deep);
     },
     farplant(m, f) { plant(m, f, .95, 2.95); },   // the only thing that stands in a hall that goes too far
     floor(m, f, info, kit) {   // the main room: what stands about in it (OLAY says where), and the carpet at the way in
@@ -6113,7 +6119,12 @@ function* officeShellBits(m, P, plain = false) {   // plain: without the woodwor
   // from above the halls that go too far are not there, and the wall is whole
   m.lit = 0; for (const q of P.far) { const f = (...p) => q.f(p), a = FAR.door, u = -H.wall + .02, v = -.02, k = 1; m.quad(f(a, 0, u), f(-a, 0, u), f(-a, k, u), f(a, k, u), OC.wall, 13); m.quad(f(-a, 0, v), f(a, 0, v), f(a, k, v), f(-a, k, v), OC.wall, 13); m.quad(f(-a, k, v), f(a, k, v), f(a, k, u), f(-a, k, u), OC.cap, 13); }
   const sill = (f, b0, b1, y, lit) => { const [x0, z0, x1, z1] = P.rect(f, -.55, b0, .55, b1); m.lit = lit; m.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], OC.metal, 0, [0, 1, 0]); }; for (const f of lifts) sill(f, half, H.wall + .02, 0, 0); sill(P.up.f, H.wall + H.deep - .02, H.deep + H.wall + half, H.up, YOU_LIT);   // the sills of the lift's doors
-  { const h = P.house; h.blocks = []; h.uses = []; const fit = (f) => ({ use: (kind, g, b, i) => h.uses.push(boxOf(kind, g, b, i ?? 100 + h.uses.length)), block: (a0, b0, a1, b1) => { const p = f.at(a0, b0), s = f.at(a1, b1); h.blocks.push([Math.min(p[0], s[0]), Math.min(p[1], s[1]), Math.max(p[0], s[0]), Math.max(p[1], s[1])]); } }), put = (id, f, info) => furnish(m, id, f, info, fit(f)); m.lit = 0; put("lobby", frameAt(0, 0, P.core[3], 0), { free:(u,w)=>!P.hubs.some(h=>h.rooms.some(r=>loopSide(P.loop,r.door).i===0&&Math.abs(r.f.x+u)<w+r.A/2+.1)) }); for(const [seed,S] of P.suites.entries()){ const [x,z]=S.F.at(0,-H.wall); put("hall",frameAt(x,0,z,S.th+Math.PI),{open:true,seed}); }
+  { const h = P.house; h.blocks = []; h.uses = [];
+    const decor = P.wallDecor = { pictures: [], plants: [] };
+    const fit = (f) => ({
+      picture: plain ? null : (g, w, h, y, draw) => decor.pictures.push({ g, w, h, y, draw }),
+      plant: (g, a, z, h) => decor.plants.push(wallBounds(OPUT(g, a, 0, z), .62, h, 0, .62)),
+      use: (kind, g, b, i) => h.uses.push(boxOf(kind, g, b, i ?? 100 + h.uses.length)), block: (a0, b0, a1, b1) => { const p = f.at(a0, b0), s = f.at(a1, b1); h.blocks.push([Math.min(p[0], s[0]), Math.min(p[1], s[1]), Math.max(p[0], s[0]), Math.max(p[1], s[1])]); } }), put = (id, f, info) => furnish(m, id, f, info, fit(f)); m.lit = 0; put("lobby", frameAt(0, 0, P.core[3], 0), { free:(u,w)=>!P.hubs.some(h=>h.rooms.some(r=>loopSide(P.loop,r.door).i===0&&Math.abs(r.f.x+u)<w+r.A/2+.1)) }); for(const [seed,S] of P.suites.entries()){ const [x,z]=S.F.at(0,-H.wall); put("hall",frameAt(x,0,z,S.th+Math.PI),{open:true,seed}); }
     // Keep the benches along a clear outer wall when the south side has no wings.
     const south=P.loop.sides[2];
     if(south.length>=23 && !P.suites.some(s=>loopSide(P.loop,s.door)===south))
@@ -6146,16 +6157,45 @@ function officeFar(m, P) {
 function farPlates(m, P) { const w = .15, h = .1, uv = signOf(FAR.plate, { w, h, px: 420, ground: "#c9cdb6", ink: "#2a3a30" }); for (const q of P.far) q.lamps.forEach((_, i) => { for (const s of [-1, 1]) { const b = (i + .5) * FAR.step, g = OPUT(q.f, s * FAR.half, 0, b, -s * OPI / 2), z = .037; m.pic(g([-w / 2, 1.52, z]), g([w / 2, 1.52, z]), g([w / 2, 1.52 + h, z]), g([-w / 2, 1.52 + h, z]), uv, 20, [0, 0, b / FAR.long]); } }); }
 // ---- what the house says ---- a few framed sentences, a frame for the employee of the month with nobody in it, and a notice. Few and each only once: they are the building's, and stand for nothing in the events. They only show in the light that falls on them (kind 20), so they are never taken for a sign
 const MOTTOES = { right: ["PATIENCE IS", "A KIND OF WORK."], left: ["YOU ARE", "EXACTLY ON TIME."], halls: [["GRATITUDE IS MANDATORY", "AND FREELY GIVEN."], ["SMILE.", "IT IS NOTED."]], month: ["EMPLOYEE", "OF THE MONTH"], notice: ["THIS NOTICE", "HAS BEEN READ."] };
-function officeMottoes(m, P) {
+// Bounds are measured in metres in the same coordinate system as the shell.
+function wallBounds(f, w, h, y, depth = 0) {
+  const a = f([-w / 2, y, -depth / 2]), b = f([w / 2, y + h, depth / 2]);
+  const c = f([w / 2, y, -depth / 2]), d = f([-w / 2, y + h, depth / 2]);
+  const points = [a, b, c, d];
+  return [0, 1, 2].map(i => [Math.min(...points.map(p => p[i])), Math.max(...points.map(p => p[i]))]);
+}
+function wallOccupancy(P) {
+  const fixed = [], decor = [];
+  const claim = (bounds, kind, allow = false) => {
+    if (!allow && [...fixed, ...decor].some(q => q.bounds.every(([lo, hi], i) =>
+      Math.max(lo - bounds[i][1], bounds[i][0] - hi) < officeOptions.signClearance - 1e-8))) return false;
+    (kind === "picture" || kind === "notice" ? decor : fixed).push({ kind, bounds });
+    return true;
+  };
+  const door = (f, width, y = 0) =>
+    claim(wallBounds(f, width + 2 * OFFICE.trim, OFFICE.lintel + OFFICE.trim, y, OFFICE.wall * 2), "door", true);
+  for (const S of P.suites) door(S.F, 2 * OFFICE.door);
+  for (const r of P.rooms.values()) if (r.left != null && r.id !== "you") door(r.f, 2 * OFFICE.door);
+  for (const q of [P.house, ...P.house.inns]) door(q.lift.f, 1.1);
+  door(P.you.f, 1.1, OFFICE.up);
+  for (const q of P.lamps || []) {
+    claim(wallBounds(frameAt(q.x, 0, q.z, 0), q.w * 2, OFFICE.high - q.y % OFFICE.up, q.y, q.d * 2), "lamp", true);
+  }
+  for (const bounds of P.wallDecor?.plants || []) claim(bounds, "plant", true);
+  return { fixed, decor, claim };
+}
+function officeMottoes(m, P, spots) {
   const paper = "#e4e7d4", ink = "#23362c", wood = OMIX(OC2.deep, OC2.beigeDark, .3), mat = hexCol("#d3d8c2"), H = OFFICE; m.lit = 0;
   const box = (g, x0, y0, z0, x1, y1, z1, col) => m.box(x0, y0, z0, x1, y1, z1, col, g, 0, col.map((c) => c * .85), 11), pic = (g, x0, y0, x1, y1, z, l, o) => m.pic(g([x0, y0, z]), g([x1, y0, z]), g([x1, y1, z]), g([x0, y1, z]), signOf(l, { w: x1 - x0, h: y1 - y0, px: 240, ground: paper, ink, ...o }), 20, [0, 1, 0]);
   // g: the frame at the wall that looks into the room; w, h: how large it hangs, y: from where on
   const frame = (g, w, h, y, e = .045, d = .04) => { const a = w / 2; for (const [k, l] of [[y, y + e], [y + h - e, y + h]]) box(g, -a, k, .004, a, l, d, wood); for (const s of [-1, 1]) box(g, s < 0 ? -a : a - e, y + e, .004, s < 0 ? -a + e : a, y + h - e, d, wood); box(g, -a + e, y + e, .004, a - e, y + h - e, .014, mat); };
-  const motto = (g, l) => { frame(g, 1.5, .86, 1.28); const row = Math.min(1.26 * .9 / (.61 * Math.max(...l.map((v) => v.length))), .13) / .74, rest = (.62 * .8 - 2 * row) / 2; pic(g, -.63, 1.4, .63, 2.02, .0165, ["", ...l, ""], { size: [rest, row, row, rest] }); }, out = P.house.b[2], z = P.core[3] - 1.4, side = (x, s, z) => frameAt(x, 0, z, s * Math.PI / 2);
+  const motto = (g, l) => {
+    if (!spots.claim(wallBounds(g, 1.5, .86, 1.28, .08), "picture")) return;
+    frame(g, 1.5, .86, 1.28); const row = Math.min(1.26 * .9 / (.61 * Math.max(...l.map((v) => v.length))), .13) / .74, rest = (.62 * .8 - 2 * row) / 2; pic(g, -.63, 1.4, .63, 2.02, .0165, ["", ...l, ""], { size: [rest, row, row, rest] }); }, out = P.house.b[2], z = P.core[3] - 1.4, side = (x, s, z) => frameAt(x, 0, z, s * Math.PI / 2);
   motto(side(out, -1, z), MOTTOES.right); motto(side(-out, 1, z), MOTTOES.left);
   P.suites.slice(0,2).forEach((S,i)=>motto(OPUT(S.F,3.9,0,-OFFICE.wall,Math.PI),MOTTOES.halls[i]));
-  { const g = side(P.core[2], 1, 4), y = 1.12; frame(g, .84, 1.16, y); pic(g, -.34, y + .84, .34, y + 1.08, .0165, MOTTOES.month); box(g, -.27, y + .22, .014, .27, y + .8, .018, OMIX(mat, OC2.deep, .22)); box(g, -.16, y + .1, .014, .16, y + .16, .022, OC2.beigeDark); }   // no picture, and no name on the plate
-  { const g = side(-P.core[2], -1, 4); pic(g, -.15, 1.42, .15, 1.62, .006, MOTTOES.notice, { px: 420, ground: "#dfe3cd" }); }
+  { const g = side(P.core[2], 1, 4), y = 1.12; if (spots.claim(wallBounds(g, .84, 1.16, y, .08), "picture")) { frame(g, .84, 1.16, y); pic(g, -.34, y + .84, .34, y + 1.08, .0165, MOTTOES.month); box(g, -.27, y + .22, .014, .27, y + .8, .018, OMIX(mat, OC2.deep, .22)); box(g, -.16, y + .1, .014, .16, y + .16, .022, OC2.beigeDark); }   // no picture, and no name on the plate
+  { const g = side(-P.core[2], -1, 4); if (spots.claim(wallBounds(g, .3, .2, 1.42, .012), "notice")) pic(g, -.15, 1.42, .15, 1.62, .006, MOTTOES.notice, { px: 420, ground: "#dfe3cd" }); }
 }
 // ---- signs ---- words on plates, painted once each on one sheet
 const SIGNS = { c: null, at: new Map(), x: 0, y: 0, h: 0, ver: 0, gen: 0, k: 1, W: 2048, H: 2048 };   // k: many offices share the sheet, so each word gets fewer pixels
@@ -6221,7 +6261,7 @@ function officeGuide(P) {
     const rows = loopDestinations(P, at), lift = rows.find(r => r.kind === "lobby");
     const projects = rows.filter(r => r.kind === "office" && r.dir !== lift.dir).slice(0, 3);
     const f = i < L.sides.length ? loopFrame(L, at, true, -OFFICE.hall + OFFICE.trim / 2)
-      : frameAt(at - L.lobby, 0, P.core[3] + OFFICE.front / 2, 0);
+      : frameAt(at - L.lobby, 0, P.core[3] + OFFICE.trim / 2, 0);
     return { f, rows: [...projects, lift] };
   });
   return { directory, arrows };
@@ -6232,7 +6272,11 @@ function fitOfficeSign(text, width, em) {
   return chars.length <= count ? text : chars.slice(0, count - 1).join("") + "?";
 }
 function officeSigns(m, P, o, groups = null) {
+  const spots = wallOccupancy(P), sign = (x, y, z, w, h, face) =>
+    spots.claim(wallBounds(frameAt(x, 0, z, face), w, h, y), "sign", true);
+  if (o.occupied) o.occupied.push(spots);
   const H = OFFICE, G = { claude: "#1f7a5e", you: "#26406e", plain: "#123126", pale: "#dfece3" }, plate = (x, y, z, w, h, face, uv, k = 8) => { const s = Math.sin(face), c = Math.cos(face), p = (a, b) => [x + a * c, y + b, z - a * s]; m.pic(p(-w / 2, 0), p(w / 2, 0), p(w / 2, h), p(-w / 2, h), uv, k, [1, 1, 1]); }, word = (x, y, z, w, h, face, text, { ground = "#16241c", ink = "#eaf5ed", px = 150, size = null, align = "center" } = {}) => {
+    sign(x, y, z, w, h, face);
     const lines = [].concat(text).map(plainText); if (!lines.every(canRaise)) return plate(x, y, z, w, h, face, signOf(text, { w, h, ground, ink, px, size, align }));
     o.said?.push({ t: lines.join("   "), x, y, z, face, w, h });
     plate(x, y, z, w, h, face, signOf("", { w: .1, h: .1, px: 80, ground }));
@@ -6240,8 +6284,10 @@ function officeSigns(m, P, o, groups = null) {
     if (groups !== false) for (const l of lettersOf(lines, w, h, size)) { /* false: from above, where no letter is seen */ const wide = (l.text.length * 6 - 1) * l.cell; let a = align === "left" ? -w * .47 : -wide / 2; for (const ch of l.text) { if (ch !== " ") { const o = [x + a * c, y + h / 2 + l.y, z - a * s], put = (to, far) => to.stamp(letter(ch, ink, ground, far), o, X, [0, 1, 0], Z, l.cell); put(G ? G.near : m, false); if (G) put(G.far, true); } a += l.cell * 6; } }
   }, over2 = (x, y, z, w, h, face, A, B, ga, gb) => { const e = .012; word(x + Math.sin(face) * e, y, z + Math.cos(face) * e, w, h, face, A, { ground: ga, px: 180 }); word(x - Math.sin(face) * e, y, z - Math.cos(face) * e, w, h, face + Math.PI, B, { ground: gb, px: 180 }); }, both = (x, y, z, w, h, face, A, B) => { const e = .012; plate(x + Math.sin(face) * e, y, z + Math.cos(face) * e, w, h, face, A); plate(x - Math.sin(face) * e, y, z - Math.cos(face) * e, w, h, face + Math.PI, B); }, name = (s, n = 18) => fit(s || "no repository", n).toUpperCase();
   const em = officeOptions.signText, small = officeOptions.signBranch;
+  const doorTop = H.lintel + H.trim + officeOptions.signClearance;
   const fixed = (x, y, z, w, face, rows, { textSize = rows.map(() => em), ground = G.plain, routes = [] } = {}) => {
     const h = textSize.reduce((total, size) => total + size * 1.36, 0);
+    sign(x, y, z, w, h, face);
     const bands = textSize;
     const lines = rows.map((t, i) => fitOfficeSign(t, w, textSize[i]));
     plate(x, y, z, w, h, face, signOf(lines, { w, h, ground, px: 115, fixed: textSize, size: bands, align: "left" }));
@@ -6251,7 +6297,7 @@ function officeSigns(m, P, o, groups = null) {
     const d = o.by.get(S.id); if (!d) continue;
     const F = S.F, back = S.th + Math.PI, e = H.wall + .04;
     const [x, z] = F.at(0, -e), branch = d.branch || "branch unknown";
-    fixed(x, OSIGN, z, 2.8, back, [S.site.name || d.project || "NO REPOSITORY", (d.no == null ? "" : d.no + "  ") + branch],
+    fixed(x, doorTop, z, 2.8, back, [S.site.name || d.project || "NO REPOSITORY", (d.no == null ? "" : d.no + "  ") + branch],
       { textSize: [em, small] });
     { const [x, z] = F.at(-2.6, -H.wall - .03), g = wrapTo(d.goal, 34, 3), l = [d.project || "no repository", `${d.branch ? fit(d.branch, 40) + " · " : ""}started ${dateOf(d.start)}`, ...g]; word(x, 1.2, z, 1.6, .82, back, l, { ground: G.plain, align: "left", px: 240, size: l.map((_, i) => i ? 1 : 1.5) }); }   // the plate beside the way in: which repository, since when, what for
     { const [x, z] = F.at(0, .04); word(x, OSIGN, z, 2.2, .3, S.th, "HALLWAY · LIFTS"); }
@@ -6261,20 +6307,20 @@ function officeSigns(m, P, o, groups = null) {
   }
   for (const S of P.hubs) for (const r of S.rooms) {
     const [x, z] = r.f.at(0, -H.wall - .04);
-    fixed(x, OSIGN, z, 2.2, r.f.th + Math.PI, [OROOM[r.id].name]);
+    fixed(x, doorTop, z, 2.2, r.f.th + Math.PI, [OROOM[r.id].name]);
   }
   const house = P.house, [liftX, liftZ] = house.lift.f.at(0, -.04);
-  fixed(liftX, OSIGN, liftZ, 1.5, house.lift.f.th + Math.PI, ["LIFT ? YOU"], { ground: G.you });
+  fixed(liftX, doorTop, liftZ, 1.5, house.lift.f.th + Math.PI, ["LIFT ? YOU"], { ground: G.you });
   for (const q of house.inns) {
     const [x, z] = q.lift.f.at(0, -.04);
-    fixed(x, OSIGN, z, 1.5, q.lift.f.th + Math.PI, ["STAFF LIFT"]);
+    fixed(x, doorTop, z, 1.5, q.lift.f.th + Math.PI, ["STAFF LIFT"]);
   }
   const guide = officeGuide(P);
   for (const { f, rows } of guide.arrows) {
-    fixed(f.x, 1.44, f.z, 2, f.th,
+    fixed(f.x, 1.88, f.z, 2, f.th,
       rows.map(r => (r.dir > 0 ? "? " : "? ") + r.label), { routes: rows });
   }
-  const directoryWidth = 2.25, directoryDepth = P.core[3] + H.front - H.trim;
+  const directoryWidth = 2.25, directoryDepth = P.core[3] + H.front - .6;
   for (const dir of [1, -1]) {
     const rows = guide.directory.filter(r => r.dir === dir);
     const rowsPerColumn = Math.floor((H.high - 1.05) / (em * 1.36)) - 1;
@@ -6285,7 +6331,13 @@ function officeSigns(m, P, o, groups = null) {
         directoryWidth, Math.PI, lines, { ground: G.you, routes: column });
     }
   }
-  { const [x, z] = P.you.f.at(0, .04); word(x, H.up + OSIGN, z, 1.1, .24, P.you.f.th, "LIFT · LOBBY"); } farPlates(m, P); officeMottoes(m, P); return m;
+  { const [x, z] = P.you.f.at(0, .04); word(x, H.up + OSIGN, z, 1.1, .24, P.you.f.th, "LIFT · LOBBY"); } farPlates(m, P);
+  m.lit = 0;
+  for (const { g, w, h, y, draw } of P.wallDecor?.pictures || []) {
+    if (spots.claim(wallBounds(g, w, h, y, .08), "picture")) draw(m);
+  }
+  officeMottoes(m, P, spots);
+  return m;
 }
 // ---- on the page ---- the graphics card paints the triangles on the canvas #room under the page's own; words, and without WebGL 2 the whole building, stand on the 2D canvas
 const byHand = (card) => /swiftshader|llvmpipe|softpipe|lavapipe|swrast|microsoft basic render driver|software/i.exec(card || "");   // a "graphics card" that is only a program: the browser draws without the real one
@@ -6330,6 +6382,7 @@ const OFFICE_SETTINGS = [
   ["Movement", "invert", "Invert look vertically", [false, true], false],
   ["Movement", "fov", "Field of view", officeRange(1.35, .05, .65), 1, officePercent],
   ["Movement", "head", "Head movement", officeRange(1, .1), 1, officePercent],
+  ["Office", "signClearance", "Wall object clearance", officeRange(.32, .01, .30), .30],
   ["Office", "signText", "Sign letter size", officeRange(.18, .01, .13), .15],
   ["Office", "signBranch", "Branch letter size", officeRange(.12, .01, .10), .11],
   ["Office", "fissures", "Fissure chance", officeRange(.05, .005), RIFT, (n) => (n * 100).toFixed(1) + "%"],
@@ -7079,7 +7132,7 @@ function drawOffice(W, H, dt) {
   const rift = OFF.world.rift, dim = OFF.dim = riftDim(rift, now, officeNoFlicker()); if (rift && OFF.flick) { OFF.flick.t = -9; OFF.flick.next = Math.max(OFF.flick.next, now + 4); }   // no lamp stutters by itself while all of them do
   const follow = officeLights(P, men, now, Math.min(dt, .1), officeNoFlicker());
   // signs
-  { const desks = new Map(); for (const o of offices) for (const a of o.d.subs) desks.set(`${o.d.id}|desk${o.desks.get(a.id)}`, a.n); const s = P.suites.length + sig + offices.map((o) => [o.d.ai, o.d.no, o.d.project, o.d.branch, o.d.goal].join()).join("|") + [...desks].join() + !!OFF.walk + "|" + officeOptions.signText + "|" + officeOptions.signBranch; if (gl && (s !== OFF.signSig || OFF.sgen !== SIGNS.gen)) { const tb = performance.now(); OFF.signSig = s; const o = { by: new Map(offices.map((q) => [q.d.id, q.d])), desks }; let words = new Map(); const wordsOf = () => OFF.walk ? words : false; officeSigns(OFF.signs.clear(), P, o, wordsOf()); if (OFF.sgen !== SIGNS.gen) { OFF.sgen = SIGNS.gen; for (const q of OFF.rooms.values()) q.sig = ""; if (SIGNS.k > .3) SIGNS.k *= .8; words = new Map(); officeSigns(OFF.signs.clear(), P, o, wordsOf()); OFF.sgen = SIGNS.gen; } ROOM.send("signs", OFF.signs, true); for (const k of OFF.words.keys()) if (!words.has(k)) { ROOM.drop("sg" + k); ROOM.drop("sf" + k); } for (const [k, q] of words) { ROOM.send("sg" + k, q.near, true); ROOM.send("sf" + k, q.far, true); q.near = q.far = null; } OFF.words = words; SPEED.took("painting the signs", tb); } const on = offices.filter((o) => officeActive(o.d)).map((o) => o.d.id), b = [OFF.gen, sig, ...on].join("|"); if (on.length && !calm) OFF.stir = true; if (gl && b !== OFF.beaconSig) { OFF.beaconSig = b; ROOM.send("beacons", officeBeacons(OFF.beacons.clear(), P, new Map(offices.map((o) => [o.d.id, o.d]))), true); } }
+  { const desks = new Map(); for (const o of offices) for (const a of o.d.subs) desks.set(`${o.d.id}|desk${o.desks.get(a.id)}`, a.n); const s = P.suites.length + sig + offices.map((o) => [o.d.ai, o.d.no, o.d.project, o.d.branch, o.d.goal].join()).join("|") + [...desks].join() + !!OFF.walk + "|" + officeOptions.signText + "|" + officeOptions.signBranch + "|" + officeOptions.signClearance; if (gl && (s !== OFF.signSig || OFF.sgen !== SIGNS.gen)) { const tb = performance.now(); OFF.signSig = s; const o = { by: new Map(offices.map((q) => [q.d.id, q.d])), desks }; let words = new Map(); const wordsOf = () => OFF.walk ? words : false; officeSigns(OFF.signs.clear(), P, o, wordsOf()); if (OFF.sgen !== SIGNS.gen) { OFF.sgen = SIGNS.gen; for (const q of OFF.rooms.values()) q.sig = ""; if (SIGNS.k > .3) SIGNS.k *= .8; words = new Map(); officeSigns(OFF.signs.clear(), P, o, wordsOf()); OFF.sgen = SIGNS.gen; } ROOM.send("signs", OFF.signs, true); for (const k of OFF.words.keys()) if (!words.has(k)) { ROOM.drop("sg" + k); ROOM.drop("sf" + k); } for (const [k, q] of words) { ROOM.send("sg" + k, q.near, true); ROOM.send("sf" + k, q.far, true); q.near = q.far = null; } OFF.words = words; SPEED.took("painting the signs", tb); } const on = offices.filter((o) => officeActive(o.d)).map((o) => o.d.id), b = [OFF.gen, sig, ...on].join("|"); if (on.length && !calm) OFF.stir = true; if (gl && b !== OFF.beaconSig) { OFF.beaconSig = b; ROOM.send("beacons", officeBeacons(OFF.beacons.clear(), P, new Map(offices.map((o) => [o.d.id, o.d]))), true); } }
   // the lamps: a room burns brighter while somebody is in it
   const lamps = OFF.lamps ||= new Uint8Array(64 * 64 * 4), light = (i, want) => { const was = OFF.lit.get(i) ?? want, v = was + (want - was) * (calm ? 1 : 1 - Math.exp(-dt * 3)); OFF.lit.set(i, v); if (Math.abs(want - v) > .02) OFF.stir = true; lamps[i * 4] = 255 * v; }, inside = new Map(); for (const p of men) if (p.room) inside.set(p.room.key, (inside.get(p.room.key) || 0) + 1); const mine = OFF.walk && whereIs(P, OFF.walk.x, OFF.walk.z, OFF.walk.up);
   if (mine && mine.suite && !mine.suite.hub && (OFF.asked !== mine.suite.id || now - OFF.askedAt > 5)) { OFF.asked = mine.suite.id; OFF.askedAt = now; need(sessions.get(mine.suite.id)); }   // whoever walks into an office sees its books: they are in the events
