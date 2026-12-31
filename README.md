@@ -1,5 +1,6 @@
 # claude-brain
 **Codex** can send live events to the same office. See the [Windows setup and field-only test](cloud/codex.md).
+**Codex in the cloud** runs no hooks, so GitHub tells the relay about its pushes to `codex/` branches: files and commits only, with the repository secret `RELAY_POST_KEY` ([workflow](.github/workflows/codex-pushes.yml), [script](cloud/codex_push.py), tests: `python3 cloud/test_codex_push.py`).
 
 **The web viewer is the only view going forward.** `relay/src/viewer.html`, fed through the relay, works in a desktop browser and on an iPhone. The PC terminal view and `claude-brain.exe` are frozen: not changed or rebuilt, and the sections below that describe them are the old design. The Rust code is changed only where it collects data for the web viewer (hooks, transcript reading, relay, the demo).
 
