@@ -14,7 +14,9 @@ swap('SIM = vm?.[1] === "office" && /[#&]sim\\b/.test(location.hash);', 'SIM = t
 swap("<script>", `<script>
 try { localStorage.getItem("x"); } catch (e) { const m = new Map(); Object.defineProperty(window, "localStorage", { value: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) } }); }`);
 
-const mixed = step === "hooks, 4";
+const compact = step === "3B part 1, 6";
+const mixed = compact || step === "hooks, 4";
+if (compact) swap("officeSlots(OFF.slots, list, opened ? LEDGER : null, wall)", "officeSlots(OFF.slots, list, LEDGER, wall)");
 const label = ("PREVIEW " + step).trim().replace(/[<>&]/g, "");
 // The ultracode simulator, and four more made-up repositories, so that there are two places on each side of the tower.
 const extra = `<div style="position:fixed;left:8px;bottom:8px;z-index:99;font:12px monospace;color:#cfe8d6;background:#0a100c;border:1px solid #3a5a46;padding:3px 7px;pointer-events:none">${label}</div>
@@ -32,6 +34,20 @@ if (${mixed}) {
     event: { session_id: id, cwd, ai: "chatgpt", hook_event_name, ...data } });
   send("SessionStart", { source: "startup" });
   send("UserPromptSubmit", { prompt: "Check the sample catalog" });
+  if (${compact}) {
+    const now=Date.now()/1000;
+    const git={repo:"github.com/example/shop",top:cwd,branch:"main"};
+    send("Git",git);
+    take(sessOf(SIMR.id),{ts:now,event:{hook_event_name:"Git",session_id:SIMR.id,cwd,...git}});
+    const books=(hook_event_name,data)=>take(sessOf("sim-books"),{ts:Date.now()/1000,
+      event:{session_id:"sim-books",cwd:"/sim/books",hook_event_name,...data}});
+    books("SessionStart",{source:"startup"});
+    books("UserPromptSubmit",{prompt:"Check the book index"});
+    fillTank("sim-books","/sim/books",64000);
+    ledgerTake(LEDGER,{v:1,offices:[{id:1,at:0,name:"shop",last:now},{id:2,at:8,name:"books",last:now}],
+      sessions:[{id:SIMR.id,i:1,o:1,w:0},{id,i:2,o:1,w:1},{id:"sim-books",i:3,o:2,w:0}]});
+    setInterval(()=>books("UserPromptSubmit",{prompt:"Review the next shelf"}),45000);
+  }
   let turn = 0;
   const run = () => {
     const tool = { tool_name: "Bash", tool_input: { command: "npm test" }, tool_use_id: "test-" + ++turn };

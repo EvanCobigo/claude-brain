@@ -5,6 +5,7 @@ import http.client
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -73,6 +74,47 @@ def events(h):
     yield event
 
 
+def git_event(h):
+    """Only the checkout identity part of the Claude hook, within one shared deadline."""
+    cwd = h.get("cwd")
+    if not cwd:
+        return None
+    deadline = time.monotonic() + .32
+
+    def run(*args):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError
+        result = subprocess.run(["git", *args], cwd=cwd, stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True, timeout=left,
+                                env=dict(os.environ, GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0"))
+        return result.stdout.strip() if result.returncode == 0 else ""
+
+    try:
+        top = run("rev-parse", "--show-toplevel")
+        if not top:
+            return None
+        # NUL separates entries so a multiline config value cannot become a second remote.
+        config = run("config", "-z", "--get-regexp", r"^remote\..*\.url$")
+        urls = dict(item.split("\n", 1) for item in config.split("\0") if "\n" in item)
+        url = urls.get("remote.origin.url") or next(iter(urls.values()), "")
+        if "\n" in url or "\r" in url:
+            return None
+        repo = relay.repo_name(url)
+        if not repo:
+            roots = sorted(run("rev-list", "--max-parents=0", "HEAD").split())
+            repo = "root:" + roots[0] if roots else None
+        event = dict(hook_event_name="Git", session_id=h["session_id"], ai="chatgpt", top=top)
+        if repo:
+            event["repo"] = repo
+        branch = run("rev-parse", "--abbrev-ref", "HEAD")
+        if branch:
+            event["branch"] = branch
+        return event
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
 def collect(line):
     conn = http.client.HTTPConnection("127.0.0.1", 7878, timeout=0.5)
     try:
@@ -113,6 +155,10 @@ def main():
     if not rows:
         return
     spool = relay.Spool(relay.session_dir("codex-" + h["session_id"], url))
+    if h["hook_event_name"] in ("SessionStart", "UserPromptSubmit", "Stop"):
+        git = git_event(h)
+        if git:
+            rows.append({"ts": time.time(), "event": git})
     if not spool.add(rows, time.time_ns()):
         return
     local = url == LOCAL
