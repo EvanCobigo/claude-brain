@@ -6264,7 +6264,7 @@ function fieldPulse(S) {
   }
   return heat;
 }
-function drawField(c,x,y,w,h,type,col,now,calm,seed,far) {
+function drawField(c,x,y,w,h,type,col,now,calm,seed,far,spam=0) {
   const S=!calm && type && strokes(...type), F=fieldAt(S?type[0]:seed,S?S.n:0);
   const t=calm?0:now, heat=S && !far && fieldPulse(S), lit=!far && fieldLit(seed,t);
   const sx=w/FIELD.cols, sy=h/FIELD.rows, phase=fieldRnd(seed,2,9)*63;
@@ -6278,7 +6278,10 @@ function drawField(c,x,y,w,h,type,col,now,calm,seed,far) {
     if(px!==size) {size=px;c.font=px+"px ui-monospace, Menlo, Consolas, monospace";}
     c.globalAlpha=Math.min(.96,.46+.075*wave+.19*glow+.4*hot);
     const X=x+(a+.5)*sx+dx,Y=y+(b+.5)*sy+dy;
-    if(c.canvas?.width && c.drawImage) phosphorStamp(c,F.d[i],X,Y,px);
+    if(spam) {
+      const n=Math.floor(36*fieldRnd(spam,i*10007,17));
+      c.fillText(n.toString(36).toUpperCase(),X,Y);
+    } else if(c.canvas?.width && c.drawImage) phosphorStamp(c,F.d[i],X,Y,px);
     else c.fillText(F.d[i],X,Y);
   }
 }
@@ -6362,7 +6365,7 @@ function officeTubes(list, now, calm, budget) {   // list: [{ key, d, wall }] in
           // scratch buffer instead of copying a whole second canvas.
           const spare=monitor.frame?.image||document.createElement("canvas");
           if(spare.width!==cw || spare.height!==ch) {spare.width=cw;spare.height=ch;}
-          monitor.frame={image:OFF.tube,now};
+          monitor.frame={image:OFF.tube,now,seed:d.seed,type:d.type,far:d.far,calm};
           ROOM.cell(x,y,OFF.tube);
           OFF.tube=spare;
           continue;
@@ -6988,26 +6991,51 @@ function bootScreen(closing=false) {
   canvas.style.cssText="position:absolute;pointer-events:none;z-index:4;inset:0;width:100%;height:100%";
   const scale=Math.min(2,window.devicePixelRatio||1);
   canvas.width=w*scale; canvas.height=h*scale; ctx.scale(scale,scale);
-  const style=getComputedStyle(B);
-  ctx.font=style.fontSize+" "+style.fontFamily; ctx.textBaseline="middle";
-  const cw=ctx.measureText("0").width, monitor=OFF.pop.monitor;
-  const origin=monitor?.frame, fallback={d:{seed:monitor?.seed||0},now:0,calm:true};
-  const lines=Array.from(B.children,e=>[e.textContent,B.offsetLeft+e.offsetLeft,B.offsetTop+e.offsetTop+OFF.pop.row/2]);
-  const N=Math.max(1,lines.length*Math.floor(w/cw)), start=performance.now();
+  const monitor=OFF.pop.monitor, start=performance.now();
   E.appendChild(canvas);
   const film=bootFilm={canvas,closing};
   const tube=document.createElement("canvas");
   [tube.width,tube.height]=TUBE;
   const c=tube.getContext("2d");
+  if(!closing) {
+    // Freeze the field geometry at the click. Only glyphs and brightness change.
+    const frame=monitor?.frame||{seed:monitor?.seed,now:0,calm:true};
+    const [tw,th]=TUBE;
+    if(frame.image) c.drawImage(frame.image,0,0);
+    else drawTube(c,frame,frame.now,frame.calm);
+    let last=0;
+    function fade(now) {
+      const t=Math.max(0,(now-start)/600);
+      if(calmMotion.matches || t>=1) return stopBoot();
+      film.frame=requestAnimationFrame(fade);
+      const spam=Math.floor(t*9);
+      if(spam!==last) {
+        last=spam;
+        c.globalAlpha=1; c.fillStyle="#02130c"; c.fillRect(0,0,tw,th);
+        c.textBaseline="middle";
+        drawField(c,8,1.5,tw-16,th-3,frame.type,[62,248,152],frame.now,frame.calm,frame.seed||0,frame.far,spam);
+      }
+      ctx.globalAlpha=1; ctx.fillStyle="#02130c"; ctx.fillRect(0,0,w,h);
+      ctx.globalAlpha=1-t*t;
+      ctx.drawImage(tube,1.5,1.5,tw-3,th-3,0,0,w,h);
+    }
+    return fade(start);
+  }
+  const style=getComputedStyle(B);
+  ctx.font=style.fontSize+" "+style.fontFamily; ctx.textBaseline="middle";
+  const cw=ctx.measureText("0").width;
+  const fallback={d:{seed:monitor?.seed||0},now:0,calm:true};
+  const lines=Array.from(B.children,e=>[e.textContent,B.offsetLeft+e.offsetLeft,B.offsetTop+e.offsetTop+OFF.pop.row/2]);
+  const N=Math.max(1,lines.length*Math.floor(w/cw));
   let last=-1,shown;
   function draw(now) {
-    const elapsed=Math.min(1,(now-start)/1500),t=closing?1-elapsed:elapsed;
-    if(calmMotion.matches || (elapsed===1 && !closing)) return stopBoot();
+    const elapsed=Math.min(1,(now-start)/1500),t=1-elapsed;
+    if(calmMotion.matches) return stopBoot();
     film.frame=requestAnimationFrame(elapsed===1?stopBoot:draw);
     if(now-last<32 && last>0 && elapsed<1) return;
     last=now;
     ctx.fillStyle=t>0 && elapsed>0?"#02130cd9":"#02130c";ctx.fillRect(0,0,w,h);
-    const frame=(closing?monitor?.frame:origin)||fallback;
+    const frame=monitor?.frame||fallback;
     if(t<.43) {
       if(shown!==frame) {
         if(frame.image) c.drawImage(frame.image,0,0);
@@ -7029,8 +7057,7 @@ function bootScreen(closing=false) {
         if(row[j]===" ") continue;
         const i=(r*Math.floor(w/cw)+j)/N, x=left+j*cw;
         const k=Math.min(1,t/(.4+i*.53));
-        // Fan out from the digit band on this baseline. Intervening lines
-        // start independently, in place, without borrowing another row.
+        // Collapse each aligned line back into its digit band on close.
         const band=Math.round(y*7/h-.5), aligned=Math.abs((band+.5)*h/7-y)<1;
         const col=Math.min(12,Math.floor(j*13/row.length));
         const startX=aligned ? (6.5+(col+.5)*240/13)*w/253-cw/2 : x;
