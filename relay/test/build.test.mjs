@@ -63,10 +63,10 @@ test("token samples and learned limits: read event by event, the same as from th
     let ch = false; for (const { ts, event: e } of s.events) { if (e.hook_event_name !== "Limit" || hits.some((h) => Math.abs(h[0] - ts) < 60)) continue; const n = sm.reduce((x, [t, k]) => t > ts - 18000 && t <= ts ? x + k : x, 0); if (n > 0) { hits.push([ts, n]); ch = true; } } if (ch) hits = hits.slice(-50); assert.equal(store.cbCeil || "[]", JSON.stringify(hits)); }
   assert.ok(hits.length > 0);
 });
-test("the poll: every 2 s, 10 s while hidden, backing off to 30 s on errors, at once when the page is back; never two at a time", async () => {
+test("the poll: every 2 s while a session runs, 10 s when none does or while hidden, backing off to 30 s on errors, at once when the page is back; never two at a time", async () => {
   const V = load(), waits = []; let calls = 0, ok = true, hold = null;
   Object.assign(V.ctx, { fetch: async () => { calls++; if (hold) await hold; if (!ok) throw new Error("offline"); return { ok: true, status: 200, json: async () => ({ events: [], next: 0, more: false, sessions: [], head: 0 }) }; }, setTimeout: (f, ms) => { waits.push(ms); return 1; }, clearTimeout() {} }); V.get("console = { ...console, warn() {} }");
-  const poll = V.get("poll"); await poll(); assert.equal(waits.pop(), 2000);
+  const poll = V.get("poll"); await poll(); assert.equal(waits.pop(), 10000, "nobody is at work"); const live = V.api.newSession("live"); live.last = Date.now() / 1000; live.events.push({ ts: live.last, event: { hook_event_name: "UserPromptSubmit", session_id: "live", cwd: "/r", prompt: "go" } }); V.get("sessions").set("live", live); await poll(); assert.equal(waits.pop(), 2000);
   V.ctx.document.hidden = true; await poll(); assert.equal(waits.pop(), 10000);
   ok = false; V.ctx.document.hidden = false; const back = []; for (let i = 0; i < 6; i++) { await poll(); back.push(waits.pop()); } assert.deepEqual(back, [4000, 8000, 16000, 30000, 30000, 30000]);
   ok = true; const n = calls; V.get("wake")(); assert.equal(calls, n + 1); await new Promise((r) => setImmediate(r)); assert.equal(waits.pop(), 2000);

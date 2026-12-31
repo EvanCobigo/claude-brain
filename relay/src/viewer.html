@@ -1792,7 +1792,7 @@ let state = null, current = null, key = "", diffOn = false, pickedAt = Date.now(
 // While the page is hidden the relay is asked every 10 s (for the attention badge and notifications); while it can't be reached less and less
 // often, up to every 30 s. Coming back to the page, or back online, asks at once.
 let pollT = 0, polling = false, pollFails = 0;
-const pollWait = () => pollFails ? Math.min(30000, POLL_MS * 2 ** pollFails) : document.hidden ? 10000 : POLL_MS;
+const pollWait = () => pollFails ? Math.min(30000, POLL_MS * 2 ** pollFails) : document.hidden || opened && !SIM && ![...sessions.values()].some((s) => isLive(s) || waitsOn(s)) ? 10000 : POLL_MS;   // nobody at work: every 10 s is enough
 function wake() { if (document.hidden) return; pollFails = 0; refreshSessions() || renderPanels(); poll(); }
 function sayMode() { const m = $("mode"), v = rp ? "replay" : pollFails ? "offline" : "live"; if (m.dataset.s !== v) { m.dataset.s = v; m.textContent = v; } }
 const GET = async (path) => {
