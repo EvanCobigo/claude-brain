@@ -18,6 +18,45 @@ def hook(kind, **extra):
 
 
 class Sender(unittest.TestCase):
+    def test_git_event(self):
+        with tempfile.TemporaryDirectory() as cwd:
+            subprocess.run(["git", "init", "-q", cwd], check=True)
+            event = cb.git_event(dict(hook("SessionStart"), cwd=cwd))
+            self.assertEqual(event["hook_event_name"], "Git")
+            self.assertEqual(event["top"], str(Path(cwd).resolve()))
+            self.assertEqual((event["session_id"], event["ai"]), ("demo", "chatgpt"))
+
+    def test_remote_credentials(self):
+        with tempfile.TemporaryDirectory() as cwd:
+            subprocess.run(["git", "init", "-q", cwd], check=True)
+            url = "https://login:fake-token@github.com/example/shop.git?access_token=secret"
+            subprocess.run(["git", "remote", "add", "origin", url], cwd=cwd, check=True)
+            event = cb.git_event(dict(hook("SessionStart"), cwd=cwd))
+            self.assertEqual(event["repo"], "github.com/example/shop")
+            self.assertNotRegex(json.dumps(event), "login|fake-token|secret")
+
+    def test_no_git(self):
+        with tempfile.TemporaryDirectory() as cwd:
+            data = dict(hook("SessionStart"), cwd=cwd)
+            self.assertIsNone(cb.git_event(data))
+            with patch.dict(os.environ, PATH=cwd):
+                self.assertIsNone(cb.git_event(data))
+
+    @unittest.skipIf(os.name == "nt", "uses a POSIX executable")
+    def test_stalled_git_still_queues_prompt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            git = Path(tmp, "git")
+            git.write_text("#!/bin/sh\nexec /bin/sleep 8\n")
+            git.chmod(0o700)
+            data = dict(hook("UserPromptSubmit", prompt="Check the index"), cwd=tmp)
+            env = dict(os.environ, PATH=tmp, TMPDIR=tmp, TEMP=tmp, TMP=tmp,
+                       CODEX_BRAIN_RELAY="http://127.0.0.1:1")
+            subprocess.run([sys.executable, "-B", cb.__file__], input=json.dumps(data).encode(),
+                           env=env, timeout=2, check=True)
+            rows = [json.loads(line)["event"] for f in Path(tmp).rglob("*.jsonl")
+                    for line in f.read_text().splitlines()]
+            self.assertEqual([e["hook_event_name"] for e in rows], ["UserPromptSubmit"])
+
     def test_mapping(self):
         change = "*** Begin Patch\n*** Update File: a\n@@\n-one\n+two\n*** Add File: b\n+\n+three\n*** End Patch"
         for kind in ("PreToolUse", "PostToolUse"):
