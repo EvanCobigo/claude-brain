@@ -14,6 +14,7 @@ swap('SIM = vm?.[1] === "office" && /[#&]sim\\b/.test(location.hash);', 'SIM = t
 swap("<script>", `<script>
 try { localStorage.getItem("x"); } catch (e) { const m = new Map(); Object.defineProperty(window, "localStorage", { value: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) } }); }`);
 
+const mixed = step === "hooks, 4";
 const label = ("PREVIEW " + step).trim().replace(/[<>&]/g, "");
 // The ultracode simulator, and four more made-up repositories, so that there are two places on each side of the tower.
 const extra = `<div style="position:fixed;left:8px;bottom:8px;z-index:99;font:12px monospace;color:#cfe8d6;background:#0a100c;border:1px solid #3a5a46;padding:3px 7px;pointer-events:none">${label}</div>
@@ -25,6 +26,22 @@ const fillTank = (session_id,cwd,input) => take(sessOf(session_id),{ts:Date.now(
   cache_write_1h:0,model:"claude-opus-5-5",message_id:"preview-"+session_id
 }});
 fillTank(SIMR.id,"/sim/shop",134000);
+if (${mixed}) {
+  const id = "sim-codex", cwd = "/sim/shop";
+  const send = (hook_event_name, data) => take(sessOf(id), { ts: Date.now()/1000,
+    event: { session_id: id, cwd, ai: "chatgpt", hook_event_name, ...data } });
+  send("SessionStart", { source: "startup" });
+  send("UserPromptSubmit", { prompt: "Check the sample catalog" });
+  let turn = 0;
+  const run = () => {
+    const tool = { tool_name: "Bash", tool_input: { command: "npm test" }, tool_use_id: "test-" + ++turn };
+    send("Usage", { model: "gpt-demo", message_id: tool.tool_use_id, input: 4800, cache_read: 300, output: 125 });
+    send("PreToolUse", tool);
+    refreshSessions();
+    setTimeout(() => { send("PostToolUse", { ...tool, tool_response: "Exit code: 0" }); refreshSessions(); }, 6000);
+  };
+  run(); setInterval(run, 9000);
+} else {
 for (const [i, repo] of ["books", "mail", "maps", "games"].entries()) {
   const id = "sim-" + repo, list = simEvents(16, 7 + i, id), from = Date.now() / 1000 - 30; let at = 0;
   const feed = () => { const t = (Date.now() / 1000 - from) * (1 + i / 4); let n = 0; while (at < list.length && list[at].ts <= t) { take(sessOf(id), { ts: Date.now() / 1000, event: JSON.parse(JSON.stringify(list[at++].event).replaceAll("/sim/shop", "/sim/" + repo)) }); n++; } if (n) refreshSessions(); };
@@ -40,12 +57,13 @@ if (typeof BREAK === "object") BREAK.secs = 60;
   ev("SessionStart", { source: "startup" }); ev("UserPromptSubmit", { prompt: "keep the shop in order" }); fillTank(id,cwd,92000); let i = 0; const next = () => { day[i++ % day.length](); refreshSessions(); }; setTimeout(next, 4000); setInterval(next, 12000);
   for (const [delay, prompt] of [[16000,"check the cart total"],[16600,"verify the shipping fee"]]) setTimeout(() => { ev("UserPromptSubmit",{prompt}); refreshSessions(); }, delay);
 }
+}
 </script>
 </body>`;
 swap("</body>", extra);
 
 swap("<title>claude-brain</title>", `<title>claude-brain office preview</title>
-<meta name="claude:search" content="A preview of the claude-brain office view: a low-poly office building where made-up Claude Code sessions run. Drag to turn it, zoom, walk about and tap things.">`);
+<meta name="claude:search" content="A preview of the claude-brain office view: a low-poly office building where made-up ${mixed ? "Claude and ChatGPT" : "Claude Code"} sessions run. Drag to turn it, zoom, walk about and tap things.">`);
 
 writeFileSync(out, page);
 console.log(out, Math.round(page.length / 1024) + " KB");
