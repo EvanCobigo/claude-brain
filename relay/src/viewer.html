@@ -4080,7 +4080,7 @@ const youShelf = (i, n) => {
 // a room: how wide (A) and how deep (B); mid: what lies behind this moves with the back wall when the room gets deeper (r.more); the places in it, and what stands where
 // ---- typing ---- the keyboard before a terminal: where it lies in its room (a, height, b, yaw), and its caps in its own frame, +z toward whoever sits there: four rows of eleven, and the space bar last
 // the telephone of every desk, at the right hand of whoever sits there: the same way off from them, so one film does for all
-const OTEL = { boss: [.42, .774, 3.24, -.12], desk: [-.46, .75, 3.9, OPI - .12], pool: [-.46, .75, 2.0, OPI - .12] };
+const OTEL = { boss: [.55, .774, 3.31, -.12], desk: [-.46, .75, 3.9, OPI - .12], pool: [-.46, .75, 2.0, OPI - .12] };
 const OKEYS = { boss: [0, .782, 3.2, 0], desk: [0, .75, 3.92, OPI], pool: [0, .75, 2.02, OPI] }, CAP = { top: .037, down: .0035, high: (y, z) => y + (.08 - z) * .1 }, CAPS = []; for (let r = 0; r < 4; r++) for (let i = 0; i < 11; i++) CAPS.push({ x: -.1975 + i * .0392 + (r & 1) * .004, z: -.056 + r * .029, w: .033, d: .024, dark: i === 0 || i === 10 || r === 0 }); CAPS.push({ x: 0, z: .06, w: .24, d: .022 });
 // what is typed: sixteen ways, each TYPE_LONG s and then again: words of a few letters, a space after them, a return at the end, a pause. One stroke: { t, h: 0 left 1 right, g: finger 0 fore to 3 little, 4 thumb, k: which cap, x, z: where on the keyboard, kind }.
 // A hand stays near where it is: it takes the finger that has the shortest way, and goes far only when there is time
@@ -4934,8 +4934,8 @@ const { PERSON_ACTS, PERSON_CUES, PERSON_SEATED, chairSwing, drawPerson, keyHit,
     // takes the handset off its fork, a few keys with the other hand, says it, and puts it back. The clock is the call's own (CALL)
     dial: { long: CALL.long, once: 1, sit: 1, still: 1.2, prop: "phone", tel: [CALL.up, CALL.down], lets: 1e9, feet: [.1, .35, .1, .39], talks: [.96, 1.24],
       body: [at(0, 0, SIT, [, , .02, .1]), at(.24, .24, SIT, [, , .03, .2, -.03, -.16]), at(.44, .2, SIT, [, , .03, .2, -.02, -.3]), at(.92, .24, SIT, [, , .02, .0, 0, .0]), at(1.62, .26, SIT, [, , .03, .18, -.03, -.14]), at(1.9, .22, SIT, [, , .02, .1])], head: [[0, 0, .2, 0, 0], [.24, .24, .34, -.4, 0], [.7, .3, .36, -.3, -.08], [.92, .2, .02, .08, -.1], [1.6, .26, .3, -.34, 0], [1.9, .26, .2, 0, 0]],
-      L: [at(0, 0, KEYS), [.43, .28, -.3, .9, .43, .5, -.35, .1, .45, .6], [.7, .1, -.3, .9, .43, .5, -.35, .1, .45, .6], at(1.0, .28, KEYS)],
-      R: [at(0, 0, KEYS), [.24, .24, .43, .9, .41, .0, -.3, .15, .5, .5], [.5, .25, .15, 1.12, .06, .42, 1.12, 1.0, .8, .75], [1.4, .1, .15, 1.12, .06, .42, 1.12, 1.0, .8, .75], [1.66, .25, .43, .9, .41, .0, -.3, .15, .5, .5], at(1.88, .2, KEYS)], hold: [[0, 0, 0, 0, 0, 0, 0, 0, 0]] },
+      L: [at(0, 0, KEYS), [.43, .28, -.43, .9, .36, .5, -.35, .1, .45, .6], [.7, .1, -.43, .9, .36, .5, -.35, .1, .45, .6], at(1.0, .28, KEYS)],
+      R: [at(0, 0, KEYS), [.24, .24, .56, .9, .34, .0, -.3, .15, .5, .5], [.5, .25, .15, 1.12, .06, .42, 1.12, 1.0, .8, .75], [1.4, .1, .15, 1.12, .06, .42, 1.12, 1.0, .8, .75], [1.66, .25, .56, .9, .34, .0, -.3, .15, .5, .5], at(1.88, .2, KEYS)], hold: [[0, 0, 0, 0, 0, 0, 0, 0, 0]] },
     // their telephone rings: takes it, listens, lays it back. From the first ring on
     answer: { long: 1.3, once: 1, sit: 1, still: .6, prop: "phone", tel: [CALL.take, CALL.lay], lets: 1e9, feet: [.1, .35, .1, .39],
       body: [at(0, 0, SIT, [, , .02, .06]), at(.24, .23, SIT, [, , .03, .2, -.03, -.2]), at(.52, .25, SIT, [, , .02, .04, 0, -.02]), at(1.06, .26, SIT, [, , .03, .2, -.03, -.2]), at(1.3, .22, SIT, [, , .02, .06])], head: [[0, 0, .16, 0, 0], [.2, .18, .3, -.45, 0], [.54, .26, .12, .1, -.12], [.8, .2, .24, .08, -.12], [1.06, .24, .3, -.4, 0], [1.3, .2, .16, 0, 0]],
