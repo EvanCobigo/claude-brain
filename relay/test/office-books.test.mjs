@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 // Shared books: one for each file of an office, with its history, a bookmark for each branch it was changed on, and the glow of a possible conflict (src/offices.mjs keeps it, viewer.html shows it).
 import test from "node:test";
 import strict from "node:assert/strict";
@@ -80,13 +81,14 @@ test("glow: it stops only on what git says, and a new edit starts it again", () 
 });
 
 // the hook itself with a real repository: what it says about each kind of end
-const can = (() => { try { execFileSync("git", ["--version"]); execFileSync("python3", ["--version"]); return false; } catch { return "needs git and python3"; } })();
+const python = process.platform === "win32" ? ["py", "-3"] : ["python3"];
+const can = (() => { try { execFileSync("git", ["--version"]); execFileSync(python[0], [...python.slice(1), "--version"]); return false; } catch { return "needs git and python3"; } })();
 test("glow: with the hook and a real repository", { skip: can }, () => {
   const run = (end) => {
     const d = mkdtempSync(join(tmpdir(), "books-")), A = join(d, "a"), B = join(d, "b"), git = (at, ...c) => execFileSync("git", ["-C", at, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...c], { stdio: ["ignore", "pipe", "ignore"] }).toString(), R = relay(), mem = {}; let t = 0;
     try {
       execFileSync("git", ["init", "-q", "-b", "main", A]); const body = Array.from({ length: 30 }, (_, i) => "line " + i), put = (at, i, w) => { const l = body.slice(); if (w) l[i] = w; writeFileSync(join(at, "f.js"), l.join("\n") + "\n"); }; put(A); git(A, "add", "."); git(A, "commit", "-qm", "0"); git(A, "branch", "two"); git(A, "worktree", "add", "-q", B, "two"); git(A, "checkout", "-qb", "one");
-      const say = (id, at) => { t += 1; const branch = git(at, "branch", "--show-current").trim(), py = "import importlib.util as u,json,sys\ns=u.spec_from_file_location('r',sys.argv[1]);m=u.module_from_spec(s);s.loader.exec_module(m)\nl=json.loads(sys.argv[4]);w=m.git_work(sys.argv[2],sys.argv[3],l);print(json.dumps([w,l]))"; const [w, l] = JSON.parse(execFileSync("python3", ["-c", py, new URL("../../cloud/claude_brain_relay.py", import.meta.url).pathname, at, branch, JSON.stringify(mem[id] || {})]).toString()); mem[id] = l; R.git(id, t, branch, { ...w, at: T + t }, "/w/" + id); };
+      const say = (id, at) => { t += 1; const branch = git(at, "branch", "--show-current").trim(), py = "import importlib.util as u,json,sys\ns=u.spec_from_file_location('r',sys.argv[1]);m=u.module_from_spec(s);s.loader.exec_module(m)\nl=json.loads(sys.argv[4]);w=m.git_work(sys.argv[2],sys.argv[3],l);print(json.dumps([w,l]))"; const [w, l] = JSON.parse(execFileSync(python[0], [...python.slice(1), "-c", py, fileURLToPath(new URL("../../cloud/claude_brain_relay.py", import.meta.url)), at, branch, JSON.stringify(mem[id] || {})]).toString()); mem[id] = l; R.git(id, t, branch, { ...w, at: T + t }, "/w/" + id); };
       R.begin("a", 0, "one"); R.begin("b", 0, "two"); say("a", A); say("b", B); t++; put(A, 1, "a"); R.edit("a", t, "f.js"); put(B, 25, "b"); R.edit("b", t, "f.js"); say("a", A); say("b", B); assert.equal(R.glows(), true, "open"); git(A, "commit", "-qam", "1"); git(B, "commit", "-qam", "2"); say("a", A); say("b", B); assert.equal(R.glows(), true, "committed");
       end({ git, A, B, put, say, R }); return [R.glows(), R.marks("f.js").l.flatMap((m) => m.rows.map((r) => r[6].g?.[1]))];
     } finally { rmSync(d, { recursive: true, force: true }); }

@@ -1,8 +1,9 @@
+import { fileURLToPath } from "node:url";
 // What does it cost to open a menu, a panel, a list, a screen or a card in the office?  node bench/ui.mjs [file.html ...] [--kind=busy] [--scene=inside] [--phone=1] [--port=8970]
 // For each: the moment it opens, a second and a half while it stands open and events keep coming, scrolling to its end, and the moment it closes. Every number is the slowest single frame in ms: the page's code and the browser's layout (forced, so that it counts), nothing painted.
 import { browser, open, relay, settle, T0 } from "./page.mjs"; import path from "node:path";
 const arg = (k, d) => (process.argv.find((a) => a.startsWith("--" + k + "=")) || "=" + d).split("=")[1], files = process.argv.slice(2).filter((a) => !a.startsWith("--")), kind = arg("kind", "busy"), phone = arg("phone", "0") === "1";
-if (!files.length) files.push(new URL("../src/viewer.html", import.meta.url).pathname); const tabs = {};
+if (!files.length) files.push(fileURLToPath(new URL("../src/viewer.html", import.meta.url))); const tabs = {};
 for (const [no, file] of files.entries()) {
   const R = await relay(kind, +arg("port", 8970) + no, { v: path.resolve(file) }), b = await browser(); try {
     const p = await open(b, `${R.base}/v${kind === "busy" ? "?many" : ""}`, { phone }); await settle(p, arg("scene", "inside"), 60); let n = 0;

@@ -1,9 +1,10 @@
+import { fileURLToPath } from "node:url";
 // Opens the viewer in the test browser on made-up sessions, on a clock of its own that is moved by hand, so that two versions of the page can be compared picture by picture.
 import { spawn } from "node:child_process"; import { createRequire } from "node:module"; import { execSync } from "node:child_process"; import { data } from "./data.mjs";
 const req = createRequire(import.meta.url), playwright = () => { try { return req("playwright"); } catch { return req(execSync("npm root -g").toString().trim() + "/playwright"); } };
 export const T0 = 1.79e9;
 export async function relay(kind, port, views = {}) {
-  const p = spawn(process.execPath, [new URL("../dev-relay.mjs", import.meta.url).pathname, port, ...Object.entries(views).map(([k, v]) => k + "=" + v)], { stdio: ["ignore", "pipe", "ignore"] }), base = "http://127.0.0.1:" + port; await new Promise((ok) => p.stdout.once("data", ok));
+  const p = spawn(process.execPath, [fileURLToPath(new URL("../dev-relay.mjs", import.meta.url)), port, ...Object.entries(views).map(([k, v]) => k + "=" + v)], { stdio: ["ignore", "pipe", "ignore"] }), base = "http://127.0.0.1:" + port; await new Promise((ok) => p.stdout.once("data", ok));
   const post = (rows) => fetch(base + "/event", { method: "POST", headers: { Authorization: "Bearer x", "Content-Type": "application/json" }, body: JSON.stringify(rows) }), D = data(kind, T0); for (let i = 0; i < D.rows.length; i += 4000) await post(D.rows.slice(i, i + 4000)); return { base, post, next: D.next, rows: D.rows.length, stop: () => p.kill() };
 }
 export const browser = () => playwright().chromium.launch({ args: ["--enable-precise-memory-info", "--js-flags=--expose-gc", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"] });
