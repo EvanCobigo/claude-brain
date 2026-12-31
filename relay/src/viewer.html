@@ -64,7 +64,7 @@
   @media (pointer:coarse), (max-width:700px) { #nodecard > button[data-away] { width:44px; height:44px; } #nodecard :is(.cnt, .flt) button, #offbody .flt button, #offpop .it > .ir, #nodecard .it > .ir, #offbody .dt button, #nodecard .dt button { min-height:40px; } .it { contain-intrinsic-size:auto 40px; } :is(.it > .ir) { align-items:center !important; } #nodecard.open .cnt, .flt { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; overscroll-behavior-x:contain; } #nodecard.open .cnt { padding-right:56px; } }
   #offpop.in { animation:offin .3s cubic-bezier(.2,.75,.2,1); } #offpop.out { animation:offin .17s ease-in reverse forwards; pointer-events:none; } @keyframes offin { from { opacity:.15; transform:translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(var(--s, .1)); } } @media (prefers-reduced-motion:reduce) { #offpop.in, #offpop.out { animation:none; } }
   #fullx { display:none; position:absolute; z-index:5; right:max(10px, var(--sr)); top:max(10px, env(safe-area-inset-top)); width:40px; height:40px; padding:0; font-size:18px; background:var(--panel); } #v2.full.full { position:fixed; inset:0; z-index:40; width:100%; height:100%; height:100dvh; grid-template:minmax(0,1fr) / minmax(0,1fr); grid-template-areas:"left"; background:var(--bg); } #v2.full :is(#v2top, #v2foot, #v2side, #v2lead) { display:none !important; } #v2.full #fullx { display:block; } #v2.full.held :is(#fullx, #cam) { display:none; } #v2.full.held #net { cursor:none; } #v2.full #footpad { bottom:calc(16px + env(safe-area-inset-bottom)); } #v2.full #cam { bottom:calc(8px + env(safe-area-inset-bottom)); } #v2.office.usable #net { cursor:pointer; }
-  #v2:not(.office) :is(#walk, #sound, #full), #v2.office #bloom, #v2.office.onfoot #webkey, #v2.office.onfoot :is(#zin, #zout, #spin, #keybtn) { display:none; }
+  #v2:not(.office) :is(#walk, #sound, #pbr, #full), #v2.office #bloom, #v2.office.onfoot #webkey, #v2.office.onfoot :is(#zin, #zout, #spin, #keybtn) { display:none; }
   /* foot bar: what to look at, and the last hour */
   #v2foot { grid-area:foot; height:46px; display:flex; align-items:center; gap:6px; padding:0 max(12px, var(--sr)) 0 max(12px, var(--sl)); background:var(--panel); border-top:1px solid var(--line); } #v2foot > button { flex:none; }
   #rp { flex:1; min-width:0; display:flex; align-items:center; gap:10px; margin-left:12px; color:var(--dim); } #rpr { flex:1; min-width:0; min-height:30px; padding:0; border:0; background:none; -webkit-appearance:none; appearance:none; cursor:ew-resize; }
@@ -209,7 +209,7 @@
   /* ==== OFFICE UI ==== the office has a look of its own, and only there (everything hangs on .office): what you steer with is dark green enamel, what you read is a printed form, a computer is an old terminal, and what opens at a thing looks like that thing. Only the tokens change, so each rule above still holds */
   #v2.office :is(#v2top, #v2foot, #cam, #fullx, #footpad, #webkey, #speedbox, #simbox), #offpop[data-form="lift"], #offpop[data-form="lamps"], #offpop[data-form="gauge"] { /* enamel */ --bg:#10241a; --panel:#18382a; --raise:#214736; --line:#3a6450; --text:#dbe8da; --hot:#f3f8ec; --mid:#b9d0bb; --dim:#a4c0aa; --faint:#4b7a62; --red:#ffa596; --c:#5fe0b6; --t:#f2b061; --f:#d9bafc; --y:#9ab8ff; --amber:var(--hot); --accent:var(--text); color:var(--text); }
   #v2.office :is(#v2side, #mem, #nodecard, #compactTag, #warnTag, #softnote), #offpop { /* paper */ --bg:#edf1e6; --panel:#e4eadc; --raise:#d3ddcb; --line:#b4c3b0; --text:#21392b; --hot:#0c2216; --mid:#3c5a48; --dim:#456050; --faint:#8fa78f; --red:#a8261a; --c:#0a6a4c; --t:#874a00; --f:#6a3da6; --y:#2450b8; --amber:var(--t); --accent:var(--text); color:var(--text); }
-  #offpop[data-form="term"] { /* phosphor */ --bg:#03100a; --panel:#04130c; --raise:#0c2c1b; --line:#1d4c32; --text:#8cf0b0; --hot:#dcffe6; --mid:#7bd79c; --dim:#62bd85; --faint:#2f7049; --red:#ff9382; --c:#8cf0b0; --t:#8cf0b0; --f:#8cf0b0; --y:#8cf0b0; }
+  #offpop[data-form="term"] { /* phosphor */ --bg:#010906; --panel:#02130c; --raise:#062519; --line:#164f31; --text:#45dd91; --hot:#76ffb1; --mid:#39cd82; --dim:#39b276; --faint:#1c663e; --red:#ff9382; --c:#45dd91; --t:#45dd91; --f:#45dd91; --y:#45dd91; }
   #v2.office :is(#v2side, #mem, #nodecard), #offpop { scrollbar-color:var(--faint) transparent; } #v2.office :is(#v2side, #mem) { color-scheme:light; } #v2.office #mem { background:var(--bg); }
   /* the enamel: a thin pale line inside the edge, keys that stand apart, the pressed one pale */
   #v2.office #v2top { border-bottom-color:#0b1a12; box-shadow:inset 0 -3px var(--panel), inset 0 -4px var(--line); } #v2.office #v2foot { border-top-color:#0b1a12; box-shadow:inset 0 3px var(--panel), inset 0 4px var(--line); }
@@ -233,15 +233,49 @@
   #offpop[data-form="lift"] { width:min(440px, calc(100% - 24px)); } #offpop[data-form="lift"] .btns button { width:100%; min-height:44px; background:var(--hot); color:#10241a; border-color:var(--hot); } @media (hover:hover) { #offpop[data-form="lift"] .btns button:hover { background:var(--mid); } }
   .gauge i { flex:1; align-self:stretch; min-height:22px; border:1px solid var(--dim); background:var(--bg); display:block; position:relative; } .gauge b { display:block; height:100%; background:var(--c); } .gauge i::after { content:""; position:absolute; inset:0; background:repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), var(--dim) calc(25% - 1px) 25%); } #offbody .gauge { align-items:center; margin:12px 0; } #offbody .gauge span:first-child { min-width:0; }
   #offpop[data-form="lamps"] .ir::before { content:""; flex:none; align-self:center; width:9px; height:9px; border-radius:50%; border:1px solid var(--dim); } #offpop[data-form="lamps"] .it.ok .ir::before { background:var(--c); border-color:var(--c); } #offpop[data-form="lamps"] .it.bad .ir::before { background:var(--red); border-color:var(--red); } #offpop[data-form="lamps"] .it.on .ir::before { background:var(--hot); border-color:var(--hot); }
-  /* the terminal: an enamel housing round a dark screen. Its first line says whose it is, how it goes and the time, the second what was asked for; the keys at the bottom are real. One colour, as such a tube has; only a failure is red */
-  #offpop[data-form="term"] { width:min(720px, calc(100% - 24px)); height:min(84%, 680px); max-height:none; padding:0 9px 9px; background:#c3cfbf; border:1px solid #5d7666; } #offpop[data-form="term"] :is(#offline, #offbody, #offkeys) { background:repeating-linear-gradient(0deg, rgba(140,240,176,.028) 0 1px, transparent 1px 3px) var(--panel); }
-  #offpop[data-form="term"] #offbar { display:flex; align-items:center; flex:none; height:34px; padding:0 44px 0 3px; color:#1a3526; font-weight:600; white-space:nowrap; overflow:hidden; } #offpop[data-form="term"] #offclose { right:0; top:0; border:0; background:none; color:#1a3526; } #offpop[data-form="term"] #offclose:focus-visible { outline-color:#0c2216; outline-offset:-4px; }
-  #offpop[data-form="term"] #offline { display:block; flex:none; border:1px solid #03100a; border-bottom:0; padding:7px 12px 0; } #offline > div { display:flex; gap:16px; white-space:nowrap; } #offline > .st { background:var(--text); color:var(--bg); padding:1px 7px; } #offline span { min-width:0; overflow:hidden; text-overflow:ellipsis; } #offline .st span:nth-child(2) { flex:1; } #offline .st span:not(:nth-child(2)) { flex:none; } #offline > .ask { display:block; padding:8px 0 4px; color:var(--hot); overflow:hidden; text-overflow:ellipsis; } #offline .ask b { display:inline-block; width:.62em; height:1.1em; margin-left:3px; vertical-align:-.18em; background:var(--text); animation:offcaret 2.4s steps(1) infinite; } @keyframes offcaret { 60% { opacity:0; } }
-  #offpop[data-form="term"] #offbody { flex:1; min-height:0; border:solid #03100a; border-width:0 1px; padding:6px 12px 14px; } #offpop[data-form="term"] :is(.h, .h + .muted) { padding-right:0; } #offpop[data-form="term"] .h + .muted { border-bottom-style:dashed; } #offpop[data-form="term"] :is(.flt, .cnt) { background:none; } #offpop[data-form="term"] #offbody :is(.dt button, .btns button), #offpop[data-form="term"] #offbody > button { background:none; border-color:var(--faint); } #offpop[data-form="term"] .dt button:is(.f, .c) { text-decoration:underline; text-underline-offset:3px; } @media (hover:hover) { #offpop[data-form="term"] #offbody button:hover, #offpop[data-form="term"] #offkeys button:not(.on):hover { background:var(--raise); } }
-  #offpop[data-form="term"] #offkeys { display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:1px; flex:none; border:1px solid #03100a; border-top-color:var(--line); padding:6px 8px 8px; } #offkeys button { display:flex; align-items:center; gap:6px; min-width:0; min-height:28px; padding:0 4px; border:0; background:none; text-align:left; white-space:nowrap; } #offkeys kbd { font:inherit; font-size:11px; flex:none; min-width:1.7em; padding:0 3px; text-align:center; background:var(--raise); color:var(--hot); } #offkeys i { font-style:normal; font-size:11px; color:var(--dim); font-variant-numeric:tabular-nums; } #offkeys .on { background:var(--text); color:var(--bg); } #offkeys .on i { color:inherit; }
-  @media (pointer:coarse), (max-width:700px) { /* fingers: nothing in the office is lower than 40px, and a terminal takes the room there is; its keys stand in two rows of five, name over number (the way back and the way out are buttons above) */
+  /* Phosphor glass. A single line runs in reverse video. */
+  #offpop[data-form=term] {
+    width:min(840px,96%); height:min(88%,720px); max-height:none; padding:16px 20px;
+    font:14px/20px ui-monospace,Menlo,Consolas,monospace; font-variant-numeric:tabular-nums;
+    color:var(--text); background:radial-gradient(ellipse at center,#051d13 0%,#02130c 69%,#010906 100%);
+    text-shadow:0 0 5px #1fff8045; box-shadow:inset 0 0 24px #000c; border:0; border-radius:0;
+  }
+  #offpop[data-form=term]::after { content:""; position:absolute; inset:0; pointer-events:none; z-index:5; background:repeating-linear-gradient(transparent 0 2px,#00130810 2px 3px) }
+  #offpop[data-form=term] #offclose { display:none }
+  #offpop[data-form=term] #offbar { display:flex; justify-content:space-between; font:inherit; color:var(--dim) }
+  #offpop[data-form=term] #offline { display:block; flex:none; padding:0 0 8px; font:inherit }
+  #offline .st { display:flex; gap:2ch; color:var(--mid) }
+  #offline .st span:nth-child(2) { flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+  #offline .ask { color:var(--hot); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  #offline .ask b { display:inline-block; width:.6em; height:1em; margin-left:5px; vertical-align:-.14em; background:currentColor; animation:offcaret 2.4s steps(1) infinite }
+  @keyframes offcaret { 60% { opacity:0; } }
+  #offpop[data-form=term] #offbody { flex:1;min-height:0;font:inherit; padding:0; white-space:pre; overflow:hidden; touch-action:none; user-select:none }
+  #v2.office #offpop[data-form=term] #offbody:focus-visible { outline:none }
+  #offpop[data-form=term] #offbody > div { height:20px; line-height:20px; overflow:hidden }
+  #offpop[data-form=term] .title { color:var(--hot) }
+  #offpop[data-form=term] .selected { color:#002d1c; background:#31f891; text-shadow:none; box-shadow:0 0 13px #22ff8940 }
+  #offpop[data-form=term] #offkeys { display:flex; flex-wrap:wrap; align-items:center; padding-top:6px; gap:0; flex:none }
+  #offkeys :is(.nav,.pages) { display:contents }
+  #offpop[data-form=term] #offkeys button {
+    display:flex; align-items:center; gap:.5ch; min-width:0; padding:0 1.6ch 0 0; min-height:30px;
+    font:12px/16px ui-monospace,Menlo,Consolas,monospace; white-space:nowrap; color:var(--mid); text-shadow:inherit;
+    border:0; border-radius:0; background:none; box-shadow:none;
+  }
+  #offkeys kbd { font:inherit; font-weight:700; color:var(--hot) }
+  #offkeys i { font-style:normal; color:var(--dim); font-size:11px }
+  #offpop[data-form=term] #offkeys button:is(:hover,:focus-visible,.on) { color:var(--hot); text-decoration:underline; text-underline-offset:3px }
+  #offkeys #termfind:not([hidden]) { flex:1 0 100%; font:16px/36px monospace; background:var(--panel); color:var(--hot); border:0; border-radius:0 }
+  #offkeys #termfind[hidden] { display:none }
+  @media(max-width:700px),(pointer:coarse) {
+    #offpop[data-form=term] { width:100%; height:100%; padding:10px; font-size:13px }
+    #offpop[data-form=term] #offkeys button { width:20%; min-height:44px; flex-direction:column; justify-content:center; gap:1px; font-size:11px; padding:0 }
+    #offkeys i { display:none }
+  }
+  @media(max-height:480px) { #offpop[data-form=term] #offkeys button { width:12.5%; min-height:40px } }
+  #v2.office #v2foot {overflow-x:auto;scrollbar-width:none}
+  #v2.office #v2foot::-webkit-scrollbar {display:none}
+  @media (pointer:coarse), (max-width:700px) {
     #v2.office :is(#session, #v2foot > button, #rpl, #cam button, #v2tabs button, .btns button, #nodecard button, #search, #budget, .me-bar button, .me-bar select, #meq, .me-s, .me-f, .me-say button, .me-more button, .sc-more), #offbody button { min-height:40px; } #v2.office #chathead button { width:40px; min-height:40px; } #v2.office #cam button { min-width:40px; } #v2.office #nodecard > button[data-away] { min-height:44px; } #offbody .it > .ir { min-height:40px; }
-    #offpop[data-form="term"] #offbar { height:44px; } #offpop[data-form="term"] #offkeys { grid-template-columns:repeat(5, minmax(0,1fr)); padding:4px; } #offkeys button { flex-direction:column; justify-content:center; align-items:center; gap:0; min-height:44px; padding:0; font-size:11px; line-height:1.35; } #offkeys :is(kbd, .far) { display:none; }
   }
   @media (max-width:700px) { #v2.office #views { right:64px; } #v2.office #panels { width:64px; } #v2.office #views > * { min-width:min(40px, calc((100vw - 70px) / 8)); } #v2.office #views > .on { background:var(--hot); color:#10241a; box-shadow:none; } #v2.office #v2side { box-shadow:none; border-left:0; } #offpop[data-form="term"] { width:calc(100% - 10px); height:calc(100% - 10px); padding:0 5px 5px; } #offpop[data-form="term"] #offline { padding:6px 9px 0; } #offpop[data-form="term"] #offbody { padding:4px 9px 12px; } #offpop[data-form="fanfold"] #offbody { padding-left:29px; padding-right:29px; } #offpop[data-form="roll"] #offclose { background:none; } }
   /* ==== END OFFICE UI ==== */
@@ -292,7 +326,7 @@
       <div class="me-sum" id="mesum"></div><div class="me-days" id="medays"></div><div class="me-say" id="mesay" aria-live="polite"></div>
       <div class="me-body"><div class="me-list" id="melist"></div><div class="me-files" id="mefiles"></div></div>
     </section>
-    <footer id="v2foot"><button id="fleet" type="button" aria-pressed="false" title="every running session in one picture, or the one you picked">fleet</button><button id="diff" type="button" aria-pressed="false" title="only what changed">diff</button><button id="memory" type="button" aria-pressed="false" title="every session the relay remembers, day by day">memory</button><button id="bloom" type="button" title="a faint glow, stronger the harder the task (estimate)">bloom</button><button id="walk" type="button" aria-pressed="false" title="walk through the offices yourself: W A S D or arrows, drag to look round">walk</button><button id="full" type="button" aria-pressed="false" title="walk on the whole screen: the mouse looks round, Esc frees it">full screen</button><button id="sound" type="button" aria-pressed="false" title="the sounds of the office: keyboards, the copier, the lift">sound</button><button id="speed" type="button" aria-pressed="false" title="how fast this page draws, and what the last hold-up was">speed</button><div id="rp"><input id="rpr" type="range" min="0" max="1000" value="1000" aria-label="replay the last hour"><span id="rpt">live</span><button id="rpl" type="button">live</button></div></footer>
+    <footer id="v2foot"><button id="fleet" type="button" aria-pressed="false" title="every running session in one picture, or the one you picked">fleet</button><button id="diff" type="button" aria-pressed="false" title="only what changed">diff</button><button id="memory" type="button" aria-pressed="false" title="every session the relay remembers, day by day">memory</button><button id="bloom" type="button" title="a faint glow, stronger the harder the task (estimate)">bloom</button><button id="walk" type="button" aria-pressed="false" title="walk through the offices yourself: W A S D or arrows, drag to look round">walk</button><button id="full" type="button" aria-pressed="false" title="walk on the whole screen: the mouse looks round, Esc frees it">full screen</button><button id="pbr" type="button" title="Soft reflections on floors and context tanks" aria-pressed="false">PBR</button><button id="sound" type="button" aria-pressed="false" title="the sounds of the office: keyboards, the copier, the lift">sound</button><button id="speed" type="button" aria-pressed="false" title="how fast this page draws, and what the last hold-up was">speed</button><div id="rp"><input id="rpr" type="range" min="0" max="1000" value="1000" aria-label="replay the last hour"><span id="rpt">live</span><button id="rpl" type="button">live</button></div></footer>
     <aside id="v2side">
       <nav id="v2tabs" aria-label="panels"><button type="button" data-go="work">work<b id="workn" hidden></b></button><button type="button" data-go="cost">cost</button><button type="button" data-go="talk">talk</button><button type="button" data-go="report">report</button></nav>
       <div id="v2rail">
@@ -3597,7 +3631,7 @@ function officeTasks(S, t) {
 // what a session is up to, from its events, or from its note while they are not here. mode: work, think, wait, rest (your turn), load
 function officeState(s, t) {
   const S = s.note ? null : s.state, live = officeLive(s), out = { id: s.id, live, mode: "load", text: "", secs: Math.max(0, t - (s.last || t)), goal: goalText(s.goalText || "") || (S && S.goals.length ? goalText(S.goals[S.goals.length - 1].prompt) : "") || "no prompt yet", project: projOf(s), branch: branchOf(s, LEDGER), over: !!s.leaving, start: officeStart(s), usd: s.usd || 0, last: s.last || 0, subs: [], tasks: [], call: null, todos: [], steps: [], fail: 0, given: null, answered: null, sent: 0, info: { files: 0, edited: 0, searches: 0, tests: [], commits: 0, calls: 0, done: 0 }, crew: [], context: contextOf(S) };
-  if (S) { const L = S.layers, done = [...S.agents.values()].filter((a) => a.id !== "main" && a.status === "done"); out.todos = S.todos.filter((x) => x.status !== "deleted").map((x) => x.status); out.steps = S.samples.slice(-12).map((x) => x[2]); const T = S.turns[S.turns.length - 1]; out.given = T ? T.start : null; out.answered = T && T.end != null && S.stoppedAt != null ? T.end : null; out.sent = S.turns.filter((q) => q.end != null).length + done.length; out.posted = S.turns.length > 1;   // a later prompt came with a messenger, who stays
+  if (S) { const L = S.layers, done = [...S.agents.values()].filter((a) => a.id !== "main" && a.status === "done"); out.todos = S.todos.filter((x) => x.status !== "deleted").map((x) => x.status); out.steps = S.samples.slice(-12).map((x) => x[2]); const T = S.turns[S.turns.length - 1]; out.given = T ? T.start : null; out.prompts = S.goals; out.answered = T && T.end != null && S.stoppedAt != null ? T.end : null; out.sent = S.turns.filter((q) => q.end != null).length + done.length; out.posted = S.turns.length > 1;   // a later prompt came with a messenger, who stays
    // posted: a later prompt came with a messenger, who stays
     if (!s.offInfo || s.offInfo.of !== S.calls.length + ":" + S.neurons.length + ":" + S.tests.length + ":" + (S.last || 0) + homeSig(S)) { const F = officeFiles(S), k = { searches: 0, calls: 0, done: S.calls.length }; for (const c of S.calls) { const r = roomOfCall(c)[0]; if (r === "printroom") k.searches++; else if (r === "phones") k.calls++; } s.offInfo = { of: S.calls.length + ":" + S.neurons.length + ":" + S.tests.length + ":" + (S.last || 0) + homeSig(S), v: { files: S.offFiles.own ? S.offFiles.own.size : F.length, edited: S.offFiles.own ? [...S.offFiles.own.values()].filter((q) => q.edited).length : F.filter((q) => q.edited).length, eds: S.offHome ? homeEds(S.offHome.e) : F.map((q) => q.edited ? 1 : 0).join(""), tests: S.tests.filter((q) => q.ok != null).map((q) => ({ ok: q.ok })), hired: officeHired(S.calls), commits: L && L.sats ? L.sats.filter((x) => String(x.tool).startsWith("br:")).length : 0, ...k } }; } out.info = s.offInfo.v; }
   if (!live && !(S && S.phys)) return { ...out, mode: "wait", text: "waiting on you" };
@@ -3691,6 +3725,45 @@ const pileTop = (n, what) => .775 + n * (what === "book" ? pileStep(n, .034, .42
 const bringing = (p, r) => !!p.plan[0]?.offer && !p.ride && p.carry && p.at?.r === r && (p.there || !!p.way) ? (p.there ? 0 : p.long - p.gone) : null;   // how far whoever brings Claude a paper still has to go
 // takes in what the events say is new, and gives it to whoever it belongs to. A step of somebody's plan: { room, i: a numbered place, at: places to choose from, act, hold, until: it runs that long at least (wait: standing still at that second of its film), to: what is in the hands after it, begin, then: when a thing changes hands, end, pile: which stack of the desk it needs, high: how many lie under it, offer: a paper for Claude, recv: Claude takes it, say }
 // o: { board(p): may he step into the lift now?, late: this session came while somebody looked, still: everybody is at once in place, calm }
+// One delivery in transit at a time. The wall knows only the short goal of
+// the last seated cartridge. Event time and ordinal distinguish simultaneous submissions.
+const SOCKET = [-1.91,.934,4.747], SOCKET_AT=56;
+function promptMail(q,d,W,S,men,t,now,o){
+  const list=d.prompts||[], lead=men.find(p=>p.boss), post=men.find(p=>p.role==="post");
+  if(q.received==null) {
+    q.received=list.length;
+    while(q.received && list[q.received-1].start>W.t0 && t-list[q.received-1].start<60) q.received--;
+    q.wallGoal=q.received===list.length?d.goal:q.received?goalText(list[q.received-1].prompt):"no prompt yet";
+  }
+  while(q.received<list.length) {
+    const i=q.received++, e=list[i];
+    q.mail.push({key:d.id+"|main|"+e.start+"|"+i,goal:goalText(e.prompt)||"no prompt yet"});
+  }
+  if(o.calm && q.mail.length) {
+    q.socket=q.mail.at(-1); q.wallGoal=q.socket.goal;
+    for(const m of q.mail) W.drops.delete(m.key);
+    q.mail.length=0;
+  }
+  const m=q.mail[0];if(!m || !lead) return;
+  if(!m.sent && !lead.stage && !lead.ride){
+    if(post) {
+      if(post.plan.length || post.fetch || post.ride || post.carry) return;
+      post.fetch=m.key; m.sent=true;
+    } else {
+      const p={fresh:true,id:"p"+(q.posts+1),role:"post",carry:"parcel",you:true,plan:[layOn(S.boss,m.key,"brings your prompt")]};
+      if(o.board(p)){q.posts++;men.push(p);m.sent=true;}
+    }
+  }
+  // Finish the scheduled desk reading between errands before picking up the next box.
+  if(!lead.give && lead.jobs && (q.papers.length || q.books.some(x=>!x.used)) && lead.at?.r===S.boss && lead.there) return;
+  if(!W.drops.has(m.key) || lead.plan.length || lead.stage || lead.carry || lead.ride || lead.call || post?.plan[0]?.lay===m.key) return;
+  lead.plan=[
+    {room:"boss",at:[11],act:"pick",to:"parcel",say:"takes your prompt",prompt:true,
+      begin(){lead.you=true;},then(){W.drops.delete(m.key);}},
+    {room:"boss",at:[SOCKET_AT],act:"put",to:null,plug:true,say:"plugs in your prompt",
+      then(){q.socket=m;q.wallGoal=m.goal;q.mail.shift();},end(){lead.you=false;}}
+  ];
+}
 function officeStaff(W, S, d, men, t, now, jump, o) {
   if (jump) W.staff.delete(d.id); const q = staffOf(W, d.id), tasks = d.tasks || [], by = new Map(tasks.map((c) => [c.id, c])), over = (ids) => ids.every((id) => { const c = q.by.get(id); return !c || c.end != null; }), failed = (ids) => ids.some((id) => q.bad.has(id)), here = (k) => q.books.find((b) => b.k === k), held = (k) => q.bind.includes(k) || men.some((p) => (p.books || []).includes(k));
   q.by = by; for (const c of tasks) {
@@ -3701,10 +3774,7 @@ function officeStaff(W, S, d, men, t, now, jump, o) {
   if (q.known.size > 3000) { q.known = new Set(by.keys()); q.bad = new Set([...q.bad].filter((id) => by.has(id))); }
   // the page was just opened: whoever came for an earlier task or prompt has not left
   if (!q.stocked) { q.stocked = true; if (o.still) { for (let k = 1; k <= (d.info?.hired || 0); k++) if (!men.some((p) => p.role === "temp" && p.pool === k)) men.push({ fresh: true, id: "t" + ++q.n, role: "temp", plan: [], pool: k, spent: true }); if (d.posted && !men.some((p) => p.role === "post")) men.push({ fresh: true, id: "p" + ++q.posts, role: "post", plan: [], mail: 0, spent: true }); } }
-  // a prompt of yours: brought by a messenger, several that come close together at once. One that is older than the page is not brought any more
-  if (q.given === undefined) q.given = o.late ? null : d.given; if (d.given != null && d.given !== q.given) { q.given = d.given; if (d.given > W.t0 && t - d.given < 60) q.mail.push(d.given); }
-  if (q.mail.length && o.calm) W.drops.set(d.id + "|main|" + q.mail.splice(0).pop(), { room: S.boss.key, t0: t, you: true });
-  if (q.mail.length) { const lead = men.find((p) => p.boss), post = men.find((p) => p.role === "post"), shut = (p) => p.ride && liftAt(W, p.inn).d0 === 0; if (post) { if (shut(post)) post.mail += q.mail.splice(0).length; else if (!post.plan.length && !post.fetch && !post.ride) { post.fetch = q.mail[q.mail.length - 1]; post.mail = q.mail.splice(0).length; } } else if (lead && !lead.ride) { const p = { fresh: true, id: "p" + (q.posts + 1), role: "post", carry: "parcel", you: true, mail: q.mail.length, plan: [layOn(S.boss, d.id + "|main|" + q.mail[q.mail.length - 1], "brings your prompt")] }; if (o.board(p)) { q.posts++; q.mail.length = 0; men.push(p); } } }
+  promptMail(q,d,W,S,men,t,now,o);
   // says: what it is for, a line for each task that ended on it: { what, say }
   // those who come for a task
   const temps = men.filter((p) => p.role === "temp"); let count = temps.length; for (; q.todo.length;) {
@@ -3817,7 +3887,7 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
   // into the shut and empty cabin of a staff lift, while there is room and the doors have not opened yet; who finds none waits for the next ride
   const board = (p, S, key) => { if (!calm && riftBoard(W, P, S, key, now, me)) { p.slot = 0; p.inn = RIFT_KEY; p.ride = true; return true; } const L = liftAt(W, S.inn.key), i = L.slots.indexOf(null); if (L.d0 > 0 || now - L.shut < .3 || i < 0 || (now - L.t0 > .5 && L.slots.some((k) => k))) { L.due = now; return false; } if (L.slots.every((k) => !k)) L.t0 = now; L.slots[i] = key; p.slot = i; p.inn = S.inn.key; p.ride = true; return true; };
   // a paper goes from one hand into another: both stand and face each other, both hold it for a moment, and only then the first one lets go. Who finds nobody there waits a little and then lays it on the desk
-  const fetched = (p, r) => { p.carry = "parcel"; p.you = true; p.plan = [layOn(r, p.sid + "|main|" + p.fetch, "brings your prompt")]; p.fetch = null; };
+  const fetched = (p, r) => { p.carry = "parcel"; p.you = true; p.plan = [layOn(r, p.fetch, "brings your prompt")]; p.fetch = null; };
   const meeting = (p, s, S, d, q) => {
     const faces = (x) => { const g = spotOf(S.boss, x.at.i).face + S.boss.f.th; return Math.abs(Math.atan2(Math.sin(g - x.face), Math.cos(g - x.face))) < .06; }, M = q.meet; if (s.t0 == null) s.t0 = s.last = now;
     if (s.recv) {
@@ -3848,7 +3918,7 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
       if (p.at && p.at.r && P.rooms.get(p.at.r.key) !== p.at.r) { const r = P.rooms.get(p.at.r.key); if (!r) p.at = p.way = null; else if (p.there) { p.at.r = r; [p.x, p.z] = toSpot(r, placeOf(p.at)).pop(); p.face = spotOf(r, placeOf(p.at)).face + r.f.th; } else { p.at = p.way = null; p.there = false; } }   // the office got more rooms: whoever sits moves with the room, whoever walks sets off anew
       p.n = a.n || 0; const at = own.key; if (p.home && p.home !== at) p.at = null; p.home = at;
       if (snap && p.ride) { p.ride = false; p.slot = p.at = null; } if (jump && p.role === "sub" && p.plan.length) { p.plan = []; if (!p.stage) p.carry = null; }
-      if (p.boss && p.ride && liftAt(W, p.inn).d0 === 0) { const q = W.staff.get(d.id); if (q && q.mail.length) { p.carry = "parcel"; p.you = true; p.plan = [layOn(S.boss, d.id + "|main|" + q.mail.splice(0).pop(), "brings your prompt")]; } }   // a new Claude brings its first prompt itself
+      if (p.boss && p.ride && liftAt(W, p.inn).d0 === 0) { const q = W.staff.get(d.id); if (q?.mail.length && !q.mail[0].sent) { q.mail[0].sent=true; p.carry="parcel"; p.you=true; p.plan=[layOn(S.boss,q.mail[0].key,"brings your prompt")]; } }   // a new Claude brings its first prompt itself
       // what is to be done now
       const c0 = a.boss ? d.call : a.call, over = a.boss ? false : a.ended != null; let want = null;
       if (!a.boss && !a.role && a.ended == null && p.brought) { p.brought = false; p.give = null; if (!snap && (a.by || "main") === "main") dial(W, d.id, key, "here"); }   // sent something new: what comes out of that goes up too
@@ -3856,7 +3926,7 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
       p.murmur = false; while (p.plan[0]?.skip && p.plan[0].t0 == null && p.plan[0].skip()) p.plan.shift(); const step = p.plan[0];
       if (step && p.role !== "sub" && !p.boss) { p.spent = true; p.pause = p.desked = null; }
       if (step && !p.stage) want = { step }; else if (p.role === "temp") { p.busy = false; want = afterwards(p, d, own); } else if (p.role === "post") { if (p.fetch) { p.spent = true; p.pause = null; } want = p.fetch ? { fetch: 1 } : own === S.boss ? resting(p, d, own, POST_SPOT) : afterwards(p, d, own); } else if (p.role === "clerk") want = afterwards(p, d, own);
-      else if (p.give || p.stage) want = { lift: 1 }; else if (over) { p.job = null; want = a.good ? resting(p, d, own, IDLE_SPOTS) : { out: 1 }; }   // who finished waits to be called again; who was stopped or failed goes home
+      else if (p.stage || p.give && !(p.boss && W.staff.get(d.id)?.mail[0]?.sent)) want = { lift: 1 }; else if (over) { p.job = null; want = a.good ? resting(p, d, own, IDLE_SPOTS) : { out: 1 }; }   // who finished waits to be called again; who was stopped or failed goes home
       else { p.desked = null; const c = a.boss ? null : c0, q = roomOfCall(c), open = c && (c.end == null || c.end > t), young = c && t - (open ? t : c.end) < (p.did === c.id ? 2.2 : 9);
         if (c && p.job && p.job.id !== c.id && young && (p.there ? now - p.since > (OFF_HOLD[p.job.act] || OFFICE.hold) : q[0] === p.job.room)) p.job = null; if (c && young && !p.job) { const k = d.subJob ? d.subJob(c) : {}; p.job = { id: c.id, room: q[0], act: k.act || q[1], t: c.start, i: k.i, book: k.book, folder: k.folder }; } if (p.job && p.there && now - p.since > (OFF_HOLD[p.job.act] || OFFICE.hold) && !(c && c.id === p.job.id && open) && !(c && young && c.id === p.job.id)) p.job = null;
         const j = p.job; if (j) want = { r: j.room === "desk" ? own : P.rooms.get(`${d.id}|${j.room}`), act: j.act, job: j.id, i: j.i }; else { const m = a.boss ? d.mode : a.state === "waiting" && /^waiting on you/.test(a.text) ? "wait" : "think"; want = { r: own, act: m === "wait" ? "wait" : m === "rest" || m === "load" ? "rest" : p.carry === "book" || p.carry === "paper" ? "read" : "think" }; } }
@@ -3874,13 +3944,13 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
       else if (want.step) { const s = want.step, r = s.own ? own : s.room === "boss" ? S.boss : P.rooms.get(`${d.id}|${s.room}`), num = s.i != null, near = p.at && p.at.r === r && (num ? p.at.i === s.i : s.at ? s.at.includes(p.at.i) : p.at.i < STAND_AT); p.leaving = false; p.tell = s.idle ? "" : s.say || "";
         if (!near) { let to = num ? { r, i: s.i, fix: true } : { r, i: 0 }; if (s.at) { const i = seat(p, r, s.at); to = i < 0 ? null : { r, i, fix: true }; } else if (num) { if (crowded(p, r, s.i) && now - (p.held ??= now) < 7) to = null; }
           if (to) { p.held = null; p.there = false; go(p, S, to); if (s.at) { const l = W.taken.get(r.key); l[to.i] = p.key; } } else if (p.there || !p.way) act(p, "stand"); }
-        if (near && p.there) { const q = W.staff.get(d.id); if (s.offer || s.recv) meeting(p, s, S, d, q); else if (s.t0 == null && s.pile && [...W.men.values()].some((o) => o !== p && o.sid === p.sid && o.there && o.plan[0]?.pile === s.pile && o.plan[0].t0 != null)) act(p, "stand"); else { if (s.t0 == null) { s.t0 = now; p.hand = s.hand || null; if (s.high) { const h = spotOf(r, p.at.i).hand; p.hand = [h[0], pileTop(s.high(), s.pile), h[2], h[3]]; } p.act = s.act; p.since = now; s.had = s.keep || s.has === undefined ? p.carry : s.has; p.folder = s.folder ?? null; if (s.begin) s.begin(); if (s.lay) p.goal = inRoom(r, OROOM[r.id].drop); if (!s.keep && s.has !== undefined) p.carry = s.has; if (s.act === "grab") p.carry = s.to; } if (p.act !== s.act) { p.act = s.act; p.since = now; } if (s.wait && now - s.t0 > s.wait && !s.until()) s.t0 = p.since = now - s.wait; const w = now - s.t0, turn = calm ? 0 : OFF_TURN[s.act] ?? OFF_HOLD[s.act] ?? 0; p.count = s.n || (s.keep && p.count) || 1; if (s.to !== undefined && w >= Math.min(turn, s.hold ?? 1e9) && !s.turned) { s.turned = true; p.carry = s.to; if (s.lay) { W.drops.set(s.lay, { room: r.key, t0: t, you: !!p.you }); say("thud", p.goal[0], p.goal[1], p.goal[2], undefined, p); } if (s.then) s.then(); } if (w >= (s.hold ?? OFF_HOLD[s.act] ?? OFFICE.hold) && (!s.until || s.until())) { p.plan.shift(); p.hand = null; if (s.end) s.end(); } } } }
+        if (near && p.there) { const q = W.staff.get(d.id); if (s.offer || s.recv) meeting(p, s, S, d, q); else if (s.t0 == null && s.pile && [...W.men.values()].some((o) => o !== p && o.sid === p.sid && o.there && o.plan[0]?.pile === s.pile && o.plan[0].t0 != null)) act(p, "stand"); else { if (s.t0 == null) { s.t0 = now; p.hand = s.hand || null; if (s.high) { const h = spotOf(r, p.at.i).hand; p.hand = [h[0], pileTop(s.high(), s.pile), h[2], h[3]]; } p.act = s.act; p.since = now; s.had = s.keep || s.has === undefined ? p.carry : s.has; p.folder = s.folder ?? null; if (s.begin) s.begin(); if (s.lay || s.prompt || s.plug) p.goal = inRoom(r,s.plug?SOCKET:OROOM[r.id].drop); if (!s.keep && s.has !== undefined) p.carry = s.has; if (s.act === "grab") p.carry = s.to; } if (p.act !== s.act) { p.act = s.act; p.since = now; } if (s.wait && now - s.t0 > s.wait && !s.until()) s.t0 = p.since = now - s.wait; const w = now - s.t0, turn = calm ? 0 : OFF_TURN[s.act] ?? OFF_HOLD[s.act] ?? 0; p.count = s.n || (s.keep && p.count) || 1; if (s.to !== undefined && w >= Math.min(turn, s.hold ?? 1e9) && !s.turned) { s.turned = true; p.carry = s.to; if (s.lay) { W.drops.set(s.lay, { room: r.key, t0: t, you: !!p.you }); say("thud", p.goal[0], p.goal[1], p.goal[2], undefined, p); } if (s.then) s.then(); } if (w >= (s.hold ?? OFF_HOLD[s.act] ?? OFFICE.hold) && (!s.until || s.until())) { p.plan.shift(); p.hand = null; if (s.end) s.end(); } } } }
       else if (want.fetch) {   // the messenger goes down for the next prompt by the staff lift, and comes back with it: INNS below hands it over behind shut doors
         p.leaving = false; p.tell = ""; p.carry = null; if (snap) fetched(p, S.boss); else if (!(p.at && p.at.out)) { p.there = false; p.inn = S.inn.key; p.slot = null; go(p, S, { out: 1, wait: 0, inn: S.inn }); } else if (p.there) { act(p, "stand"); const N = liftAt(W, p.inn), i = N.slots.lastIndexOf(null); if (p.slot == null && i >= 0 && N.d0 > .85 && now >= N.next && ![...W.men.values()].some((q) => q.ride && q.inn === p.inn)) { N.slots[i] = p.key; p.slot = i; N.next = now + .4; p.there = false; go(p, S, { out: 1, slot: i, inn: P.house.inns.find((q) => q.key === p.inn) }); } } }
       else if (want.lift) {
         if (!p.stage) { p.stage = "box"; p.carry = null; p.held = null; if (jump || calm) { p.carry = "parcel"; p.you = false; p.stage = "bring"; } }
         if (p.stage === "box") {   // the answer is packed at the own desk: a flat carton from the stack there is unfolded, and only then it is carried
-          const r = own || S.boss, i = r.id === "desk" ? 4 : 11, lies = W.drops.size && [...W.drops.values()].find((q) => q.room === r.key); if (lies && t - lies.t0 < 12.6) lies.t0 = t - 12.6;
+          const r = own || S.boss, i = r.id === "desk" ? 4 : 11, lies = W.drops.size && [...W.drops.values()].find((q) => q.room === r.key); if (lies && !lies.you && t - lies.t0 < 12.6) lies.t0 = t - 12.6;
           if (!(same(p, r) && p.at.i === i && p.at.fix)) { if (crowded(p, r, i) && now - (p.held ??= now) < 7) { if (p.there || !p.way) { act(p, "stand"); p.pace = 0; } } else { p.held = null; p.there = false; go(p, S, { r, i, fix: true }); } }
           else if (p.there) { if (p.act !== "pick") { if (lies) act(p, "stand"); else { act(p, "pick"); p.since = now; p.you = false; p.goal = inRoom(r, OROOM[r.id].drop); } } else { if (now - p.since >= OFF_TURN.pick) p.carry = "parcel"; if (now - p.since >= OFF_HOLD.pick) p.stage = "bring"; } } }
         if (p.stage === "bring") { if (!p.at || p.at.lift == null) { p.queue = [...W.men.values()].filter((q) => q !== p && q.at && q.at.lift != null && q.suite && q.suite.house === S.house).length; p.there = false; go(p, S, { lift: p.queue }); } else if (p.there && p.at.lift && ![...W.men.values()].some((q) => q !== p && q.at && q.at.lift != null && q.at.lift < p.at.lift && q.suite && q.suite.house === S.house)) { p.queue = 0; p.there = false; go(p, S, { lift: 0 }); } if (p.there) { waiting.add(S.house.key); act(p, "stand"); L.spot = loadAt(L.load.length); if ((L.phase === "down" && L.y === 0 && L.d0 > .92 && ![...W.men.values()].some((q) => q !== p && q.stage === "put" && q.suite.house === S.house)) || jump || calm) { p.stage = "put"; p.goal = S.house.lift.f([-L.spot.dx, L.spot.y, OFFICE.wall + .03 - L.spot.dz]); p.you = false; act(p, "put"); p.since = now; } } }
@@ -3921,7 +3991,7 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
     L.d0 = LIMIT(was + dt * (open ? 1.5 : -1.5), 0, 1); if (!was && L.d0) { say("ding", ax, 1.5, az); say("doors", ax, 1, az); } if (was && !L.d0) { say("doors", ax, 1, az); L.shut = now; for (const p of at) if (p.fetch && !p.leaving && p.slot != null) { fetched(p, p.suite.boss); p.ride = true; L.t0 = now + 1; } L.slots = L.slots.map((k) => k && W.men.get(k)?.ride ? k : null); for (const p of at) if (p.leaving && p.slot != null) { leave(p); W.men.delete(p.key); } } for (const p of at) p.hid = p.slot != null && L.d0 < .15;   // behind shut doors nobody has a name
   }
   riftStep(W, P, now, dt, jump, calm, say);
-  for (const [k, q] of W.drops) if (t - q.t0 > 14 || t < q.t0 - 1 || !P.rooms.has(q.room)) W.drops.delete(k);   // what was put onto a desk lies there a while
+  for (const [k, q] of W.drops) if ((q.you ? jump : t - q.t0 > 14) || t < q.t0 - 1 || !P.rooms.has(q.room)) W.drops.delete(k);   // what was put onto a desk lies there a while
   // the lifts, one to a house: each opens for whoever comes, goes up with what lies in it when the shaft upstairs is free, and brings it to the room there
   const ease = (v, to, s) => v < to ? Math.min(to, v + dt * s) : Math.max(to, v - dt * s), D = ["d0", "d1"], inn = me && whereIs(P, me.x, me.z, me.up); for (const k of W.lifts.keys()) if (!/^inn/.test(k) && !P.houses.some((h) => h.key === k)) { W.lifts.delete(k); if (W.top === k) W.top = null; } if (me && !me.up && inn.house) me.via = inn.house.key;
   for (const h of P.houses) {
@@ -4023,7 +4093,7 @@ const phoneAct = (p, now) => { const C = p.call || p.ring; if (!C) return null; 
 function officeShown(W, p, now, spot = p.there && p.at && p.at.r && spotOf(p.at.r, p.at.beside ? -1 - p.at.i : p.at.i), line = phoneAct(p, now)) {
   const s = now - p.since, act0 = p.sit && !p.there ? "seat" : p.way ? "stand" : (p.act === "rest" || p.act === "think" || p.act === "wait" || p.act === "read" || p.act === "type" || (p.at?.beside && PERSON_SEATED.has(p.act))) && !(spot && spot.sit) ? "stand" : p.act;
   return { x: p.x, y: 0, z: p.z, face: p.face, act0, act: line?.act || act0, since: line?.act ? line.u : s, tel: line?.tel ?? null, walk: p.way && !p.sit ? p.walk : null, down: p.sit ? p.down : null, pace: p.pace, carry: p.carry, fig: p.fig, seed: p.seed, n: p.carry === "book" && p.books.length ? p.books.length : p.count || 1, heap: p.act === "accept" ? W.staff.get(p.sid)?.meet?.had || 0 : 0, pile: p.act === "reach" ? (s < OFF_TURN.reach ? p.books.length > 0 : p.books.length > 1) : p.act === "shelve" ? (s < OFF_TURN.shelve ? p.books.length > 1 : p.books.length > 0) : false,
-    hand: spot && (p.hand && (p.at.i !== 0 || p.role === "sub") ? p.hand : p.folder != null && (p.act === "file" || p.act === "pull") ? commitSpot(p.at.r, p.folder).hand : spot.hand), goal: p.act === "put" ? p.goal : null, you: p.you, kind: p.role, size: OFF_TALL * (p.boss ? 1.03 : .97), fail: p.fail || 0 };
+    hand: spot && (p.hand && (p.at.i !== 0 || p.role === "sub") ? p.hand : p.folder != null && (p.act === "file" || p.act === "pull") ? commitSpot(p.at.r, p.folder).hand : spot.hand), goal: p.act === "put" || p.plan?.[0]?.prompt ? p.goal : null, you: p.you, kind: p.role, size: OFF_TALL * (p.boss ? 1.03 : .97), fail: p.fail || 0 };
 }
 const cupUp = (p, now, calm) => !calm && !!p.there && cupHeld(p.act, now - p.since, p.seed), roomThing = (p, now, calm) => cupUp(p, now, calm) || (p.act === "phone" ? calm || now - p.since >= .55 : p.act === "hang" && !calm && now - p.since < OFF_TURN.hang);
 const onPhone = (p, now) => !!phoneAct(p, now)?.act, telUp = (p, now) => { const q = phoneAct(p, now); return !!q && (q.act === "dial" ? q.u >= CALL.up && q.u < CALL.down : q.act === "answer" && q.u >= CALL.take && q.u < CALL.lay); };
@@ -4053,7 +4123,7 @@ const OROOM = {
   pool: { A: 2.7, B: 2.7, name: "", spots: [{ a: 0, b: 1.5, face: 0, sit: true, out: [0, -.2, 1.85], via: [[.5, .4], [.356, 1.198]] }, { a: .72, b: 1.48, face: 0 }, { a: -.72, b: 1.2, face: .5 }, { a: .5, b: .6, face: -.3 }], chair: [0, 1.5, 0], desk: { a0: -.86, a1: .86, b0: 1.84, b1: 2.66, top: .75 }, drop: [.6, .752, 2.16], screens: otubeAt("pool") },
   desk: { A: 2.7, B: 4.6, name: "", spots: [{ a: 0, b: 3.4, face: 0, sit: true, out: [0, -.2, 1.85], via: [[.5, 2.3], [.356, 3.098]] }, { a: .72, b: 3.38, face: 0 }, { a: -.72, b: 3.1, face: .5 }, { a: .5, b: 2.5, face: -.3 }, { a: .6, b: 3.46, face: 0, via: [[.52, 2.3]] }], chair: [0, 3.4, 0], desk: { a0: -.86, a1: .86, b0: 3.74, b1: 4.56, top: .75 }, drop: [.6, .77, 3.96], screens: otubeAt("desk") },
   context: { A: 4.2, B: 4.05, name: "CONTEXT", spots: [{ a: 0, b: .78, face: 0 }], screens: [[.33, 1.68, 1.318], [-.33, 1.68, 1.318], [-.33, 2.216, 1.318], [.33, 2.216, 1.318]] },
-  boss: { A: 7, B: 5, name: "CLAUDE", spots: [{ a: 0, b: 3.72, face: OPI, sit: true, out: [0, .22, -1.5], via: [[2.3, .95], [2.32, 3.92], [.369, 3.914]] }, { a: 2.36, b: 3.1, face: -OPI / 2 - .3, via: [[2.3, .95]] }, { a: 0, b: 1.95, face: 0 }, { a: -1.95, b: 2.4, face: .9, via: [[-2, .95]] }, { a: .95, b: 1.72, face: 0, sit: true, via: [[1.7, .95], [1.66, 1.72]] }, { a: -.95, b: 1.72, face: 0, sit: true, via: [[-1.7, .95], [-1.66, 1.72]] }, { a: 2.1, b: 1.7, face: -.8, via: [[1.7, .95]] }, { a: -2.1, b: 1.5, face: .7, via: [[-1.7, .95]] }, { ...frontDesk("paper", .6, 2.2), via: [[.1, 1], [.3, 2.12]] }, { ...frontDesk("paper", .1, 2.2), via: [[.1, 1]] }, { ...frontDesk("book", 1.04, 2.2), via: [[1.7, .95], [1.66, 2.11]] }, { a: -1.04, b: 2.2, face: 0, via: [[-.1, 1], [-.3, 2.2]] }], chair: [0, 3.72, OPI], extra: [{ a: 1.22, b: 3.92, face: -OPI / 2, via: [[2.3, .95], [2.32, 3.92]] }, { a: 1.72, b: 4.34, face: -OPI / 2, via: [[2.3, .95], [2.32, 3.92]] }, { a: 2.75, b: 3.78, face: -OPI / 2, via: [[2.3, .95], [2.32, 3.92]] }, { a: .369, b: 3.914, face: OPI / 2, via: [[2.3, .95], [2.32, 3.92]] }, behindDesk("paper"), behindDesk("book")], bin: [1.36, 3.52], desk: { a0: -1.3, a1: 1.3, b0: 2.42, b1: 3.36, top: .77 }, drop: [-1.04, .792, 2.66], screens: otubeAt("boss"), wall: [[1.3, .96, 4.9], [-1.3, .96, 4.9], [-1.3, 2.46, 4.9], [1.3, 2.46, 4.9]] },
+  boss: { A: 7, B: 5, name: "CLAUDE", spots: [{ a: 0, b: 3.72, face: OPI, sit: true, out: [0, .22, -1.5], via: [[2.3, .95], [2.32, 3.92], [.369, 3.914]] }, { a: 2.36, b: 3.1, face: -OPI / 2 - .3, via: [[2.3, .95]] }, { a: 0, b: 1.95, face: 0 }, { a: -1.95, b: 2.4, face: .9, via: [[-2, .95]] }, { a: .95, b: 1.72, face: 0, sit: true, via: [[1.7, .95], [1.66, 1.72]] }, { a: -.95, b: 1.72, face: 0, sit: true, via: [[-1.7, .95], [-1.66, 1.72]] }, { a: 2.1, b: 1.7, face: -.8, via: [[1.7, .95]] }, { a: -2.1, b: 1.5, face: .7, via: [[-1.7, .95]] }, { ...frontDesk("paper", .6, 2.2), via: [[.1, 1], [.3, 2.12]] }, { ...frontDesk("paper", .1, 2.2), via: [[.1, 1]] }, { ...frontDesk("book", 1.04, 2.2), via: [[1.7, .95], [1.66, 2.11]] }, { a: -1.04, b: 2.2, face: 0, via: [[-.1, 1], [-.3, 2.2]] }], chair: [0, 3.72, OPI], extra: [{ a: 1.22, b: 3.92, face: -OPI / 2, via: [[2.3, .95], [2.32, 3.92]] }, { a: 1.72, b: 4.34, face: -OPI / 2, via: [[2.3, .95], [2.32, 3.92]] }, { a: 2.75, b: 3.78, face: -OPI / 2, via: [[2.3, .95], [2.32, 3.92]] }, { a: .369, b: 3.914, face: OPI / 2, via: [[2.3, .95], [2.32, 3.92]] }, behindDesk("paper"), behindDesk("book"), { a:SOCKET[0], b:4.26, face:0, via:[[-1.96,.95],[-1.96,3.96]] }], bin: [1.36, 3.52], desk: { a0: -1.3, a1: 1.3, b0: 2.42, b1: 3.36, top: .77 }, drop: [-1.04, .792, 2.66], screens: otubeAt("boss"), wall: [[1.3, .96, 4.9], [-1.3, .96, 4.9], [-1.3, 2.46, 4.9], [1.3, 2.46, 4.9]] },
   you: { A: 15, B: 11, name: "YOU", spots: [{ a: 3.3, b: 8.14, face: OPI, sit: true, via: [[1.1, 5.6], [1.1, 8.24]] }, { a: 1.3, b: 7.3, face: OPI / 2, via: [[1.1, 5.6]] }, { a: 3.3, b: 6.2, face: 0, via: [[1.1, 5.6]] }, { a: 6.55, b: 5.6, face: OPI / 2, via: [[1.1, 5.6]] }, { a: -6.55, b: 6.75, face: -OPI / 2, via: [[-1.6, 6.75]] }, { a: 0, b: 9.9, face: 0 }], chair: [3.3, 8.14, OPI], desk: { a0: 1.85, a1: 4.75, b0: 6.82, b1: 7.78, top: .77 }, drop: [4.1, .772, 7.24], shelves: youShelf, screens: otubeAt("you") },
 };
 const OFIT = (() => {
@@ -4532,6 +4602,13 @@ const OFIT = (() => {
       // the wall behind: ribs from the floor up, the screen in the middle, a long low sideboard under it
       const W = OPUT(f, 0, 0, 4.98, OPI); box(m, W, -3.47, 0, 0, 3.47, 2.54, .03, C.steel, C.deep, "db"); for (let i = 0; i < 26; i++) { const s = i < 13 ? -1 : 1, x = s * (1.5 + (i % 13) * .152); box(m, W, x - .038, .0, .03, x + .038, 2.52, .075, C.panel, C.panel, "tdb"); } box(m, W, -1.36, .9, .03, 1.36, 2.52, .07, C.steel, C.deep, "b"); front(m, W, -1.33, .93, 1.33, 2.49, .074, C.black);
       shade(m, W, -1.6, .02, 1.6, .6, .5); box(m, W, -1.42, .1, .035, 1.42, .66, .4, C.cream, C.stone); box(m, W, -1.38, 0, .06, 1.38, .1, .36, C.gap, C.gap, "tdb"); for (let i = 0; i < 6; i++) { const x = -1.42 + i * .4733; front(m, W, x + .01, .115, x + .463, .645, .404, dim(C.stone, 1.1)); box(m, W, i & 1 ? x + .04 : x + .41, .34, .404, i & 1 ? x + .055 : x + .425, .46, .425, C.steelDark, C.steelDark, "b"); } block(kit, 0, 4.98, OPI, -1.42, 0, 1.42, .42); block(kit, 0, 4.98, OPI, -3.6, 0, 3.6, .08);
+      // Recessed blue socket with a conduit to the monitor bezel.
+      const J=OPUT(f,...SOCKET);
+      box(m,J,-.244,-.052,-.177,.244,-.002,.154,C.steelDark,C.deep);
+      for(const x of [-.224,.224]) box(m,J,x-.021,-.001,-.144,x+.021,.303,.153,C.steel,C.deep);
+      box(m,J,-.246,.305,-.15,.246,.352,.15,C.steelDark,C.deep);
+      box(m,J,.24,.113,.09,.57,.14,.117,C.steelDark,C.deep);
+      front(m,J,-.16,.314,.16,.34,-.151,O_YOU);
       // the desk: heavy, on two pedestals, its front closed toward the visitors
       const D = OPUT(f, 0, 0, 2.89); shade(m, D, -1.6, -.75, 1.6, .7, .55); for (const s of [-1, 1]) { box(m, D, s * .97 - .28, .06, -.36, s * .97 + .28, .72, .42, C.panel, C.panel, "td"); box(m, D, s * .97 - .26, 0, -.34, s * .97 + .26, .06, .38, C.gap, C.gap, "td"); for (let i = 0; i < 3; i++) { const y = [.08, .33, .53][i], h = [.24, .19, .175][i]; front(m, D, s * .97 - .265, y, s * .97 + .265, y + h, .425, dim(C.panel, 1.2)); box(m, D, s * .97 - .08, y + h - .06, .425, s * .97 + .08, y + h - .045, .447, C.cream, C.steel, "bd"); } }
       box(m, D, -1.24, .1, -.4, 1.24, .72, -.36, C.panel, C.panel, "td"); for (let i = 0; i < 9; i++) m.quad(D([-1.16 + i * .26 + .22, .15, -.405]), D([-1.16 + i * .26, .15, -.405]), D([-1.16 + i * .26, .67, -.405]), D([-1.16 + i * .26 + .22, .67, -.405]), dim(C.panel, 1.22)); box(m, D, -1.32, .72, -.48, 1.32, .77, .48, C.steel, C.deep, ""); flat(m, D, -1.29, -.45, 1.29, .45, .774, OMIX(C.deep, C.panel, .55)); box(m, D, -.42, .774, .02, .4, .782, .44, C.clothDark, C.deep); block(kit, 0, 2.89, 0, -1.32, -.48, 1.32, .48);
@@ -5009,8 +5086,8 @@ const { PERSON_ACTS, PERSON_CUES, PERSON_SEATED, chairSwing, drawPerson, keyHit,
     }
     else if (act === "stand") { const way = seed % 3, a = way === 0 ? HANG : way === 1 ? CLASP : BACK; for (let i = 0; i < 8; i++) { P[LH + i] = a[i]; P[RH + i] = a[i]; } if (way === 1) { P[RH] -= .01; P[RH + 1] += .018; P[RH + 2] += .015; } if (way === 2) { P[RH + 1] += .03; P[RH + 2] -= .015; } P[LH + 2] += P[LEAN] * .3; }
     else if (act === "put" || act === "pick") {
-      const y = GO[1], reach = GO[2], x = GO[0], L = LOAD.parcel, put = act === "put", big = .12 * U * (act === "pick" ? mix(.04, 1, span(t, .66, 1.2)) : 1), hz = L.hold[2] + .14 * (U - 1); for (let i = 0; i < 8; i++) { P[LH + i] = L.L[i]; P[RH + i] = L.R[i]; } for (let i = 0; i < 7; i++) P[PR + i] = L.hold[i]; P[HIP] = .937; P[LEAN] = .02; P[HP] = .1;
-      const down = put ? span(t, .15, 1.3) : span(t, .05, .62), up = put ? span(t, 1.5, 2.6) : span(t, 1.25, 2.3), again = put ? span(t, 2.6, 3.95) : 0, back = put ? span(t, 4.1, 5.3) : 0, low = Math.max(down * (1 - up), again * (1 - back)), has = put ? 1 - span(t, 1.35, 1.75) + span(t, 3.1, 3.98) : span(t, .2, .64), tall = put ? 1 : mix(.04, 1, span(t, .66, 1.2)); F.tall = tall;   // has: the hands are at the parcel
+      const y = GO[1], reach = GO[2], x = GO[0], L = LOAD.parcel, put = act === "put", big = .12 * U * (act === "pick" && !o.you ? mix(.04, 1, span(t, .66, 1.2)) : 1), hz = L.hold[2] + .14 * (U - 1); for (let i = 0; i < 8; i++) { P[LH + i] = L.L[i]; P[RH + i] = L.R[i]; } for (let i = 0; i < 7; i++) P[PR + i] = L.hold[i]; P[HIP] = .937; P[LEAN] = .02; P[HP] = .1;
+      const down = put ? span(t, .15, 1.3) : span(t, .05, .62), up = put ? span(t, 1.5, 2.6) : span(t, 1.25, 2.3), again = put ? span(t, 2.6, 3.95) : 0, back = put ? span(t, 4.1, 5.3) : 0, low = Math.max(down * (1 - up), again * (1 - back)), has = put ? 1 - span(t, 1.35, 1.75) + span(t, 3.1, 3.98) : span(t, .2, .64), tall = put || o.you ? 1 : mix(.04, 1, span(t, .66, 1.2)); F.tall = tall;   // has: the hands are at the parcel
       bend(P, y, low); const dip = cl((.8 - y) / .8, 0, 1); P[HIP] -= .18 * dip * low; P[LEAN] += (.34 + .6 * dip) * low - .06 * bump(t, put ? 0 : 1.6, put ? .6 : 2.6); const px = mix(L.hold[0], x, low), py = mix(L.hold[1], y + big, low) + (put ? .05 * bump(low, 0, 1) : 0), pz = mix(hz, reach, low), on = put ? (t < A.lets || t >= A.takes) : (t >= A.takes && t < A.lets), rx = on ? px : x, ry = on ? py : y + big, rz = on ? pz : reach; P[PR] = rx; P[PR + 1] = ry; P[PR + 2] = rz;
       for (const o of [LH, RH]) { const s = o === LH ? 1 : -1, wide = .165 * U + (1 - has) * .05; P[o] = s * px + wide; P[o + 1] = Math.max(py - .055, y + .05 * low) + (1 - has) * .07; P[o + 2] = pz - .065 - (1 - has) * .04; P[o + 4] = -.12 - low * .5; P[o + 6] = .28 - (1 - has) * .1; const e = (1 - has) * (1 - low); for (let i = 0; i < 8; i++) P[o + i] = mix(P[o + i], HANG[i], e); }
       F.holds = on;
@@ -5825,6 +5902,10 @@ function officeSigns(m, P, o, groups = null) {
 }
 // ---- on the page ---- the graphics card paints the triangles on the canvas #room under the page's own; words, and without WebGL 2 the whole building, stand on the 2D canvas
 const byHand = (card) => /swiftshader|llvmpipe|softpipe|lavapipe|swrast|microsoft basic render driver|software/i.exec(card || "");   // a "graphics card" that is only a program: the browser draws without the real one
+function pbrDefault(value,ua) {
+  return value==null?!/iPhone|iPod/i.test(ua):value==="1";
+}
+let officePBR=pbrDefault(localStorage.getItem("cbOfficePBR"),window.navigator?.userAgent||"");
 const ROOM = (() => {
   const E = $("room"); let gl = null, G = null, off = false, shown = false, lostAt = 0, gen = 0; E.hidden = true; const PV = 28;
   const VS = `#version 300 es
@@ -5835,6 +5916,22 @@ precision highp float; in vec3 P, N, C; in vec2 K; in float Y; flat in int kind;
 const float FARK[4]=float[4](${FAR.lamps.map((v) => v.toFixed(2)).join()});
 float grid(vec2 p,float w){ vec2 f=abs(fract(p)-.5), d=fwidth(p)+.0001; vec2 g=smoothstep(.5-w-d,vec2(.5-w),f); return max(g.x,g.y)*clamp(1.-max(d.x,d.y)*3.,0.,1.); }
 float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+#ifdef MATERIALS
+// Project the reflection onto the actual ceiling light field. Its low resolution
+// filters the fixtures into soft pools. Dielectrics use Schlick and GGX.
+float polish(float nv,float rough){
+  float a=rough*rough, a2=a*a, h2=.5+.5*nv;
+  float d=1.+h2*(a2-1.), k=.125*(rough+1.)*(rough+1.);
+  float F=.04+.96*pow(1.-nv,5.);
+  return F*a2/(12.56637*d*d*max(.001,nv*(1.-k)+k));
+}
+float panels(vec3 ray,float up){
+  vec2 hit=P.xz+ray.xz*max(.0,${OFFICE.high.toFixed(2)}-Y)/max(.18,ray.y);
+  vec2 uv=(hit-glowAt.xy)*glowAt.zw;
+  vec2 light=texture(glow,uv).rg;
+  return smoothstep(.05,.42,ray.y)*smoothstep(.25,.93,mix(light.r,light.g,up));
+}
+#endif
 // on foot (cut 1) it is dim and uneven, with a little fog down the halls, darker corners and film grain; from above (cut 0) it stays clear. Signs and screens lose almost nothing of their light.
 // glow: the picture of light on the floor plan, taken a little in front of a wall; flick: a lamp that stutters (x, z, how much); screen: size, pixels a point, the grain's seed (0: none); hotAt, hotIs: the box round what you can use
 float fog(float k){ return cut*(1.-exp(-pow(distance(P,eye)*.040,1.35)))*k; }
@@ -5883,15 +5980,45 @@ void main(){
   if(kind==6||kind==8){ o=vec4(far(texture(signs,K).rgb*(.94+.06*n.y),.22),1.); return; }
   if(kind==4){ o=vec4(far(C*(.40+.58*L),1.),1.); return; }
   vec3 c=C; float y=Y; c*=1.-vec3(1.,.97,.95)*nook(floorUp>.5?texture(glow,at+nookUp).ba:two.ba,n,y);
-  if(kind==10){ float dk=C.g-max(C.r,C.b), near=clamp(1.4-length(fwidth(P.xz))*60.,0.,1.); float g=grid(P.xz/(dk>.06?.9:.6),.006); c*=1.-.16*g; if(dk>.06) c*=1.+(hash(floor(P.xz*180.))-.5)*.16*near; }
+#ifdef MATERIALS
+  float floorSeam=0.;
+#endif
+  if(kind==10){ float dk=C.g-max(C.r,C.b), near=clamp(1.4-length(fwidth(P.xz))*60.,0.,1.); float g=grid(P.xz/(dk>.06?.9:.6),.006); c*=1.-.16*g;
+#ifdef MATERIALS
+    floorSeam=g;
+#endif
+    if(dk>.06) c*=1.+(hash(floor(P.xz*180.))-.5)*.16*near; }
   if(kind==7){ o=vec4(far(c*mix(.40+.60*L,.10+.52*L,cut)*mix(vec3(1.),mix(vec3(.80,1.,.90),vec3(1.),L),cut),1.),1.); return; }
   // the substance in the tank (C.r how dense, C.g how deep below its surface, C.b its surface or its side; K.y where in it): thick bands that a few sines fold into each other, slower than one can watch. No noise and no loop over the depth: it costs as little as a wall
-  if(kind==14){ vec3 e=normalize(eye-P), q=vec3(P.x,K.y*1.25,P.z)*1.5; float t=still>0.?7.:now*.085, dn=C.r; for(int i=0;i<3;i++) q+=.62*sin(q.yzx*1.55+vec3(t,t*.7+1.3,2.6-t*.8)); float w=sin(q.x+q.y*1.4+q.z), v=pow(1.-abs(w),5.), f=max(dot(n,e),0.), dp=C.g*2.5; vec3 deep=vec3(.012,.085,.055), mid=vec3(.06,.31,.215), milk=vec3(.47,.80,.63); c=mix(deep,mid,.42+.30*w+.22*f); c+=milk*v*(.13+.12*dn); if(C.b>.5){ c=c*1.12+mid*.22; vec3 r=reflect(-e,normalize(n+vec3(.10*cos(q.x*2.),0.,.10*sin(q.z*2.)))); c+=milk*(.45*pow(max(r.y,0.),26.)+.35*pow(1.-f,4.)); } else { c+=mid*.8*exp(-dp*7.)+milk*.42*exp(-dp*70.); c*=.72+.28*f; } c*=mix(1.,.40,dn); o=vec4(far(c*(.50+.72*L)*(1.+.3*hot()),1.),1.); return; }
+  if(kind==14){ vec3 e=normalize(eye-P), q=vec3(P.x,K.y*1.25,P.z)*1.5; float t=still>0.?7.:now*.085, dn=C.r; for(int i=0;i<3;i++) q+=.62*sin(q.yzx*1.55+vec3(t,t*.7+1.3,2.6-t*.8)); float w=sin(q.x+q.y*1.4+q.z), v=pow(1.-abs(w),5.), f=max(dot(n,e),0.), dp=C.g*2.5; vec3 deep=vec3(.012,.085,.055), mid=vec3(.06,.31,.215), milk=vec3(.47,.80,.63); c=mix(deep,mid,.42+.30*w+.22*f); c+=milk*v*(.13+.12*dn); if(C.b>.5){ c=c*1.12+mid*.22; vec3 r=reflect(-e,normalize(n+vec3(.10*cos(q.x*2.),0.,.10*sin(q.z*2.)))); c+=milk*(.45*pow(max(r.y,0.),26.)+.35*pow(1.-f,4.)); } else { c+=mid*.8*exp(-dp*7.)+milk*.42*exp(-dp*70.); c*=.72+.28*f; } c*=mix(1.,.40,dn);
+#ifdef MATERIALS
+    vec3 fluid=normalize(n+.065*sin(q.zxy));
+    float spec=polish(clamp(dot(fluid,e),0.,1.),.36);
+    c+=milk*min(.15,spec*(.14+panels(reflect(-e,fluid),floorUp)))*(1.-dn);
+#endif
+    o=vec4(far(c*(.50+.72*L)*(1.+.3*hot()),1.),1.); return; }
   // its glass: clear, brighter toward its edges, with two long reflections; clouded (C.r) when nobody knows what is in it
-  if(kind==15){ vec3 e=normalize(eye-P); float f=1.-abs(dot(n,e)), g=C.b>.5?0.:.05+.38*f*f*f+.16*smoothstep(.965,.995,abs(dot(n.xz,vec2(.8,.6)))); float w=.5+.25*sin(P.x*3.1+P.y*2.3)+.25*sin(P.z*2.7-P.y*3.7+1.); o=vec4(far(mix(vec3(.80,.95,.87),vec3(.50,.60,.545)*(.86+.16*w),C.r)*(.40+.62*L),1.),mix(g,.97,C.r)); return; }
+  if(kind==15){ vec3 e=normalize(eye-P); float f=1.-abs(dot(n,e)), g=C.b>.5?0.:.05+.38*f*f*f+.16*smoothstep(.965,.995,abs(dot(n.xz,vec2(.8,.6))));
+#ifdef MATERIALS
+    float nv=clamp(abs(dot(e,n)),0.,1.);
+    if(C.b<.5) g=clamp(.04+.8*pow(1.-nv,5.)+.34*panels(reflect(-e,n),floorUp)+min(.14,polish(nv,.28)),.04,.86);
+#endif
+    float w=.5+.25*sin(P.x*3.1+P.y*2.3)+.25*sin(P.z*2.7-P.y*3.7+1.); o=vec4(far(mix(vec3(.80,.95,.87),vec3(.50,.60,.545)*(.86+.16*w),C.r)*(.40+.62*L),1.),mix(g,.97,C.r)); return; }
   float sky=.5+.5*n.y, d=max(dot(n,normalize(vec3(.35,.8,.48))),0.), low=mix(.76,1.,smoothstep(0.,1.1,y));   // the lamps are the whole ceiling: light from above, a little from one side so that every facet reads
   float a=(.23+.57*L)*mix(.72,1.,sky)*low+(.05+.25*L)*d; if(kind==10) a=.32+.66*L;
-  float b=(.15+.72*L)*mix(.72,1.,sky)*low+(.03+.30*L)*d; if(kind==10) b=.15+.82*L; c*=mix(a,b,cut)*mix(vec3(.985,1.,.985),mix(vec3(.80,1.,.90),vec3(1.,1.,.985),min(1.,L*1.2)),cut); float h=hot(); c+=h*max(vec3(0.),vec3(.88,1.12,.94)*(.06+.22*c)*(1.3-c)); o=vec4(far(c,1.),1.); }`;
+  float b=(.15+.72*L)*mix(.72,1.,sky)*low+(.03+.30*L)*d; if(kind==10) b=.15+.82*L; c*=mix(a,b,cut)*mix(vec3(.985,1.,.985),mix(vec3(.80,1.,.90),vec3(1.,1.,.985),min(1.,L*1.2)),cut);
+#ifdef MATERIALS
+  if(kind==10 && n.y>.9){
+    vec3 V=normalize(eye-P);
+    // Reuse occlusion and the existing floor joint mask. No extra noise samples.
+    float wear=clamp(.35-two.b-.55*two.a-.55*floorSeam,-.5,.5);
+    float carpet=step(.06,C.g-max(C.r,C.b));
+    float rough=.48+.21*carpet+.06*wear;
+    float sheen=panels(reflect(-V,n),floorUp)*min(.095,polish(clamp(V.y,0.,1.),rough)*1.7);
+    c=c*(1.+.032*wear)+vec3(.87,1.,.90)*sheen*L*(1.-.65*carpet);
+  }
+#endif
+  float h=hot(); c+=h*max(vec3(0.),vec3(.88,1.12,.94)*(.06+.22*c)*(1.3-c)); o=vec4(far(c,1.),1.); }`;
   // the halos: one triangle over the whole picture; made soft along one way (each step with the picture before it, at half its size), and laid over the building, never over a sign or a screen, with a grain of less than one shade so that no rings show
   const FULL = `#version 300 es
 out vec2 q; void main(){ q=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(q*2.-1.,0.,1.); }`, SOFT = `#version 300 es
@@ -5907,9 +6034,9 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
     if (G || off || lostAt) return !!G; try { gl = E.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: "high-performance" }); } catch (e) { gl = null; } if (!gl || gl.isContextLost() !== false) { off = true; gl = null; return false; }
     // all shaders are asked for at once and looked at only when they are needed: the card's driver gets them ready beside the page, also those for a wall that opens, so that none is made in the middle of a walk
     try { const begin = (vs, fs) => { const p = gl.createProgram(), l = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([t, s]) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); return x; }); gl.linkProgram(p); return { p, l }; }, done = ({ p, l }) => { if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(l.map((x) => gl.getShaderInfoLog(x)).join("") || gl.getProgramInfoLog(p)); return p; }, make = (vs, fs) => done(begin(vs, fs));
-      const asked = new Map(), ask = (just, gap) => begin(...[VS, FS].map((t) => t.replace(/precision highp float;|(?=layout)/, (q) => `${q}\n${gap ? "#define GAP\n" : ""}const float just=${just ? "1." : "0."};\n`))); for (const k of [[false, false], [true, false], [false, true], [true, true]]) asked.set(k.join(), ask(...k));
-      const own = (just, gap = false) => { const p = done(asked.get([just, gap].join())); return { p, ...Object.fromEntries(["still", "VP", "eye", "cut", "now", "lamps", "tubes", "signs", "glow", "glowAt", "upAt", "nookUp", "follow", "followAt", "flick", "screen", "hotAt", "hotIs", "redN", "redBox", "redAt", "redShake", "gapAt", "gapIs"].map((k) => [k, gl.getUniformLocation(p, k)])) }; }, main = own(false), light = own(true), tex = (min, mag = gl.LINEAR) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, mag], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
-      who(); gen++; G = { main, light, own, lamps: tex(gl.NEAREST, gl.NEAREST), tubes: tex(gl.LINEAR), signs: tex(gl.LINEAR_MIPMAP_LINEAR), glow: tex(gl.LINEAR), glowIs: null, follow: tex(gl.LINEAR), followIs: -1, tw: 0, th: 0, sver: -1, parts: new Map(), split: new Map(), many: gl.getExtension("WEBGL_multi_draw"), make, tex, hz: null }; heap(); const an = gl.getExtension("EXT_texture_filter_anisotropic"); if (an) { gl.bindTexture(gl.TEXTURE_2D, G.signs); gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8); } } catch (e) { console.warn("office: drawn without the graphics card:", e.message); if (!gl.isContextLost()) off = true; G = null; return false; } return true;
+      const asked = new Map(), ask = (just, gap, materials=false) => begin(...[VS, FS].map((t) => t.replace(/precision highp float;|(?=layout)/, (q) => `${q}\n${gap ? "#define GAP\n" : ""}${materials ? "#define MATERIALS\n" : ""}const float just=${just ? "1." : "0."};\n`))); for (const k of [[false, false], [true, false], [false, true], [true, true]]) asked.set(k.join(), ask(...k));
+      const own = (just, gap = false, materials=false) => { const p = done(materials ? ask(false,false,true) : asked.get([just, gap].join())); return { p, ...Object.fromEntries(["still", "VP", "eye", "cut", "now", "lamps", "tubes", "signs", "glow", "glowAt", "upAt", "nookUp", "follow", "followAt", "flick", "screen", "hotAt", "hotIs", "redN", "redBox", "redAt", "redShake", "gapAt", "gapIs"].map((k) => [k, gl.getUniformLocation(p, k)])) }; }, main = own(false), light = own(true), tex = (min, mag = gl.LINEAR) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, mag], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
+      who(); gen++; G = { main, plain:main, light, own, lamps: tex(gl.NEAREST, gl.NEAREST), tubes: tex(gl.LINEAR), signs: tex(gl.LINEAR_MIPMAP_LINEAR), glow: tex(gl.LINEAR), glowIs: null, follow: tex(gl.LINEAR), followIs: -1, tw: 0, th: 0, sver: -1, parts: new Map(), split: new Map(), many: gl.getExtension("WEBGL_multi_draw"), make, tex, hz: null }; heap(); const an = gl.getExtension("EXT_texture_filter_anisotropic"); if (an) { gl.bindTexture(gl.TEXTURE_2D, G.signs); gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8); } } catch (e) { console.warn("office: drawn without the graphics card:", e.message); if (!gl.isContextLost()) off = true; G = null; return false; } return true;
   }
   // Which card draws this, and is it one at all? Without one the browser works out every point by itself: that is slow, and somebody should be told
   let card = null; const who = () => { try { const x = gl.getExtension("WEBGL_debug_renderer_info"); card = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || "").replace(/^ANGLE \((?:[^,]*, )?(.*?)(?: \(0x[0-9A-F]+\))?(?: Direct3D.*| vs_.*|, [^,]*)?\)$/i, "$1"); const soft = byHand(card); if (soft) card = soft[0]; } catch (e) { card = ""; } };
@@ -6004,6 +6131,8 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, G.lamps); { const l = v.lamps, n = l.length >> 2, q = G.lampsAre ||= new Uint8Array(n * 4); let same = !!G.lampsIn; for (let i = 0; same && i < v.lit * 4; i += 4) same = l[i] === q[i]; if (!same) { G.lampsIn = true; q.set(l); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 64, 64, 0, gl.RGBA, gl.UNSIGNED_BYTE, l); } } gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, G.tubes); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, G.signs); if (v.signs.c && G.sver !== v.signs.ver) { G.sver = v.signs.ver; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v.signs.c); gl.generateMipmap(gl.TEXTURE_2D); }
     { const q = v.follow; if (q) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, G.follow); if (G.followIs !== q.ver) { G.followIs = q.ver; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, FOLLOW.N, FOLLOW.N, 0, gl.RGBA, gl.UNSIGNED_BYTE, q.d); } } }
     { const q = v.glow; gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, G.glow); if (G.glowIs !== q) { G.glowIs = q; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, q.w, q.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, q.d); q.fresh = null; } if (q.fresh) { const [a, b, c, e] = q.fresh; q.fresh = null; gl.pixelStorei(gl.UNPACK_ROW_LENGTH, q.w); gl.texSubImage2D(gl.TEXTURE_2D, 0, a, b, c - a + 1, e - b + 1, gl.RGBA, gl.UNSIGNED_BYTE, q.d, (b * q.w + a) * 4); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); } }
+    // Separate program: disabled materials add no sampling, uniforms or branches.
+    G.main=officePBR ? (G.materials ||= G.own(false,false,true)) : G.plain;
     tell(G.main, v); if (v.haze) tell(G.light, v); const soft = haze(v, v.haze); if (L) { gl.bindFramebuffer(gl.FRAMEBUFFER, L.f); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, w, h); } gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST);
     pick(v, 1); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.disable(gl.BLEND); solids(v, false);
     gl.useProgram(G.main.p); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); gl.bindVertexArray(HEAP.v); run(SHADE); own1(1); gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindVertexArray(HEAP.v); run(CLEAR); own1(2); gl.depthMask(true); gl.bindVertexArray(null);
@@ -6040,9 +6169,28 @@ const TUBE = [256, 208], WALLPIC = [1024, 592];
 // The screen of whoever types: a field of figures. The figures stand for the strokes and for nothing else: every stroke changes exactly one of them, and what is typed is never shown.
 // Here and there a cluster of them lights up faintly, wanders off and goes out while another comes. From the seed alone, so the same moment always shows the same field
 const FIELD = { cols: 13, rows: 7, slots: 3, long: 26 }, FIELDS = new Map(), CLUSTERS = new Map(), fieldRnd = (a, b, c) => { let n = Math.imul((a * 73856093 ^ b * 19349663 ^ c * 83492791) | 0, 0x85ebca6b); n = Math.imul(n ^ (n >>> 15), 0xc2b2ae35); return ((n ^ (n >>> 13)) >>> 0) / 4294967296; };
-function fieldAt(seed, n) {   // the figures after n strokes; last: which one the latest changed
-  let q = FIELDS.get(seed); if (!q || q.n > n) { if (FIELDS.size > 60) FIELDS.clear(); FIELDS.set(seed, q = { n: 0, last: -1, d: Uint8Array.from({ length: FIELD.cols * FIELD.rows }, (_, i) => fieldRnd(seed, i, 1) * 10) }); }
-  while (q.n < n) { q.n++; q.last = Math.floor(fieldRnd(seed, q.n, 2) * q.d.length); q.d[q.last] = (q.d[q.last] + 1 + Math.floor(fieldRnd(seed, q.n, 3) * 9)) % 10; } return q;
+// The 45 physical keys each have a stable, irregular neighbourhood.
+const KEY_PATCH = CAPS.map((_, k) => {
+  const at = (17 + k * 37) % 91, wide = k === 32 || k === 44;
+  const dist = i => (i % 13 - at % 13) ** 2 + (Math.floor(i / 13) - Math.floor(at / 13)) ** 2 * (.6 + fieldRnd(1,k,4)) + fieldRnd(k,i,5) * 1.4;
+  return Array.from({length:91}, (_,i) => i).sort((a,b) => dist(a)-dist(b)).slice(0,wide ? 12 : 5 + k % 6);
+});
+function fieldAt(seed,n) {
+  let q = FIELDS.get(seed);
+  if (!q || q.n > n) {
+    if (FIELDS.size > 60) FIELDS.clear();
+    FIELDS.set(seed,q = {n:0, d:Uint8Array.from({length:91},(_,i)=>fieldRnd(seed,i,1)*10)});
+  }
+  // Ten repeats of a keyboard score restore every digit, even after a long absence.
+  if (q.n < n) {
+    const list = typedOf(seed), period = list.length * 10;
+    q.n += Math.floor((n-q.n)/period)*period;
+    while(q.n < n) {
+      const k = list[q.n++ % list.length].k;
+      for(const i of KEY_PATCH[k]) q.d[i] = (q.d[i]+1+(i+k)%9)%10;
+    }
+  }
+  return q;
 }
 function clusterOf(seed, slot, round) {   // the way of one cluster: cells in the order in which they light up, each beside one of the last, more to one side than to the others. `size` of them are lit at a time, and never as a straight-edged block
   const key = seed * 64 + slot + "|" + round, had = CLUSTERS.get(key); if (had) return had; const { cols, rows, long } = FIELD; let way, size = 6 + Math.floor(fieldRnd(seed, slot, round * 7 + 5) * 7);
@@ -6053,20 +6201,41 @@ function clusterOf(seed, slot, round) {   // the way of one cluster: cells in th
 function fieldLit(seed, sec) {   // how bright each figure of the field is lit, 0 to 1
   const lit = new Float32Array(FIELD.cols * FIELD.rows); for (let j = 0; j < FIELD.slots; j++) { const life = 7 + j * 2.3, p = sec / life + fieldRnd(seed, j, 4), round = Math.floor(p), u = p - round, { way, size } = clusterOf(seed, j, round), env = LIMIT(Math.min(u, 1 - u) * 5, 0, 1), from = u * (way.length - size); for (let i = Math.floor(from); i < Math.min(way.length, from + size); i++) { const k = env * LIMIT(i - from + 1, 0, 1) * LIMIT(from + size - i, 0, 1); lit[way[i]] = Math.max(lit[way[i]], k); } } return lit;
 }
-function drawField(c, x, y, w, h, type, col, now, calm) {
-  const { cols, rows } = FIELD, [seed, since] = type, n = strokes(seed, since).n, F = fieldAt(seed, n), lit = fieldLit(seed, calm ? 0 : since), sx = w / cols, sy = h / rows, ox = calm ? 0 : Math.sin(since * .31) * 1.6, oy = calm ? 0 : Math.cos(since * .23) * 1.2; c.textAlign = "center";
-  for (let i = 0; i < F.d.length; i++) { const k = lit[i], hot = i === F.last && !calm, a = since * .9 + i * 1.7, q = calm ? 0 : .5 + k * 1.2; c.font = `${hot ? 700 : 500} ${hot ? 19 : 15.5 + k * 2}px ui-monospace, Menlo, Consolas, monospace`; c.fillStyle = rgba(col, hot ? .95 : .36 + .32 * k); c.fillText(F.d[i], x + (i % cols + .5) * sx + ox + Math.sin(a) * q, y + (Math.floor(i / cols) + .5) * sy + oy + Math.cos(a * .8) * q); }
+function fieldPulse(S) {
+  const heat = new Float32Array(91);
+  for(let j=S.i-1; j>=0; --j) {
+    const hit=S.list[j], age=S.t-hit.t;
+    if(age>.55) break;
+    const ids=KEY_PATCH[hit.k];
+    for(let a=0;a<ids.length;a++) {
+      const u=age-(hit.kind==="key"?0:a*.012);
+      if(u>=0) heat[ids[a]]=Math.max(heat[ids[a]], Math.max(0,1-u*2)**2);
+    }
+  }
+  return heat;
 }
-// one terminal: what is done there. The boss's shows the tokens of its latest steps as a field of figures and its todo list as boxes, a subagent's its latest calls
-const FIGURES = { mode: "rest", bare: true, text: "", todos: [], steps: [] };
-function drawTube(c, d, now, calm) {
-  const x = 0, y = 0, [w, h] = TUBE, C = LAYER_COL.claude, on = d.mode === "work" || d.mode === "think", col = d.fail > 0 ? [255, 122, 107] : d.mode === "wait" ? LAYER_COL.you : C, k = on || d.mode === "wait" ? 1 : .5, font = (px, b) => { c.font = `${b ? 700 : 500} ${px}px ui-monospace, Menlo, Consolas, monospace`; };
-  c.save(); const g = c.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * .75); g.addColorStop(0, "#0c2a22"); g.addColorStop(1, "#04110d"); c.fillStyle = g; c.fillRect(0, 0, w, h); c.textBaseline = "middle"; c.textAlign = "left"; if (d.mode === "off") return c.restore();
-  if (d.bare) { if (d.type) drawField(c, 8, 12, w - 16, h - 20, d.type, col, now, calm); return c.restore(); } font(19, true); c.fillStyle = rgba(col, k); c.fillText(fit(`${d.no ?? ""} ${OFF_MARK[d.mode] || ""} ${d.text}`.trim(), 21), x + 12, y + 20); c.fillRect(x + 12, y + 35, w - 24, 1.5);
-  if (d.type) drawField(c, 8, 41, w - 16, h - 41 - (d.todos.length ? 30 : 8), d.type, col, now, calm);
-  else if (d.lines) { font(16); d.lines.slice(-7).forEach((s, i, l) => { const last = i === l.length - 1; c.fillStyle = rgba(s[1] ? [255, 122, 107] : col, last ? k : k * .62); c.fillText(fit((last && on ? "> " : "  ") + s[0], 24), 12, 56 + i * 21); }); if (on && !calm && now * 1.6 % 1 < .55) { c.fillStyle = rgba(col, k); c.fillRect(14, 50 + d.lines.slice(-7).length * 21, 10, 15); } }
-  else { const digits = d.steps.map((n) => String(Math.round(n)).padStart(7, "0")).join("") || "", cols = 12, rows = 6, from = Math.max(0, digits.length - cols * rows), last = digits.length - 7; c.textAlign = "center"; for (let i = from; i < digits.length; i++) { const q = i - from, cx = q % cols, cy = Math.floor(q / cols), hot = i >= last && on, a = calm || !on ? 0 : now * 1.1 + q * 1.7, px = x + 22 + cx * 19.3 + Math.sin(a) * 1.6, py = y + 53 + cy * 21 + Math.cos(a * .8) * 1.6; font(hot ? 23 : 16, hot); c.fillStyle = rgba(col, (hot ? 1 : .62) * k); c.fillText(digits[i], px, py); } }
-  boxes(c, d.todos, 12, h - 24, w - 24, 12, col, k); c.restore();
+function drawField(c,x,y,w,h,type,col,now,calm,seed,far) {
+  const S=!calm && type && strokes(...type), F=fieldAt(S?type[0]:seed,S?S.n:0);
+  const t=calm?0:now, heat=S && !far && fieldPulse(S), lit=!far && fieldLit(seed,t);
+  const sx=w/FIELD.cols, sy=h/FIELD.rows, phase=fieldRnd(seed,2,9)*63;
+  c.textAlign="center";
+  c.fillStyle=rgba(col,1); let size=0;
+  for(let i=0;i<91;i+=far?2:1) {
+    const a=i%13,b=Math.floor(i/13), u=phase+t*.57-a*.41+b*.32;
+    const glow=far?0:lit[i], hot=heat?heat[i]:0, wave=Math.sin(u);
+    const dx=far?0:Math.sin(u*.71+t*.13)*(1.5+glow*2.4), dy=far?0:Math.cos(i*1.91+t*.67+phase)*(1+glow);
+    const px=far?19:16+Math.round(glow+hot*3);
+    if(px!==size) {size=px;c.font=px+"px ui-monospace, Menlo, Consolas, monospace";}
+    c.globalAlpha=Math.min(.96,.46+.075*wave+.19*glow+.4*hot);
+    c.fillText(F.d[i],x+(a+.5)*sx+dx,y+(b+.5)*sy+dy);
+  }
+}
+const FIGURES = { seed:0 };
+function drawTube(c,d,now,calm) {
+  const [w,h]=TUBE;
+  c.save(); c.fillStyle="#02130c"; c.fillRect(0,0,w,h); c.textBaseline="middle";
+  drawField(c,8,10,w-16,h-20,d.type,[62,248,152],now,calm,d.seed||0,d.far);
+  c.restore();
 }
 function boxes(c, todos, x, y, w, h, col, k) { const n = todos.length; if (!n) return; const bw = Math.min(h * 3.3, w / n); todos.forEach((s, i) => { const bx = x + i * bw, W = Math.max(1.5, bw - h * .33); c.strokeStyle = rgba(col, .8 * k); c.lineWidth = h / 8; c.strokeRect(bx + .75, y, W - 1.5, h); if (s !== "pending") { c.fillStyle = rgba(col, .85 * k); c.fillRect(bx + .75, y, (W - 1.5) * (s === "completed" ? 1 : .5), h); } }); }
 // the wall in the boss's room: the goal, what is done now, the todo list, and what the work came to so far
@@ -6076,11 +6245,20 @@ function drawWall(c, d, w, h) {
   font(6 * u, true); c.fillStyle = rgba(col, k); c.fillText(fit(`${OFF_MARK[d.mode]} ${d.text}`, 44), 5 * u, 63 * u); boxes(c, d.todos, 5 * u, 71 * u, w - 10 * u, 7 * u, col, k); font(5 * u); c.fillStyle = rgba(INK_DIM, k); c.fillText([d.todos.length ? `${d.todos.filter((x) => x === "completed").length} of ${d.todos.length} todos` : "", d.info.files ? memN(d.info.files, "file") : "", d.info.commits ? memN(d.info.commits, "commit") : "", d.subs.length ? memN(d.subs.length, "subagent") : "", money(d.usd)].filter(Boolean).join(" · "), 5 * u, 90 * u); c.restore();
 }
 // every terminal has its cell on one sheet; a few a frame are drawn again and sent. Two large cells at the top are the walls of the offices you are in or look at
+function monitorPlane(r, surface=OROOM[r.id].screens) {
+  const points=surface.map(x=>inRoom(r,x)), [a,e,b]=points;
+  const lo=a.map((v,i)=>Math.min(v,b[i])),hi=a.map((v,i)=>Math.max(v,b[i]));
+  let seed=17;
+  for(const ch of r.key) seed=Math.imul(seed,31)+ch.charCodeAt(0)|0;
+  return {key:"monitor:"+r.key,points,seed,nx:a[2]-e[2],nz:e[0]-a[0],lo,hi,box:[lo[0],lo[2],hi[0],hi[2]]};
+}
 function officeTubes(list, now, calm, budget) {   // list: [{ key, d, wall }] in the order of their nearness
   if (!ROOM.ok) return; const t0 = performance.now(), rows = Math.max(4, Math.pow(2, Math.ceil(Math.log2(Math.ceil((list.length + 8) / 8))))), W = 8 * TUBE[0], top = WALLPIC[1], H = top + rows * TUBE[1], new_ = ROOM.sheet(W, H); if (new_ || OFF.sheet !== ROOM.gen + ":" + H) { OFF.sheet = ROOM.gen + ":" + H; OFF.drawn.clear(); OFF.cells = new Map(); } const cells = OFF.cells, used = new Set(list.map((q) => q.key)); for (const [k] of cells) if (!used.has(k)) { cells.delete(k); OFF.drawn.delete(k); } const taken = new Set(cells.values()); let free = 0, wide = 0;
   if (!OFF.tube) { OFF.tube = document.createElement("canvas"); [OFF.tube.width, OFF.tube.height] = TUBE; OFF.big = document.createElement("canvas"); [OFF.big.width, OFF.big.height] = WALLPIC; }
-  for (const q of list) { if (!cells.has(q.key)) { while (taken.has(free)) free++; taken.add(free); cells.set(q.key, free); } const n = cells.get(q.key), big = q.wall && wide < 2 ? wide++ : -1, d = q.d, on = !calm && (d.mode === "work" || d.mode === "think"), x = big >= 0 ? big * WALLPIC[0] : (n % 8) * TUBE[0], y = big >= 0 ? 0 : top + Math.floor(n / 8) * TUBE[1], [cw, ch] = big >= 0 ? WALLPIC : TUBE, id = big >= 0 ? "wall" + big : q.key;
-    q.uv = [(x + 1.5) / W, (y + 1.5) / H, (x + cw - 1.5) / W, (y + ch - 1.5) / H]; const sig = q.paint ? q.sig : [q.key, d.mode, d.text, d.no, d.fail > 0, d.todos.join(""), q.wall ? d.goal + d.info.files + "|" + d.info.commits + "|" + d.subs.length + "|" + money(d.usd) : (d.lines ? d.lines.map((l) => l.join("")).join("|") : d.steps.length + ":" + d.steps[d.steps.length - 1]), d.type ? "t" + (calm ? 0 : q.live ? strokes(...d.type).n + ":" + Math.floor(now * 2) : Math.floor(now / 3)) : on && !q.wall && q.near ? Math.floor(now * (d.lines ? 3.2 : 7)) : 0].join("|"); if (OFF.drawn.get(id) === sig || budget <= 0) continue; budget = performance.now() - t0 > 3 ? 0 : budget - 1; OFF.drawn.set(id, sig);
+  for (const q of list) { if (!cells.has(q.key)) { while (taken.has(free)) free++; taken.add(free); cells.set(q.key, free); } const n = cells.get(q.key), big = q.wall && wide < 2 ? wide++ : -1, d = q.d, x = big >= 0 ? big * WALLPIC[0] : (n % 8) * TUBE[0], y = big >= 0 ? 0 : top + Math.floor(n / 8) * TUBE[1], [cw, ch] = big >= 0 ? WALLPIC : TUBE, id = big >= 0 ? "wall" + big : q.key;
+    q.uv = [(x + 1.5) / W, (y + 1.5) / H, (x + cw - 1.5) / W, (y + ch - 1.5) / H]; const sig = q.paint ? q.sig : q.wall ? [q.key,d.mode,d.text,d.no,d.fail>0,d.todos.join(""),d.goal,d.info.files,d.info.commits,d.subs.length,money(d.usd)].join("|") :
+      calm ? "still" : d.far ? "far" : (d.type ? strokes(...d.type).n+"@"+Math.floor(now*16) : "idle"+Math.floor(now*6+fieldRnd(d.seed,1,7)));
+    if (OFF.drawn.get(id) === sig || budget <= 0) continue; budget = performance.now() - t0 > 3 ? 0 : budget - 1; OFF.drawn.set(id, sig);
     if (big >= 0) { drawWall(OFF.big.getContext("2d"), d, cw, ch); ROOM.cell(x, y, OFF.big); } else { const c = OFF.tube.getContext("2d"); if (q.paint) q.paint(c); else if (q.wall) drawWall(c, d, cw, ch); else drawTube(c, d, now, calm); ROOM.cell(x, y, OFF.tube); } }
   if (budget <= 0) OFF.stir = true;
 }
@@ -6240,16 +6418,41 @@ function drawOffice(W, H, dt) {
     p.head = q.head; p.hx = p.x; p.hz = p.z; heads.set(p.key, q.head); if (hon) drawHonour(M, hon, q.hand, face, gl ? signOf : null); if (px > 9 && !(p.act === "rest" && p.there && !p.boss)) OFF.stir = OFF.stir || !calm && (p.live || px > 60); }
   const edges = rift ? riftEdges(liftAt(OFF.world, RIFT_KEY).d0, rift.seed) : null; if (edges) riftDraw(M, rift, edges);
   const reds = OFF.world.reds.size ? officeReds(OFF.world, P, now, eye, calm) : []; if (reds.length && !calm) officeDust(M, reds, eye, v.R, v.U, foot, small);   // Claude has finished a turn
+  // Push the old box inside the opaque wall as the new one slides forward.
+  for(const {d} of offices) {
+    const q=OFF.world.staff.get(d.id); if(!q?.socket) continue;
+    const r=P.by.get(d.id).boss, p=OFF.world.men.get(d.id+"|main"), step=p?.plan[0];
+    const push=step?.plug && !step.turned && step.t0!=null ? LIMIT((now-step.t0)/.82,0,1) : 0;
+    const w=inRoom(r,[SOCKET[0],SOCKET[1],SOCKET[2]+.31*push]);
+    M.lit=r.light;drawParcel(M,...w,r.f.th,1,big(...w)>120?2:1,true);
+  }
   // parcels on desks, the lift and what it carries
-  for (const q of OFF.world.drops.values()) { const r = P.rooms.get(q.room), e = t - q.t0, s = e > 12.6 ? Math.max(.01, 1 - (e - 12.6) / 1.2) : 1, w = inRoom(r, OROOM[r.id].drop); M.lit = r.light; drawParcel(M, ...w, r.f.th, s, big(...w) > 120 ? 2 : 1, q.you); M.shade(w[0], w[2], .3, .26, .35 * s, w[1] + .002); }
+  for (const q of OFF.world.drops.values()) { const r = P.rooms.get(q.room), e = t - q.t0, s = !q.you && e > 12.6 ? Math.max(.01, 1 - (e - 12.6) / 1.2) : 1, w = inRoom(r, OROOM[r.id].drop); M.lit = r.light; drawParcel(M, ...w, r.f.th, s, big(...w) > 120 ? 2 : 1, q.you); M.shade(w[0], w[2], .3, .26, .35 * s, w[1] + .002); }
   for (const h of [P.house, ...P.house.inns]) officeLift(M, P, OFF.world, h); officeFlights(M, P, OFF.world, now, total);
   // the terminals and the walls
-  { const order = offices.slice().sort((a, b) => (b.d.id === OFF.focus) - (a.d.id === OFF.focus) || (mine && mine.suite ? (b.d.id === mine.suite.id) - (a.d.id === mine.suite.id) : 0) || Math.hypot(P.by.get(a.d.id).boss.f.x - eye[0], P.by.get(a.d.id).boss.f.z - eye[2]) - Math.hypot(P.by.get(b.d.id).boss.f.x - eye[0], P.by.get(b.d.id).boss.f.z - eye[2])), cells = [], size0 = (p) => foot ? C.K * V.z / Math.max(.4, Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])) : big(...p); let pages = 0, desks = 0; for (const o of order) { const Q = P.by.get(o.d.id), own = Q.id === o.d.id, size = (p) => foot ? C.K * V.z / Math.max(.4, Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])) : big(...p), px = size(Q.boss.f([0, 1, 2])); if (px < 5 && foot) continue; if (own) { const q = OFF.tills.get(o.d.id); if (q) q.uv = {}; const at = inRoom(Q.boss, [1.64, 1.1, 2.85]), big1 = size(at); if (q && q.cur && big1 > (foot ? 60 : 130) && pages < 3) { pages++; const d = o.d, one = (k, p, f) => cells.push({ key: k + d.id, d, r: Q.boss, paint: (c) => f(c, p, d), sig: k + p.n + "|" + money(p.total) + d.project, page: [q.uv, k] }); one("now", q.cur, drawPage); one("sum", q.cur, drawSum); if (q.prev && now - q.t0 < 3) one("was", q.prev, drawPage); } } { const q = own && OFF.world.staff.get(o.d.id), S = sessions.get(o.d.id)?.state; if (q) { q.uv = {}; if (S && S.layers && (q.papers.length || q.books.length) && size(inRoom(Q.boss, [.8, .8, 2.7])) > (foot ? 90 : 200) && desks++ < 2) for (const x of deskCells(q, officeFiles(S), o.d.info.eds || "")) cells.push({ key: "k" + x.k + o.d.id, d: o.d, r: Q.boss, paint: x.paint, sig: x.k + "|" + x.sig, page: [q.uv, x.k] }); } }
+  { const facing=surface=>{
+      const [a,,b]=surface.points;
+      return (eye[0]-a[0])*surface.nx+(eye[2]-a[2])*surface.nz>0 &&
+        seen(surface.box,a[1],b[1],6) && (!sight||sight.sees(surface.lo,surface.hi));
+    };
+    const order = offices.slice().sort((a, b) => (b.d.id === OFF.focus) - (a.d.id === OFF.focus) || (mine && mine.suite ? (b.d.id === mine.suite.id) - (a.d.id === mine.suite.id) : 0) || Math.hypot(P.by.get(a.d.id).boss.f.x - eye[0], P.by.get(a.d.id).boss.f.z - eye[2]) - Math.hypot(P.by.get(b.d.id).boss.f.x - eye[0], P.by.get(b.d.id).boss.f.z - eye[2])), cells = [], size0 = (p) => foot ? C.K * V.z / Math.max(.4, Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])) : big(...p); let pages = 0, desks = 0; for (const o of order) { const Q = P.by.get(o.d.id), own = Q.id === o.d.id, size = (p) => foot ? C.K * V.z / Math.max(.4, Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])) : big(...p), px = size(Q.boss.f([0, 1, 2])); if (px < 5 && foot) continue; if (own) { const q = OFF.tills.get(o.d.id); if (q) q.uv = {}; const at = inRoom(Q.boss, [1.64, 1.1, 2.85]), big1 = size(at); if (q && q.cur && big1 > (foot ? 60 : 130) && pages < 3) { pages++; const d = o.d, one = (k, p, f) => cells.push({ key: k + d.id, d, r: Q.boss, paint: (c) => f(c, p, d), sig: k + p.n + "|" + money(p.total) + d.project, page: [q.uv, k] }); one("now", q.cur, drawPage); one("sum", q.cur, drawSum); if (q.prev && now - q.t0 < 3) one("was", q.prev, drawPage); } } { const q = own && OFF.world.staff.get(o.d.id), S = sessions.get(o.d.id)?.state; if (q) { q.uv = {}; if (S && S.layers && (q.papers.length || q.books.length) && size(inRoom(Q.boss, [.8, .8, 2.7])) > (foot ? 90 : 200) && desks++ < 2) for (const x of deskCells(q, officeFiles(S), o.d.info.eds || "")) cells.push({ key: "k" + x.k + o.d.id, d: o.d, r: Q.boss, paint: x.paint, sig: x.k + "|" + x.sig, page: [q.uv, x.k] }); } }
          { const r = P.rooms.get(o.d.id + "|context"), at = r && inRoom(r, [0, 1.95, 1.3]), q = OFF.tanks.get(o.d.id); if (r && size(at) > (foot ? 24 : 60)) { const l = tankWords(o.d.context, q && (q.t0 != null || o.d.context.compacts.at(-1)?.t > t), bayName(o.d)); cells.push({ key: "c" + o.d.id, d: o.d, r, paint: (c) => drawTank(c, l), sig: l.join("|") }); } }
-         if (own && px > (foot ? 40 : 90)) for (const p of men) if (p.sid === o.d.id && p.murmur && p.there && p.sit) cells.push({ key: "m" + p.key, r: p.at.r, near: px > 60, d: FIGURES });   // the screen of whoever types without an errand: figures that mean nothing
-         if (!own) continue; const c = { key: "w" + o.d.id, d: o.d, wall: true, r: Q.boss, near: px > 34 }, b = { key: "t" + o.d.id, d: o.d, r: Q.boss, near: px > 34 }; cells.push(c, b); for (const a of o.d.subs) { const r = P.rooms.get(`${o.d.id}|desk${o.desks.get(a.id)}`), s = sessions.get(o.d.id).state; if (r) cells.push({ key: `t${o.d.id}|${a.id}`, r, near: px > 34, d: { mode: a.ended != null ? "rest" : a.state === "working" ? "work" : /^waiting on/.test(a.text) ? "wait" : "think", text: a.text, no: a.n, fail: a.state === "failed" ? 1 : 0, todos: [], steps: [], lines: (webIndex(s).callsOf.get(a.id) || []).filter((x) => x.start <= t).slice(-7).map((x) => [callText(x), x.fail && x.end <= t]) } }); } }
-    for (const c of cells) { const T = !c.wall && !c.page && busy.get(c.r.key)?.type; if (T) { c.d = { ...c.d, type: T }; c.px = c.near ? size0(c.r.f([0, 1, 2])) : 0; } } cells.filter((c) => c.px).sort((a, b) => b.px - a.px).slice(0, small ? 1 : 2).forEach((c) => { c.live = true; });   // only the nearest one or two follow every stroke; the others are drawn again every few seconds
-    { const tb = performance.now(); officeTubes(cells, now, calm, small ? 4 : 7); SPEED.took("writing on the screens", tb); } if (gl) for (const c of cells) { if (c.page) { c.page[0][c.page[1]] = OFF.drawn.has(c.key) ? c.uv : null; continue; } const o = OROOM[c.r.id], q = c.wall ? o.wall : o.screens; if (q && c.uv) { const p = q.map((x) => inRoom(c.r, x)); M.pic(p[0], p[1], p[2], p[3], c.uv, 1, [1, 1, 1]); } } }
+         if(own) {
+           const wall=Q.boss.displayPlane ||= monitorPlane(Q.boss,OROOM.boss.wall);
+           if(facing(wall)) cells.push({key:"w"+o.d.id,d:{...o.d,goal:OFF.world.staff.get(o.d.id)?.wallGoal??o.d.goal},wall:true,r:Q.boss,points:wall.points});
+         }
+    }
+    // Only the monitor quad and the typing clock enter a computer cell.
+    // Room visibility and distance ordering were computed above. Cache the fixed
+    // monitor plane, including its outward normal, for the lifetime of this plan.
+    for(const [,r] of near) {
+      if(!Object.hasOwn(OTERM,r.id)) continue;
+      const screen=r.monitor ||= monitorPlane(r);
+      const px=size0(screen.points[0]);
+      if(px<10 || !facing(screen)) continue;
+      cells.push({key:screen.key,r,points:screen.points,d:{seed:screen.seed,type:busy.get(r.key)?.type,far:px<120}});
+    }
+    { const tb = performance.now(); officeTubes(cells, now, calm, small ? 4 : 7); SPEED.took("writing on the screens", tb); } if (gl) for (const c of cells) { if (c.page) { c.page[0][c.page[1]] = OFF.drawn.has(c.key) ? c.uv : null; continue; } const o = OROOM[c.r.id], q = c.wall ? o.wall : o.screens; if (q && c.uv && (c.paint || c.wall || OFF.drawn.has(c.key))) { const p = c.points || q.map((x) => inRoom(c.r, x)); M.pic(p[0], p[1], p[2], p[3], c.uv, 1, [1, 1, 1]); } } }
   for (const [what, x, y, z, more, by] of OFF.world.sounds) { if (what === "step") { if (!OFF.walk || Math.hypot(x - eye[0], z - eye[2]) > 9) continue; } SOUND.as(by, () => SOUND[what === "pick" ? "pick" : what]?.(x, y, z, more === undefined ? false : more)); } officeNoise(men, now, dt);
   officePoint(P, W, H, v, C, at, foot, mine, cx, cy); officePopStep(now);
   if (gl) {
@@ -6643,21 +6846,81 @@ function useHtml(u, t, G = newLook()) {   // G: what is unfolded and filtered in
 }
 // ---- the popup ---- it grows out of the thing it belongs to, is written anew while it is open, and gives the mouse back while you read
 const USE_SOUND = { book: "page", index: "drawer", printer: "print", drawer: "drawer", folder: "page", phone: "hand", till: "reel", tank: "knob", lift: "doors", tests: "knob", screen: "" };
-function officeUse(u) {
-  if (!u || !useSay(u)) return false; if (u.kind === "chair") return officeSit(u); if (OFF.pop) officeShut(true); const E = $("offpop"), B = $("offbody"), c = officeOf(u); if (u.sid && u.sid !== current) pick(u.sid, true); if (c.s) need(c.s); OFF.keys.clear(); OFF.stick = null; OFF.pop = { u, first: u, back: [], G: newLook(), at: performance.now() / 1000 }; OFF.used = { key: u.room, i: u.i, t0: OFF.pop.at, open: true }; OFF.stir = true;
+// An opaque, silent overlay. The accessible text underneath never gets scrambled.
+let bootFilm=null;
+function stopBoot() {
+  if(!bootFilm) return;
+  cancelAnimationFrame(bootFilm.frame);
+  bootFilm.canvas.remove(); bootFilm=null;
+}
+function bootLetter(ch,i,t) {
+  const u=fieldRnd(31,i*10007,19), k=Math.floor(t*9);
+  if(t>=.4+i*.53+u*.06) return ch;
+  const n=Math.floor(26*fieldRnd(k,i*10007,17));
+  return t<.23 ? String(n%10) : String.fromCharCode(65+n);
+}
+function bootScreen(closing=false) {
+  stopBoot();
+  if(calmMotion.matches) return;
+  const B=$("offbody"), E=$("offpop"), w=B.clientWidth,h=B.clientHeight;
+  if(!w || !h) return;
+  const canvas=document.createElement("canvas"), ctx=canvas.getContext("2d");
+  canvas.setAttribute("aria-hidden","true");
+  canvas.style.cssText='position:absolute;pointer-events:none;z-index:4;left:'+B.offsetLeft+'px;top:'+B.offsetTop+'px;width:'+w+'px;height:'+h+'px';
+  const scale=Math.min(2,window.devicePixelRatio||1);
+  canvas.width=w*scale; canvas.height=h*scale; ctx.scale(scale,scale);
+  const style=getComputedStyle(B);
+  ctx.font=style.fontSize+" "+style.fontFamily; ctx.textBaseline="middle";
+  const cw=ctx.measureText("0").width,lh=parseFloat(style.lineHeight)||20;
+  const lines=Array.from(B.children,e=>e.textContent).slice(0,Math.ceil(h/lh));
+  const N=Math.max(1,lines.length*Math.floor(w/cw)), start=performance.now();
+  E.appendChild(canvas);
+  const film=bootFilm={canvas,closing};
+  let last=-1;
+  function draw(now) {
+    const elapsed=(now-start)/(closing?160:1500),t=closing?1-elapsed:elapsed;
+    if(elapsed>=1 || calmMotion.matches) return stopBoot();
+    film.frame=requestAnimationFrame(draw);
+    if(now-last<32 && last>0) return;
+    last=now; ctx.fillStyle="#02130c";ctx.fillRect(0,0,w,h);ctx.fillStyle="#45dd91";
+    for(let r=0;r<lines.length;r++) {
+      const row=lines[r],y=(r+.5)*lh;
+      for(let j=0;j<row.length && j*cw<w;j++) {
+        const i=r*Math.floor(w/cw)+j;
+        if(row[j]===" ") continue;
+        const scatter=Math.max(0,1-t*2.6)*(.2+Math.sin(t*8));
+        ctx.fillText(bootLetter(row[j],i/N,t),j*cw+scatter*(fieldRnd(i,4,7)-.5)*w*.36,y+scatter*(fieldRnd(i,8,3)-.5)*h*.4);
+      }
+    }
+  }
+  draw(start);
+}
+function officeUse(u,clicked=false) {
+  stopBoot(); if (!u || !useSay(u)) return false; if (u.kind === "chair") return officeSit(u); if (OFF.pop) officeShut(true); const E = $("offpop"), B = $("offbody"), c = officeOf(u); if (u.sid && u.sid !== current) pick(u.sid, true); if (c.s) need(c.s); OFF.keys.clear(); OFF.stick = null; OFF.pop = { u, first: u, back: [], G: newLook(), at: performance.now() / 1000 }; OFF.used = { key: u.room, i: u.i, t0: OFF.pop.at, open: true }; OFF.stir = true;
   if (OFF.locked) { OFF.again = true; try { document.exitPointerLock(); } catch (e) { /* it is free */ } } SOUND.open(); if (USE_SOUND[u.kind]) SOUND[USE_SOUND[u.kind]](...u.at);
-  popShow(0); E.hidden = false; B.scrollTop = 0; E.classList.remove("out"); const r = E.getBoundingClientRect?.(), q = OFF.hotAt || [r ? r.left + r.width / 2 : 0, r ? r.top + r.height / 2 : 0, 40], v = cv.getBoundingClientRect?.() || { left: 0, top: 0 };
-  if (r && r.width) { E.style.setProperty("--dx", `${v.left + q[0] - r.left - r.width / 2}px`); E.style.setProperty("--dy", `${v.top + q[1] - r.top - r.height / 2}px`); E.style.setProperty("--s", String(LIMIT(q[2] / r.width, .04, .8))); } E.classList.remove("in"); void E.offsetWidth; E.classList.add("in"); B.focus?.({ preventScroll: true }); return true;
+  E.hidden = false; popShow(0); B.scrollTop = 0; E.classList.remove("out"); const r = E.getBoundingClientRect?.(), q = OFF.hotAt || [r ? r.left + r.width / 2 : 0, r ? r.top + r.height / 2 : 0, 40], v = cv.getBoundingClientRect?.() || { left: 0, top: 0 };
+  if (r && r.width) { E.style.setProperty("--dx", `${v.left + q[0] - r.left - r.width / 2}px`); E.style.setProperty("--dy", `${v.top + q[1] - r.top - r.height / 2}px`); E.style.setProperty("--s", String(LIMIT(q[2] / r.width, .04, .8))); } E.classList.remove("in"); void E.offsetWidth; E.classList.add("in"); B.focus?.({ preventScroll: true });
+  if(clicked && u.kind==="screen" && !u.i) bootScreen();
+  return true;
 }
 function officeShut(quick) {   // away with it, and back to walking
-  if (!OFF.pop) return; const E = $("offpop"), u = OFF.pop.first, from = OFF.pop.from; OFF.pop = null; if (from && !quick) refocus($("nodecard"), from); if (OFF.used) OFF.used.open = false; OFF.stir = true; if (u.kind === "till") SOUND.shut(...u.at); else if (u.kind === "drawer") SOUND.shut(...u.at, 1); else SOUND.close(); E.classList.remove("in"); if (quick || calmMotion.matches) E.hidden = true; else { E.classList.add("out"); setTimeout(() => { if (!OFF.pop) E.hidden = true; }, 170); } if (!quick && OFF.again) { OFF.again = false; officeLock(); }
+  if (!OFF.pop) return; const E = $("offpop"), u = OFF.pop.first, from = OFF.pop.from; stopBoot(); if(!quick && u.kind==="screen" && !u.i) bootScreen(true); OFF.pop = null; if (from && !quick) refocus($("nodecard"), from); if (OFF.used) OFF.used.open = false; OFF.stir = true; if (u.kind === "till") SOUND.shut(...u.at); else if (u.kind === "drawer") SOUND.shut(...u.at, 1); else SOUND.close(); E.classList.remove("in"); if (quick || calmMotion.matches) E.hidden = true; else { E.classList.add("out"); setTimeout(() => { if (!OFF.pop) E.hidden = true; }, 170); } if (!quick && OFF.again) { OFF.again = false; officeLock(); }
 }
-function officePopStep(now) { const p = OFF.pop; if (!p) return; if (p.u.sid && !OFF.offices.some((q) => q.d.id === p.u.sid)) return officeShut(); if (now - (p.told || 0) < .5) return; p.told = now; if (!menuHeld(now)) { popWrite($("offbody"), popHtml(p)); popFrame(p); } }
+function officePopStep(now) { const p = OFF.pop; if (!p) return; if (p.u.sid && !OFF.offices.some((q) => q.d.id === p.u.sid)) return officeShut(); if (now - (p.told || 0) < .5) return; p.told = now; if (!menuHeld(now)) { if(popForm(p)==="term") return termFrame(p); popWrite($("offbody"), popHtml(p)); popFrame(p); } }
 const popParts = (h) => h.split(/(?=<div class="(?:h|muted|s|r[^"]*|btns|it[^"]*|cnt|flt|find)"|<p>|<button type="button" data-(?:web|back|away))/);   // the pieces side by side; no text can hold a "<", and what is inside a row uses none of these names
 const popHtml = (p) => { const h = useHtml(p.u, Date.now() / 1000 - LAG, p.G), b = p.back[p.back.length - 1]; return h && b ? `<button type="button" data-back="1">◂ back to ${esc(useName(b.u))}</button>` + h : h; };
 const useName = (u) => { const c = officeOf(u); return u.kind === "list" ? listName(c.S, u.k, u) : { phone: "the calls out", index: "the catalogue", tests: "the test runs", printer: "the searches", till: "the cost", tank: "the context", drawer: "the archive" }[u.kind] || useSay(u) || "where you were"; };
 // the popup's page: opened, one step further in (popGo), one step back
-function popShow(top, key) { const p = OFF.pop, B = $("offbody"), h = popHtml(p); const l = popParts(h); l.h = h; WRITTEN.set(B, l); B.innerHTML = h; B.scrollTop = top; const f = findSet(B, p.G); if (f) { if (!key && window.matchMedia?.("(pointer:fine)").matches) setTimeout(() => f.focus({ preventScroll: true }), 0); } p.told = performance.now() / 1000; $("offpop").setAttribute?.("aria-label", useName(p.u)); popFrame(p); if (key) refocus(B, key); }
+function popShow(top, key) {
+  const p = OFF.pop;
+  if(popForm(p)==="term"){
+    p.told=performance.now()/1000;
+    $("offpop").setAttribute?.("aria-label",useName(p.u));
+    const input=$("termfind"); if(input) input.hidden=true;
+    termFrame(p);return;
+  }
+  $("offbody").style.fontSize="";
+  const B = $("offbody"), h = popHtml(p); const l = popParts(h); l.h = h; WRITTEN.set(B, l); B.innerHTML = h; B.scrollTop = top; const f = findSet(B, p.G); if (f) { if (!key && window.matchMedia?.("(pointer:fine)").matches) setTimeout(() => f.focus({ preventScroll: true }), 0); } p.told = performance.now() / 1000; $("offpop").setAttribute?.("aria-label", useName(p.u)); popFrame(p); if (key) refocus(B, key); }
 function popGo(u) { const p = OFF.pop, B = $("offbody"); p.back.push({ u: p.u, G: p.G, top: B.scrollTop, key: btnKey(document.activeElement) }); p.u = u; p.G = newLook(); popShow(0); B.focus?.({ preventScroll: true }); }
 function popBack() { const p = OFF.pop, q = p && p.back.pop(); if (!q) return false; p.u = q.u; p.G = q.G; popShow(q.top, q.key || "-"); return true; }
 // ---- its form ---- what opens looks like the thing it belongs to: a computer is a terminal and stays one however far you go in it; a list keeps the form of where it was opened
@@ -6670,16 +6933,137 @@ const termAt = (p, a) => !p.back.length ? "" : p.back.length === 1 && p.u.kind =
 function termHtml(p, t) {   // { bar, line, keys }: the plate on the housing, the two lines at the top, the keys
   const c = officeOf(p.first), { d, S, a } = c; if (!d) return { bar: "", line: "", keys: "" }; const at = termAt(p, a), u = p.u, name = a ? `agent ${a.n}` : `${d.no != null ? d.no + " " : ""}Claude`, key = (k) => k === "cost" ? money(a ? S?.usage.get(a.id)?.cost || 0 : d.usd) : S ? listOf(S, k, t, { ag: a ? a.id : null }).length : "…";
   const asked = at === "" ? "status" : u.kind === "list" ? (at ? LISTS[u.k][0] : listName(S, u.k, u)) : u.kind === "book" ? "show " + base(pathOf(u, officeOf(u)) || "a file") : u.kind === "folder" ? "show commit " + (commitsOf(S)[u.i]?.pattern || "") : u.kind === "index" ? LISTS.books[0] : u.kind;
-  return { bar: `<span>TERMINAL OF ${esc(name.toUpperCase())}</span>`, line: `<div class="st"><span>${esc(a ? `${AG_MARK[a.state] || ""} ${a.state}` : `${OFF_MARK[d.mode]} ${{ work: "working", think: "thinking", wait: "waiting for you", rest: "your turn", load: "loading" }[d.mode] || d.mode}`)}</span><span>${esc(d.project)}</span><span>${esc(hhmmss(t))}</span></div><div class="ask">&gt; ${esc(asked)}<b></b></div>`,
+  return { bar: `<span>TERMINAL OF ${esc(name.toUpperCase())}</span><span id="offpos"></span>`, line: `<div class="st"><span>${esc(a ? `${AG_MARK[a.state] || ""} ${a.state}` : `${OFF_MARK[d.mode]} ${{ work: "working", think: "thinking", wait: "waiting for you", rest: "your turn", load: "loading" }[d.mode] || d.mode}`)}</span><span>${esc(d.project)}</span><span>${esc(hhmmss(t))}</span></div><div class="ask">&gt; ${esc(asked)}<b></b></div>`,
     keys: termKeys(a).map(([n, k, w]) => `<button type="button" data-key="${k}" aria-pressed="${at === k}"${at === k ? ' class="on"' : ""}><kbd>${n}</kbd><span>${esc(w || LISTS[k][0])}</span>${k ? `<i>${esc(String(key(k)))}</i>` : ""}</button>`).join("") + `<button type="button" class="far" data-esc="1"><kbd>Esc</kbd><span>${p.back.length ? "back" : "off"}</span></button>` };
 }
 // written where it stands, so a key keeps the focus while its number counts on
 function popInto(e, h) { if (WRITTEN.get(e) === h) return; WRITTEN.set(e, h); if (!(e.children?.length > 0)) { e.innerHTML = h; return; } const T = e.cloneNode(false); T.innerHTML = h; morph(e, T); }
-function popFrame(p) { const f = popForm(p), E = $("offpop"); if (E.dataset.form !== f) E.dataset.form = f; const h = f === "term" ? termHtml(p, Date.now() / 1000 - LAG) : { bar: "", line: "", keys: "" }; popInto($("offbar"), h.bar); popInto($("offline"), h.line); popInto($("offkeys"), h.keys); }
+function popFrame(p) { const f = popForm(p), E = $("offpop"); if (E.dataset.form !== f) E.dataset.form = f; const h = { bar: "", line: "", keys: "" }; popInto($("offbar"), h.bar); popInto($("offline"), h.line); popInto($("offkeys"), h.keys); }
+// Convert the shared, escaped report stream to records without mounting its GUI.
+// Each selectable line retains exactly the dataset consumed by menuClick.
+const termDecode = s => s.replace(/&(amp|lt|gt|quot);/g,(_,k)=>({amp:"&",lt:"<",gt:">",quot:'"'})[k]);
+function termRows(html,cols) {
+  const rows=[]; let text="",act=null,tone="",prefix="";
+  function emit(){
+    const fields=text.split("\t").map(f=>f.replace(/[▸○●✓✕◂]/g," ").trim().replace(/\s+/g," ")).filter(Boolean);
+    const width=Math.min(13,Math.floor(cols*.27));
+    const aligned=fields.length>1 && fields[0].length<width && !act?.flt && !act?.by;
+    if(aligned) fields[0]=fields[0].padEnd(width);
+    let line=prefix+fields.join(" ");
+    if(line) {
+      const n=cols-2;
+      while(line.length>n) {
+        let at=line.lastIndexOf(" ",n);
+        if(at<n/2) at=n;
+        rows.push({text:line.slice(0,at),act,tone});
+        line=line.slice(at).trimStart();
+      }
+      if(line) rows.push({text:line,act,tone});
+    }
+    text=prefix="";
+  }
+  for(const [token] of html.matchAll(/<[^>]*>|[^<]+/g)){
+    if(token[0]!=="<"){ text+=termDecode(token); continue; }
+    if(token.startsWith("<button")){
+      emit(); act={};
+      for(const [,k,v] of token.matchAll(/data-(\w+)="([^"]*)"/g)) act[k]=termDecode(v);
+      prefix=token.includes('aria-expanded="true"')?"- ":act.open?"+ ":token.includes('aria-pressed="true"')?"* ":"";
+    } else if(token==="</button>"){ emit();act=null; }
+    else if(/^<\/?(div|p|pre|br)\b/.test(token)){
+      emit();tone=/class="(s|h)"/.test(token)?"title":token.includes("bad")?"bad":"";
+      if(tone==="title") prefix="-- ";
+    } else if(/^<\/?(span|small|i|b)\b/.test(token)) text+="\t";
+  }
+  emit();return rows;
+}
+function gridMove(g,dir) {
+  let j=g.i+dir;
+  while(g.rows[j]&&!g.rows[j].act&&Math.abs(j-g.i)<g.height) j+=dir;
+  g.i=LIMIT(j,0,Math.max(0,g.rows.length-1));
+  g.top=LIMIT(g.top,Math.max(0,g.i-g.height+1),g.i);
+}
+function gridDraw(p) {
+  const B=$("offbody"),g=p.grid;
+  if(!B.replaceChildren || !g) return;
+  g.height=Math.max(1,Math.floor(B.clientHeight/20));
+  g.top=LIMIT(g.top,0,Math.max(0,g.rows.length-g.height));
+  const n=Math.min(g.height,g.rows.length-g.top);
+  while(B.childElementCount>n) B.lastChild.remove();
+  for(let j=0;j<n;j++) {
+    const i=g.top+j,row=g.rows[i],on=i===g.i;
+    const el=B.children[j] || B.appendChild(document.createElement("div"));
+    const line="  "+row.text,cls=on?"selected":row.tone;
+    if(el.textContent!==line) el.textContent=line;
+    if(el.className!==cls) {
+      el.className=cls;
+      if(on) el.setAttribute("aria-current","true"); else el.removeAttribute("aria-current");
+    }
+  }
+  p.G.cursor=g.i;p.G.offset=g.top;
+  const active=g.rows[g.i]?.act;
+  const controls=[["ArrowUp","↑","Up",g.i>0],["ArrowDown","↓","Down",g.i<g.rows.length-1],["Enter","⏎",active?.open && p.G.open.has(active.open)?"Fold":"Open",!!active],["/","/","Find",p.u.k==="books"]]
+    .filter(q=>q[3]).map(([k,key,label])=>'<button type="button" data-nav="'+k+'"><kbd>'+key+'</kbd><span>'+label+'</span></button>').join("");
+  const bar=$("offkeys"),tail=bar.querySelector(".nav");
+  if(tail && g.controls!==controls){
+    const previous=B.clientHeight;
+    tail.innerHTML=controls;g.controls=controls;
+    if(B.clientHeight!==previous) return gridDraw(p);
+  }
+  const pos=$("offpos"), status=Math.min(g.i+1,g.rows.length)+"/"+g.rows.length;
+  if(pos && pos.textContent!==status) pos.textContent=status;
+}
+function gridRefresh(p) {
+  const B=$("offbody"),g=p.grid ||= {i:0,top:0};
+  const cols=Math.max(16,Math.floor((B.clientWidth||600)/(parseFloat(B.style.fontSize)||14)/.61));
+  // Identity, project and page name already occupy the fixed prompt.
+  const report=useHtml(p.u,Date.now()/1000-LAG,p.G);
+  const html=p.u.kind!=="screen" && p.u.kind!=="list" ? report : report.replace(/^<div class="h">[^<]*<\/div>(?:<div class="muted">[^<]*<\/div>)?/,"");
+  if(g.html!==html || g.cols!==cols || g.page!==p.G){
+    const same=g.page===p.G, before=same && g.rows[g.i]?.act;
+    g.rows=termRows(html,cols);g.cols=cols;g.html=html;g.page=p.G;
+    if(!same) { const start=g.rows.findIndex(r=>r.act); g.i=p.G.cursor??(start>5?0:Math.max(0,start)); g.top=p.G.offset||0; }
+    else if(before) {
+      const j=g.rows.findIndex(r=>r.act && JSON.stringify(r.act)===JSON.stringify(before));
+      if(j>=0) g.i=j;
+    }
+    g.i=LIMIT(g.i,0,Math.max(0,g.rows.length-1));
+    if(g.i<g.top || g.i>=g.top+(g.height||12)) g.top=Math.max(0,g.i-2);
+  }
+  gridDraw(p);
+}
+function gridKey(p,k) {
+  const g=p.grid;if(!g) return false;
+  if(k==="ArrowDown"||k==="ArrowUp") gridMove(g,k==="ArrowUp"?-1:1);
+  else if(k==="Enter") {
+    const dataset=g.rows[g.i]?.act;
+    if(dataset) menuClick({dataset},true);
+    return true;
+  } else if(k==="/"&&p.u.k==="books"){
+    const input=$("termfind");input.hidden=false; input.value=p.G.q; input.focus();return true;
+  } else return false;
+  gridDraw(p);return true;
+}
+function termFrame(p) {
+  const E=$("offpop"), B=$("offbody"), K=$("offkeys");
+  E.dataset.form="term";
+  if(!p.grid){
+    B.innerHTML=""; WRITTEN.delete(B); WRITTEN.delete(K);
+    B.style.fontSize=window.innerWidth<700?"13px":"14px";
+  }
+  const h=termHtml(p,Date.now()/1000-LAG);
+  popInto($("offbar"),h.bar); popInto($("offline"),h.line);
+  if(p.lastKeys!==h.keys) {
+    p.lastKeys=h.keys;
+    const old=K.querySelector?.(".pages");
+    if(old) popInto(old,h.keys);
+    else K.innerHTML='<div class="pages">'+h.keys+'</div><div class="nav"></div><input hidden id="termfind" type="text" aria-label="Find a book" placeholder="Find a book" autocomplete="off">';
+  }
+  gridRefresh(p);
+}
 function termGo(k) {   // to the page of a key: never further than one step from the first page, which is found again as it was left
   const p = OFF.pop, a = officeOf(p.first).a; if (termAt(p, a) === k) return; if (!k) { p.back.length = 1; popBack(); return; } const u = { ...p.first, kind: "list", k, ag: a ? a.id : undefined }; if (!p.back.length) p.back.push({ u: p.u, G: p.G, top: $("offbody").scrollTop, key: null }); p.back.length = 1; p.u = u; p.G = newLook(); popShow(0);
 }
-function termKey(n) { const p = OFF.pop; if (!p || popForm(p) !== "term") return false; const q = termKeys(officeOf(p.first).a).find(([m]) => m === n); if (q) termGo(q[1]); return !!q; }
+function termKey(n) { const p = OFF.pop; if (!p || popForm(p) !== "term") return false; const q = termKeys(officeOf(p.first).a).find(([m]) => m === n); if(q) termGo(q[1]); return !!q || gridKey(p,n); }
 // a button is found again after its row was written anew: by what it does and the row it stands in
 const btnKey = (e) => e && e.tagName === "BUTTON" ? JSON.stringify([{ ...e.dataset }, e.closest(".it")?.firstElementChild.dataset.open]) : null;
 function refocus(B, key) { const e = [...B.querySelectorAll?.("button") || []].find((q) => btnKey(q) === key); (e || B).focus?.({ preventScroll: true }); }
@@ -6710,7 +7094,7 @@ function menuClick(b, pop) {
   if (D.steps) return step({ k: "steps", ag: D.steps }); if (D.tool) return step({ k: "tool", tool: D.tool });
   if (D.list) { const s = sessions.get(sid); if (s) need(s); C.l = C.l && C.l.k === D.list ? null : { k: D.list }; C.G = newLook(); C.back = []; return cardWrite(true, true); }
   if (D.open) { if (!G.open.delete(D.open)) G.open.add(D.open); } else if (D.flt) { G.f = G.f === D.flt ? "all" : D.flt; if (D.flt === "all") G.by = null; } else if (D.by) G.by = G.by === D.by ? null : D.by; else if (D.br) G.br = D.br; else return;
-  if (pop) popWrite($("offbody"), popHtml(OFF.pop), true); else cardWrite(true);
+  if(pop && OFF.pop.grid) gridRefresh(OFF.pop); else if (pop) popWrite($("offbody"), popHtml(OFF.pop), true); else cardWrite(true);
 }
 // typing in the catalogue
 function findIn(v, pop) { const o = pop ? OFF.pop : CARD.now, B = $(pop ? "offbody" : "nodecard"); if (!o || o.G.q === v) return; o.G.q = v; if (pop) { popWrite(B, popHtml(o), true); B.scrollTop = 0; } else cardWrite(true); }
@@ -6799,7 +7183,7 @@ function officeTap(x, y) {
 }
 function officeGo(id, who = null) { if (OFF.walk && id == null) return officeWalk(false); if (OFF.walk) { const S = OFF.plan && OFF.plan.by.get(id); if (S && !who) { const [x, z] = S.F.at(0, -1); Object.assign(OFF.walk, { sit: null, low: 0, x, z, y: 0, up: false, yaw: S.th, pitch: 0 }); } OFF.who = who; return; } OFF.focus = id; OFF.who = who; OFF.gliding = true; view = { z: 1, x: 0, y: 0 }; viewTo = null; dragA = dragT = 0; }
 function officeClick(x, y) { if (OFF.shutTap) { OFF.shutTap = false; if (OFF.again) { OFF.again = false; officeLock(); } return; } const mid = OFF.locked, h = mid ? officeTap(webBox.cx, webBox.cy) : officeTap(x, y), touch = !mouseIs(), T = OFF.hintAt, u = mid || (T && OFF.hot && x > T[0] && x < T[0] + T[2] && y > T[1] - 8 && y < T[1] + T[3] + 8) ? OFF.hot : (OFF.walk || (OFF.focus && !(h && h.man))) ? officeHit(x, y, touch ? .11 : .035) : null;   // the hint itself can be tapped too
-  if (u) { OFF.hotAt = officeWhere(u); return void officeUse(u); } if (OFF.walk && OFF.full && !mid && !(h && h.man)) return officeLock(); if (OFF.walk) { OFF.who = h && h.man && h.man !== OFF.who ? h.man : null; OFF.focus = OFF.who ? h.id : OFF.focus; if (OFF.who && h.id !== current) pick(h.id, true); return; } if (!h) return officeGo(OFF.who ? OFF.focus : null); if (h.id !== current) pick(h.id, true); if (h.man && OFF.who !== h.man) return officeGo(h.id, h.man); if (OFF.who) return officeGo(h.id); officeGo(h.id === OFF.focus ? null : h.id); }
+  if (u) { OFF.hotAt = officeWhere(u); return void officeUse(u,true); } if (OFF.walk && OFF.full && !mid && !(h && h.man)) return officeLock(); if (OFF.walk) { OFF.who = h && h.man && h.man !== OFF.who ? h.man : null; OFF.focus = OFF.who ? h.id : OFF.focus; if (OFF.who && h.id !== current) pick(h.id, true); return; } if (!h) return officeGo(OFF.who ? OFF.focus : null); if (h.id !== current) pick(h.id, true); if (h.man && OFF.who !== h.man) return officeGo(h.id, h.man); if (OFF.who) return officeGo(h.id); officeGo(h.id === OFF.focus ? null : h.id); }
 function officeKey(k) {   // true: the key was used
   if (OFF.pop) { if (k !== "Escape") return false; if (!popBack()) officeShut(); return true; } if ((k === "f" || k === "F" || k === "Enter") && OFF.hot) return officeUse(OFF.hot); if ((k === "f" || k === "F" || k === "Enter") && OFF.walk && OFF.hotMan) { const id = OFF.hotMan.slice(0, OFF.hotMan.indexOf("|")); OFF.who = OFF.hotMan; OFF.focus = id; if (id !== current) pick(id, true); return true; }
   if (OFF.walk) { if (k === "Escape") { if (OFF.locked) { try { document.exitPointerLock(); } catch (e) { /* free */ } } else if (OFF.who && cardBack()) return true; else if (OFF.who) OFF.who = null; else if (OFF.walk.sit) officeRise(OFF.plan, OFF.walk); else if (OFF.full) officeFull(false); else officeWalk(false); return true; } const q = k.toLowerCase(); if (/^(w|a|s|d|q|e|arrowup|arrowdown|arrowleft|arrowright|shift)$/.test(q)) { OFF.keys.add(q); return true; } return false; }
@@ -7471,8 +7855,9 @@ function start() {
   cv.addEventListener("wheel", (e) => { if (cardsOn()) return; e.preventDefault(); if (inOffice() && OFF.walk) return; const r = cv.getBoundingClientRect(), B = webBox, d = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 200 : 1); viewTo = null; view = zoomAt(view, B.cx, B.cy, e.clientX - r.left, e.clientY - r.top, Math.exp(-Math.max(-160, Math.min(160, d)) * (e.ctrlKey ? .011 : .0022)), B.hw, B.hh); }, { passive: false });
   for (const k of ["gesturestart", "gesturechange"]) $("stage").addEventListener(k, (e) => e.preventDefault(), { passive: false });   // Safari must not zoom the page while the graph is pinched
   $("zin").onclick = () => zoomBy(1.6); $("zout").onclick = () => zoomBy(1 / 1.6);
+  for(const name of ["keydown","pointerdown","wheel"]) addEventListener(name,()=>{ if(bootFilm && !bootFilm.closing) stopBoot(); },true);
   addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName || "") || sceneOpen()) return; const k = e.key; if (MEM.on) { if (k === "Escape") setMem(false); return; }
-    if (inOffice() && OFF.pop && termKey(k)) return e.preventDefault();
+    if (inOffice() && OFF.pop && !(k==="Enter" && e.target?.closest?.("#offkeys button:focus-visible")) && termKey(k)) return e.preventDefault();
     if (inOffice() && k !== "Escape" && (OFF.pop || (/^(Enter| )$/.test(k) && e.target?.closest?.("#nodecard button")))) return; if (inOffice() && officeKey(k)) return e.preventDefault(); if (k === "+" || k === "=") zoomBy(1.6); else if (k === "-" || k === "_") zoomBy(1 / 1.6); else if (k === "0") zoomTo({ z: 1, x: 0, y: 0 }); else if (k >= "1" && k <= String(ZONES.length)) { selNode = selAgent = null; selZone = selZone === ZONES[k - 1][0] ? null : ZONES[k - 1][0]; } else if (k === "Escape") selNode = selZone = selAgent = null; });
   cv.addEventListener("click", (e) => {
     if (Date.now() - dragEnd < 50) return;
@@ -7503,13 +7888,34 @@ function start() {
   $("resetview").onclick = () => { if (inOffice()) { officeWalk(false); OFF.focus = OFF.who = null; OFF.gliding = true; } dragA = 0; dragT = 0; zoomTo({ z: 1, x: 0, y: 0 }); };
   for (const v of ["web", "prism", "brain", "office"]) $("v" + v).onclick = () => setLook(v, deep); $("deep").onclick = () => setLook("web", !deep); $("panels").onclick = () => { if (MEM.on) { setMem(false); return setSide(true); } const on = $("v2").classList.contains("shut"); localStorage.setItem("cbSide", on ? "1" : "0"); setSide(on); };
   $("full").onclick = () => officeFull(!OFF.full); $("fullx").onclick = () => officeFull(false); $("offclose").onclick = () => officeShut();
-  $("offkeys").addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button"); if (!b || !OFF.pop) return; if (b.dataset.esc) { if (!popBack()) officeShut(); } else termGo(b.dataset.key); }); $("offkeys").addEventListener("pointerdown", () => { OFF.held = performance.now() / 1000; });
+  let gridY;
+  const gridScroll=dy=>{
+    const p=OFF.pop,g=p?.grid;if(!g)return;
+    const old=g.top;
+    g.top=LIMIT(g.top+dy,0,Math.max(0,g.rows.length-g.height));
+    g.i=LIMIT(g.i+g.top-old,g.top,Math.min(g.rows.length-1,g.top+g.height-1));
+    gridDraw(p);
+  };
+  $("offbody").addEventListener("wheel",e=>{if(OFF.pop?.grid){ e.preventDefault();gridScroll(Math.sign(e.deltaY)*Math.ceil(Math.abs(e.deltaY)/40)); }},{passive:false});
+  $("offbody").addEventListener("touchstart",e=>{gridY=e.touches[0].clientY;},{passive:true});
+  $("offbody").addEventListener("touchmove",e=>{if(OFF.pop?.grid){const y=e.touches[0].clientY,n=Math.trunc((gridY-y)/20);if(n){gridY-=20*n;gridScroll(n);}}},{passive:true});
+  $("offkeys").addEventListener("input",e=>{
+    if(e.target.id==="termfind"){const p=OFF.pop;p.G.q=e.target.value;p.grid.page=null;gridRefresh(p);}
+  });
+  $("offkeys").addEventListener("keydown",e=>{
+    if(e.target.id==="termfind" && ["Escape","Enter"].includes(e.key)){
+      e.preventDefault();e.stopPropagation();e.target.hidden=true;$("offbody").focus();gridDraw(OFF.pop);
+    }
+  });
+  $("offkeys").addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button"); if (!b || !OFF.pop) return; if(OFF.pop.grid) $("offbody").focus({preventScroll:true}); if(b.dataset.nav) return gridKey(OFF.pop,b.dataset.nav); if (b.dataset.esc) { if (!popBack()) officeShut(); } else termGo(b.dataset.key); }); $("offkeys").addEventListener("pointerdown", () => { OFF.held = performance.now() / 1000; });
   for (const id of ["offbody", "nodecard"]) { const B = $(id); B.addEventListener("input", (e) => { if (e.target.dataset?.find) findIn(e.target.value, id === "offbody"); }); B.addEventListener("keydown", (e) => { if (!e.target.dataset?.find) return; if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); officeKey("Escape"); } else if (e.key === "Enter") { e.preventDefault(); B.querySelector(".it .ir")?.click(); } }); }
   $("offbody").addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button"); if (b) menuClick(b, true); }); for (const id of ["offbody", "nodecard"]) $(id).addEventListener("pointerdown", () => { OFF.held = performance.now() / 1000; }); for (const k of ["pointerup", "pointercancel"]) document.addEventListener(k, () => { OFF.held = 0; });
   document.addEventListener("pointerdown", (e) => { OFF.shutTap = false; if (OFF.pop && !$("offpop").contains(e.target)) { const keep = OFF.again && e.target === cv; OFF.again = false; officeShut(); OFF.again = keep; OFF.shutTap = e.target === cv || $("nodecard").contains(e.target); } }, true);   // a tap beside it closes it, and does nothing else
   document.addEventListener("pointerlockchange", () => { OFF.locked = document.pointerLockElement === cv; $("v2").classList.toggle("held", OFF.locked); OFF.keys.clear(); drag = null; OFF.stir = true; }); for (const k of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(k, () => { if (OFF.full && !(document.fullscreenElement || document.webkitFullscreenElement)) officeFull(false); });
   cv.addEventListener("pointermove", (e) => { if (e.pointerType !== "mouse") return void (OFF.mouse = null); const r = cv.getBoundingClientRect(); OFF.mouse = [e.clientX - r.left, e.clientY - r.top]; }); cv.addEventListener("pointerleave", () => { OFF.mouse = null; });
-  $("walk").onclick = () => { setDiff(false); setMem(false); officeWalk(!OFF.walk); }; press("sound", SOUND.on); $("sound").onclick = () => { SOUND.on = !SOUND.on; press("sound", SOUND.on); if (SOUND.on) SOUND.wake(); };
+  $("walk").onclick = () => { setDiff(false); setMem(false); officeWalk(!OFF.walk); }; press("pbr",officePBR);
+  $("pbr").onclick=()=>{officePBR=!officePBR;press("pbr",officePBR);OFF.stir=true;try{localStorage.setItem("cbOfficePBR",officePBR?"1":"0");}catch{}};
+  press("sound", SOUND.on); $("sound").onclick = () => { SOUND.on = !SOUND.on; press("sound", SOUND.on); if (SOUND.on) SOUND.wake(); };
   addEventListener("keyup", (e) => { OFF.keys.delete(String(e.key).toLowerCase()); }); addEventListener("blur", () => { OFF.keys.clear(); OFF.stick = null; }); for (const k of ["pointerdown", "keydown"]) addEventListener(k, () => { if (inOffice() && SOUND.on) SOUND.wake(); }, { passive: true }); document.addEventListener("visibilitychange", () => { if (document.hidden) SOUND.rest(); });
   { const pad = $("footpad"), knob = $("footknob"); let held = null; const pull = (e) => { const r = pad.getBoundingClientRect(), R = r.width / 2, x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R, d = Math.max(1, Math.hypot(x, y)); OFF.stick = [x / d, y / d]; knob.style.transform = `translate(${x / d * R * .55}px,${y / d * R * .55}px)`; };
     pad.addEventListener("pointerdown", (e) => { e.preventDefault(); held = e.pointerId; pad.setPointerCapture?.(e.pointerId); pull(e); }); pad.addEventListener("pointermove", (e) => { if (held === e.pointerId) pull(e); }); for (const k of ["pointerup", "pointercancel", "lostpointercapture"]) pad.addEventListener(k, () => { held = OFF.stick = null; knob.style.transform = ""; }); }

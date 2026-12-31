@@ -73,7 +73,7 @@ test("office: a subagent walks to the library for a file, then to its own desk, 
   const way = seen.join(" "); assert.match(way, /desk.*library.*desk.*lift.*breakroom/, way); for (const k of ["book", "parcel", "cup"]) assert.ok(carried.has(k), k); assert.ok(drop >= 1, "what it was given lay on its desk"); assert.equal(up, 1, "the parcel arrived upstairs"); assert.ok(dings >= 2, "the lift says ding when it leaves and when it is there");
 });
 test("office: the boss brings the answer to the lift, and a prompt lies on the desk", () => {
-  let given = 0, stage = new Set(), up = 0; play([...start, ev("Stop", T0 + 12)], 70, (W, P, t, d) => { for (const q of W.drops.values()) if (q.you) { given++; assert.equal(q.room, P.suites[0].boss.key); } const p = W.men.get("a|main"); if (p?.stage) stage.add(p.stage); up = g.officeUp(W, d); }, { step: .1 }); assert.ok(given > 0); assert.ok(stage.has("bring") && stage.has("put")); assert.equal(up, 1);
+  let given = 0, stage = new Set(), up = 0; play([...start, ev("Stop", T0 + 12)], 100, (W, P, t, d) => { for (const q of W.drops.values()) if (q.you) { given++; assert.equal(q.room, P.suites[0].boss.key); } const p = W.men.get("a|main"); if (p?.stage) { assert.equal(W.staff.get("a")?.socket?.goal, "fix the cart"); stage.add(p.stage); } up = g.officeUp(W, d); }, { step: .1 }); assert.ok(given > 0); assert.ok(stage.has("bring") && stage.has("put")); assert.equal(up, 1);
 });
 test("office: opened in the middle of things, everybody is where they belong at once", () => {
   const evs = [...start]; for (let i = 0; i < 23; i++) evs.push(sub("g" + i, T0 + 2 + i * .1), pre("Read", { file_path: `/w/shop/${i}.js` }, T0 + 5 + i * .1, { agent_id: "g" + i })); let first = true;
