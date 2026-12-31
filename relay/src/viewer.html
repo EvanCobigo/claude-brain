@@ -4084,17 +4084,33 @@ function officeStaff(W, S, d, men, t, now, jump, o) {
 // ---- the telephone ---- Claude calls whoever it gives something to do: a subagent it starts or sends something new, an assistant, the accountant. One clock for both ends, `u`: seconds into the call, for a quick one (somebody who is only just coming) k times as fast.
 // A call stands for a real delegation and never holds one up: whoever is new is in the lift at once. Several people at once are one group call (`join`: so long others can still be added); who could not be reached for `wait` seconds goes without one
 const CALL = { long: 1.9, quick: .62, join: .35, wait: 4, ring: .6, up: .24, down: 1.66, keys: [.44, .54, .64], take: .25, lay: 1.08, loud: 2 };   // take, lay: when whoever is called lifts the handset and lays it back, after it rang; loud: how many telephones and how many pagers of one call are heard
+const CALL_ROLL = { right: .24, travel: .56, linger: .38 };
+function phoneRoll(p, now) {
+  const r = p.phoneSeat;
+  if (!r) return 0;
+  if (now < r.begin) return r.from + (1 - r.from) * liftProgress(LIMIT((now - r.at) / (r.begin - r.at), 0, 1));
+  return 1 - liftProgress(LIMIT((now - r.until) / CALL_ROLL.travel, 0, 1));
+}
+const rollingPhone = (p, now) => !!p.phoneSeat && now < p.phoneSeat.until + CALL_ROLL.travel;
 const callLeft = (C, now) => (now - C.t0) / C.k;   // u
 const dial = (W, sid, key, how) => { let q = W.calls.get(sid); if (!q) W.calls.set(sid, q = { due: [], on: null, n: 0 }); if (!q.due.some((x) => x.key === key)) q.due.push({ key, how, at: null }); };   // how: "come" (on the way in) or "here"
 // how Claude can speak now: "desk" at its own telephone, "hand" with the portable one on its way, null: its hands are full
 const canCall = (p, S) => !p || p.ride || p.stage || p.leaving || p.call ? null : p.sit ? (p.there && p.at && p.at.r === S.boss && p.at.i === 0 && !p.carry && !p.plan[0]?.recv && !/^(toss|skim)$/.test(p.act) ? "desk" : null) : (!p.carry || p.carry === "folder" || (p.carry === "book" && p.books.length < 2)) && !p.plan[0]?.recv && (p.way || p.there && p.act === "stand") ? "hand" : null;
 // begins and ends the calls of one office. held(p): who waits for the call before going
 function callStep(W, S, d, now, quiet, me = null) {
-  const q = W.calls.get(d.id); if (!q) return; const lead = W.men.get(d.id + "|main"); if (quiet || d.over) { q.due.length = 0; q.on = null; if (lead) lead.call = null; for (const p of W.men.values()) if (p.sid === d.id) p.ring = null; return; }
+  const q = W.calls.get(d.id); if (!q) return; const lead = W.men.get(d.id + "|main"); if (quiet || d.over) { q.due.length = 0; q.on = null; if (lead) lead.call = lead.phoneSeat = null; for (const p of W.men.values()) if (p.sid === d.id) p.ring = null; return; }
   if (q.on && callLeft(q.on, now) >= CALL.long) { for (const k of q.on.to) { const p = W.men.get(k); if (p && p.ring === q.on) { p.ring = null; } } if (lead) lead.call = null; q.on = null; }
   for (const x of q.due) x.at ??= now; q.due = q.due.filter((x) => { const p = W.men.get(x.key); return now - x.at < CALL.wait && !(x.how === "come" && p && !p.ride); }); if (!q.due.length) return;
-  if (!q.on) { const from = canCall(lead, S); if (!from) return; q.on = lead.call = { t0: now, k: q.due.every((x) => x.how === "come") ? CALL.quick : 1, from, to: [], sid: d.id }; q.n++; } else if (callLeft(q.on, now) > CALL.join) return;
+  if (!q.on) { const from = canCall(lead, S); if (!from) return; const k = q.due.every((x) => x.how === "come") ? CALL.quick : 1;
+    let t0 = now;
+    if (from === "desk") {
+      const roll = phoneRoll(lead, now);
+      t0 += CALL_ROLL.travel * (1 - roll);
+      lead.phoneSeat = { at: now, from: roll, begin: t0, until: t0 + CALL.long * k + CALL_ROLL.linger };
+    }
+    q.on = lead.call = { t0, k, from, to: [], sid: d.id }; q.n++; } else if (callLeft(q.on, now) > CALL.join) return;
   const heard = { desk: 0, pager: 0 }, near = (p) => me ? Math.hypot(p.x - me.x, p.z - me.z) : 0, C = q.on, called = []; for (const x of q.due.splice(0)) { C.to.push(x.key); if (x.how !== "here") continue; C.k = 1; const p = W.men.get(x.key); if (p && !p.ride && !p.leaving && !p.stage && (!p.sit || p.there)) called.push(p); }
+  if (lead?.phoneSeat && C.from === "desk") lead.phoneSeat.until = C.t0 + C.k * CALL.long + CALL_ROLL.linger;
   for (const p of called.sort((a, b) => near(a) - near(b))) { p.ring = C; p.by = p.sit && p.at && p.at.r && p.at.r.key === p.home ? "desk" : "pager"; p.loud = ++heard[p.by] <= CALL.loud; }   // at the own desk the telephone rings, anywhere else the pager
 }
 const awaits = (W, p) => !!p.ring || p.role !== "sub" && !p.boss && !!W.calls.get(p.sid)?.due.some((x) => x.key === p.key && x.how === "here");   // an employee goes when the call is over; a subagent goes on with what it does until the call has begun
@@ -4125,7 +4141,16 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
     way = way.filter((q, i) => !i || !near(q, way[i - 1])); if (way.length < 2) way.push(way[0].slice()); p.left = r0 ? { key: on.key, i: on.i } : p.left && w.room && w.room.key === p.left.key ? p.left : null; p.on = null; p.way = p.trail = way; p.long = wayLong(way); p.gone = 0; p.leg = 1;
     if (snap) { const e = way[way.length - 1]; p.x = e[0]; p.z = e[1]; p.sit = null; place(p); } };
   const chairIn = (r, i) => !!(r && spotOf(r, i).out), chairAt = (a) => !!(a && a.r && !a.beside && chairIn(a.r, a.i));
-  const sits = (p) => { const q = p.sit, r = P.rooms.get(q.key), e = seatAt(r, q.i, q.s, q.turn, q.roll); [p.x, p.z] = r.f.at(e.a, e.b); p.face = e.yaw + r.f.th + q.off; p.down = e.down; if (e.down > .6) W.chairs.set(q.key, { ...e.chair, v: 0, now }); return e; };
+  const sits = (p) => { const q = p.sit, r = P.rooms.get(q.key), e = seatAt(r, q.i, q.s, q.turn, q.roll);
+    if (p.phoneSeat) {
+      if (rollingPhone(p, now)) {
+        const slide = CALL_ROLL.right * phoneRoll(p, now);
+        e.chair.a += slide;
+        e.a += slide;
+      }
+      else p.phoneSeat = null;
+    }
+    [p.x, p.z] = r.f.at(e.a, e.b); p.face = e.yaw + r.f.th + q.off; p.down = e.down; if (e.down > .6) W.chairs.set(q.key, { ...e.chair, v: 0, now }); return e; };
   const place = (p) => { const a = p.at; if (chairAt(a)) { p.sit = { key: a.r.key, i: a.i, s: SEAT.long, v: 0, turn: 0, tv: 0, roll: 0, rv: 0, off: 0 }; sits(p); } land(p); };   // at once where he belongs
   const land = (p) => { const a = p.at; p.way = p.trail = p.left = null; p.since = now; p.there = true; p.on = a && a.r ? { key: a.r.key, i: placeOf(a) } : null; if (p.sit) return; if (a && a.r) p.face = spotOf(a.r, placeOf(a)).face + a.r.f.th; else if (a && a.lift != null) p.face = p.suite.house.lift.f.th; };
   const act = (p, name) => { if (p.act !== name) { p.act = name; p.since = now; } };
@@ -4169,7 +4194,7 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
     act(p, "stand"); const l = W.taken.get(S.boss.key) || []; if (p.at.i !== GIVE_AT && !l[GIVE_AT]) { p.there = false; go(p, S, { r: S.boss, i: GIVE_AT, fix: true }); l[GIVE_AT] = p.key; return; }
     if (W.men.get(d.id + "|main")?.plan[0]?.recv) s.last = now; else if (now - s.last > (calm ? 0 : HAND_WAIT)) p.plan[0] = { room: "boss", at: [8, 9], act: "drop", keep: true, to: null, pile: "paper", high: () => q.papers.length, say: s.say, then: () => { q.papers.push({ ...s.offer, at: now }); } };
   };
-  const onLine = (p, S) => !!p.call && p.call.from === "desk" && p.there;
+  const onLine = (p, S) => rollingPhone(p, now) && p.there;
   for (const o of offices) {
     const d = o.d, S = P.by.get(d.id); if (!S) continue; let home = W.homes.get(d.id); if (!home) W.homes.set(d.id, home = { late: !jump && (now - W.born > OFF_LOOK || d.start > W.t0), load: true, t0: now }); if (jump || now - home.t0 > OFF_YOUNG) home.late = false; const came = home.load && d.mode !== "load";
     snap = jump || calm || (home.load && d.mode !== "load" && !home.late); home.load = d.mode === "load";   // its events are here only now: its people have long been at work
@@ -4238,7 +4263,7 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
       if (p.sit) { const q = p.sit, r = P.rooms.get(q.key), up = !!p.way; p.pace = 0;
         if (jump || calm) { q.s = up ? 0 : SEAT.long; q.turn = q.roll = q.off = q.tv = q.rv = 0; }
         else { if (!up && q.s <= 0) { const to = seatAt(r, q.i, 0).yaw + r.f.th, d = Math.atan2(Math.sin(p.face - to), Math.cos(p.face - to)); q.off = d * Math.exp(-dt * 7); q.v = Math.abs(d) < .3 ? Math.max(q.v, .35) : 0; } else { q.off *= Math.exp(-dt * 7); q.v += LIMIT((up ? -1.2 : 1) - q.v, -dt * 7, dt * 7); } q.s = LIMIT(q.s + q.v * dt, 0, SEAT.long);
-          const [turn, roll] = p.there && !up ? chairSwing(p.act, now - p.since, p.seed) : [0, 0], w = p.there ? 2.6 : 7, k = Math.exp(-w * dt); for (const [x, v, to] of [["turn", "tv", turn], ["roll", "rv", roll]]) { const e = q[x] - to, a = q[v] + w * e; if (Math.abs(e) < .0008 && Math.abs(q[v]) < .003) { q[x] = to; q[v] = 0; continue; } q[x] = to + (e + a * dt) * k; q[v] = (q[v] - w * a * dt) * k; } }   // and then it stands still: a chair that creeps on by hundredths of a millimetre has its whole room laid down again each time
+          const [turn, roll] = rollingPhone(p, now) ? [q.turn, q.roll] : p.there && !up ? chairSwing(p.act, now - p.since, p.seed) : [0, 0], w = p.there ? 2.6 : 7, k = Math.exp(-w * dt); for (const [x, v, to] of [["turn", "tv", turn], ["roll", "rv", roll]]) { if (rollingPhone(p, now)) { q[v] = 0; continue; } const e = q[x] - to, a = q[v] + w * e; if (Math.abs(e) < .0008 && Math.abs(q[v]) < .003) { q[x] = to; q[v] = 0; continue; } q[x] = to + (e + a * dt) * k; q[v] = (q[v] - w * a * dt) * k; } }   // and then it stands still: a chair that creeps on by hundredths of a millimetre has its whole room laid down again each time
         sits(p); if (!p.there) p.act = "seat"; if (up && q.s <= 0) p.sit = p.down = null; else if (!up && q.s >= SEAT.long && !p.there) land(p); }
       else if (p.way && p.ring && callLeft(p.ring, now) >= CALL.ring) p.pace = 0;   // stands still to look at the pager
       // one step on the way
@@ -4337,7 +4362,7 @@ const youShelf = (i, n) => {
 // a room: how wide (A) and how deep (B); mid: what lies behind this moves with the back wall when the room gets deeper (r.more); the places in it, and what stands where
 // ---- typing ---- the keyboard before a terminal: where it lies in its room (a, height, b, yaw), and its caps in its own frame, +z toward whoever sits there: four rows of eleven, and the space bar last
 // the telephone of every desk, at the right hand of whoever sits there: the same way off from them, so one film does for all
-const OTEL = { boss: [.55, .774, 3.31, -.12], desk: [-.46, .75, 3.9, OPI - .12], pool: [-.46, .75, 2.0, OPI - .12] };
+const OTEL = { boss: [.79, .774, 3.31, -.12], desk: [-.46, .75, 3.9, OPI - .12], pool: [-.46, .75, 2.0, OPI - .12] };
 const OKEYS = { boss: [0, .782, 3.2, 0], desk: [0, .75, 3.92, OPI], pool: [0, .75, 2.02, OPI] }, CAP = { top: .037, down: .0035, high: (y, z) => y + (.08 - z) * .1 }, CAPS = []; for (let r = 0; r < 4; r++) for (let i = 0; i < 11; i++) CAPS.push({ x: -.1975 + i * .0392 + (r & 1) * .004, z: -.056 + r * .029, w: .033, d: .024, dark: i === 0 || i === 10 || r === 0 }); CAPS.push({ x: 0, z: .06, w: .24, d: .022 });
 // what is typed: sixteen ways, each TYPE_LONG s and then again: words of a few letters, a space after them, a return at the end, a pause. One stroke: { t, h: 0 left 1 right, g: finger 0 fore to 3 little, 4 thumb, k: which cap, x, z: where on the keyboard, kind }.
 // A hand stays near where it is: it takes the finger that has the shortest way, and goes far only when there is time
@@ -4359,12 +4384,14 @@ const struckBy = (u) => { const k = u < 0 ? 1 + u / .05 : 1 - (u - .02) / .08, q
 const capsDown = (seed, since) => { const { list, t, i } = strokes(seed, since), out = new Map(); for (let j = i - 3; j < i + 2; j++) { const q = list[j]; if (q) { const d = LIMIT((struckBy(t - q.t) - .73) / .27, 0, 1) * CAP.down; if (d > 0) out.set(q.k, Math.max(d, out.get(q.k) || 0)); } } return out; };   // which caps are down now, and how far
 
 // what somebody at a telephone does in this picture, and since when: { act, u } at a desk, { tel: u } with the portable one; null: no call. telUp: whether the handset is off its fork
-const phoneAct = (p, now) => { const C = p.call || p.ring; if (!C) return null; const u = callLeft(C, now); if (!p.call) { const v = u - CALL.ring; return v < 0 || u >= CALL.long ? null : { act: p.by === "desk" ? "answer" : p.sit || p.there && p.at?.r && spotOf(p.at.r, p.at.i).sit ? "beepsit" : "beep", u: v }; } return u >= CALL.long ? null : C.from === "desk" ? p.there && p.sit ? { act: "dial", u } : null : { tel: u }; };
+const phoneAct = (p, now) => { const C = p.call || p.ring;
+  if (rollingPhone(p, now) && (!C || p.call && now < C.t0)) return { act: "rollphone", u: 0 };
+  if (!C) return null; const u = callLeft(C, now); if (!p.call) { const v = u - CALL.ring; return v < 0 || u >= CALL.long ? null : { act: p.by === "desk" ? "answer" : p.sit || p.there && p.at?.r && spotOf(p.at.r, p.at.i).sit ? "beepsit" : "beep", u: v }; } return u >= CALL.long ? null : C.from === "desk" ? p.there && p.sit ? { act: "dial", u } : null : { tel: u }; };
 // a cup or a handset of the room is in somebody's hand, and so not at its place: from when the fingers close on it until they let go
 // what a person is drawn with: where they are, the act, and what is in their hands. The page and the tests of the hands (test/office-hold.test.mjs) use this one
 function officeShown(W, p, now, spot = p.there && p.at && p.at.r && spotOf(p.at.r, p.at.beside ? -1 - p.at.i : p.at.i), line = phoneAct(p, now)) {
   const s = now - p.since, act0 = p.sit && !p.there ? "seat" : p.way ? "stand" : (p.act === "rest" || p.act === "think" || p.act === "wait" || p.act === "read" || p.act === "type" || (p.at?.beside && PERSON_SEATED.has(p.act))) && !(spot && spot.sit) ? "stand" : p.act;
-  return { x: p.x, y: 0, z: p.z, face: p.face, act0, act: line?.act || act0, since: line?.act ? line.u : s, tel: line?.tel ?? null, walk: p.way && !p.sit ? p.walk : null, down: p.sit ? p.down : null, pace: p.pace, carry: p.carry, fig: p.fig, seed: p.seed, n: p.carry === "book" && p.books.length ? p.books.length : p.count || 1, heap: p.act === "accept" ? W.staff.get(p.sid)?.meet?.had || 0 : 0, pile: p.act === "reach" ? (s < OFF_TURN.reach ? p.books.length > 0 : p.books.length > 1) : p.act === "shelve" ? (s < OFF_TURN.shelve ? p.books.length > 1 : p.books.length > 0) : false,
+  return { x: p.x, y: 0, z: p.z, face: p.face, act0, act: line?.act || act0, since: line?.act ? line.u : s, tel: line?.tel ?? null, phoneSeat: p.phoneSeat, walk: p.way && !p.sit ? p.walk : null, down: p.sit ? p.down : null, pace: p.pace, carry: p.carry, fig: p.fig, seed: p.seed, n: p.carry === "book" && p.books.length ? p.books.length : p.count || 1, heap: p.act === "accept" ? W.staff.get(p.sid)?.meet?.had || 0 : 0, pile: p.act === "reach" ? (s < OFF_TURN.reach ? p.books.length > 0 : p.books.length > 1) : p.act === "shelve" ? (s < OFF_TURN.shelve ? p.books.length > 1 : p.books.length > 0) : false,
     hand: spot && (p.hand && (p.at.i !== 0 || p.role === "sub") ? p.hand : p.folder != null && (p.act === "file" || p.act === "pull") ? commitSpot(p.at.r, p.folder).hand : spot.hand), goal: p.act === "put" || p.plan?.[0]?.prompt ? p.goal : null, you: p.you, kind: p.role, size: OFF_TALL * (p.boss ? 1.03 : .97), fail: p.fail || 0 };
 }
 const cupUp = (p, now, calm) => !calm && !!p.there && cupHeld(p.act, now - p.since, p.seed), roomThing = (p, now, calm) => cupUp(p, now, calm) || (p.act === "phone" ? calm || now - p.since >= .55 : p.act === "hang" && !calm && now - p.since < OFF_TURN.hang);
@@ -5201,10 +5228,11 @@ const { PERSON_ACTS, PERSON_CUES, PERSON_SEATED, chairSwing, drawPerson, keyHit,
       L: [[0, 0, .2, 1.07, .28, .2, .15, .1, .22, .5], [1.6, .5, .28, 1.13, .31, -.15, .25, -.8, .1, .5], [2.35, .45, .2, 1.08, .3, .2, .05, .2, .2, .5], [3.1, .45, .3, 1.15, .3, -.2, .3, -.9, .08, .5], [4.2, .7, .19, 1.04, .27, .3, .05, .2, .25, .5], [5.9, 1.2, ...POCKET], [10.2, 1.1, .19, 1.1, .29, .2, .35, .3, .3, .5], [10.9, .4, .24, 1.05, .33, .05, .0, .1, .15, .5], [11.6, .4, .19, 1.12, .29, .2, .35, .3, .3, .5], [12.4, .5, .3, 1.1, .3, -.2, .15, -.7, .1, .5], [14.8, 1, .2, 1.07, .28, .2, .15, .1, .22, .5]],
       R: [[0, 0, .15, 1.535, .04, .42, 1.12, 1.0, .8, .75]], hold: [[0, 0, -.108, 1.53, .062, 0, 0, 0, 0]], nods: [6.6, 7.3, 9.2] },
     // takes the handset off its fork, a few keys with the other hand, says it, and puts it back. The clock is the call's own (CALL)
+    rollphone: { long: 1, once: 1, sit: 1, still: 0, feet: [.1, .35, .1, .39], body: [at(0, 0, SIT)], L: [at(0, 0, LAP)], R: [at(0, 0, LAP)] },
     dial: { long: CALL.long, once: 1, sit: 1, still: 1.2, prop: "phone", tel: [CALL.up, CALL.down], lets: 1e9, feet: [.1, .35, .1, .39], talks: [.96, 1.24],
       body: [at(0, 0, SIT, [, , .02, .1]), at(.24, .24, SIT, [, , .03, .2, -.03, -.16]), at(.44, .2, SIT, [, , .03, .2, -.02, -.3]), at(.92, .24, SIT, [, , .02, .0, 0, .0]), at(1.62, .26, SIT, [, , .03, .18, -.03, -.14]), at(1.9, .22, SIT, [, , .02, .1])], head: [[0, 0, .2, 0, 0], [.24, .24, .34, -.4, 0], [.7, .3, .36, -.3, -.08], [.92, .2, .02, .08, -.1], [1.6, .26, .3, -.34, 0], [1.9, .26, .2, 0, 0]],
-      L: [at(0, 0, KEYS), [.43, .28, -.3, .9, .43, .5, -.35, .1, .45, .6], [.7, .1, -.3, .9, .43, .5, -.35, .1, .45, .6], at(1.0, .28, KEYS)],
-      R: [at(0, 0, KEYS), [.24, .24, .56, .9, .34, .0, -.3, .15, .5, .5], [.5, .25, .15, 1.12, .06, .42, 1.12, 1.0, .8, .75], [1.4, .1, .15, 1.12, .06, .42, 1.12, 1.0, .8, .75], [1.66, .25, .56, .9, .34, .0, -.3, .15, .5, .5], at(1.88, .2, KEYS)], hold: [[0, 0, 0, 0, 0, 0, 0, 0, 0]] },
+      L: [at(0, 0, LAP)],
+      R: [at(0, 0, LAP), [.24, .24, .56, .9, .34, .0, -.3, .15, .5, .5], [.5, .25, .15, 1.12, .06, .42, 1.12, 1.0, .8, .75], [1.4, .1, .15, 1.12, .06, .42, 1.12, 1.0, .8, .75], [1.66, .25, .56, .9, .34, .0, -.3, .15, .5, .5], at(1.88, .2, LAP)], hold: [[0, 0, 0, 0, 0, 0, 0, 0, 0]] },
     // their telephone rings: takes it, listens, lays it back. From the first ring on
     answer: { long: 1.3, once: 1, sit: 1, still: .6, prop: "phone", tel: [CALL.take, CALL.lay], lets: 1e9, feet: [.1, .35, .1, .39],
       body: [at(0, 0, SIT, [, , .02, .06]), at(.24, .23, SIT, [, , .03, .2, -.03, -.2]), at(.52, .25, SIT, [, , .02, .04, 0, -.02]), at(1.06, .26, SIT, [, , .03, .2, -.03, -.2]), at(1.3, .22, SIT, [, , .02, .06])], head: [[0, 0, .16, 0, 0], [.2, .18, .3, -.45, 0], [.54, .26, .12, .1, -.12], [.8, .2, .24, .08, -.12], [1.06, .24, .3, -.4, 0], [1.3, .2, .16, 0, 0]],
@@ -5552,6 +5580,21 @@ if (act === "reach" || act === "shelve") book1(P, act, t, F, !!o.pile); else if 
       if (F.on) { F.on = false; for (const q of feet) { if (q.up) lift(q); q.skip = false; } }
       const flying = feet[0].up || feet[1].up; let pick = -1, most = 0; for (let i = 0; i < 2; i++) { const q = feet[i]; home(i, 0); if (q.up) { const T = q.long = cl(q.long, .22, .4); q.u += dt / T; const u = Math.min(1, q.u), k = ez(u); if (u < .7) { q.tx = HOME[0]; q.tz = HOME[1]; q.ty = F.face; } q.x = mix(q.fx, q.tx, k); q.z = mix(q.fz, q.tz, k); q.yaw = q.fyaw + wrap(q.ty - q.fyaw) * k; const d = Math.hypot(q.tx - q.fx, q.tz - q.fz); q.y = q.fy * (1 - ez(u)) + cl(.018 + d * .12, .018, .06) * size * Math.pow(Math.sin(Math.PI * u), 1.15); q.pitch = q.fp * (1 - ez(u * 1.6)) + .25 * bump(u, 0, .7) * cl(d * 4, 0, 1); q.toe = mix(q.ft, 1, ez(u * 2.5)); if (u >= 1) { q.up = false; q.y = 0; q.pitch = 0; if (d > .06) out.step = .6; } } else { const e = Math.hypot(HOME[0] - q.x, HOME[1] - q.z) / size + Math.abs(wrap(F.face - q.yaw)) * .16; if (Math.abs(q.pitch) > 1e-4) { q.pitch *= Math.exp(-dt * 12); q.toe = q.pitch > 0 ? 0 : 1; } if (e > most) { most = e; pick = i; } } }
       if (pick >= 0 && (most > (down === 1 && Math.abs(F.fv) < .5 ? .085 : Math.abs(F.fv) > .4 || rise < .98 ? .05 : .03) && !flying || most > .34)) { const q = feet[pick]; lift(q); q.long = most > .25 ? .3 : .36; }
+    }
+    if (o.phoneSeat && !calm) {
+      const r = o.phoneSeat, back = now > r.until, progress = back ? 1 - phoneRoll(o, now) : phoneRoll(o, now);
+      const chair = back ? 1 - progress : progress;
+      for (let i = 0; i < 2; i++) {
+        const q = feet[i], first = i === (back ? 0 : 1), start = first ? 0 : .49, end = first ? .53 : 1;
+        const u = span(progress, start, end), at = back ? 1 - u : u;
+        const dx = (chair - at) * CALL_ROLL.right;
+        home(i, 0);
+        q.x = HOME[0] + dx * cf;
+        q.z = HOME[1] - dx * nf;
+        q.y = .055 * Math.sin(Math.PI * u);
+        q.pitch = .14 * Math.sin(Math.PI * u);
+        q.up = u > 0 && u < 1;
+      }
     }
     for (const q of feet) { let pulled = false; if (!fresh && !calm && dt > 0) { const x = q.x - q.ox, z = q.z - q.oz, d = Math.hypot(x, z), most = (3.4 + 2 * pace * gw) * dt; if (d > most) { q.x = q.ox + x * most / d; q.z = q.oz + z * most / d; } } { const w = 9 * dt; if (!fresh && !calm && q.op != null) q.pitch = cl(q.pitch, q.op - w, q.op + w); q.op = q.pitch; }
       // legs and body stay together: a foot is never further than STRAY from where it belongs in the stride, however few pictures a second there are and however sharp the corner
