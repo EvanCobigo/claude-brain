@@ -14,7 +14,18 @@ test("the whole terminal fits the glass except on an upright phone",()=>{
     }
   }
 });
-test("opening scrambles and fades in place, while closing returns to the latest monitor",()=>{
+test("digit splits stop at the measured menu resolution",()=>{
+  const grids=D.get("bootGrids");
+  assert.deepEqual(grids(68,15).map(a=>a.join()).join(" "), "13,7 26,14 52,14 68,14 68,15");
+  for(const [x,y] of [[21,8],[74,22],[103,32],[36,6]]) {
+    const steps=grids(x,y);
+    assert.deepEqual([...steps.at(-1)],[x,y]);
+    for(let i=1;i<steps.length;i++) {
+      assert.ok(steps[i][0]<=2*steps[i-1][0] && steps[i][1]<=2*steps[i-1][1]);
+    }
+  }
+});
+test("opening splits the clicked frame into digits then resolves menu text, closing restores the latest frame",()=>{
   for(const closing of [false,true]){
     const w=700,h=560,top=72,{row,pad}=g.tubeGrid(h,top,24);
     const children=Array.from({length:12},(_,i)=>({textContent:"ABC",offsetLeft:0,offsetTop:pad+i*row}));
@@ -22,41 +33,41 @@ test("opening scrambles and fades in place, while closing returns to the latest 
     const d=load(),ctx=d.ctx;
     const monitor={frame:{image:{pixels:"clicked"}}};
     let tick,removed=false;
-    const spam=[];
     const out={scale(){},fillRect(){},measureText:()=>({width:10}),
       drawImage:(image,...args)=>frames.push([image.pixels,...args,out.globalAlpha]),
-      fillText:(ch,x,y)=>calls.push([x,y])};
+      fillText:(ch,x,y)=>calls.push([x,y,ch])};
     let main=true;
     Object.assign(ctx,{getComputedStyle:()=>({fontFamily:"monospace",fontSize:"18px"}),
       requestAnimationFrame:f=>{tick=f;},cancelAnimationFrame(){}});
-    ctx.document.getElementById=id=>id==="offpop"?screen:{offsetLeft:10,offsetTop:top,children};
+    ctx.document.getElementById=id=>id==="offpop"?screen:{offsetLeft:10,offsetTop:top,clientWidth:520,clientHeight:pad+14*row,children};
     ctx.document.createElement=()=>{
       const canvas={style:{},remove(){removed=true;},setAttribute(){}};
-      const c=main?out:{fillRect(){},fillText:(...args)=>spam.push(args),drawImage:img=>canvas.pixels=img.pixels};
+      const c=main?out:{drawImage:img=>canvas.pixels=img.pixels};
       main=false;canvas.getContext=()=>c;return canvas;
     };
     d.get("OFF").pop={monitor,row};
     d.get("bootScreen")(closing);
-    if(!closing) assert.equal(out.globalAlpha,1);
+
     monitor.frame={image:{pixels:"latest"}};
     if(!closing) {
-      for(const t of [150,300,450,599]) tick(t);
+      assert.equal(frames[0][0],"clicked");
+      assert.deepEqual(frames[0].slice(5,9),[0,0,w,h]);
+      const at=t=>{calls.length=0;tick(t);return calls;};
+      for(const [ms,count] of [[170,4*91],[350,8*91],[360,52*14]]) {
+        assert.equal(at(ms).length,count);
+        assert.ok(calls.every(([x,y,ch])=>/^\d$/.test(ch) && x>=0 && x<w && y>=0 && y<h));
+        assert.equal(new Set(calls.map(([x,y])=>x+","+y)).size,count);
+      }
+      assert.ok(at(600).every(([,,ch])=>/^[A-Z]$/.test(ch)));
+      assert.equal(at(1159).length,36);
+      for(const [i,[x,y,ch]] of calls.entries()){
+        assert.equal(ch,"ABC"[i%3]);
+        assert.equal(x,15+i%3*10);
+        assert.equal(y,top+pad+(Math.floor(i/3)+.5)*row);
+      }
       assert.equal(removed,false);
-      assert.equal(frames.length,5);
-      for(const [i,[image,sx,sy,sw,sh,x,y,width,height,alpha]] of frames.entries()){
-        assert.equal(image,"clicked");
-        assert.deepEqual([sx,sy,sw,x,y,width,height],[1.5,1.5,253,0,0,w,h]);
-        assert.equal(alpha,1-([0,150,300,450,599][i]/600)**2);
-      }
-      assert.equal(spam.length,4*91);
-      assert.ok(spam.some(([ch])=>/^[A-Z]$/.test(ch)));
-      for(const [i,[ch,x,y]] of spam.entries()){
-        assert.match(ch,/^[A-Z0-9]$/);
-        assert.deepEqual([x,y],spam[i%91].slice(1));
-      }
-      tick(600);
+      tick(1160);
       assert.equal(removed,true);
-      assert.equal(calls.length,0);
       continue;
     }
     for(const t of [150,340,560,850,1150,1400,1500]) tick(t);

@@ -6264,7 +6264,7 @@ function fieldPulse(S) {
   }
   return heat;
 }
-function drawField(c,x,y,w,h,type,col,now,calm,seed,far,spam=0) {
+function drawField(c,x,y,w,h,type,col,now,calm,seed,far) {
   const S=!calm && type && strokes(...type), F=fieldAt(S?type[0]:seed,S?S.n:0);
   const t=calm?0:now, heat=S && !far && fieldPulse(S), lit=!far && fieldLit(seed,t);
   const sx=w/FIELD.cols, sy=h/FIELD.rows, phase=fieldRnd(seed,2,9)*63;
@@ -6278,10 +6278,7 @@ function drawField(c,x,y,w,h,type,col,now,calm,seed,far,spam=0) {
     if(px!==size) {size=px;c.font=px+"px ui-monospace, Menlo, Consolas, monospace";}
     c.globalAlpha=Math.min(.96,.46+.075*wave+.19*glow+.4*hot);
     const X=x+(a+.5)*sx+dx,Y=y+(b+.5)*sy+dy;
-    if(spam) {
-      const n=Math.floor(36*fieldRnd(spam,i*10007,17));
-      c.fillText(n.toString(36).toUpperCase(),X,Y);
-    } else if(c.canvas?.width && c.drawImage) phosphorStamp(c,F.d[i],X,Y,px);
+    if(c.canvas?.width && c.drawImage) phosphorStamp(c,F.d[i],X,Y,px);
     else c.fillText(F.d[i],X,Y);
   }
 }
@@ -6365,7 +6362,7 @@ function officeTubes(list, now, calm, budget) {   // list: [{ key, d, wall }] in
           // scratch buffer instead of copying a whole second canvas.
           const spare=monitor.frame?.image||document.createElement("canvas");
           if(spare.width!==cw || spare.height!==ch) {spare.width=cw;spare.height=ch;}
-          monitor.frame={image:OFF.tube,now,seed:d.seed,type:d.type,far:d.far,calm};
+          monitor.frame={image:OFF.tube,now};
           ROOM.cell(x,y,OFF.tube);
           OFF.tube=spare;
           continue;
@@ -6981,6 +6978,68 @@ function tubeGrid(height,top,min) {
 function slideCell(x,y,target,t) {
   return [x+(target-x)*t*t*(3-2*t),y];
 }
+// Quarter each digit first, then halve the coarser axis until one
+// digit occupies one terminal cell. Clamp the last split on each axis.
+function bootGrids(cols,rows) {
+  let x=FIELD.cols,y=FIELD.rows;
+  const grids=[[x,y]];
+  x=Math.min(cols,x*2); y=Math.min(rows,y*2);
+  grids.push([x,y]);
+  while(x<cols || y<rows) {
+    if(cols/x>=rows/y) x=Math.min(cols,x*2);
+    else y=Math.min(rows,y*2);
+    grids.push([x,y]);
+  }
+  return grids;
+}
+function splitScreen(ctx,tube,w,h,body,lines,cw,style,film,start) {
+  const row=OFF.pop.row, font=parseFloat(style.fontSize);
+  const left=lines[0]?.[1]??body.offsetLeft, top=(lines[0]?.[2]??(body.offsetTop+row/2))-row/2;
+  const cols=Math.max(1,Math.floor((body.clientWidth||w-left)/cw));
+  const rows=Math.max(1,Math.floor(((body.clientHeight||h-body.offsetTop)-(top-body.offsetTop)+.01)/row));
+  const grids=bootGrids(cols,rows), splitTime=(grids.length-1)*180;
+  const [tw,th]=TUBE;
+  ctx.drawImage(tube,1.5,1.5,tw-3,th-3,0,0,w,h);
+  ctx.textAlign="center";
+  function draw(now) {
+    const ms=now-start, t=(ms-splitTime)/800;
+    if(calmMotion.matches || t>=1) return stopBoot();
+    film.frame=requestAnimationFrame(draw);
+    if(ms<=0) return;
+    ctx.fillStyle="#02130c"; ctx.fillRect(0,0,w,h);
+    ctx.fillStyle="#45dd91";
+    if(t<0) {
+      const step=Math.floor(ms/180), u=ms/180-step, k=u*u*(3-2*u);
+      const [px,py]=grids[step], [nx,ny]=grids[step+1];
+      // The first parents are on the monitor glass. All later grids
+      // subdivide the same rectangle as the visible menu.
+      const x0=step?left:6.5*w/(tw-3), y0=step?top:0;
+      const dx=(step?cols*cw:240*w/(tw-3))/px, dy=(step?rows*row:h)/py;
+      const sx=cols*cw/nx, sy=rows*row/ny;
+      const size=Math.min(dx/cw,dy/row), next=Math.min(sx/cw,sy/row);
+      ctx.font=font*(size+(next-size)*k)+"px "+style.fontFamily;
+      for(let r=0;r<ny;r++) {
+        const y=y0+(Math.floor((r+.5)*py/ny)+.5)*dy;
+        for(let j=0;j<nx;j++) {
+          const x=x0+(Math.floor((j+.5)*px/nx)+.5)*dx;
+          const n=Math.floor(10*fieldRnd(step,j+r*nx,17));
+          ctx.fillText(String(n),x+(left+(j+.5)*sx-x)*k,y+(top+(r+.5)*sy-y)*k);
+        }
+      }
+      return;
+    }
+    ctx.font=style.fontSize+" "+style.fontFamily;
+    for(let r=0;r<rows;r++) {
+      const line=lines[r]?.[0]||"";
+      for(let j=0;j<cols;j++) {
+        const i=(r*cols+j)/(rows*cols);
+        const ch=bootLetter(line[j]||" ",i,t);
+        if(ch!==" ") ctx.fillText(ch,left+(j+.5)*cw,top+(r+.5)*row);
+      }
+    }
+  }
+  film.frame=requestAnimationFrame(draw);
+}
 function bootScreen(closing=false) {
   stopBoot();
   if(calmMotion.matches) return;
@@ -6991,42 +7050,23 @@ function bootScreen(closing=false) {
   canvas.style.cssText="position:absolute;pointer-events:none;z-index:4;inset:0;width:100%;height:100%";
   const scale=Math.min(2,window.devicePixelRatio||1);
   canvas.width=w*scale; canvas.height=h*scale; ctx.scale(scale,scale);
-  const monitor=OFF.pop.monitor, start=performance.now();
+  const style=getComputedStyle(B);
+  ctx.font=style.fontSize+" "+style.fontFamily; ctx.textBaseline="middle";
+  const cw=ctx.measureText("0").width, monitor=OFF.pop.monitor;
+  const origin=monitor?.frame, fallback={d:{seed:monitor?.seed||0},now:0,calm:true};
+  const lines=Array.from(B.children,e=>[e.textContent,B.offsetLeft+e.offsetLeft,B.offsetTop+e.offsetTop+OFF.pop.row/2]);
+  const N=Math.max(1,lines.length*Math.floor(w/cw)), start=performance.now();
   E.appendChild(canvas);
   const film=bootFilm={canvas,closing};
   const tube=document.createElement("canvas");
   [tube.width,tube.height]=TUBE;
   const c=tube.getContext("2d");
   if(!closing) {
-    // Freeze the field geometry at the click. Only glyphs and brightness change.
-    const frame=monitor?.frame||{seed:monitor?.seed,now:0,calm:true};
-    const [tw,th]=TUBE;
+    const frame=origin||fallback;
     if(frame.image) c.drawImage(frame.image,0,0);
-    else drawTube(c,frame,frame.now,frame.calm);
-    let last=0;
-    function fade(now) {
-      const t=Math.max(0,(now-start)/600);
-      if(calmMotion.matches || t>=1) return stopBoot();
-      film.frame=requestAnimationFrame(fade);
-      const spam=Math.floor(t*9);
-      if(spam!==last) {
-        last=spam;
-        c.globalAlpha=1; c.fillStyle="#02130c"; c.fillRect(0,0,tw,th);
-        c.textBaseline="middle";
-        drawField(c,8,1.5,tw-16,th-3,frame.type,[62,248,152],frame.now,frame.calm,frame.seed||0,frame.far,spam);
-      }
-      ctx.globalAlpha=1; ctx.fillStyle="#02130c"; ctx.fillRect(0,0,w,h);
-      ctx.globalAlpha=1-t*t;
-      ctx.drawImage(tube,1.5,1.5,tw-3,th-3,0,0,w,h);
-    }
-    return fade(start);
+    else drawTube(c,frame.d,frame.now,frame.calm);
+    return splitScreen(ctx,tube,w,h,B,lines,cw,style,film,start);
   }
-  const style=getComputedStyle(B);
-  ctx.font=style.fontSize+" "+style.fontFamily; ctx.textBaseline="middle";
-  const cw=ctx.measureText("0").width;
-  const fallback={d:{seed:monitor?.seed||0},now:0,calm:true};
-  const lines=Array.from(B.children,e=>[e.textContent,B.offsetLeft+e.offsetLeft,B.offsetTop+e.offsetTop+OFF.pop.row/2]);
-  const N=Math.max(1,lines.length*Math.floor(w/cw));
   let last=-1,shown;
   function draw(now) {
     const elapsed=Math.min(1,(now-start)/1500),t=1-elapsed;
