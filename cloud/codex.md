@@ -2,6 +2,14 @@
 
 The sender is opt-in. It forwards prompts, working directories, commands, responses, changed lines and final messages. Use a trusted destination. Keep the two Python files together. Nothing reads transcripts.
 
+## Cloud checkout experiment
+
+The repository includes `.codex/hooks.json` for a Linux Codex session started in this checkout. It is an experiment for Codex Cloud: automatic discovery, trust and execution in the Cloud chat have not yet been verified. It does not install hooks for chats rooted outside the checkout or for other repositories.
+
+Configure `CODEX_BRAIN_RELAY` as the HTTPS base URL (without `/event`) and `CLAUDE_BRAIN_KEY` privately as the relay's `POST_KEY` in the Cloud environment used by the new chat. Both variables must be present: the hook does nothing otherwise. Do not put the key in a project file. Allow the relay hostname in the environment's network settings. The handler requires Python 3 and Git and resolves the sender from the Git checkout root.
+
+Start a new Cloud chat on a revision containing the hook file, with this repository as its working directory. If the interface offers hook trust controls, review and enable the handlers. Submit a distinctive test prompt and look for it in the relay viewer. If it does not appear, the sender's standalone success does not prove that the Cloud chat loaded or ran the hooks.
+
 ## Try a field-names-only hook
 
 Run this in PowerShell with Python 3 and Codex CLI installed. It creates a new temporary project and leaves existing hooks alone.
