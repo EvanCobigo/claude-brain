@@ -12,7 +12,15 @@ const swap = (from, to) => { if (!page.includes(from)) throw new Error("preview:
 swap('SIM = vm?.[1] === "office" && /[#&]sim\\b/.test(location.hash);', 'SIM = true; look = "office";');
 // a sandboxed page may have no storage: keep it in memory then
 swap("<script>", `<script>
-try { localStorage.getItem("x"); } catch (e) { const m = new Map(); Object.defineProperty(window, "localStorage", { value: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) } }); }`);
+let previewStorage;
+try { previewStorage = localStorage; previewStorage.getItem("cbLook"); previewStorage.setItem("cbPreviewStorageProbe", "1"); previewStorage.removeItem("cbPreviewStorageProbe"); }
+catch {
+  const m = new Map();
+  Object.defineProperty(window, "localStorage", { value: {
+    getItem(k) { if (m.has(k)) return m.get(k); try { return previewStorage?.getItem(k) ?? null; } catch { return null; } },
+    setItem(k, v) { m.set(k, String(v)); }, removeItem(k) { m.set(k, null); },
+  } });
+}`);
 
 const square = step.startsWith("square loop,");
 if (square) {
@@ -78,8 +86,7 @@ for (const [i, repo] of ["books", "mail", "maps", "games"].entries()) {
   const feed = () => { const t = (Date.now() / 1000 - from) * (1 + i / 4); let n = 0; while (at < list.length && list[at].ts <= t) { take(sessOf(id), { ts: Date.now() / 1000, event: JSON.parse(JSON.stringify(list[at++].event).replaceAll("/sim/shop", "/sim/" + repo)) }); n++; } if (n) refreshSessions(); };
   feed(); fillTank(id,"/sim/"+repo,45000+i*38000); setInterval(feed, 250);
 }
-// One more, in which Claude itself keeps its assistants busy: long command lines, searches, files, a subagent now and then. A break takes one minute here.
-if (typeof BREAK === "object") BREAK.secs = 60;
+// One more, in which Claude itself keeps its assistants busy: long command lines, searches, files, a subagent now and then.
 {
   const id = "sim-day", cwd = "/sim/daily"; let n = 0; const ev = (hook_event_name, more = {}) => take(sessOf(id), { ts: Date.now() / 1000, event: { hook_event_name, session_id: id, cwd, ...more } });
   const call = (tool_name, tool_input, secs, more = {}) => { const u = { tool_name, tool_input, tool_use_id: "day" + ++n, ...more }; ev("PreToolUse", u); setTimeout(() => { ev("PostToolUse", { ...u, tool_response: {} }); refreshSessions(); }, secs * 1000); };
