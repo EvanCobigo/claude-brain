@@ -6121,6 +6121,22 @@ const wrapTo = (s, n, max) => { const out = []; let l = ""; for (const w of Stri
 const ROOM_NAME = (r, who, d) => r.id === "you" ? "YOU" : r.id === "boss" ? aiName(d).toUpperCase() : r.id === "desk" ? (who != null ? `AGENT ${who}` : "FREE") : r.id === "pool" ? (r.i ? `ASSISTANT ${r.i}` : "ACCOUNTANT") : OROOM[r.id].name;
 // signs: o.by: id -> { no, project, start, goal }, desks: "suite|desk3" -> the number of who sits there. They hang over the doorways, and from the ceiling where the floor is open
 const OSIGN = OFFICE.lintel + OFFICE.trim + .05;
+const loopNames = ["NORTH","EAST","SOUTH","WEST"];
+function loopDestinations(P,at) {
+  const L=P.loop, result=[];
+  const add=(label,to,kind)=>{
+    const delta=loopDelta(L,at,to);
+    result.push({label,at,to,kind,dir:delta>=0?1:-1,dist:Math.abs(delta)});
+  };
+  add("LOBBY · LIFTS",L.lobby,"lobby");
+  for(const H of P.hubs){
+    const project=H.site.name||"NO REPOSITORY", suites=P.suites.filter(s=>s.site.repo===H.site.repo);
+    const distance=s=>Math.abs(loopDelta(L,at,s.door));
+    if(suites.length)add(project,suites.reduce((a,b)=>distance(a)<=distance(b)?a:b).door,"office");
+    add(project+" · LIBRARY",H.rooms[0].door,"library");
+  }
+  return result.sort((a,b)=>a.dist-b.dist);
+}
 function officeSigns(m, P, o, groups = null) {
   const H = OFFICE, G = { claude: "#1f7a5e", you: "#26406e", plain: "#123126", pale: "#dfece3" }, plate = (x, y, z, w, h, face, uv, k = 8) => { const s = Math.sin(face), c = Math.cos(face), p = (a, b) => [x + a * c, y + b, z - a * s]; m.pic(p(-w / 2, 0), p(w / 2, 0), p(w / 2, h), p(-w / 2, h), uv, k, [1, 1, 1]); }, word = (x, y, z, w, h, face, text, { ground = "#16241c", ink = "#eaf5ed", px = 150, size = null, align = "center" } = {}) => {
     const lines = [].concat(text).map(plainText); if (!lines.every(canRaise)) return plate(x, y, z, w, h, face, signOf(text, { w, h, ground, ink, px, size, align }));
@@ -6143,7 +6159,21 @@ function officeSigns(m, P, o, groups = null) {
   // the lobby: over the lift to the room of the user, over the lifts of the staff, and round the corners of the tower
   { const h = P.house, [x, z] = h.lift.f.at(0, -.04), Q = Math.PI / 2; word(x, OSIGN + .02, z, 1.4, .3, h.lift.f.th + Math.PI, "LIFT · YOU", { ground: G.you }); for (const q of h.inns) { const [a, b] = q.lift.f.at(0, -.04); word(a, OSIGN + .02, b, 1.4, .3, q.lift.f.th + Math.PI, "STAFF LIFT");
       const names = P.sites.filter((t) => t.side === q.side).map((t) => name(t.name, 14)).join(" · "), X = q.side * (P.core[2] + H.flank / 2), w = 2.4; if (names) over2(X, 2.52, P.core[3] - 1.6, w, .26, Math.PI, q.side > 0 ? "LIFT · YOU →" : "← LIFT · YOU", q.side > 0 ? "OFFICES →" : "← OFFICES", G.you, G.claude); } }
-
+  // The outside wall reads clockwise from left to right. Split long
+  // directories into columns, keeping each plate below the ceiling.
+  for(const edge of P.loop.sides) {
+    const first=P.suites.find(s=>loopSide(P.loop,s.door)===edge);
+    const at=first?first.door-8.3:edge.start+edge.length/2+(edge.i?0:4.3);
+    const f=loopFrame(P.loop,at,true,edge.i||first?-H.hall+.035:-H.front+H.hall+.035);
+    const rows=loopDestinations(P,at), cols=Math.ceil(rows.length/9), width=1.83/cols;
+    word(f.x,2.48,f.z,1.83,.21,f.th,loopNames[edge.i],{ground:G.you});
+    rows.forEach(({label,dir,to,kind},i)=>{
+      const [x,z]=f.at((Math.floor(i/9)-(cols-1)/2)*width,0);
+      const line=fit(label,25), n=o.said?.length;
+      word(x,2.29-(i%9)*.18,z,width-.012,.17,f.th,dir>0?line+" →":"← "+line,{ground:kind==="library"?"#4b3f74":G.plain,px:120});
+      if(o.said?.length>n)Object.assign(o.said.at(-1),{at,to,dir});
+    });
+  }
   { const [x, z] = P.you.f.at(0, .04); word(x, H.up + OSIGN, z, 1.1, .24, P.you.f.th, "LIFT · LOBBY"); } farPlates(m, P); officeMottoes(m, P); return m;
 }
 // ---- on the page ---- the graphics card paints the triangles on the canvas #room under the page's own; words, and without WebGL 2 the whole building, stand on the 2D canvas
@@ -6579,7 +6609,7 @@ function officeCam(P, W, H, box, S, man) {
   if (man) return { x: man.x, y: (man.up || 0) + 1, z: man.z, yaw: S.th + .55 + swing, pitch: .62, D: 6.2, K: Math.min(W * 1.1, H), ox: wide ? 200 : 0, oy: wide ? 0 : -H * .2 };
   const key = [W, H, box.w, box.h].join(), kept = P.cams && P.cams.key === key ? P.cams : (P.cams = { key, at: new Map() }); let c = kept.at.get(S ? S.id : "");
   if (!c) {
-    const pts = [], tall = S && !wide, w = box.w * (S && wide ? Math.max(.4, 1 - 430 / W) : 1), h = box.h * (tall ? .56 : 1); for (const [y, b] of S ? [[0, S.box], [1.1, S.box]] : [...[...P.sites.map((s) => s.box), P.house.b].flatMap((b) => [[0, b], [1.1, b]]), [OFFICE.up + 1, P.you.box]]) for (const [i, j] of [[0, 1], [0, 3], [2, 1], [2, 3]]) pts.push([b[i], y, b[j]]);
+    const pts = [], tall = S && !wide, w = box.w * (S && wide ? Math.max(.4, 1 - 430 / W) : 1), h = box.h * (tall ? .56 : 1); for (const [y, b] of S ? [[0, S.box], [1.1, S.box]] : [...[...P.suites.map(s=>s.box), ...P.hubs.flatMap(h=>h.rooms.map(r=>r.box)), ...P.halls.map(q=>q.b), P.core].flatMap((b) => [[0, b], [1.1, b]]), [OFFICE.up + 1, P.you.box]]) for (const [i, j] of [[0, 1], [0, 3], [2, 1], [2, 3]]) pts.push([b[i], y, b[j]]);
     const lo = [0, 2].map((i) => Math.min(...pts.map((p) => p[i]))), hi = [0, 2].map((i) => Math.max(...pts.map((p) => p[i]))); c = { x: (lo[0] + hi[0]) / 2, y: .4, z: (lo[1] + hi[1]) / 2, yaw: 0, pitch: S ? .98 : .86, D: 1.7 * Math.hypot(hi[0] - lo[0], hi[1] - lo[1]), K: 1, ox: 0, oy: 0 };
     let best = 0; for (const yaw of S ? [S.th + .4, S.th - 1.12] : OFF_YAWS) { const v = lens({ ...c, yaw }), q = pts.map(v.to), of = (n) => Math.max(...q.map((p) => p[n])) - Math.min(...q.map((p) => p[n])), fit = Math.min(w / of(0), h / of(1)) * (best ? S ? .9 : .87 : 1); if (fit > best) { best = fit; c.yaw = yaw; } }   // it starts at the side from which it fills the picture best
     const r = officeRound(pts, c, w, h); c.K = r.K; c.oy = r.oy - (tall ? H * .2 : 0); c.ox = S && w < box.w ? 210 : 0; kept.at.set(S ? S.id : "", c); }
@@ -6653,7 +6683,7 @@ function officeLie(N, r) { const q = OFF.rooms.get(r.key); if (!q || r.bay || N.
 // from here on this is the plan: whoever is in a stretch that moved goes with it
 function officeAdopt(P, sig, many) {
   const old = OFF.plan; OFF.plan = P; OFF.planSig = sig; OFF.shellAt = null; OFF.signSig = ""; { const k = LIMIT(Math.sqrt(4 / many), .28, 1); if (k < SIGNS.k * .95) SIGNS.k = k; } for (const k of OFF.rooms.keys()) if (!P.rooms.has(k) || old && !sameFrame(old.rooms.get(k)?.f,P.rooms.get(k).f)) { OFF.rooms.delete(k); ROOM.drop(k); ROOM.drop(k + "~"); }
-  if(old && old.suites.length) OFF.changed=performance.now()/1000;
+  if(P.suites.length || old?.suites.length) OFF.changed=performance.now()/1000;
   if (old) { const move = officeShift(old, P), d = OFF.walk ? (OFF.walk.up ? [0, 0] : move(OFF.walk.x, OFF.walk.z)) : OFF.cam && OFF.focus && old.by.has(OFF.focus) ? move(...old.by.get(OFF.focus).F.at(0, 1)) : [0, 0]; if (OFF.cam) { OFF.cam.x += d[0]; OFF.cam.z += d[1]; OFF.cam.yaw += d[2]||0; } officeMove(OFF.world, move, OFF.walk);
     if(OFF.walk&&!OFF.walk.up&&officeHits(P,OFF.walk.x,OFF.walk.z,false))officeFree(P,OFF.walk);
    }
@@ -7547,7 +7577,7 @@ function officeWords(W, H, offices, at, v, now, small, S, P, men) {
   const tag = (p, s, col, a, tries = 5, solid = .85) => { const w = s.length * cw + 8; for (let o = 0; o < tries; o++) { const y = p[1] - 16 - o * 17, x = LIMIT(p[0] - w / 2, 4, W - w - 4); if (!free(x, y, w, 15)) continue; boxes.push([x, y, w, 15]); ctx.fillStyle = `rgba(10,16,12,${solid * a})`; ctx.fillRect(x, y, w, 15); ctx.font = fontOf(px, false); ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.fillStyle = rgba(col, a); ctx.fillText(s, x + 4, y + 8); return true; } return false; };
   const lamp = (id, x, y, a) => { const b = officeBeat(id, now, calmMotion.matches) * a, g = ctx.createRadialGradient(x, y, 0, x, y, 8); g.addColorStop(0, rgba(LAYER_COL.claude, .55 * b)); g.addColorStop(1, rgba(LAYER_COL.claude, 0)); ctx.fillStyle = g; ctx.fillRect(x - 8, y - 8, 16, 16); ctx.beginPath(); ctx.arc(x, y, 2.4, 0, 6.2832); ctx.fillStyle = rgba(LAYER_COL.claude, .3 * a + .7 * b); ctx.fill(); };   // the small light of a Claude at work
   // whose ground this is, before it: first of all, so that no plate takes its place
-  if (!S) for (const g of P.sites) { const p = at([(g.box[0] + g.box[2]) / 2, .1, g.box[3]]); if (p[2] > .3) tag([p[0], p[1] + 26], `${fit((g.name || "no repository").toUpperCase(), small ? 12 : 20)} ${g.suites.length}`, INK, 1, 6, .96); }
+  if (!S) for (const g of P.sites) { const f=g.suites[0]?.F||g.hub.F, p=at(f([0,.1,-1])); if (p[2] > .3) tag([p[0], p[1] + 26], `${fit((g.name || "no repository").toUpperCase(), small ? 12 : 20)} ${g.suites.length}`, INK, 1, 6, .96); }
   if (!S) for (const o of offices.slice().sort((a, b) => (b.d.id === current) - (a.d.id === current) || rank[a.d.mode] - rank[b.d.mode] || b.d.last - a.d.last)) { const f = P.by.get(o.d.id), h = OFF.heads.get(o.d.id + "|main") || f.boss.f([0, 1.3, 2.6]), p = at([h[0], h[1] + .25, h[2]]); if (p[2] > .3) marks.push([o.d, p, size(h)]); }
   for (const [d, p, side] of marks) {
     const dim = d.mode === "rest" || d.mode === "load", own = d.id === current, m = wordOf("@" + d.id, now), max = small ? (room > 4 ? 18 : 23) : dim ? 28 : 36, two = room <= 10 || (room <= 18 && !dim) || d.mode === "wait" || own, l1 = `${d.no != null ? d.no + " " : ""}${two ? "" : OFF_MARK[d.mode] + " "}${fit(d.project, two ? max - 9 : 14)} · ${d.branch ? fit(d.branch, 14) : hhmm(d.start)}`, l2 = fit(d.goal, max), l3 = `${OFF_MARK[d.mode]} ${fit(officeSay(d), max - 2)}`, rows = two ? [l1, l2, l3] : [l1], on = officeActive(d), w = Math.max(...rows.map((l, i) => l.length + (on && !i ? 2 : 0))) * cw + 14, h = rows.length * 14 + 6, near = Math.max(6, side * .16), left = (i) => LIMIT(p[0] - w * [.5, .88, .12][i % 3], 5, W - w - 5);
@@ -7572,8 +7602,15 @@ function officeLine(offices, W, H, small) {
 // ---- on foot ---- where you are and what lies ahead, and who stands near
 function officePlace(P, w, byId) { if (w.lift) return ["LIFT", "lobby and the room of you"]; if (w.room && w.room.id === "you") return ["YOU", "what was finished arrives here"]; if (w.far) return ["NO OFFICES HERE", (OFF.walk && Math.cos(OFF.walk.yaw - w.far.f.th) < 0 ? "↑" : "↓") + " the way back"]; if (w.suite && w.suite.hub && w.room) return [ROOM_NAME(w.room), `${w.site.name || "no repository"} · shared by its sessions`]; const o = w.suite && byId.get(w.suite.id), d = o && o.d; if (!d) return w.site ? [(w.site.name || "no repository").toUpperCase(), ""] : w.hall ? ["LOBBY", ""] : ["", ""]; const who = `${d.no != null ? d.no + " " : ""}${d.project} · ${d.branch || hhmm(d.start)}`; if (!w.room) return [who.toUpperCase(), fit(d.goal, 60)]; const a = w.room.id === "desk" && d.subs.find((x) => o.desks.get(x.id) === w.room.i); return [w.room.id === "desk" ? (a ? `AGENT ${a.n}` : "FREE OFFICE") : ROOM_NAME(w.room, null, d), a ? `${a.task || ""}` : who]; }
 function officeHud(W, H, P, byId, men, at, now, small, w) {
-  const k = OFF.walk, [a, b] = officePlace(P, w, byId); OFF.hits = []; OFF.ray = { at, W, H }; let next = b; if (w.hall && !w.suite) {   // in the hallway and the lobby: which way to the offices and to the lift, seen from how you stand
-    const way = (x, z) => { const a = Math.atan2(x - k.x, z - k.z) - k.yaw, q = Math.atan2(Math.sin(a), Math.cos(a)); return Math.abs(q) < .75 ? "↑" : Math.abs(q) > 2.4 ? "↓" : q > 0 ? "←" : "→"; }; next = (w.site ? w.site.suites : []).map((s) => { const d = byId.get(s.id)?.d; return d ? `${way(s.F.x, s.F.z)} ${d.no != null ? d.no + " " : ""}${d.branch ? fit(d.branch, 16) : hhmm(d.start)} ${fit(d.goal, small ? 12 : 26)}` : ""; }).concat(w.site && w.site.hub ? [`${way(w.site.hub.F.x, 0)} library · context`] : []).concat(P.sites.filter((s) => s !== w.site).map((s) => `${way(s.side * s.x0, 0)} ${fit(s.name || "no repository", small ? 10 : 18)}`), `${way(P.house.lift.f.x, P.house.lift.f.z)} lift · you`).filter(Boolean).join("   "); }
+  const k = OFF.walk, [title, b] = officePlace(P, w, byId); const a=w.hall?.way?loopNames[loopSide(P.loop,loopNearest(P.loop,k.x,k.z)).i]+" HALL":title; OFF.hits = []; OFF.ray = { at, W, H }; let next = b; if (w.hall && !w.suite) {   // in the hallway and the lobby: which way to the offices and to the lift, seen from how you stand
+    const way = (x, z) => { const a = Math.atan2(x - k.x, z - k.z) - k.yaw, q = Math.atan2(Math.sin(a), Math.cos(a)); return Math.abs(q) < .75 ? "↑" : Math.abs(q) > 2.4 ? "↓" : q > 0 ? "←" : "→"; };
+    const L=P.loop, at=loopNearest(L,k.x,k.z);
+    next=loopDestinations(P,at).map(({label,dir,dist})=>{
+      const [x,z]=loopPoint(L,at+dir*Math.min(.6,dist));
+      const [a,b]=loopPoint(L,at);
+      return (dist<1?"•":way(k.x+x-a,k.z+z-b))+" "+fit(label,small?16:26);
+    }).join("   ");
+  }
   ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.font = fontOf(12, true); const l1 = fit(a, small ? 30 : 60), l2 = fit(next, small ? 44 : 90), w1 = ctx.measureText(l1).width; ctx.font = fontOf(11, false); const [ix, iy] = officeInset(W, H), wd = Math.min(W - 16 - (OFF.full ? ix * 2 + 48 : 0), Math.max(w1, ctx.measureText(l2).width) + 20), h = l2 ? 38 : 24; ctx.fillStyle = "rgba(10,16,12,.86)"; ctx.fillRect(8 + ix, 8 + iy, wd, h); ctx.fillStyle = rgba(INK, 1); ctx.font = fontOf(12, true); ctx.fillText(l1, 18 + ix, 20 + iy); if (l2) { ctx.font = fontOf(11, false); ctx.fillStyle = rgba(INK_DIM, 1); ctx.fillText(l2, 18 + ix, 36 + iy, wd - 20); }
   wordsFor("office-foot", now); const cw = charW(11), said = []; for (const p of men.slice().sort((a, b) => Math.hypot(a.x - k.x, a.z - k.z) - Math.hypot(b.x - k.x, b.z - k.z))) { if (!p.head || p.hid) continue; const far = Math.hypot(p.x - k.x, p.z - k.z), q = at([p.head[0], p.head[1] + .24, p.head[2]]), d = byId.get(p.sid)?.d; if (!d || q[2] < .3 || k.up) continue; const px = OFF.cam.K / q[2]; if (far < 14) OFF.hits.push([q[0], q[1] + px * .7, p.key, LIMIT(px * .45, 14, 200), "man"]); const here = whereIs(P, p.x, p.z), same = (w.room && here.room === w.room) || (!w.room && !here.room && here.suite === w.suite) || far < 1.4, m = wordOf(p.key, now), alpha = fadeWord(m, same && far < 9 && q[0] > -20 && q[0] < W + 20 && mayShow(m, now), now); if (alpha < .03 || p.key === OFF.who) continue;
     const s = p.boss ? d : d.subs.find((x) => x.id === p.id); if (!s && !p.role || s && !p.boss && s.ended != null && far > 4) continue; const t = !s ? `${p.role === "clerk" ? "accountant" : p.role === "post" ? "messenger" : p.role === "sub" ? "agent " + p.n : p.tell ? "errand" : "assistant"}${p.tell ? " ▸ " + fit(p.tell, small ? 20 : 30) : ""}` : `${p.boss ? (d.no != null ? d.no + " " + aiName(d) : aiName(d)) : s.n} ${p.boss ? OFF_MARK[d.mode] : AG_MARK[s.state] || ""} ${fit(s.text, small ? 24 : 34)}`, tw = t.length * cw + 12, x = LIMIT(q[0] - tw / 2, 4, W - tw - 4); let y = Math.max(52, q[1] - 22), up = 1; for (let i = 0; i < 12; i++) { const b = said.find((b) => x < b[0] + b[2] && x + tw > b[0] && y < b[1] + 20 && y + 20 > b[1]); if (!b) break; if (b[1] - 21 < 52) up = -1; y = b[1] - 21 * up; } said.push([x, y, tw]); ctx.fillStyle = `rgba(10,16,12,${.86 * alpha})`; ctx.fillRect(x, y, tw, 18); ctx.font = fontOf(11, false); ctx.fillStyle = rgba(INK, alpha); ctx.fillText(t, x + 6, y + 9); }
