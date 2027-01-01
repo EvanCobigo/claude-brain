@@ -4163,7 +4163,7 @@ function officeCrew(W, S, d, t, now, jump, o) {
   if (!men.some((p) => p.role === "clerk")) men.push({ id: "clerk", role: "clerk", plan: [], fresh: true }); return officeStaff(W, S, d, men, t, now, jump, o).filter(crew);
 }
 const personCell = (a, b) => a * 65536 + b;
-const PASS_STEPS = [[.6, .8], [.6, -.8], [0, 1], [0, -1], [-.6, .8], [-.6, -.8]];
+const PASS_STEPS = [[.6, .8], [.6, -.8], [0, 1], [0, -1], [-.6, .8], [-.6, -.8], [-1, 0]];
 // Two walking paths can meet between waypoints. Check the whole step, not just its endpoint.
 function clearOfPeople(p, x, z, near) {
   const dx = x - p.x, dz = z - p.z, d = dx * dx + dz * dz, gap = .25;
@@ -4177,6 +4177,15 @@ function clearOfPeople(p, x, z, near) {
 }
 function officeStep(W, P, offices, t, now, dt, calm, me = null) {
   let walkers;
+  // A walker may have crossed a cell since the first query in this frame.
+  const reindex = (p, before) => {
+    const after = personCell(Math.floor(p.x), Math.floor(p.z));
+    if (after === before) return;
+    const old = walkers.get(before), i = old?.indexOf(p);
+    if (i >= 0) old.splice(i, 1);
+    const row = walkers.get(after);
+    if (row) row.push(p); else walkers.set(after, [p]);
+  };
   const people = [];
   const nearby = (p, reach) => {
     if (!walkers) {
@@ -4219,7 +4228,7 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
     else { const gap = !r0 && riftIn(W, p), amid = (q) => { const [u, v] = w.suite.F.back(...q); return w.suite.stands.some((s) => inBox(s, u, v, .3)); }, line = !r0 && !gap && !w.room && w.suite && been.length && amid([p.x, p.z]) ? [been, p.trail.slice(p.leg)].find((l) => l.some((q) => !amid(q))) : null, k = line ? line.findIndex((q) => !amid(q)) : -1, back = k < 0 ? [] : line.slice(0, k + 1), out = gap ? gap.f.at(0, -.6) : k < 0 ? [p.x, p.z] : back[k]; way = wayTo(P, S, r0 ? { r: r0, i: on.i, side: p.sit?.side } : { r: gap ? whereIs(P, ...out).room : w.room, x: out[0], z: out[1] }, to.beside ? { ...to, i: ti } : to); if (gap) way.unshift(out); if (r0 && p.sit) way.shift(); else if (r0) way[0] = [p.x, p.z]; else { if (k >= 0) way.splice(0, 1, [p.x, p.z], ...back); else way[0] = [p.x, p.z];   // between the desks of the main room: first out the way he came in, or on as he was going
       if (w.room && p.trail) { const go = p.trail.slice(p.leg), n = go.findIndex((q) => !inside(q)), m = been.findIndex((q) => !inside(q)); way.splice(1, 0, ...(n >= 0 ? go.slice(0, n) : m < 0 ? been : been.slice(0, m))); } }   // in the middle of a room: round its furniture, as he came or as he was going
       const s = to.r && spotOf(to.r, ti); if (s && s.out && way.length > 1) way.pop(); }
-    way = way.filter((q, i) => !i || !near(q, way[i - 1])); if (way.length < 2) way.push(way[0].slice()); p.left = r0 ? { key: on.key, i: on.i } : p.left && w.room && w.room.key === p.left.key ? p.left : null; p.on = null; p.way = p.trail = way; p.long = wayLong(way); p.gone = 0; p.leg = 1;
+    way = way.filter((q, i) => !i || !near(q, way[i - 1])); if (way.length < 2) way.push(way[0].slice()); p.left = r0 ? { key: on.key, i: on.i } : p.left && w.room && w.room.key === p.left.key ? p.left : null; p.on = null; p.detour = false; p.blocked = 0; p.way = p.trail = way; p.long = wayLong(way); p.gone = 0; p.leg = 1;
     if (snap) { const e = way[way.length - 1]; p.x = e[0]; p.z = e[1]; p.sit = null; place(p); } };
   const chairIn = (r, i) => !!(r && spotOf(r, i).out), chairAt = (a) => !!(a && a.r && !a.beside && chairIn(a.r, a.i));
   const sits = (p) => { const q = p.sit, r = P.rooms.get(q.key), e = seatAt(r, q.i, q.s, q.turn, q.roll, q.side);
@@ -4336,15 +4345,17 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
         sits(p); if (!p.there) p.act = "seat"; if (up && q.s <= 0) p.sit = p.down = null; else if (!up && q.s >= SEAT.long && !p.there) land(p); }
       else if (p.way && p.ring && callLeft(p.ring, now) >= CALL.ring) p.pace = 0;   // stands still to look at the pager
       // one step on the way
-      else if (p.way) { const e = p.way[p.leg], dx = e[0] - p.x, dz = e[1] - p.z, l = Math.hypot(dx, dz), left = p.long - p.gone, top = p.long > 9 || p.stage ? OFFICE.fast + LIMIT((p.long - 20) * .02, 0, .7) : OFFICE.walk + Math.min(.6, p.long * .06), back = left < .5 && chairAt(p.at), face = back ? seatAt(p.at.r, p.at.i, 0, 0, 0, p.at.side).yaw + p.at.r.f.th : Math.atan2(dx, dz), turn = Math.atan2(Math.sin(face - p.face), Math.cos(face - p.face)), v = p.pace = LIMIT(p.pace + dt * 4, .3, Math.min(top, .5 + left * 2) * (back ? 1 : turning(turn))), s = v * dt; p.act = "walk";
+      else if (p.way) { const e = p.way[p.leg], dx = e[0] - p.x, dz = e[1] - p.z, l = Math.hypot(dx, dz), left = Math.max(l, p.long - p.gone), top = p.long > 9 || p.stage ? OFFICE.fast + LIMIT((p.long - 20) * .02, 0, .7) : OFFICE.walk + Math.min(.6, p.long * .06), back = left < .5 && chairAt(p.at), face = back ? seatAt(p.at.r, p.at.i, 0, 0, 0, p.at.side).yaw + p.at.r.f.th : Math.atan2(dx, dz), turn = Math.atan2(Math.sin(face - p.face), Math.cos(face - p.face)), v = p.pace = LIMIT(p.pace + dt * 4, .3, Math.min(top, .5 + left * 2) * (back ? 1 : turning(turn))), s = v * dt; p.act = "walk";
         p.face += LIMIT(turn * (1 - Math.exp(-dt * 9)), -dt * 6, dt * 6);
         const distance = Math.min(s, l), ux = dx / (l || 1), uz = dz / (l || 1), people = nearby(p, distance + .55);
+        const cell = personCell(Math.floor(p.x), Math.floor(p.z));
         const x1 = p.x + ux * distance, z1 = p.z + uz * distance;
         if (!clearOfPeople(p, x1, z1, people) || p.detour && walled(P, false, [p.x, p.z], [x1, z1])) {
           // A waypoint is a guide to the next leg. A crowd can pass it on either side
           // when the remaining path still clears the wall and furniture.
           const next = p.way[p.leg + 1];
-          if (next && l < .38 && !walled(P, false, [p.x, p.z], next)) {
+          p.blocked = (p.blocked || 0) + dt;
+          if (next && l < (p.blocked > .6 ? .78 : .38) && !walled(P, false, [p.x, p.z], next)) {
             const a = next[0] - p.x, b = next[1] - p.z, d = Math.hypot(a, b) || 1;
             const k = Math.min(1, .33 / d);
             if (!officeHits(P, p.x + a * k, p.z + b * k, false, .14)) {
@@ -4356,18 +4367,24 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
           }
           // Turn aside and rejoin the route after passing. Back off if both
           // sides of a narrow crossing are occupied.
+          // Follow traffic in the same direction. Passing a moving queue
+          // immediately would jam both sides of the doorway.
+          if (p.blocked < .32 && people.some(q => q !== p && q.way && (q.x-p.x)*ux + (q.z-p.z)*uz > 0)) {
+            p.pace = 0; continue;
+          }
           let sidestep = false;
           for (const [along, across] of PASS_STEPS) {
-            const x = p.x + (ux * along - uz * across) * distance;
-            const z = p.z + (uz * along + ux * across) * distance;
+            const stride = Math.min(s, .18), side = across * (p.passSide || 1);
+            const x = p.x + (ux * along - uz * side) * stride;
+            const z = p.z + (uz * along + ux * side) * stride;
             if (!clearOfPeople(p, x, z, people) || officeHits(P, x, z, false, .14)
               || walled(P, false, [p.x, p.z], [x, z])) continue;
-            p.x = x; p.z = z; p.walk += distance; p.detour = true; sidestep = true; break;
+            p.x = x; p.z = z; p.walk += stride; reindex(p, cell); p.detour = true; sidestep = true; break;
           }
-          if (!sidestep) p.pace = 0;
+          if (!sidestep) { p.pace = 0; p.passSide = -(p.passSide || 1); }
           continue;
         }
-        p.gone += Math.min(s, l); p.walk += Math.min(s, l); if (l <= s + .001) { p.x = e[0]; p.z = e[1]; p.detour = false; if (++p.leg >= p.way.length) { if (chairAt(p.at)) { p.way = null; p.sit = { key: p.at.r.key, i: p.at.i, side: p.at.side, s: 0, v: 0, turn: 0, tv: 0, roll: 0, rv: 0, off: 0 }; p.down = 0; } else land(p); } } else { p.x += dx / l * s; p.z += dz / l * s; } if (Math.floor(p.walk / .72) !== Math.floor((p.walk - s) / .72)) say("step", p.x, 0, p.z, undefined, p); }
+        p.blocked = 0; p.gone += Math.min(s, l); p.walk += Math.min(s, l); if (l <= s + .001) { p.x = e[0]; p.z = e[1]; p.detour = false; if (++p.leg >= p.way.length) { if (chairAt(p.at)) { p.way = null; p.sit = { key: p.at.r.key, i: p.at.i, side: p.at.side, s: 0, v: 0, turn: 0, tv: 0, roll: 0, rv: 0, off: 0 }; p.down = 0; } else land(p); } } else { p.x += dx / l * s; p.z += dz / l * s; } reindex(p, cell); if (Math.floor(p.walk / .72) !== Math.floor((p.walk - s) / .72)) say("step", p.x, 0, p.z, undefined, p); }
       else { p.pace = 0; const g = p.at && p.at.r ? spotOf(p.at.r, placeOf(p.at)).face + p.at.r.f.th : p.at && p.at.lift != null ? S.house.lift.f.th : p.ride || p.at && p.at.out ? (p.inn === RIFT_KEY ? W.rift || { f: p } : P.house.inns.find((q) => q.key === p.inn).lift).f.th + (p.ride || p.slot != null ? Math.PI : 0) : p.face; p.face += Math.atan2(Math.sin(g - p.face), Math.cos(g - p.face)) * (1 - Math.exp(-dt * 7)); }
       p.live = d.live; p.seen = now; p.fail = p.boss ? d.fail : 0; const w = whereIs(P, p.x, p.z); p.room = w.room || null; p.suite = S;
     }
