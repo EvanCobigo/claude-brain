@@ -22,15 +22,24 @@ test("break: it is counted from when they are there, and then they go back to th
   set(1, 30); let from = null, till = null, back = null; const W = play([...start, ...grep(5)], 2, 140, (W, at, d) => { const p = men(W, "temp")[0]; if (!p) return; if (room(p) === "breakroom") { from ??= at; till = at; if (at > from + 5) assert.match(g.officeTalk(p, d, T0 + at).says[0], /having a break until I am needed again/); } else if (till && room(p) === "pool") back ??= at; });
   assert.ok(from != null && Math.abs(till - from - 30) < 1, `${till - from} s`); assert.ok(back && back - till < 40); assert.equal(room(men(W, "temp")[0]), "pool"); assert.ok(!men(W, "temp")[0].pause, "and no second one");
 });
-test("break: something new to do ends it early", () => {
+test("break: something new to do ends it early", (t) => {
+  const options = D.get("officeOptions"), before = options.crew;
+  t.after(() => { options.crew = before; });
+  options.crew = 1;
   set(1); let rested = false, went = false; play([...start, ...grep(5), ...grep(70, 20)], 2, 100, (W, at) => { const p = men(W, "temp")[0]; if (!p) return; assert.equal(men(W, "temp").length, 1); if (at < 70 && room(p) === "breakroom") rested = true; if (at > 71 && p.plan.length) { went = true; assert.ok(!p.pause); } }); assert.ok(rested && went);
 });
-test("break: whoever is at a desk is called first", () => {
+test("break: whoever is at a desk is called first", (t) => {
+  const options = D.get("officeOptions"), before = options.crew;
+  t.after(() => { options.crew = before; });
+  options.crew = 2;
   set(0); let sent = null; play([...start, ...grep(5, 8), ...grep(5.1, 8), ...grep(90, 20)], 2, 110, (W, at) => { const l = men(W, "temp"); if (Math.abs(at - 60) < .06) { assert.equal(l.length, 2); l[0].spent = true; g.BREAK.chance = 1; } if (Math.abs(at - 62) < .06) { assert.ok(l[0].pause && !l[1].pause); g.BREAK.chance = 0; } if (at > 90.3 && !sent) sent = l.find((p) => p.plan.length)?.key; if (Math.abs(at - 89) < .06) sent = null; }); assert.match(sent, /t2$/);
 });
 test("break: when the break room is full they go to their desks, and stay there", () => {
   set(1); const evs = [...start]; for (let i = 0; i < 60; i++) evs.push(...sub("g" + i, 2 + i * .02)); const W = play([...evs, ...grep(8)], 6, 90, (W) => { for (const p of men(W, "temp")) assert.notEqual(p.at?.r?.id, "breakroom"); }); const p = men(W, "temp")[0]; assert.equal(room(p), "pool"); assert.ok(!p.pause);
 });
-test("break: a page opened later finds some at their desks and some on a break, all at once in place; also without movement", () => {
+test("break: a page opened later finds some at their desks and some on a break, all at once in place; also without movement", (t) => {
+  const options = D.get("officeOptions"), before = options.crew;
+  t.after(() => { options.crew = before; });
+  options.crew = 2;
   for (const [chance, id] of [[0, "pool"], [1, "breakroom"]]) for (const calm of [false, true]) { set(chance); const W = play([...start, ...grep(5), ...grep(5.1)], 60, 61, () => {}, calm), l = men(W, "temp"); assert.equal(l.length, 2); for (const p of l) assert.equal(room(p), id); }
 });

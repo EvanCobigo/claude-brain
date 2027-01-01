@@ -26,7 +26,10 @@ test("stay: who is sent something new walks back to work, without a second ride,
   let back = 0, was = null, rides = 0, worked = false, sent = 0; const { W } = play(evs, 2, 260, (W, P, t) => { const p = W.men.get("a|g1"); if (!p) return; if (was === null && p.ride) rides++; if (t > T0 + 100) { assert.ok(!p.ride && !p.leaving, "no lift for it"); if (room(p) === "printroom") worked = true; } if (p.stage === "put" && sent !== 1 && t > T0 + 140) sent = 1; });
   assert.ok(worked, "it went to the copier"); assert.ok(sent, "and carried the second result to the lift"); assert.equal(room(W.men.get("a|g1")), "breakroom");
 });
-test("stay: assistants are used again instead of new ones coming, and what one says stays true", () => { g.BREAK.chance = 0;
+test("stay: assistants are used again instead of new ones coming, and what one says stays true", (t) => {
+  const options = D.get("officeOptions"), before = options.crew;
+  t.after(() => { options.crew = before; });
+  options.crew = 1; g.BREAK.chance = 0;
   const evs = [...start]; for (const at of [5, 90, 180]) evs.push(...call("Grep", { pattern: "p" }, T0 + at, 2)); const ids = new Set(); const { W, s } = play(evs, 2, 300, (W) => { for (const p of roles(W, "temp")) ids.add(p.key); });
   assert.equal(ids.size, 1, "the same one every time"); const p = roles(W, "temp")[0]; assert.equal(room(p), "pool"); const q = g.officeTalk(p, g.officeState(s, T0 + 262), T0 + 262); assert.match(q.says[0], /(sitting|waiting) here until I am needed again/); assert.equal(q.kind, "rest");
 });
@@ -34,5 +37,5 @@ test("stay: whoever was stopped goes home", () => {
   const evs = [...start, sub("g1", T0 + 10), ...call("TaskStop", { task_id: "g1" }, T0 + 30)]; const { W } = play(evs, 2, 120); assert.ok(!W.men.has("a|g1"));
 });
 test("stay: how many assistants there were is read from the calls", () => {
-  const c = (tool, start, end, say = "x") => ({ ag: "main", tool, start, end, say, tgt: "" }); assert.equal(g.officeHired([]), 0); assert.equal(g.officeHired([c("Grep", 0, 1), c("Grep", 100, 101)]), 1); assert.equal(g.officeHired(Array.from({ length: 9 }, (_, i) => c("Grep", i, i + 1))), 5); assert.equal(g.officeHired([c("Edit", 0, 1), c("Agent", 0, 1)]), 0);
+  const c = (tool, start, end, say = "x") => ({ ag: "main", tool, start, end, say, tgt: "" }); assert.equal(g.officeHired([]), 0); assert.equal(g.officeHired([c("Grep", 0, 1), c("Grep", 100, 101)]), 1); assert.equal(g.officeHired(Array.from({ length: 15 }, (_, i) => c("Grep", i, i + 1))), 12); assert.equal(g.officeHired([c("Edit", 0, 1), c("Agent", 0, 1)]), 0);
 });

@@ -38,6 +38,24 @@ const label = ("PREVIEW " + step).trim().replace(/[<>&]/g, "");
 const extra = `<div style="position:fixed;left:8px;bottom:8px;z-index:99;font:12px monospace;color:#cfe8d6;background:#0a100c;border:1px solid #3a5a46;padding:3px 7px;pointer-events:none">${label}</div>
 <script>
 SIMR.speed = 5; simStart();
+if (${step.startsWith("private elevator,")}) {
+  let turn=0;
+  function shiftChange() {
+    const id="preview-shift-"+ ++turn, cwd="/sim/night-shift";
+    const emit=(kind,more={})=>{take(sessOf(id),{ts:Date.now()/1000,event:{session_id:id,cwd,hook_event_name:kind,...more}});refreshSessions();};
+    emit("SessionStart",{source:"startup"});
+    emit("UserPromptSubmit",{prompt:"Count the missing buttons"});
+    for(const [i,prompt] of ["Check the indicator lamps","Test the bell"].entries())
+      setTimeout(()=>emit("UserPromptSubmit",{prompt}),6500+i*950);
+    for(let i=0;i<12;i++) setTimeout(()=>{
+      const call={tool_name:"Grep",tool_input:{pattern:"floor"+i},tool_use_id:id+"-"+i};
+      emit("PreToolUse",call);
+      setTimeout(()=>emit("PostToolUse",{...call,tool_response:{}}),2500);
+    },12500+i*140);
+    setTimeout(()=>emit("SessionEnd",{reason:"other"}),94000);
+  }
+  setTimeout(shiftChange,5500); setInterval(shiftChange,136000);
+}
 // Synthetic usage keeps the glass and the liquid visible even in a new simulation.
 const fillTank = (session_id,cwd,input) => take(sessOf(session_id),{ts:Date.now()/1000,event:{
   hook_event_name:"Usage", session_id,cwd,input,output:320,cache_read:0,cache_write_5m:0,

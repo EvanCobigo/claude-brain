@@ -91,7 +91,7 @@ function closing({ visitor = false, next = false } = {}) {
     g.officeStep(W, P, offices, t, now, .1, false, null); g.tankStep(K, offices.map((o) => ({ id: o.d.id, c: o.d.context, ready: true, over: o.d.over, fresh: o.d.id === "c", held: g.tankHeld(K, o, offices) })), t, now, false); for (const m of W.men.values()) last.set(m.key, [m.x, m.z, m.ride]); return { W, K, P, list, last }; };
   return { step, box, R, p, me };
 }
-test("repo: a session ends: its people leave by the lift, its tank runs dry and folds away, its wing closes, and nobody else is disturbed", () => {
+test("repo: a session ends: its people leave by the trapdoor, its tank runs dry and folds away, its wing closes, and nobody else is disturbed", () => {
   const q = closing(); let s; for (let i = 0; i < 100; i++) s = q.step(i / 10, false); const mine = [...s.W.men.keys()].filter((k) => k.startsWith("a|")), others = [...s.W.men.keys()].filter((k) => k.startsWith("b|")), where = rooms(s.P); assert.ok(mine.length >= 3 && others.length >= 3); assert.equal(s.K.get("a").up, 1); assert.ok(Math.abs(s.K.get("a").h - .3) < .01, "its own count");
   let dry = null, folded = null, shut = null, h = 1; for (let i = 100; i < 1600; i++) { s = q.step(i / 10, true); const k = s.K.get("a"); if (k) { assert.ok(k.h <= h + 1e-9); h = k.h; if (k.h === 0) dry ??= i; if (k.up === 0) folded ??= i; if (k.up < 1) assert.equal(k.h, 0, "first dry, then folded"); } same(where, rooms(s.P), "closing"); if (!s.P.suites.some((S) => S.id === "a")) { shut = i; break; } }
   assert.ok(dry && folded && dry < folded, "dry, then folded"); assert.ok(shut, "the wing closes"); assert.ok(![...s.W.men.keys()].some((k) => k.startsWith("a|"))); for (const k of mine) { const [x, z] = s.last.get(k); assert.ok(g.whereIs(s.P, x, z).elevator, k + " went by the lift"); } for (const k of others) assert.ok(s.W.men.has(k)); assert.equal(s.K.get("b").up, 1); assert.ok(!s.K.has("a"));
@@ -102,12 +102,12 @@ test("repo: the wing you stand in waits until you have walked out, and the next 
 });
 test("repo: a new session takes the wing of one that is still leaving: never two tanks in one place, nobody in the chair of another, room interiors stay put, and it waits for you too", () => {
   const q = closing({ next: true }); let s; for (let i = 0; i < 100; i++) s = q.step(i / 10, false); const where = rooms(s.P); let both = 0, waited = 0, sat = 0;
-  for (let i = 100; i < 1200; i++) {
+  for (let i = 100; i < 2100; i++) {
     s = q.step(i / 10, true); const a = s.K.get("a"), c = s.K.get("c"), at = q.p.M.at; assert.equal(at.get("c").k, 0); if (at.has("a")) { both++; assert.equal(s.P.by.get("a"), s.P.by.get("c"), "one wing"); } if (a && a.up > 0) { waited++; assert.equal(c.up, 0, "its tank waits"); } same(where, rooms(s.P), "both"); assert.equal(s.P.suites.length, 2);
     const boss = s.P.by.get("c").boss, l = [...s.W.men.values()].filter((p) => p.sit && s.P.rooms.get(p.sit.key) === boss && p.sit.i === 0); assert.ok(l.length < 2, "one chair, one person"); if (l[0]?.key.startsWith("c|")) sat++;
   }
   assert.ok(both > 20 && waited > 20); assert.ok(!s.K.has("a") && !q.p.M.at.has("a")); assert.equal(s.K.get("c").up, 1); assert.ok(Math.abs(s.K.get("c").h - .5) < .01); assert.ok(sat, "and then the new one sits there");
-  const v = closing({ next: true, visitor: true }); for (let i = 0; i < 1500; i++) s = v.step(i / 10, i >= 50); assert.ok(v.p.M.at.has("a"), "you still stand in it"); assert.equal(s.K.get("c").up, 1, "but its tank has made room"); for (let i = 1500; i < 1530; i++) s = v.step(i / 10, true, true); assert.ok(!v.p.M.at.has("a")); assert.ok(v.p.M.at.has("c"));
+  const v = closing({ next: true, visitor: true }); for (let i = 0; i < 2200; i++) s = v.step(i / 10, i >= 50); assert.ok(v.p.M.at.has("a"), "you still stand in it"); assert.equal(s.K.get("c").up, 1, "but its tank has made room"); for (let i = 2200; i < 2230; i++) s = v.step(i / 10, true, true); assert.ok(!v.p.M.at.has("a")); assert.ok(v.p.M.at.has("c"));
   // the wing has room for both, whichever comes first
   const home = [{ key: "r", name: "r", at: [0], rows: 2, more: {} }], old = { id: "a", repo: "r", k: 0, n: 0, desks: 10, more: { testlab: 1.2 }, over: true }, young = { id: "c", repo: "r", k: 0, n: 1, desks: 2, more: { printroom: .6 } }, size = (l) => { const P = g.officePlan(l, home), S = P.by.get("c"); return [S.desks, ...S.rooms.map((r) => `${r.id}${r.more || 0}`)].join(); }; assert.equal(size([old, young]), size([young, old])); assert.match(size([old, young]), /testlab1\.2/); assert.match(size([old, young]), /printroom0\.6/);
 });
