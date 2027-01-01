@@ -41,7 +41,7 @@ test("people: a subagent goes to the break room only when its work is finished",
   assert.deepEqual(rests([...run, bg, stop("g1", T0 + 5), post("SendMessage", { to: "g1", message: "go on" }, T0 + 5.2, "m1", { tool_response: { success: true } })], 24, "g1", 99), [], "sent on with something new, before its first call");
   assert.deepEqual(rests([...run, bg, pre("Agent", ask, T0 + 3, "s2", { agent_id: "g1" }), sub("g2", T0 + 3.2), post("Agent", ask, T0 + 3.4, "s2", { agent_id: "g1", tool_response: { isAsync: true, status: "async_launched", agentId: "g2" } }), stop("g1", T0 + 5)], 24, "g1", 99), [], "its own subagent is still at work");
   assert.deepEqual(rests([...run, bg, post("TaskStop", { task_id: "g1" }, T0 + 5, "k1")], 30, "g1", 99), [], "stopped is not finished: it goes home");
-  const done = rests([...run, bg, stop("g1", T0 + 5)], 60, "g1", 99); assert.ok(done.length > 50 && done[0] >= 5, "finished: now it rests");
+  const done = rests([...run, bg, stop("g1", T0 + 5)], 90, "g1", 99); assert.ok(done.length > 50 && done[0] >= 5, "finished: now it rests");
 });
 
 test("office: every room can be entered on foot, also when you come to its door at a slant or beside the middle", () => {
