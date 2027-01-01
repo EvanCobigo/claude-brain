@@ -14,9 +14,9 @@ const men = (W, r) => [...W.men.values()].filter((p) => p.role === r), room = (p
 test("break: one errand in five ends in one, fifteen minutes long", () => {
   assert.equal(g.BREAK.chance, .2); assert.equal(g.BREAK.secs, 900); let k = 0; const all = 4000; for (let i = 0; i < 40; i++) { const p = { key: `s${i % 7}|t${i}` }; for (let j = 0; j < all / 40; j++) if (g.breakLot(p)) k++; } assert.ok(k / all > .17 && k / all < .23, String(k / all));
 });
-test("break: without one everybody goes back to the own desk after every errand and stays there, the messenger too", () => {
+test("break: without one everybody goes back to the own desk after every errand and stays there, the messenger waits by the chute", () => {
   set(0); const W = play([...start, ...grep(5), ...grep(5.2), ...call("Read", { file_path: "/w/shop/a.js" }, 8), ev("UserPromptSubmit", T0 + 20, { prompt: "more" })], 2, 160, (W, at) => { for (const p of W.men.values()) if (p.role !== "boss") assert.notEqual(p.at?.r?.id, "breakroom", p.key); });
-  for (const p of W.men.values()) if (p.role !== "boss") { assert.equal(room(p), "pool", p.key); assert.equal(p.at.r.key, p.home); assert.ok(p.sit); } assert.equal(men(W, "post").length, 1); assert.equal(new Set([...W.men.values()].map((p) => p.at.r.key)).size, W.men.size, "a desk each");
+  for (const p of W.men.values()) if(p.role==="post") assert.ok(p.there && p.at.tray>=0); else if (p.role !== "boss") { assert.equal(room(p), "pool", p.key); assert.equal(p.at.r.key, p.home); assert.ok(p.sit); } assert.equal(men(W, "post").length, 1); assert.equal(new Set([...W.men.values()].map((p) => p.at.r?.key || "tray")).size, W.men.size, "a desk each");
 });
 test("break: it is counted from when they are there, and then they go back to the desk", () => {
   set(1, 30); let from = null, till = null, back = null; const W = play([...start, ...grep(5)], 2, 140, (W, at, d) => { const p = men(W, "temp")[0]; if (!p) return; if (room(p) === "breakroom") { from ??= at; till = at; if (at > from + 5) assert.match(g.officeTalk(p, d, T0 + at).says[0], /having a break until I am needed again/); } else if (till && room(p) === "pool") back ??= at; });

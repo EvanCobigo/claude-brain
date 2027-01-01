@@ -23,7 +23,7 @@ catch {
 }`);
 
 const signs = step.startsWith("signs and elevator,");
-const seated = step.startsWith("3B part 2,");
+const seated = step.startsWith("3B part 2,") || step.startsWith("private elevator,");
 const square = step.startsWith("square loop,");
 if (square) {
   // Only the synthetic page accelerates the ten-minute vacancy clock.
