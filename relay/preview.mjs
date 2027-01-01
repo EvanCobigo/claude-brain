@@ -22,6 +22,7 @@ catch {
   } });
 }`);
 
+if (step.startsWith("private elevator,")) swap("const idleLimit = () => officeOptions.idleMinutes*60;", "const idleLimit = () => 20;");
 const signs = step.startsWith("signs and elevator,");
 const seated = step.startsWith("3B part 2,") || step.startsWith("private elevator,");
 const square = step.startsWith("square loop,");
