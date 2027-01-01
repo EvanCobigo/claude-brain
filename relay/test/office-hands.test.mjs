@@ -67,3 +67,21 @@ test("seated desk reaches move the shoulders and head with fixed hips and arm le
     assert.ok(Math.abs(end - firstHead) < .06, kind + " sits upright again");
   }
 });
+
+test("thinking hands meet the chin and the desk while the rolling fingers clear the keyboard", () => {
+  const { contemplationTable, frameAt } = D.get("({contemplationTable, frameAt})");
+  const room = { id: "boss", f: frameAt(0, 0, 0, 0) };
+  const seated = sitting("boss"), o = { ...seated, at: { i: 0 } };
+  const thinkDesk = contemplationTable(o, room), y = g.OROOM.boss.desk.top;
+  let rolling = 0, chin = 0;
+  film({ ...o, thinkDesk, kind: "boss", seed: 3, act: "think" }, 17, (q, time) => {
+    const left = q.tips[0];
+    if (time > .5 && Math.abs(left[1] - y) < .022) rolling++;
+    if (time > 1 && time < 8 && Math.hypot(...q.tips[5].map((v, i) => v - q.head[i])) < .12) chin++;
+    for (const tip of q.tips) {
+      const [x, h, z] = inCaps("boss", tip);
+      if (Math.abs(x) < .24 && Math.abs(z) < .09) assert.ok(h > .025);
+    }
+  });
+  assert.ok(rolling > 500 && chin > 300);
+});

@@ -51,3 +51,22 @@ test("seat: steps are quiet, soft and dark, and not all equally loud", () => {
   const sr = 24000, page = g.SOUND.sample("page", 0, sr), pitch = (d) => { let a = 0, b = 0; for (let i = 1; i < d.length; i++) { a += (d[i] - d[i - 1]) ** 2; b += d[i] ** 2; } return Math.sqrt(a / b) * sr / 6.2832; };
   for (const n of ["step", "tap"]) for (let v = 0; v < 10; v++) { const d = g.SOUND.sample(n, v, sr), i = d.findIndex((x) => Math.abs(x) > .3); assert.ok(i > sr * .0022, `${n} ${v} begins softly: ${(i / sr * 1000).toFixed(1)} ms`); assert.ok(pitch(d) < 420, `${n} ${v} is dark: ${pitch(d).toFixed(0)} Hz`); } assert.ok(pitch(page) > 1000);
 });
+
+test("the boss can swivel and leave to the left for the prompt socket", () => {
+  const { officePlan, seatAt, wayTo, SEAT, SOCKET_AT } = load().get("({officePlan, seatAt, wayTo, SEAT, SOCKET_AT})");
+  const P = officePlan([{ id: "a", wing: "shop", k: 0, n: 0, desks: 1, more: {} }]), S = P.suites[0], r = S.boss;
+  const left = seatAt(r, 0, 0, 0, 0, -1), right = seatAt(r, 0, 0, 0, 0, 1);
+  assert.ok(left.a < -.35 && right.a > .35);
+  const path = wayTo(P, S, { r, i: 0, side: -1 }, { r, i: SOCKET_AT }).map(([x, z]) => r.f.back(x, z));
+  assert.ok(path[1][0] < -.35);
+  assert.ok(path.slice(1).every(([a, b]) => a < 0 && b > 3.36));
+});
+
+test("walking collision checks block a crossed path and let a person back away", () => {
+  const free = load().get("clearOfPeople");
+  const p = { x: 0, z: 0 }, other = { x: .5, z: 0 };
+  assert.equal(free(p, 1, 0, [p, other]), false);
+  assert.equal(free(p, 0, .5, [p, other]), true);
+  assert.equal(free(p, -.3, 0, [p, { x: .12, z: 0 }]), true);
+  assert.equal(free(p, 1, 0, [{ ...other, ride: true }]), true);
+});

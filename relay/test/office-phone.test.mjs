@@ -81,3 +81,35 @@ test("the boss chair rolls with the seated boss, stays at the phone between call
   assert.equal(list.length, 2);
   assert.ok(arrived && returned && ready > 0);
 });
+
+test("the whole boss phone stands on the desk and the left index presses the dial", () => {
+  const { drawPerson, bossPhone, frameAt, OFF_TALL } = D.get("({drawPerson, bossPhone, frameAt, OFF_TALL})");
+  const [a, , b, yaw] = g.OTEL.boss, seat = g.OROOM.boss.spots[0], desk = g.OROOM.boss.desk;
+  for (const x of [-.112, .112]) for (const z of [-.09, .10]) {
+    const dx = a + x * Math.cos(yaw) + z * Math.sin(yaw);
+    const dz = b - x * Math.sin(yaw) + z * Math.cos(yaw);
+    assert.ok(dx > desk.a0 && dx < desk.a1 && dz > desk.b0 && dz < desk.b1);
+  }
+  const pose = { x: seat.a + g.CALL_ROLL.right, y: 0, z: seat.b, face: seat.face, at: { i: 0 } };
+  const deskPhone = bossPhone(pose, { id: "boss", f: frameAt(0, 0, 0, 0) });
+  const [left, height, ahead] = deskPhone.dial, dial = [pose.x - left, height, pose.z - ahead];
+  const m = g.shaper();
+  for (const seed of [2, 3, 7]) {
+    const fig = {};
+    let hits = 0;
+    for (let i = 0; i < 190; i++) {
+      const t = i / 100, q = drawPerson(m.clear(), { ...pose, deskPhone, act: "dial", now: t, since: t,
+        dt: .01, fig, seed, kind: "boss", size: OFF_TALL * 1.03, down: 1, detail: 2 });
+      if (g.CALL.keys.some(at => Math.abs(t - at) < .001)) {
+        const tip = q.tips[0];
+        assert.ok(Math.hypot(...tip.map((v, j) => v - dial[j])) < .025);
+        hits++;
+      }
+      if (i === 24 || i === 165) {
+        assert.ok(Math.hypot(q.thing[0] - (pose.x - deskPhone.fork[0]), q.thing[2] - (pose.z - deskPhone.fork[2])) < .035);
+      }
+      if (i === 100) assert.ok(Math.hypot(...q.thing.map((v, j) => v - q.head[j])) < .15);
+    }
+    assert.equal(hits, 3);
+  }
+});
