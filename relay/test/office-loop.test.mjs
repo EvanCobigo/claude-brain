@@ -300,3 +300,70 @@ test("loop: a walker in each hall stays on the floor and can keep walking after 
   }
   g.OFF.walk=null;
 });
+
+test("loop: a seated call, its rolled chair and waiting deliveries follow a turning office", () => {
+  const { officeState, officeStep, officeDesks, dial, phoneRoll, telUp, officeShown,
+    drawPerson, shaper, deskPoint, OROOM, inRoom } = D.get("({officeState, officeStep, officeDesks, dial, phoneRoll, telUp, officeShown, drawPerson, shaper, deskPoint, OROOM, inRoom})");
+  let A, B, S;
+  for (let n = 1; n < 12 && !S; n++) {
+    A = building(n, 1);
+    B = building(n + 1, 1);
+    S = A.suites.find(wing => Math.cos(wing.th - B.by.get(wing.id).th) < .1);
+  }
+  assert.ok(S);
+  A.walls = g.officeWalls(A);
+  B.walls = g.officeWalls(B);
+  let now = 100;
+  const W = g.officeWorld(), t = Date.now() / 1000 - 20;
+  const session = D.api.newSession(S.id);
+  session.root = "/w/" + S.id;
+  session.events = [{ ts: t, event: { hook_event_name: "SessionStart", session_id: S.id, cwd: session.root } }];
+  session.state = D.api.build(session);
+  session.last = session.state.last;
+  const tick = (P) => {
+    now += .05;
+    const d = officeState(session, t + now - 100);
+    officeStep(W, P, [{ d, desks: officeDesks(d.crew) }], t + now - 100, now, .05, false);
+  };
+  tick(A);
+  const boss = W.men.get(S.id + "|main"), room = S.boss;
+  dial(W, S.id, S.id + "|clerk", "here");
+  tick(A);
+  assert.equal(boss.call?.from, "desk");
+  const call = boss.call;
+  const q = W.staff.get(S.id), paper = { n: 1, says: [] }, mail = { key: S.id + "|prompt", goal: "check the loop", sent: true };
+  q.papers.push(paper);
+  q.mail.push(mail);
+  q.inbox.push({ kind: "paper", paper }, { kind: "parcel", mail });
+  const box = { room: room.key, t0: t, you: true };
+  W.drops.set(mail.key, box);
+  for (let i = 0; i < 30 && !telUp(boss, now); i++) tick(A);
+  assert.ok(telUp(boss, now));
+  assert.equal(phoneRoll(boss, now), 1);
+  const chair = W.chairs.get(room.key);
+  const at = room.f.back(boss.x, boss.z), turn = boss.face - room.f.th;
+  const model = shaper();
+  const draw = () => drawPerson(model.clear(), { ...officeShown(W, boss, now), now, dt: 0, detail: 1 }).thing.slice();
+  const before = draw(), handset = room.f.back(before[0], before[2]);
+  assert.ok(before.every(Number.isFinite));
+  const source = [deskPoint("paper"), OROOM.boss.drop].map(point => inRoom(room, point));
+  const move = g.officeShift(A, B), moved = B.by.get(S.id).boss;
+  g.officeMove(W, move);
+  samePoint(moved.f.back(boss.x, boss.z), at);
+  close(Math.cos(boss.face - moved.f.th - turn), 1);
+  const after = draw();
+  samePoint(moved.f.back(after[0], after[2]), handset);
+  close(after[1], before[1]);
+  for (const [i, point] of [deskPoint("paper"), OROOM.boss.drop].entries()) {
+    const [x, , z] = source[i], [dx, dz] = move(x, z);
+    const [a, , b] = inRoom(moved, point);
+    samePoint([a, b], [x + dx, z + dz]);
+  }
+  tick(B);
+  assert.equal(boss.call, call);
+  assert.ok(telUp(boss, now));
+  assert.equal(W.chairs.get(moved.key).a, chair.a);
+  assert.equal(q.inbox.length, 2);
+  assert.equal(q.papers[0], paper);
+  assert.equal(W.drops.get(mail.key), box);
+});
