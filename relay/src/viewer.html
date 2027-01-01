@@ -3920,7 +3920,8 @@ function wayTo(P, S, from, to) {
   if (from.r) doorOf(from.r).reverse().forEach((p) => put(p, true)); else if (here.elevator) {
     const [a,b]=N.back(from.x,from.z);
     if (to.tray!=null) return [last(),N.at(...chuteSpot(to.tray))];
-    if (to.slot!=null) return [last(),N.at(-3.04,2.4),N.at(-2.05,2.37),N.at(...landingSpot(to.slot))];
+    if (to.slot!=null) return [last(), ...(b>3.5 ? [N.at(-3.74,b-.2),N.at(-3.74,3.1)] : []),
+      N.at(-2.96,2.4),N.at(-2.05,2.37),N.at(...landingSpot(to.slot))];
     if (Math.abs(a)>2.55 && b>2.6) put(N.at(Math.sign(a)*3,2.4));
     put(N.at(0,.64)); put(N.at(0,-.7));
   } else if (here.lift) put(L.at(0, -.7));
@@ -4482,6 +4483,7 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
       p.murmur = false; while (p.plan[0]?.skip && p.plan[0].t0 == null && p.plan[0].skip()) p.plan.shift(); const step = p.plan[0];
       if (step && p.role !== "sub" && !p.boss) { p.spent = true; p.pause = p.desked = null; }
       // Keep the parcel until the new desk is in the live plan.
+      if (step?.lay && over && own.id === "breakroom") Object.assign(step, layOn(S.boss, step.lay, step.say));
       if (step?.lay && p.role === "sub" && own.id === "desk" && step.room !== "desk" + own.i)
         Object.assign(step, layOn(own, step.lay, step.say));
       if (step && !p.stage) want = { step }; else if (p.role === "temp") { p.busy = false; want = afterwards(p, d, own); } else if (p.fetch || p.role === "post") want = {fetch:1}; else if (p.role === "clerk") want = afterwards(p, d, own);
@@ -4514,7 +4516,7 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
       else if (onLine(p, S)) { p.since += dt; if (step && step.t0 != null) step.t0 += dt; }   // at the telephone: what lay in the hands waits, and goes on where it was
       else if (awaits(W, p) && !d.over) { if (p.act === "seat" || p.act === "walk") p.since = now; }
       else if (sips && p.at && !(want.r === p.at.r && want.i == null && (want.spot == null || want.spot === p.at.i))) { if (cupBack(p.act, now - p.since, p.seed) > 0) p.since -= dt * 2; }   // wanted elsewhere: the cup goes back to its place first, a little quicker
-      else if (want.step?.lay && p.role === "sub" && own.id === "breakroom") {
+      else if (want.step?.lay && !over && p.role === "sub" && own.id === "breakroom") {
         if (!same(p, own)) { p.there = false; go(p, S, { r: own }); }
         else if (p.there) act(p, "stand");
       }
@@ -4560,18 +4562,30 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
         if (p.stage === "put") { busy.add(S.house.key); if (p.carry && (now - p.since >= OFF_TURN.put || jump || calm)) { L.load.push({ sid: d.id, boss: p.boss, ...L.spot }); L.last = now + OFF_HOLD.put - OFF_TURN.put; p.carry = null; say("thud", p.x, .2, p.z - .5, undefined, p); } if (now - p.since >= OFF_HOLD.put || jump || calm) { p.stage = null; p.give = 0; p.brought = true; if (!p.boss) p.at = null; } }
       } else if (want.out) {
         if (snap) { live.delete(key); p.dead=true; }
-        else if (!p.leaving) {
-          const line = new Set();
-          for (const q of W.men.values()) if (q.leaving) line.add(q.at?.wait);
-          let n=0; for (const i of line) if (i>=n) n=i+1;
-          if (n<8) {
-            p.leaving=true; p.inn="elevator"; p.slot=null; p.there=false; p.tell=""; p.carry=null;
-            go(p,S,{out:1,wait:n});
+        else if (p.slot == null) {
+          // The five nearest places keep the walk short. Tickets, not
+          // place numbers, decide who gets the next opening.
+          if (!p.leaving) {
+            W.ticket = (W.ticket || 0) + 1;
+            Object.assign(p, { ticket: W.ticket, leaving: true, inn: "elevator", tell: "", carry: null });
           }
-        } else if (p.there && p.slot==null && ![...W.men.values()].some(q=>q.leaving && q.at?.wait<p.at?.wait) && !W.trap && ![...W.due.values()].some(at=>now-at<.25) &&
-                   ![...W.men.values()].some(q=>onDeck(P,q,.16))) {
-          W.trap={key,open:0}; p.slot=5; p.there=false;
-          go(p,S,{out:1,slot:p.slot});
+          let n = 0, occupied = 0;
+          for (const q of W.men.values()) if (q.leaving && q.slot == null) {
+            if (q.ticket < p.ticket) n++;
+            if (q.at?.wait != null) occupied |= 1 << q.at.wait;
+          }
+          if (n >= 5) {
+            const room = P.rooms.get(d.id + "|breakroom");
+            if (!p.at?.r || onDeck(P,p,.16) && !p.way) go(p,S,{ r: room });
+          } else if (p.at?.wait == null) {
+            let wait = 0;
+            while (occupied & (1 << wait)) wait++;
+            go(p,S,{out:1,wait});
+          } else if (!n && p.there && !W.trap && ![...W.due.values()].some(at=>now-at<.25) &&
+                     ![...W.men.values()].some(q=>onDeck(P,q,.16))) {
+            W.trap={key,open:0}; p.slot=5; p.there=false;
+            go(p,S,{out:1,slot:p.slot});
+          }
         } else if (p.slot!=null && W.trap?.key===key) {
           if (onDeck(P,p)) p.committed=true;
           if (p.there) {
@@ -4610,7 +4624,7 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
           if(blockedLeg(P,[p.x,p.z],goal)) mendLeg(P,p,goal);
           p.checked=p.way[p.leg];
         }
-        const e = p.way[p.leg], dx = e[0] - p.x, dz = e[1] - p.z, l = Math.hypot(dx, dz), left = Math.max(l, p.long - p.gone), top = p.leaving && p.slot!=null ? 1.5 : p.long > 9 || p.stage ? OFFICE.fast + LIMIT((p.long - 20) * .02, 0, .7) : OFFICE.walk + Math.min(.6, p.long * .06), back = left < .5 && chairAt(p.at), face = back ? seatAt(p.at.r, p.at.i, 0, 0, 0, p.at.side).yaw + p.at.r.f.th : Math.atan2(dx, dz), turn = Math.atan2(Math.sin(face - p.face), Math.cos(face - p.face)), v = p.pace = LIMIT(p.pace + dt * 4, .3, Math.min(top, .5 + left * 2) * (back ? 1 : turning(turn))), s = v * dt; p.act = "walk";
+        const e = p.way[p.leg], dx = e[0] - p.x, dz = e[1] - p.z, l = Math.hypot(dx, dz), left = Math.max(l, p.long - p.gone), top = p.leaving && p.slot!=null ? OFFICE.fast + .7 : p.long > 9 || p.stage ? OFFICE.fast + LIMIT((p.long - 20) * .02, 0, .7) : OFFICE.walk + Math.min(.6, p.long * .06), back = left < .5 && chairAt(p.at), face = back ? seatAt(p.at.r, p.at.i, 0, 0, 0, p.at.side).yaw + p.at.r.f.th : Math.atan2(dx, dz), turn = Math.atan2(Math.sin(face - p.face), Math.cos(face - p.face)), v = p.pace = LIMIT(p.pace + dt * 4, .3, Math.min(top, .5 + left * 2) * (back ? 1 : turning(turn))), s = v * dt; p.act = "walk";
         p.face += LIMIT(turn * (1 - Math.exp(-dt * 9)), -dt * 6, dt * 6);
         const distance = Math.min(s, l), ux = dx / (l || 1), uz = dz / (l || 1), people = nearby(p, distance + .55);
         const cell = personCell(Math.floor(p.x), Math.floor(p.z));
