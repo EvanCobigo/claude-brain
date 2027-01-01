@@ -6616,6 +6616,9 @@ function officeKelvin(r) {
   return base + Math.round(330 * lampHash(seed % 65521, 7) - 165);
 }
 const LAMP_SWING = .024;
+function surveillance() {
+  return officeOptions.camera === "Surveillance" && officeOptions.quality !== "Low" ? cameraStrength() : 0;
+}
 function cameraStrength() {
   return officeOptions.camera === "Clean" ? 0 : officeOptions.cameraStrength ?? 1;
 }
@@ -7052,6 +7055,7 @@ const officeRange = (max, step, min = 0) => ({ min, max, step });
 const officePercent = (value) => Math.round(value * 100) + "%";
 const OFFICE_SETTINGS = [
   ["Graphics", "quality", "Quality preset", ["Auto", "Low", "Medium", "High"], "Auto"],
+  ["Graphics", "camera", "Camera look", ["Clean", "Recording", "Surveillance"], "Recording"],
   ["Graphics", "pbr", "PBR", [false, true], pbrDefault(null, window.navigator?.userAgent || "")],
   ["Graphics", "resolution", "Resolution", officeRange(1, .1, .5), 1, officePercent],
   ["Graphics", "fps", "Frame rate limit", [0, 24, 30, 45, 60, 90, 120], 0, (n) => n ? n + " FPS" : "Automatic"],
@@ -7390,7 +7394,10 @@ void main(){
 #endif
   float h=hot(); c+=h*max(vec3(0.),vec3(.88,1.12,.94)*(.06+.22*c)*(1.3-c)); o=vec4(far(c,1.),1.); }
 #ifdef CUSTOM_FINISH
-void main(){ paintRoom(); if(drawOptions.x>0.) { float d=length(P.xz-eye.xz); float fogOut=smoothstep(drawOptions.x*.58,drawOptions.x,d); o.rgb=mix(o.rgb,just>0.?vec3(0.):vec3(.018,.036,.027),fogOut); } }
+void main(){ paintRoom();
+  // In the bent picture only, tag opaque lettering in alpha until the lens resolves it.
+  if(tone.w>0. && (kind==1||kind==6||kind==8||kind==12||kind==21)) o.a=.35;
+  if(drawOptions.x>0.) { float d=length(P.xz-eye.xz); float fogOut=smoothstep(drawOptions.x*.58,drawOptions.x,d); o.rgb=mix(o.rgb,just>0.?vec3(0.):vec3(.018,.036,.027),fogOut); } }
 #endif`;
   // the halos: one triangle over the whole picture; made soft along one way (each step with the picture before it, at half its size), and laid over the building, never over a sign or a screen, with a grain of less than one shade so that no rings show
   const FULL = `#version 300 es
@@ -7399,8 +7406,30 @@ precision highp float; in vec2 q; uniform sampler2D a; uniform vec2 px; uniform 
 void main(){ o=taps>3.?texture(a,q)*.2270+two(1.3846)*.3162+two(3.2308)*.0703:texture(a,q)*.4+two(1.2)*.3; }`, OVER = `#version 300 es
 precision highp float; in vec2 q; uniform sampler2D a, b, c; uniform vec2 much; out vec4 o;
 void main(){ vec3 g=(texture(a,q).rgb*much.x+texture(b,q).rgb*much.y)*(1.-.92*texture(c,q).a); g+=(fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5453)-.5)/255.; g=max(g,0.); o=vec4(g,max(g.r,max(g.g,g.b))); }`, BEND = `#version 300 es
-precision highp float; uniform sampler2D a; uniform vec4 size; uniform float k, sharp; out vec4 o;
-void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,size.xy); vec2 p=v*(1.+k*q*q)+.5*size.zw, px=1./size.zw; if(sharp<.5||q<.02){ o=texture(a,p*px); return; }
+precision highp float; uniform sampler2D a; uniform vec4 size; uniform float k, sharp;
+uniform vec2 sensor;
+out vec4 o;
+vec3 capture(vec2 p,vec2 px,vec2 v,vec3 original){
+  float pitch=max(1.,size.y/540.);
+  float row=floor(gl_FragCoord.y/pitch);
+  vec2 uv=(p+vec2(0.,(row+.5)*pitch-gl_FragCoord.y))*px;
+  vec4 sampleAt=texture(a,uv);
+  if(sampleAt.a<.99) return original;
+  vec3 c=sampleAt.rgb;
+  c.r=mix(c.r,texture(a,uv+px*v/size.xy*1.25).r,.56);
+  if(sensor.y>0.) c*=1.+.009*(mod(row,2.)-.5);
+  vec2 cell=floor(gl_FragCoord.xy);
+  float speck=fract(52.982*fract(dot(cell,vec2(.06711056,.00583715))));
+  if(speck<.000006) c+=.06;
+  return mix(original,c,sensor.x);
+}
+void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,size.xy); vec2 p=v*(1.+k*q*q)+.5*size.zw, px=1./size.zw; if(sensor.x>0.){
+    vec4 base=texture(a,p*px);
+    if(base.a>.99){ o=vec4(capture(p,px,v,base.rgb),1.); return; }
+    if(base.a>.01) base.a=1.;
+    o=base; return;
+  }
+  if(sharp<.5||q<.02){ o=texture(a,p*px); return; }
   vec2 m=floor(p-.5)+.5, f=p-m, w0=f*(-.5+f*(1.-.5*f)), w1=1.+f*f*(-2.5+1.5*f), w2=f*(.5+f*(2.-1.5*f)), w3=f*f*(-.5+.5*f), w=w1+w2, c=(m+w2/w)*px, l=(m-1.)*px, r=(m+2.)*px;   // between four points a side instead of two, so that thin letters stay sharp where the picture is moved by half a point
   vec4 s=texture(a,vec2(c.x,l.y))*w.x*w0.y+texture(a,vec2(l.x,c.y))*w0.x*w.y+texture(a,c)*w.x*w.y+texture(a,vec2(r.x,c.y))*w3.x*w.y+texture(a,vec2(c.x,r.y))*w.x*w3.y; o=clamp(s/(w.x*w0.y+w0.x*w.y+w.x*w.y+w3.x*w.y+w.x*w3.y),0.,1.); }`;
   function start() {
@@ -7484,13 +7513,13 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
   function wide(w, h, many) {
     const had = G.wide, sig = [w, h, many].join(); if (had && had.sig === sig) return had; if (had) { for (const r of had.rb) gl.deleteRenderbuffer(r); gl.deleteTexture(had.t); gl.deleteFramebuffer(had.f); gl.deleteFramebuffer(had.g); } gl.activeTexture(gl.TEXTURE4); const q = G.wide = { sig, w, h, rb: [], t: G.tex(gl.LINEAR), f: gl.createFramebuffer(), g: gl.createFramebuffer() }, n = Math.min(many, gl.getParameter(gl.MAX_SAMPLES)); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, q.f); for (const [at, kind] of [[gl.COLOR_ATTACHMENT0, gl.RGBA8], [gl.DEPTH_ATTACHMENT, gl.DEPTH_COMPONENT24]]) { const r = gl.createRenderbuffer(); q.rb.push(r); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, kind, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, r); } let well = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, q.g); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, q.t, 0); well &&= gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; try { if (!G.bend) { const p = G.make(FULL, BEND); G.bend = { p, ...Object.fromEntries(["a", "size", "k", "sharp"].map((k) => [k, gl.getUniformLocation(p, k)])) }; G.flat = gl.createVertexArray(); } } catch (e) { well = false; } gl.bindFramebuffer(gl.FRAMEBUFFER, null); if (!well) { G.nobend = true; return null; } return q;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, q.g); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, q.t, 0); well &&= gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; try { if (!G.bend) { const p = G.make(FULL, BEND); G.bend = { p, ...Object.fromEntries(["a", "size", "k", "sharp", "sensor"].map((k) => [k, gl.getUniformLocation(p, k)])) }; G.flat = gl.createVertexArray(); } } catch (e) { well = false; } gl.bindFramebuffer(gl.FRAMEBUFFER, null); if (!well) { G.nobend = true; return null; } return q;
   }
   // from above there is no lens: the smooth picture goes straight onto the page
   function plain(q, w, h) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, q.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
   function bent(q, w, h, how) {
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, q.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, q.g); gl.blitFramebuffer(0, 0, q.w, q.h, 0, 0, q.w, q.h, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h);
-    const U = G.bend; gl.useProgram(U.p); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, q.t); gl.uniform1i(U.a, 4); gl.uniform4f(U.size, w, h, q.w, q.h); gl.uniform1f(U.k, how.k); gl.uniform1f(U.sharp, how.sharp ? 1 : 0); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.bindVertexArray(G.flat); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
+    const U = G.bend; gl.useProgram(U.p); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, q.t); gl.uniform1i(U.a, 4); gl.uniform4f(U.size, w, h, q.w, q.h); gl.uniform1f(U.k, how.k); gl.uniform2f(U.sensor, how.sensor, officeNoFlicker() ? 0 : 1); gl.uniform1f(U.sharp, how.sharp ? 1 : 0); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.bindVertexArray(G.flat); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
   }
   // ---- what is painted ---- pieces in sight, the near ones first, so that what they hide costs nothing. A triangle that would be smaller than half a point of the picture is left out: that is what a piece's order is for (pack).
   // SOLID, SHADE, CLEAR: where each stretch begins and how long it is, for one call; WALL: those of the building itself, apart only while a wall is open
@@ -7516,11 +7545,11 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
   function tell(U, v) {
     gl.useProgram(U.p);
     if (U.finish) {
-      gl.uniform4f(U.finish, officeOptions.vignette, officeOptions.grade, officeOptions.grain, officeOptions.occlusion ? 1 : 0);
+      gl.uniform4f(U.finish, officeOptions.vignette, officeOptions.grade, officeOptions.grain * (surveillance() ? .6 : 1), officeOptions.occlusion ? 1 : 0);
       gl.uniform4f(U.drawOptions, v.distance || 0, officeOptions.shadows ? 1 : 0, officeOptions.glow, officeOptions.scan ? 1 : 0);
     }
     gl.uniform2f(U.recording, cameraStrength(), v.exposure);
-    gl.uniform4f(U.tone, officeOptions.camera !== "Clean" && officeOptions.temperature !== false ? v.cut : 0, lampMotion() ? v.now : -1, v.upperTone, 0);
+    gl.uniform4f(U.tone, officeOptions.camera !== "Clean" && officeOptions.temperature !== false ? v.cut : 0, lampMotion() ? v.now : -1, v.upperTone, v.bend?.sensor || 0);
     gl.uniform1f(U.still, v.still ? 1 : 0); gl.uniformMatrix4fv(U.VP, false, v.VP); gl.uniform3fv(U.eye, v.eye); gl.uniform1f(U.cut, v.cut); gl.uniform1f(U.now, v.now); gl.uniform1i(U.lamps, 0); gl.uniform1i(U.tubes, 1); gl.uniform1i(U.signs, 2); gl.uniform1i(U.glow, 3); gl.uniform1i(U.follow, 7);
     const q = v.follow, g = v.glow, f = v.flick || [0, 0, 0], h = v.hot, l = v.reds || []; if (q) gl.uniform4f(U.followAt, q.at[0], q.at[1], 1 / (FOLLOW.N * FOLLOW.C), 1); else gl.uniform4f(U.followAt, 0, 0, 0, 0); gl.uniform4f(U.upAt, ...(v.upAt || [-1e4, -1e4, 1e4, 1e4])); gl.uniform4f(U.glowAt, g.x0, g.z0, 1 / (g.w * g.S), 1 / (g.h * g.S)); gl.uniform2f(U.nookUp, 0, g.up[1] / g.h); gl.uniform4f(U.flick, f[0], f[1], f[2], v.dim || 0); gl.uniform4f(U.screen, v.w, v.h, Math.max(1, v.dpr * .8), v.grain || 0); if (h) { gl.uniform4f(U.hotAt, h.at[0], h.at[1], h.at[2], h.yaw); gl.uniform3f(U.hotIs, h.is[0], h.is[1], h.is[2]); } else gl.uniform3f(U.hotIs, 0, 0, 0);
     if (v.rift && U.gapAt) { const f = v.rift.f; gl.uniform4f(U.gapAt, f.x, f.z, Math.sin(f.th), Math.cos(f.th)); gl.uniform2fv(U.gapIs, Float32Array.from(v.rift.edges.flat())); }
@@ -7541,7 +7570,8 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
     { const q = v.follow; if (q) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, G.follow); if (G.followIs !== q.ver) { G.followIs = q.ver; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, FOLLOW.N, FOLLOW.N, 0, gl.RGBA, gl.UNSIGNED_BYTE, q.d); } } }
     { const q = v.glow; gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, G.glow); if (G.glowIs !== q) { G.glowIs = q; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, q.w, q.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, q.d); q.fresh = null; } if (q.fresh) { const [a, b, c, e] = q.fresh; q.fresh = null; gl.pixelStorei(gl.UNPACK_ROW_LENGTH, q.w); gl.texSubImage2D(gl.TEXTURE_2D, 0, a, b, c - a + 1, e - b + 1, gl.RGBA, gl.UNSIGNED_BYTE, q.d, (b * q.w + a) * 4); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); } }
     // Separate program: disabled materials add no sampling, uniforms or branches.
-    G.custom = officeCustomShader(v.distance);
+    if(!bend) v.bend=null;
+    G.custom = officeCustomShader(v.distance) || !!v.bend?.sensor;
     G.main = G.custom ? (officeOptions.pbr ? (G.materialsCustom ||= G.own(false, false, true, true)) : (G.plainCustom ||= G.own(false, false, false, true)))
       : (officeOptions.pbr ? (G.materials ||= G.own(false, false, true)) : G.plain);
     G.light = G.custom && v.haze ? (G.lightCustom ||= G.own(true, false, false, true)) : G.baseLight;
@@ -8035,8 +8065,8 @@ function drawOffice(W, H, dt) {
   for (const [what, x, y, z, more, by] of OFF.world.sounds) { if (what === "step") { if (!OFF.walk || Math.hypot(x - eye[0], z - eye[2]) > 9) continue; } SOUND.as(by, () => SOUND[what === "pick" ? "pick" : what]?.(x, y, z, more === undefined ? false : more)); } officeNoise(men, now, dt);
   officePoint(P, W, H, v, C, at, foot, mine, cx, cy); officePopStep(now);
   if (gl) {
-    ctx.clearRect(0, 0, W, H); const n = LIMIT(C.D * .06, .08, 30), f = C.D * 3 + 90 * (foot ? 2 : 1), K = C.K * V.z, full = Math.min(2, window.devicePixelRatio || 1), dpr = Math.min(full, Math.max(.5, full * officeOptions.resolution * (quality?.pixels ?? Math.max(.75 / full, PIXELS[PIX.step])))), pw = Math.round(W * dpr), ph = Math.round(H * dpr), rim = lensRoom(pw, ph, small), more = OFF.bend.k > 1e-4 ? rim : null, SW = more ? W * (pw + 2 * more[0]) / pw : W, SV = more ? H * (ph + 2 * more[1]) / ph : H, bx = (2 * (cx + C.ox * V.z + V.x) - W) / SW, by = (H - 2 * (cy + C.oy * V.z + V.y)) / SV, { R, U, B } = v, row = (a, k, b) => [0, 1, 2].map((i) => a[i] * k - B[i] * b), ex = row(R, 2 * K / SW, bx), ey = row(U, 2 * K / SV, by), ez = B.map((q) => -q * (f + n) / (f - n)), dot = (a) => -(a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2]);
-    ROOM.send("move", M, false); { const n = performance.now(); if (!quality) hazePace(HAZE, n - HAZE.last); HAZE.last = n; } ROOM.paint({ W, H, exposure: meterOffice(OFF.glow, OFF.walk, dt, now), upperTone: (officeKelvin(P.you)-4350)/850, still: calm, haze: HAZE.off || !officeOptions.bloom ? null : hazeOf(small, quality?.haze ?? HAZE.step), distance, bend: more && { k: OFF.bend.k, sharp: !small }, room: rim, many: Math.min(quality?.samples ?? 4, OFF.walk && (small || dpr > 1.7) ? 2 : 4), size: K, lit: YOU_LIT + 1, dpr, VP: new Float32Array([ex[0], ey[0], ez[0], -B[0], ex[1], ey[1], ez[1], -B[1], ex[2], ey[2], ez[2], -B[2], dot(ex), dot(ey), dot(ez) - 2 * f * n / (f - n), -dot(B)]), eye, cut: OFF.cut, now, lamps, signs: SIGNS, parts, glow: OFF.glow, upAt: P.you.box.map((v, i) => i < 2 ? v - 1.2 : v + 1.2), sees: sight && sight.sees, follow, reds, dim, rift: edges && { f: rift.f, edges }, flick, grain: film && officeOptions.grain && !officeNoFlicker() ? 1 + Math.floor(now * 12) % 89 * 1.37 : 0, hot: OFF.hot });
+    ctx.clearRect(0, 0, W, H); const n = LIMIT(C.D * .06, .08, 30), f = C.D * 3 + 90 * (foot ? 2 : 1), K = C.K * V.z, full = Math.min(2, window.devicePixelRatio || 1), dpr = Math.min(full, Math.max(.5, full * officeOptions.resolution * (quality?.pixels ?? Math.max(.75 / full, PIXELS[PIX.step])))), pw = Math.round(W * dpr), ph = Math.round(H * dpr), rim = lensRoom(pw, ph, small), sensor = surveillance()*OFF.cut, more = OFF.bend.k > 1e-4 || sensor ? rim : null, SW = more ? W * (pw + 2 * more[0]) / pw : W, SV = more ? H * (ph + 2 * more[1]) / ph : H, bx = (2 * (cx + C.ox * V.z + V.x) - W) / SW, by = (H - 2 * (cy + C.oy * V.z + V.y)) / SV, { R, U, B } = v, row = (a, k, b) => [0, 1, 2].map((i) => a[i] * k - B[i] * b), ex = row(R, 2 * K / SW, bx), ey = row(U, 2 * K / SV, by), ez = B.map((q) => -q * (f + n) / (f - n)), dot = (a) => -(a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2]);
+    ROOM.send("move", M, false); { const n = performance.now(); if (!quality) hazePace(HAZE, n - HAZE.last); HAZE.last = n; } ROOM.paint({ W, H, exposure: meterOffice(OFF.glow, OFF.walk, dt, now), upperTone: (officeKelvin(P.you)-4350)/850, still: calm, haze: HAZE.off || !officeOptions.bloom ? null : hazeOf(small, quality?.haze ?? HAZE.step), distance, bend: more && { k: OFF.bend.k, sensor, sharp: !small }, room: rim, many: Math.min(quality?.samples ?? 4, OFF.walk && (small || dpr > 1.7) ? 2 : 4), size: K, lit: YOU_LIT + 1, dpr, VP: new Float32Array([ex[0], ey[0], ez[0], -B[0], ex[1], ey[1], ez[1], -B[1], ex[2], ey[2], ez[2], -B[2], dot(ex), dot(ey), dot(ez) - 2 * f * n / (f - n), -dot(B)]), eye, cut: OFF.cut, now, lamps, signs: SIGNS, parts, glow: OFF.glow, upAt: P.you.box.map((v, i) => i < 2 ? v - 1.2 : v + 1.2), sees: sight && sight.sees, follow, reds, dim, rift: edges && { f: rift.f, edges }, flick, grain: film && officeOptions.grain && !officeNoFlicker() ? 1 + Math.floor(now * 12) % 89 * 1.37 : 0, hot: OFF.hot });
   } else { officeFlat(W, H, [OFF.shell, ...flat, M], at, (i) => (OFF.lit.get(Math.round(i)) ?? .6) * (1 - .8 * dim), eye, distance); for (const q of reds) { const [a, b, c, d] = q.S.box, l = [[a, b], [c, b], [c, d], [a, d]].map(([x, z]) => at([x, 0, z])); if (l.some((p) => p[2] < .1)) continue; ctx.fillStyle = `rgba(255,40,24,${.3 * q.k})`; ctx.beginPath(); l.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); } }
   if (OFF.walk) officeHud(W, H, P, byId, men, at, now, small, mine); else { officeWords(W, H, offices, at, v, now, small, S, P, men); officeLine(offices, W, H, small); }
   officeSpeak(W, H, at, now, small, byId); officeHint(W, H, now, small); if (dark) { ctx.fillStyle = `rgba(4,8,6,${dark})`; ctx.fillRect(0, 0, W, H); }
