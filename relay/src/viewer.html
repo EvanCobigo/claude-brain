@@ -7294,8 +7294,8 @@ float fog(float k){ return cut*(1.-exp(-pow(distance(P,eye)*.040,1.35)))*k; }
 // the colours of an old camera: lamps a little green and yellow, whites that never get quite white, blacks that never get quite black, and cold shadows. What has a strong colour of its own (green, lilac, blue, red, amber: the layers) keeps most of it. From above only a trace of all this, on signs and screens (small k) too
 vec3 grade(vec3 c, float k){ float a=k*mix(.12,1.,cut), l=dot(c,vec3(.30,.59,.11)), hi=max(c.r,max(c.g,c.b)), own=smoothstep(.16,.50,(hi-min(c.r,min(c.g,c.b)))/(hi+.04)), dk=1.-min(1.,l*1.7);
   // Preserve coloured layers and the emissive materials, including sign lights.
-  if(recording.x>0. && k>.99){
-    float amount=recording.x*a*(1.-own);
+  if(recording.x>0. && k>.99 && cut>0.){
+    float amount=recording.x*a*cut*(1.-own);
     vec3 paper=mix(vec3(l),c,.80)*vec3(1.016,1.026,.956);
     vec3 printColor=.058+.885*min(vec3(1.),paper*recording.y);
     return mix(c,printColor,amount);
@@ -7416,7 +7416,8 @@ vec3 capture(vec2 p,vec2 px,vec2 v,vec3 original){
   vec4 sampleAt=texture(a,uv);
   if(sampleAt.a<.99) return original;
   vec3 c=sampleAt.rgb;
-  c.r=mix(c.r,texture(a,uv+px*v/size.xy*1.25).r,.56);
+  vec4 fringe=texture(a,uv+px*v/size.xy*1.25);
+  if(fringe.a>.99) c.r=mix(c.r,fringe.r,.56);
   if(sensor.y>0.) c*=1.+.009*(mod(row,2.)-.5);
   vec2 cell=floor(gl_FragCoord.xy);
   float speck=fract(52.982*fract(dot(cell,vec2(.06711056,.00583715))));
@@ -7426,12 +7427,12 @@ vec3 capture(vec2 p,vec2 px,vec2 v,vec3 original){
 void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,size.xy); vec2 p=v*(1.+k*q*q)+.5*size.zw, px=1./size.zw; if(sensor.x>0.){
     vec4 base=texture(a,p*px);
     if(base.a>.99){ o=vec4(capture(p,px,v,base.rgb),1.); return; }
-    if(base.a>.01) base.a=1.;
-    o=base; return;
+    if(base.a<.01){ o=base; return; }
+    // Keep the full resolution reconstruction for glyphs and their edges.
   }
-  if(sharp<.5||q<.02){ o=texture(a,p*px); return; }
+  if(sensor.x==0. && (sharp<.5||q<.02)){ o=texture(a,p*px); return; }
   vec2 m=floor(p-.5)+.5, f=p-m, w0=f*(-.5+f*(1.-.5*f)), w1=1.+f*f*(-2.5+1.5*f), w2=f*(.5+f*(2.-1.5*f)), w3=f*f*(-.5+.5*f), w=w1+w2, c=(m+w2/w)*px, l=(m-1.)*px, r=(m+2.)*px;   // between four points a side instead of two, so that thin letters stay sharp where the picture is moved by half a point
-  vec4 s=texture(a,vec2(c.x,l.y))*w.x*w0.y+texture(a,vec2(l.x,c.y))*w0.x*w.y+texture(a,c)*w.x*w.y+texture(a,vec2(r.x,c.y))*w3.x*w.y+texture(a,vec2(c.x,r.y))*w.x*w3.y; o=clamp(s/(w.x*w0.y+w0.x*w.y+w.x*w.y+w3.x*w.y+w.x*w3.y),0.,1.); }`;
+  vec4 s=texture(a,vec2(c.x,l.y))*w.x*w0.y+texture(a,vec2(l.x,c.y))*w0.x*w.y+texture(a,c)*w.x*w.y+texture(a,vec2(r.x,c.y))*w3.x*w.y+texture(a,vec2(c.x,r.y))*w.x*w3.y; o=clamp(s/(w.x*w0.y+w0.x*w.y+w.x*w.y+w3.x*w.y+w.x*w3.y),0.,1.); if(sensor.x>0.) o.a=1.; }`;
   function start() {
     if (G || off || lostAt) return !!G; try { gl = E.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: "high-performance" }); } catch (e) { gl = null; } if (!gl || gl.isContextLost() !== false) { off = true; gl = null; return false; }
     // all shaders are asked for at once and looked at only when they are needed: the card's driver gets them ready beside the page, also those for a wall that opens, so that none is made in the middle of a walk
