@@ -4018,7 +4018,7 @@ const trayOf = (room) => OROOM[room]?.extra ? room : "testlab", sheetFrom = (roo
 const lentTop = (n) => .7525 + n * .034;   // the same for the books a subagent has laid on its own desk
 const pileTop = (n, what) => .775 + n * (what === "book" ? pileStep(n, .034, .42) : pileStep(n, .004, .16));   // how high the stack on Claude's desk is
 // A plan step names a place, an act, and the callbacks for the object transfer.
-// o: { board(p): may he step into the lift now?, late: this session came while somebody looked, still: everybody is at once in place, calm }
+// o: { admit(p): is there space to land?, late: this session came while somebody looked, still: everybody is at once in place, calm }
 // One delivery in transit at a time. The wall knows only the short goal of
 // the last seated cartridge. Event time and ordinal distinguish simultaneous submissions.
 const SOCKET = [-1.91,.934,4.747], SOCKET_AT=56;
@@ -4045,7 +4045,7 @@ function promptMail(q,d,W,S,men,t,now,o){
       post.fetch=m.key; m.sent=true;
     } else {
       const p={fresh:true,id:"p"+(q.posts+1),role:"post",carry:"parcel",you:true,plan:[layOn(S.boss,m.key,"brings your prompt")]};
-      if(o.board(p)){q.posts++;men.push(p);m.sent=true;}
+      if(o.admit(p)){q.posts++;men.push(p);m.sent=true;}
     }
   }
 }
@@ -4102,7 +4102,7 @@ function officeStaff(W, S, d, men, t, now, jump, o) {
   // says: what it is for, a line for each task that ended on it: { what, say }
   // those who come for a task
   const temps = men.filter((p) => p.role === "temp"); let count = temps.length; for (; q.todo.length;) {
-    const free = temps.filter((x) => !x.plan.length && !x.busy && !x.ride && x.slot == null); let p = free.find((x) => !x.pause) || free[0], come = null; if (!p) { if (count >= OFF_TEMPS) break; let k = 1; while (temps.some((x) => x.pool === k)) k++; come = { fresh: true, id: "t" + (q.n + 1), role: "temp", plan: [], pool: k }; if (!o.still && !o.board(come)) break; } const first = q.todo.shift(), job = [first]; if (p) for (let i = 0; i < q.todo.length;) if (!first.bg && !q.todo[i].bg && q.todo[i].room === first.room && over(q.todo[i].ids)) job.push(...q.todo.splice(i, 1)); else i++;   // what is over already and lies in the same room goes in one errand
+    const free = temps.filter((x) => !x.plan.length && !x.busy && !x.ride && x.slot == null); let p = free.find((x) => !x.pause) || free[0], come = null; if (!p) { if (count >= OFF_TEMPS) break; let k = 1; while (temps.some((x) => x.pool === k)) k++; come = { fresh: true, id: "t" + (q.n + 1), role: "temp", plan: [], pool: k }; if (!o.still && !o.admit(come)) break; } const first = q.todo.shift(), job = [first]; if (p) for (let i = 0; i < q.todo.length;) if (!first.bg && !q.todo[i].bg && q.todo[i].room === first.room && over(q.todo[i].ids)) job.push(...q.todo.splice(i, 1)); else i++;   // what is over already and lies in the same room goes in one errand
     if (!p) { q.n++; count++; p = come; temps.push(p); men.push(p); if (!o.still) dial(W, d.id, d.id + "|" + p.id, "come"); } else if (!o.still) dial(W, d.id, p.key, "here");
     const ids = job.flatMap((j) => j.ids), n = ids.length, j = job[job.length - 1], at = { say: j.say, n }, folder = first.drawer, i = folder >= 0 && first.act === "pull" ? 100 + drawerOf(folder) : null; p.busy = true; p.errand = job.map((x) => ({ what: x.what, say: x.say }));
     const room = { ...at, room: first.room }, until = () => over(ids), bad = () => failed(ids), sheet = sheetFrom(first.room, { ...at, skip: bad }), lost = { ...at, room: trayOf(first.room), at: [STAND_AT], act: "drop", keep: true, to: null, skip: () => !failed(ids) };
@@ -4180,7 +4180,7 @@ const PASS_STEPS = [[.6, .8], [.6, -.8], [0, 1], [0, -1], [-.6, .8], [-.6, -.8],
 function clearOfPeople(p, x, z, near) {
   const dx = x - p.x, dz = z - p.z, d = dx * dx + dz * dz, gap = .25;
   for (const other of near) {
-    if (other === p || other.ride || other.hid || other.dead) continue;
+    if (other === p || other.ride && other.inn===RIFT_KEY || other.hid || other.dead) continue;
     const a = other.x - p.x, b = other.z - p.z;
     const u = LIMIT((a * dx + b * dz) / (d || 1), 0, 1);
     if (u > 0 && (a - dx * u) ** 2 + (b - dz * u) ** 2 < gap ** 2) return false;
@@ -4279,30 +4279,44 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
     if (p.pause) { const w = p.pause.until != null && now >= p.pause.until ? null : resting(p, d, own, p.role === "post" ? POST_SPOT.concat(IDLE_SPOTS) : IDLE_SPOTS); if (w && w.act === "sip") { if (p.there && same(p, w.r)) p.pause.until ??= now + BREAK.secs; return w; } p.pause = p.desked = null; }
     p.murmur = true; if (calm) return { r: own, act: "rest" }; const b = deskingAt(p.seed, now); if (b.act === "type" && p.act !== "type" && p.there && p.sit && same(p, own)) { act(p, "type"); p.since = now - b.skip; } return { r: own, act: b.act }; };
   let phoning = false; const live = new Set(), waiting = new Set(), busy = new Set();   // at which lifts somebody waits, or is putting something in
-  for (const h of [P.house.elevator]) { const L = liftAt(W, h.key); if (snap || !L.slots) { L.slots = Array(LANDINGS).fill(null); L.d0 = 0; L.next = L.shut = L.due = L.t0 = -9; } }
-  // into the shut and empty cabin of a staff lift, while there is room and the doors have not opened yet; who finds none waits for the next ride
-  const board = (p, S, key) => { if (!calm && riftBoard(W, P, S, key, now, me)) { p.slot = 0; p.inn = RIFT_KEY; p.ride = true; return true; } const L = liftAt(W, P.house.elevator.key), i = L.slots.indexOf(null); if (L.d0 > 0 || now - L.shut < .3 || i < 0 || (now - L.t0 > .5 && L.slots.some((k) => k))) { L.due = now; return false; } if (L.slots.every((k) => !k)) L.t0 = now; L.slots[i] = key; p.slot = i; p.inn = P.house.elevator.key; p.ride = true; return true; };
+  // Reserve a patch of floor through touchdown. Callers also reserve
+  // before adding a person to W.men, so include this frame's admissions.
+  const spots = [];
+  const admit = (p,S,key) => {
+    if (!calm && riftBoard(W,P,S,key,now,me)) {
+      p.slot=0; p.inn=RIFT_KEY; p.ride=true; return true;
+    }
+    if (W.trap) return false;
+    for(let i=0;i<LANDINGS;i++) {
+      const [x,z]=P.house.elevator.f.at(...landingSpot(i));
+      if (spots[i] || [...W.men.values()].some(q=>Math.abs(x-q.x)<.61 && Math.abs(z-q.z)<.61)) continue;
+      spots[i]=true;
+      Object.assign(p,{slot:i,inn:"elevator",ride:true,arrival:now});
+      return true;
+    }
+    return false;
+  };
   // a paper goes from one hand into another: both stand and face each other, both hold it for a moment, and only then the first one lets go. Who finds nobody there waits a little and then lays it on the desk
   const fetched = (p, r) => { p.carry = "parcel"; p.you = true; p.plan = [layOn(r, p.fetch, "brings your prompt")]; p.fetch = null; };
   const onLine = (p, S) => rollingPhone(p, now) && p.there;
   for (const o of offices) {
     const d = o.d, S = P.by.get(d.id); if (!S) continue; let home = W.homes.get(d.id); if (!home) W.homes.set(d.id, home = { late: !jump && (now - W.born > OFF_LOOK || d.start > W.t0), load: true, t0: now }); if (jump || now - home.t0 > OFF_YOUNG) home.late = false; const came = home.load && d.mode !== "load";
     snap = jump || calm || (home.load && d.mode !== "load" && !home.late); home.load = d.mode === "load";   // its events are here only now: its people have long been at work
-    const crew = d.over ? [...W.men.values()].filter((p) => p.sid === d.id && !p.boss && p.role !== "sub") : officeCrew(W, S, d, t, now, jump, { board: (p) => board(p, S, d.id + "|" + p.id), late: home.late, still: snap, calm }), people = [{ id: "main", boss: true }, ...d.subs, ...crew], L = liftAt(W, S.house.key); for (const p of W.men.values()) if (p.sid === d.id && p.role === "sub" && !d.subs.some((a) => a.id === p.id)) people.push({ id: p.id, n: p.n, gone: true, started: 0, ended: t, good: false, state: "done", text: "" });   // no longer in the events, but still on the way out
+    const crew = d.over ? [...W.men.values()].filter((p) => p.sid === d.id && !p.boss && p.role !== "sub") : officeCrew(W, S, d, t, now, jump, { admit: (p) => admit(p, S, d.id + "|" + p.id), late: home.late, still: snap, calm }), people = [{ id: "main", boss: true }, ...d.subs, ...crew], L = liftAt(W, S.house.key); for (const p of W.men.values()) if (p.sid === d.id && p.role === "sub" && !d.subs.some((a) => a.id === p.id)) people.push({ id: p.id, n: p.n, gone: true, started: 0, ended: t, good: false, state: "done", text: "" });   // no longer in the events, but still on the way out
     for (const a of people) {
       const key = d.id + "|" + a.id; let p = W.men.get(key); if (!p && (d.over || a.ended != null && !a.good)) continue;   // stopped or failed, and gone already
       const own = (a.boss ? S.boss : a.gone ? P.rooms.get(p.home) : a.role ? (a.role === "post" && crew.some((x) => x.pool === OFF_TEMPS) ? S.boss : P.rooms.get(`${d.id}|pool${a.role === "temp" ? a.pool : a.role === "post" ? OFF_TEMPS : 0}`)) : P.rooms.get(`${d.id}|desk${o.desks.get(a.id)}`)) || (p || !a.role ? P.rooms.get(d.id + "|breakroom") || S.boss : null); if (!own) continue; live.add(key);   // a subagent without a room of its own is still here
      
       if (!p) { const sub = !a.boss && !a.role, back = sub && W.knew.has(key), late = !snap && (a.boss ? home.late || W.due.has(key) : a.role || back || W.due.has(key) || (a.started > W.t0 && t - a.started < OFF_YOUNG)), fresh = sub && !back && a.ended == null, task = key + "|" + a.started;
-        p = Object.assign(a.role ? a : {}, { key, sid: d.id, id: a.id, boss: !!a.boss, role: a.role || (a.boss ? "boss" : "sub"), plan: [], books: [], n: a.n || 0, seed: Number(fnv(key) % 9973n), fig: {}, walk: 0, pace: 0, act: "stand", since: now, carry: null, fade: 1, job: null, x: 0, z: 0, face: 0, way: null, at: null, room: null, suite: S, ...(a.role ? a : {}), fresh: false }); if (fresh && late && (a.by || "main") === "main" && !W.rung.has(task)) { W.rung.add(task); dial(W, d.id, key, "come"); } if (late && !p.ride && ((a.boss && d.mode === "load" && now - home.t0 < 5) || !board(p, S, key))) { W.due.set(key, now); if (a.role) p.fresh = true; continue; } W.due.delete(key); W.men.set(key, p); if (sub) W.knew.add(key);
+        p = Object.assign(a.role ? a : {}, { key, sid: d.id, id: a.id, boss: !!a.boss, role: a.role || (a.boss ? "boss" : "sub"), plan: [], books: [], n: a.n || 0, seed: Number(fnv(key) % 9973n), fig: {}, walk: 0, pace: 0, act: "stand", since: now, carry: null, fade: 1, job: null, x: 0, z: 0, face: 0, way: null, at: null, room: null, suite: S, ...(a.role ? a : {}), fresh: false }); if (fresh && late && (a.by || "main") === "main" && !W.rung.has(task)) { W.rung.add(task); dial(W, d.id, key, "come"); } if (late && !p.ride && ((a.boss && d.mode === "load" && now - home.t0 < 5) || !admit(p, S, key))) { W.due.set(key, now); if (a.role) p.fresh = true; continue; } W.due.delete(key); W.men.set(key, p); if (sub) W.knew.add(key);
         { const gap = p.ride && p.inn === RIFT_KEY && W.rift, f = gap ? gap.f : P.house.elevator.f; [p.x, p.z] = f.at(...(gap ? [0, RIFT_DEEP * .62] : landingSpot(p.slot || 0))); p.face = f.th + Math.PI; }
         if (p.ride) { if (fresh) { p.carry = "parcel"; p.plan = [layOn(own, task, "")]; } }
         else if (p.role !== "temp" && p.role !== "post") { const over = a.ended != null, w = over ? resting(p, d, own, IDLE_SPOTS) : null, r = w ? w.r : own; p.at = { r, i: 0 }; p.at.i = w && w.spot != null ? w.spot : seat(p, r); if (w && w.spot != null) W.taken.get(r.key)[w.spot] = p.key; p.at.beside = guest(p.at); [p.x, p.z] = toSpot(r, placeOf(p.at)).pop(); place(p); if (over) p.brought = true; if (fresh && calm && !jump && a.started > W.t0) W.drops.set(task, { room: own.key, t0: t, you: false }); }
         if (a.boss) p.answered = d.answered; }
       if (p.at && p.at.r && P.rooms.get(p.at.r.key) !== p.at.r) { const r = P.rooms.get(p.at.r.key); if (!r) p.at = p.way = null; else if (p.there) { p.at.r = r; [p.x, p.z] = toSpot(r, placeOf(p.at)).pop(); p.face = spotOf(r, placeOf(p.at)).face + r.f.th; } else { p.at = p.way = null; p.there = false; } }   // the office got more rooms: whoever sits moves with the room, whoever walks sets off anew
       p.n = a.n || 0; const at = own.key; if (p.home && p.home !== at) p.at = null; p.home = at;
-      if (snap && p.ride) { p.ride = false; p.slot = p.at = null; } if (jump && p.role === "sub" && p.plan.length) { p.plan = []; if (!p.stage) p.carry = null; }
-      if (p.boss && p.ride && liftAt(W, p.inn).d0 === 0) { const q = W.staff.get(d.id); if (q?.mail.length && !q.mail[0].sent) { q.mail[0].sent=true; p.carry="parcel"; p.you=true; p.plan=[layOn(S.boss,q.mail[0].key,"brings your prompt")]; } }   // a new Claude brings its first prompt itself
+      if (snap && p.ride) { p.height=p.bend=0; p.ride = false; p.slot = p.at = null; } if (jump && p.role === "sub" && p.plan.length) { p.plan = []; if (!p.stage) p.carry = null; }
+      if (p.boss && p.ride) { const q = W.staff.get(d.id); if (q?.mail.length && !q.mail[0].sent) { q.mail[0].sent=true; p.carry="parcel"; p.you=true; p.plan=[layOn(S.boss,q.mail[0].key,"brings your prompt")]; } }   // a new Claude brings its first prompt itself
       // what is to be done now
       const c0 = a.boss ? d.call : a.call, over = a.boss ? false : a.ended != null; let want = null;
       if (!a.boss && !a.role && a.ended == null && p.brought) { p.brought = false; p.give = null; if (!snap && (a.by || "main") === "main") dial(W, d.id, key, "here"); }   // sent something new: what comes out of that goes up too
@@ -4318,10 +4332,24 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
       if (p.role === "sub" && !want.step && !want.out && !p.stage && !p.ride && p.carry !== "parcel") {   // the hands first
         const j = p.job, lib = want.r && want.r.id === "library"; if (lib && p.got !== want.job && (j.book == null || j.i == null || !(p.books || []).includes(j.book) && p.act !== "reach" && officeOut(W, d.id).includes(j.book))) want.act = "stand"; if (want.act === "file") { if (j.folder == null || want.i == null) want.act = "read"; else if (p.got === want.job) want.act = "stand"; }
         if (snap || jump) { p.lent = []; p.books = []; if (p.carry !== "cup") p.carry = null; } else { const l = tidy(p, own, want); if (l.length) { p.plan.push(...l); want = { step: l[0] }; } } }
-      // and doing it. Whoever is wanted again after he stepped into the lift lets it open once more
-      if (over && !a.good && p.plan.length && !p.stage) { p.plan = []; want = { out: 1 }; } if (p.leaving && !want.out) { p.leaving = false; if (p.slot != null) { const N = liftAt(W, p.inn); if (![...W.men.values()].some((q) => q.ride && q.inn === p.inn)) N.t0 = now; p.ride = true; } else p.at = null; }
+      if (over && !a.good && p.plan.length && !p.stage) { p.plan=[]; want={out:1}; }
+      if (p.leaving && !want.out) {
+        if (W.trap?.key===key) W.trap=null;
+        p.leaving=false; p.slot=p.at=null;
+      }
       const sips = !snap && !jump && cupUp(p, now, calm); if (sips && (p.ring || officeHonour(W, p, now, calm))) p.since += dt;   // the cup stays where it is meanwhile
-      if (p.ride) { const N = liftAt(W, p.inn); if (!p.way) { p.there = false; act(p, "stand"); if (N.d0 > .85 && now >= N.next && !N.slots.some((k, i) => i < p.slot && k && W.men.get(k)?.ride)) { N.slots[p.slot] = null; p.slot = p.at = null; p.ride = false; N.next = now + .3; } } }
+      if (p.ride) {
+        p.there=false; act(p,"stand");
+        if (p.inn===RIFT_KEY) {
+          const gap=liftAt(W,RIFT_KEY);
+          if (gap.d0>.85) { gap.slots[p.slot]=null; p.slot=p.at=null; p.ride=false; }
+        } else {
+          const age=now-p.arrival;
+          p.height=Math.max(0,OFFICE.high*(1-(age/.56)**2));
+          p.bend=.57*LIMIT((age-.53)/.11,0,1)*LIMIT((.98-age)/.34,0,1);
+          if (age>=1) { p.ride=false; p.slot=p.at=null; p.bend=0; }
+        }
+      }
       else if (onLine(p, S)) { p.since += dt; if (step && step.t0 != null) step.t0 += dt; }   // at the telephone: what lay in the hands waits, and goes on where it was
       else if (awaits(W, p) && !d.over) { if (p.act === "seat" || p.act === "walk") p.since = now; }
       else if (sips && !(want.r === p.at.r && want.i == null && (want.spot == null || want.spot === p.at.i))) { if (cupBack(p.act, now - p.since, p.seed) > 0) p.since -= dt * 2; }   // wanted elsewhere: the cup goes back to its place first, a little quicker
@@ -4329,8 +4357,10 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
         if (!near) { let to = num ? { r, i: s.i, fix: true } : { r, i: 0 }; if (s.at) { const i = seat(p, r, s.at); to = i < 0 ? null : { r, i, fix: true }; } else if (num) { if (crowded(p, r, s.i) && now - (p.held ??= now) < 7) to = null; }
           if (to) { p.held = null; p.there = false; go(p, S, to); if (s.at) { const l = W.taken.get(r.key); l[to.i] = p.key; } } else if (p.there || !p.way) act(p, "stand"); }
         if (near && p.there) { const q = W.staff.get(d.id); if (s.t0 == null && s.pile && [...W.men.values()].some((o) => o !== p && o.sid === p.sid && o.there && o.plan[0]?.pile === s.pile && o.plan[0].t0 != null)) act(p, p.sit ? "rest" : "stand"); else { if (s.paused != null) { s.t0 += now - s.paused; s.paused = null; } if (s.t0 == null) { s.t0 = now; p.hand = s.surface ? s.surface(r, p.at.i) : s.hand || null; if (s.high) { const h = spotOf(r, p.at.i).hand; p.hand = [h[0], pileTop(s.high(), s.pile), h[2], h[3]]; } p.act = s.act; p.since = now; s.had = s.keep || s.has === undefined ? p.carry : s.has; p.folder = s.folder ?? null; if (s.begin) s.begin(); if (s.lay || s.prompt || s.plug) p.goal = inRoom(r,s.plug?SOCKET:OROOM[r.id].drop); if (!s.keep && s.has !== undefined) p.carry = s.has; if (s.act === "grab" && !s.deskTake) p.carry = s.to; } if (p.act !== s.act) { p.act = s.act; p.since = s.t0; } if (s.wait && now - s.t0 > s.wait && !s.until()) s.t0 = p.since = now - s.wait; const w = now - s.t0, turn = calm ? 0 : OFF_TURN[s.act] ?? OFF_HOLD[s.act] ?? 0; p.count = s.n || (s.keep && p.count) || 1; if (s.to !== undefined && w >= Math.min(turn, s.hold ?? 1e9) && !s.turned) { s.turned = true; p.carry = s.to; if (s.lay) { W.drops.set(s.lay, { room: r.key, t0: t, you: !!p.you }); if (p.you && r.id === "boss" && q?.mail[0]?.key === s.lay) q.inbox.push({ kind: "parcel", mail: q.mail[0] }); say("thud", p.goal[0], p.goal[1], p.goal[2], undefined, p); } if (s.then) s.then(); } if (w >= (s.hold ?? OFF_HOLD[s.act] ?? OFFICE.hold) && (!s.until || s.until())) { p.plan.shift(); p.hand = null; if (s.end) s.end(); } } } }
-      else if (want.fetch) {   // the messenger goes down for the next prompt by the staff lift, and comes back with it: INNS below hands it over behind shut doors
-        p.leaving = false; p.tell = ""; p.carry = null; if (snap) fetched(p, S.boss); else if (!(p.at && p.at.out)) { p.there = false; p.inn = P.house.elevator.key; p.slot = null; go(p, S, { out: 1, wait: 0 }); } else if (p.there) { act(p, "stand"); const N = liftAt(W, p.inn), i = N.slots.lastIndexOf(null); if (p.slot == null && i >= 0 && N.d0 > .85 && now >= N.next && ![...W.men.values()].some((q) => q.ride && q.inn === p.inn)) { N.slots[i] = p.key; p.slot = i; N.next = now + .4; p.there = false; go(p, S, { out: 1, slot: i, inn: P.house.elevator }); } } }
+      else if (want.fetch) {
+        if (snap || p.there && p.at?.out) fetched(p,S.boss);
+        else if (!p.at?.out) { p.there=false; go(p,S,{out:1,wait:0}); }
+      }
       else if (want.lift) {
         if (!p.stage) { p.stage = "box"; p.carry = null; p.held = null; if (jump || calm) { p.carry = "parcel"; p.you = false; p.stage = "bring"; } }
         if (p.stage === "box") {   // the answer is packed at the own desk: a flat carton from the stack there is unfolded, and only then it is carried
@@ -4339,9 +4369,22 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
           else if (p.there) { if (p.act !== "pick") { if (lies) act(p, "stand"); else { act(p, "pick"); p.since = now; p.you = false; p.goal = inRoom(r, OROOM[r.id].drop); } } else { if (now - p.since >= OFF_TURN.pick) p.carry = "parcel"; if (now - p.since >= OFF_HOLD.pick) p.stage = "bring"; } } }
         if (p.stage === "bring") { if (!p.at || p.at.lift == null) { p.queue = [...W.men.values()].filter((q) => q !== p && q.at && q.at.lift != null && q.suite && q.suite.house === S.house).length; p.there = false; go(p, S, { lift: p.queue }); } else if (p.there && p.at.lift && ![...W.men.values()].some((q) => q !== p && q.at && q.at.lift != null && q.at.lift < p.at.lift && q.suite && q.suite.house === S.house)) { p.queue = 0; p.there = false; go(p, S, { lift: 0 }); } if (p.there) { waiting.add(S.house.key); act(p, "stand"); L.spot = loadAt(L.load.length); if ((L.phase === "down" && L.y === 0 && L.d0 > .92 && ![...W.men.values()].some((q) => q !== p && q.stage === "put" && q.suite.house === S.house)) || jump || calm) { p.stage = "put"; p.goal = S.house.lift.f([-L.spot.dx, L.spot.y, OFFICE.wall + .03 - L.spot.dz]); p.you = false; act(p, "put"); p.since = now; } } }
         if (p.stage === "put") { busy.add(S.house.key); if (p.carry && (now - p.since >= OFF_TURN.put || jump || calm)) { L.load.push({ sid: d.id, boss: p.boss, ...L.spot }); L.last = now + OFF_HOLD.put - OFF_TURN.put; p.carry = null; say("thud", p.x, .2, p.z - .5, undefined, p); } if (now - p.since >= OFF_HOLD.put || jump || calm) { p.stage = null; p.give = 0; p.brought = true; if (!p.boss) p.at = null; } }
-      } else if (want.out) {   // to the lift, beside its door until it is open and everybody is out, then in. `INNS` below shuts it
-        const all = [...W.men.values()]; if (snap) { live.delete(key); p.dead = true; } else if (!p.leaving) { p.leaving = true; p.inn = P.house.elevator.key; p.slot = null; p.there = false; p.tell = ""; if (p.carry === "cup" || p.carry === "phone") p.carry = null; let n = 0; while (all.some((q) => q !== p && q.leaving && q.inn === p.inn && q.slot == null && q.at && q.at.wait === n)) n++; go(p, S, { out: 1, wait: n }); }
-        else if (p.there) { act(p, "stand"); const N = liftAt(W, p.inn), i = N.slots.lastIndexOf(null); if (p.slot == null && i >= 0 && N.d0 > .85 && now >= N.next && !all.some((q) => q.ride && q.inn === p.inn)) { N.slots[i] = key; p.slot = i; N.next = now + .4; p.there = false; go(p, S, { out: 1, slot: i, inn: P.house.elevator }); } } }
+      } else if (want.out) {
+        if (snap) { live.delete(key); p.dead=true; }
+        else if (!p.leaving) {
+          const line = new Set();
+          for (const q of W.men.values()) if (q.leaving) line.add(q.at?.wait);
+          let n=0; while (line.has(n)) n++;
+          if (n<8) {
+            p.leaving=true; p.inn="elevator"; p.slot=null; p.there=false; p.tell=""; p.carry=null;
+            go(p,S,{out:1,wait:n});
+          }
+        } else if (p.there && p.slot==null && !W.trap && !W.due.size &&
+                   ![...W.men.values()].some(q=>onDeck(P,q,.16))) {
+          W.trap={key,open:0}; p.slot=5; p.there=false;
+          go(p,S,{out:1,slot:p.slot});
+        } else if (p.there && p.slot!=null && now-p.since>1) p.dead=true;
+      }
       else { p.leaving = false; const r = want.r; if (!r) continue; if (want.i != null && !(same(p, r) && p.at.i === want.i) && crowded(p, r, want.i)) { if (!jump && now - (p.held ??= now) < 7) { if (p.there || !p.way) { act(p, "stand"); p.pace = 0; } continue; } p.job.i = want.i = undefined; } p.held = null; if (!same(p, r) || (want.i != null ? p.at.i !== want.i : r === own && p.at.fix && p.at.i > 0)) { p.there = false; if (r !== own && want.job && p.role !== "sub") p.carry = null; go(p, S, want.i != null ? { r, i: want.i, fix: true } : want.spot != null ? { r, i: want.spot, fix: true } : { r, i: 0 }); if (want.spot != null) W.taken.get(r.key)[want.spot] = p.key; } p.tell = ""; if (p.there) { const s = spotOf(r, p.at.i); if (want.job && p.did !== want.job) { p.did = want.job; if (p.act === want.act && r.id !== "desk" && want.act !== "phone" && want.act !== "read") p.since = now; } if (want.act === "type" && p.carry && p.role !== "sub") p.carry = null; act(p, r.id === "breakroom" && want.act === "sip" ? (!s.hand ? "stand" : s.sit ? "sitsip" : "sip") : want.act); const w = now - p.since;
           if (p.role === "sub" && r.id !== "breakroom") { const j = p.job, got = p.got === want.job || !j ? null : p.act === "reach" && w >= OFF_TURN.reach ? "book" : p.act === "copy" && w >= OFF_TURN.copy ? "paper" : p.act === "pull" && w >= OFF_TURN.pull ? "folder" : null; if (p.carry === "cup") p.carry = null; if (got) { p.carry = got; p.got = want.job; if (got === "book") p.books = [j.book]; } }
           else p.carry = r.id === "breakroom" ? (cupUp(p, now, calm) ? "cup" : null) : p.act === "reach" && w > 2 ? "book" : p.act === "copy" && w > 4.95 ? "paper" : p.act === "file" ? (w < 1.9 ? "folder" : null) : p.act === "pull" ? (w >= 1.9 ? "folder" : null) : p.act === "phone" ? "phone" : p.act === "read" ? p.carry : r === own && p.act !== "read" ? null : p.carry; } else if (p.carry === "phone" || p.carry === "cup") p.carry = null; if (p.carry !== "book") p.books = []; p.count = 1; if (p.carry !== "folder") p.folder = p.job && p.job.folder != null && p.at && p.at.i >= 100 ? p.job.folder : null; }
@@ -4406,16 +4449,12 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
   { const q = me && me.sit, r = q && q.i === 0 && P.rooms.get(q.key); if (r && spotOf(r, 0).out && !W.chairs.has(q.key)) W.chairs.set(q.key, { ...emptyChair(r.id, r.more), v: 0, now: 0 }); }
   for (const [k, c] of W.chairs) { const r = P.rooms.get(k); if (!r) { W.chairs.delete(k); continue; } if (c.now === now) continue; const wait = [...W.men.values()].some((p) => p.sit && p.sit.key === k), yours = !wait && me && me.sit && me.sit.key === k && me.sit.i === 0, to = yours ? seatAt(r, 0, SEAT.long).chair : emptyChair(r.id, r.more, wait ? 1 : SEAT.left), e = calm ? 1 : 1 - Math.exp(-dt * (wait ? 9 : yours ? 6 : 2.2)); if (Math.abs(to.yaw - c.yaw) < .003 && Math.abs(to.a - c.a) < .001 && Math.abs(to.b - c.b) < .001) { c.yaw = to.yaw; c.a = to.a; c.b = to.b; continue; } c.yaw += (to.yaw - c.yaw) * e; c.a += (to.a - c.a) * e; c.b += (to.b - c.b) * e; if (Math.abs(to.yaw - c.yaw) > .004) W.swing = now; }
   for (const [k, p] of W.men) if (p.dead || !live.has(k)) { leave(p); W.men.delete(k); } for (const k of W.staff.keys()) if (!P.by.has(k)) W.staff.delete(k); for (const k of W.homes.keys()) if (!P.by.has(k)) W.homes.delete(k); for (const k of W.calls.keys()) if (!P.by.has(k)) W.calls.delete(k); if (W.rung.size > 4000) W.rung.clear();
-  // INNS: the staff lifts. The doors open for those in the cabin and for those who want to leave, stay open while anybody walks in or out, and whoever is leaving is gone when they are shut. Who waits for a cabin gets it before those who leave
-  snap = jump || calm; for (const h of [P.house.elevator]) {
-    const L = liftAt(W, h.key), all = [...W.men.values()], at = all.filter((p) => p.inn === h.key), [ax, az] = h.f.at(0, 0), gate = at.filter((p) => (p.leaving || p.fetch) && p.slot == null), due = now - L.due < .2, was = L.d0; L.slots = L.slots.map((k, i) => { const p = k && W.men.get(k); return p && p.slot === i && p.inn === h.key ? k : null; }); if (snap) continue;
-    const room = L.slots.includes(null), open = L.t0 !== now && (at.some((p) => p.ride) && now - L.t0 > .7 || all.some((p) => p.way && ((p.slot != null && p.inn === h.key) || onDeck(P,p))) || room && (gate.some((p) => p.there) && (was > 0 || !due) || !due && gate.some((p) => Math.hypot(p.x - ax, p.z - az) < 3)));   // whoever has just appeared in the cabin does so behind shut doors
-    L.d0 = LIMIT(was + dt * (open ? 1.5 : -1.5), 0, 1); if (!was && L.d0) { say("ding", ax, 1.5, az); say("doors", ax, 1, az); } if (was && !L.d0) { say("doors", ax, 1, az); L.shut = now; for (const p of at) if (p.fetch && !p.leaving && p.slot != null) { fetched(p, p.suite.boss); p.ride = true; L.t0 = now + 1; } L.slots = L.slots.map((k) => k && W.men.get(k)?.ride ? k : null); for (const p of at) if (p.leaving && p.slot != null) { leave(p); W.men.delete(p.key); } } for (const p of at) p.hid = p.slot != null && L.d0 < .15;   // behind shut doors nobody has a name
-  }
+  snap = jump || calm;
+  if (W.trap && !W.men.has(W.trap.key)) W.trap = null;
   riftStep(W, P, now, dt, jump, calm, say);
   for (const [k, q] of W.drops) if ((q.you ? jump : t - q.t0 > 14) || t < q.t0 - 1 || !P.rooms.has(q.room)) W.drops.delete(k);   // what was put onto a desk lies there a while
   // the lifts, one to a house: each opens for whoever comes, goes up with what lies in it when the shaft upstairs is free, and brings it to the room there
-  const ease = (v, to, s) => v < to ? Math.min(to, v + dt * s) : Math.max(to, v - dt * s), D = ["d0", "d1"], inn = me && whereIs(P, me.x, me.z, me.up); for (const k of W.lifts.keys()) if (k!==RIFT_KEY && k!=="elevator" && !P.houses.some((h) => h.key === k)) { W.lifts.delete(k); if (W.top === k) W.top = null; } if (me && !me.up && inn.house) me.via = inn.house.key;
+  const ease = (v, to, s) => v < to ? Math.min(to, v + dt * s) : Math.max(to, v - dt * s), D = ["d0", "d1"], inn = me && whereIs(P, me.x, me.z, me.up); for (const k of W.lifts.keys()) if (k!==RIFT_KEY && !P.houses.some((h) => h.key === k)) { W.lifts.delete(k); if (W.top === k) W.top = null; } if (me && !me.up && inn.house) me.via = inn.house.key;
   for (const h of P.houses) {
     const L = liftAt(W, h.key), yours = !!me && (me.up ? (W.top || me.via || P.houses[0].key) === h.key : true), [ax, az] = h.lift.f.at(0, 0), [bx, bz] = P.you.f.at(0, 0), near = yours && Math.hypot(me.x - (me.up ? bx : ax), me.z - (me.up ? bz : az)) < 1.7, inside = yours && !!inn.lift && (me.up || inn.house === h), door = L.phase === "top" ? 1 : 0, bring = waiting.has(h.key), putting = busy.has(h.key), wants = (door ? near && me.up || (now - L.last < 2.6) : near && !me.up || bring || putting) ? 1 : 0, ding = (up, more) => say("ding", up ? bx : ax, up ? OFFICE.up + 1.5 : 1.5, up ? bz : az, more);
     if (calm && !me) { for (const q of L.load) W.flights.push({ sid: q.sid, boss: q.boss, t0: now - 9 }); L.load.length = 0; L.y = L.d0 = L.d1 = 0; L.phase = "down"; if (W.top === h.key) W.top = null; }
@@ -4555,7 +4594,7 @@ function contemplationTable(p, r) {
 }
 function officeShown(W, p, now, spot = p.there && p.at && p.at.r && spotOf(p.at.r, p.at.beside ? -1 - p.at.i : p.at.i), line = phoneAct(p, now)) {
   const s = now - p.since, act0 = p.sit && !p.there ? "seat" : p.way ? "stand" : (p.act === "rest" || p.act === "think" || p.act === "wait" || p.act === "read" || p.act === "type" || (p.at?.beside && PERSON_SEATED.has(p.act))) && !(spot && spot.sit) ? "stand" : p.act;
-  return { x: p.x, y: 0, z: p.z, face: p.face, act0, act: line?.act || act0, since: line?.act ? line.u : s, tel: line?.tel ?? null, phoneSeat: p.phoneSeat,
+  return { x: p.x, y: 0, z: p.z, bend:p.bend, face: p.face, act0, act: line?.act || act0, since: line?.act ? line.u : s, tel: line?.tel ?? null, phoneSeat: p.phoneSeat,
     deskPhone: line?.act === "dial" && p.at?.r?.id === "boss" ? bossPhone(p, p.at.r) : null,
     thinkDesk: (act0 === "think" || act0 === "wait") && p.sit && p.there ? contemplationTable(p, p.at?.r) : null, walk: p.way && !p.sit ? p.walk : null, down: p.sit ? p.down : null, pace: p.pace, carry: p.act === "grab" && p.plan[0]?.deskTake ? p.plan[0].to : p.carry, fig: p.fig, seed: p.seed, n: p.carry === "book" && p.books.length ? p.books.length : p.count || 1, pile: p.act === "reach" ? (s < OFF_TURN.reach ? p.books.length > 0 : p.books.length > 1) : p.act === "shelve" ? (s < OFF_TURN.shelve ? p.books.length > 1 : p.books.length > 0) : false,
     hand: spot && (p.hand && (p.at.i !== 0 || p.role === "sub" || p.plan[0]?.surface) ? p.hand : p.folder != null && (p.act === "file" || p.act === "pull") ? commitSpot(p.at.r, p.folder).hand : spot.hand), goal: p.act === "put" || p.plan?.[0]?.prompt ? p.goal : null, you: p.you, kind: p.role, size: OFF_TALL * (p.boss ? 1.03 : .97), fail: p.fail || 0 };
@@ -5752,7 +5791,7 @@ if (act === "reach" || act === "shelve") book1(P, act, t, F, !!o.pile); else if 
     const again = F.act === act && !calm && (since < F.since - .05 || since > F.since + dt + 1.2), turnover = F.act !== act || F.carry !== carried || again;
     if (F.act == null || calm) { F.O.fill(0); F.OV.fill(0); } else if (turnover) { const nw = F.WANT; for (let i = 0; i < FEET; i++) { F.O[i] = F.D[i] - nw[i]; F.OV[i] = cl(F.DV[i], -3, 3); } for (const i of [LH + 5, RH + 5, PR + 3, PR + 5]) F.O[i] = wrap(F.O[i]); if (F.tw < .02) for (let i = PR; i < PR + 7; i++) F.O[i] = F.OV[i] = 0; }
     F.act = act; F.carry = carried; F.since = since; const D = F.D; for (let i = 0; i < FEET; i++) { let e = F.O[i], v = F.OV[i]; if (e !== 0 || v !== 0) { const w = HEAVY[i], a = v + w * e, k = Math.exp(-w * dt); e = (e + a * dt) * k; v = (v - w * a * dt) * k; if (Math.abs(e) < 1e-5 && Math.abs(v) < 1e-5) e = v = 0; F.O[i] = e; F.OV[i] = v; } const n = P[i] + e; F.DV[i] = dt > 0 && !fresh ? mix(F.DV[i], (n - D[i]) / dt, .6) : 0; D[i] = n; }
-    for (let i = 0; i < CH; i++) F.P[i] = i < FEET ? D[i] : P[i]; const p = F.P, out = F.out; { const q = o.look == null ? 0 : wrap(o.look - F.face), w = o.look != null && Math.abs(q) < 2.2 ? 1 : 0, e = calm ? 1 : 1 - Math.exp(-dt * 5); F.lw = (F.lw || 0) + (w - (F.lw || 0)) * e; F.lk = (F.lk || 0) + ((w ? cl(q, -1.05, 1.05) : 0) - (F.lk || 0)) * e; if (F.lw > .001) p[HY] = p[HY] * (1 - F.lw) + F.lk; }   // the head turns to whoever he speaks to
+    for (let i = 0; i < CH; i++) F.P[i] = i < FEET ? D[i] : P[i]; const p = F.P, out = F.out; if (o.bend) p[HIP]-=.4*o.bend; { const q = o.look == null ? 0 : wrap(o.look - F.face), w = o.look != null && Math.abs(q) < 2.2 ? 1 : 0, e = calm ? 1 : 1 - Math.exp(-dt * 5); F.lw = (F.lw || 0) + (w - (F.lw || 0)) * e; F.lk = (F.lk || 0) + ((w ? cl(q, -1.05, 1.05) : 0) - (F.lk || 0)) * e; if (F.lw > .001) p[HY] = p[HY] * (1 - F.lw) + F.lk; }   // the head turns to whoever he speaks to
     // ---- where the body is ---- it starts and stops softly, whatever the plan says, and turns with a little weight
     const spring = (k, kv, to, w) => { if (calm) { F[k] = to; F[kv] = 0; return to; } const e = F[k] - to, a = F[kv] + w * e, q = Math.exp(-w * dt); F[k] = to + (e + a * dt) * q; F[kv] = (F[kv] - w * a * dt) * q; return F[k]; };
     if (dt > 0) { const vx = (o.x - F.px) / dt, vz = (o.z - F.pz) / dt; if (!calm && !fresh && !(down > 0)) { F.rvx += F.vx - vx; F.rvz += F.vz - vz; } F.vx = vx; F.vz = vz; spring("rx", "rvx", 0, 8.5); spring("rz", "rvz", 0, 8.5); const far = Math.hypot(F.rx, F.rz); if (far > .12) { F.rx *= .12 / far; F.rz *= .12 / far; } } F.px = o.x; F.pz = o.z;
@@ -7507,7 +7546,7 @@ function drawOffice(W, H, dt) {
   // the people
   const crowd = officeOptions.people < 0 ? null : { left: officeOptions.people };
   const heads = OFF.heads, ear = OFF.walk ? [OFF.walk.x, OFF.walk.z] : [C.x, C.z], soft = murmurs(men, ...ear); heads.clear(); SOUND.ear(OFF.walk ? OFF.walk.x : C.x, OFF.walk ? OFF.walk.y + OFF_FOOT : C.y, OFF.walk ? OFF.walk.z : C.z, OFF.walk ? OFF.walk.yaw : C.yaw + Math.PI, OFF.walk ? 1 : LIMIT(16 / C.D, .12, .8) * Math.min(1.4, V.z), OFF.walk ? (x, y, z) => officeSpace(P, x, y, z) : null); for (const p of men) {
-    const far = foot && Math.hypot(p.x - eye[0], p.z - eye[2]) > (distance || 45), px = far ? 0 : big(p.x, 1, p.z), Y = floorAt(P, p.x, p.z), spot = p.there && p.at && p.at.r && spotOf(p.at.r, p.at.beside ? -1 - p.at.i : p.at.i), sit = spot && spot.sit; const line = phoneAct(p, now); if (p.act === "type" && p.there && !p.at?.beside && !line?.act) { const o = { ...PERSON0, x: p.x, y: 0, z: p.z, face: p.face, act: p.act, since: now - p.since, now, dt, fig: p.fig, seed: p.seed }; if (keyHit(o)) { if (!p.murmur) SOUND.as(p, () => SOUND.key(p.x, .8, p.z, p.seed, p.boss)); else if (soft.has(p)) SOUND.as(p, () => SOUND.hush(p.x, .8, p.z, p.seed)); } }
+    const far = foot && Math.hypot(p.x - eye[0], p.z - eye[2]) > (distance || 45), px = far ? 0 : big(p.x, 1, p.z), Y = floorAt(P, p.x, p.z) + (p.height || 0), spot = p.there && p.at && p.at.r && spotOf(p.at.r, p.at.beside ? -1 - p.at.i : p.at.i), sit = spot && spot.sit; const line = phoneAct(p, now); if (p.act === "type" && p.there && !p.at?.beside && !line?.act) { const o = { ...PERSON0, x: p.x, y: 0, z: p.z, face: p.face, act: p.act, since: now - p.since, now, dt, fig: p.fig, seed: p.seed }; if (keyHit(o)) { if (!p.murmur) SOUND.as(p, () => SOUND.key(p.x, .8, p.z, p.seed, p.boss)); else if (soft.has(p)) SOUND.as(p, () => SOUND.hush(p.x, .8, p.z, p.seed)); } }
     if (px < 1.5 || (p.hid && p.inn === RIFT_KEY)) { p.head = [p.x, 1.45, p.z]; heads.set(p.key, p.head); continue; }
     const hidden=sight && !sight.sees([p.x-.7,0,p.z-.7],[p.x+.7,2,p.z+.7]);
     if (Math.hypot(p.x - ear[0], p.z - ear[1]) > OFF_HEARD && (hidden || !seen([p.x - .8, p.z - .8, p.x + .8, p.z + .8], Y, Y + 2.7, 40))) {   // behind a wall or beside the picture, and too far away to be heard: nobody has to draw them
@@ -7515,7 +7554,7 @@ function drawOffice(W, H, dt) {
     M.lit = p.room ? p.room.light : p.suite && whereIs(P, p.x, p.z).suite ? p.suite.base : 0; const tapped = p.tap != null && now - p.tap < 1.7 && !line, shown = officeShown(OFF.world, p, now, spot, line), act0 = shown.act0, talks = OFF.who === p.key && !p.way && !p.ride, yours = foot && (talks || p.at?.beside) ? Math.atan2(eye[0] - p.x, eye[2] - p.z) : null, turns = yours != null && talks && !sit && !p.sit && !p.at?.beside && !p.stage, act = tapped ? "tap" : turns ? (p.carry ? "stand" : "nod") : act0, face = turns ? yours : p.face, look = yours == null || turns ? yours : face + LIMIT(Math.atan2(Math.sin(yours - face), Math.cos(yours - face)), -1.9, 1.9), hon = tapped ? null : officeHonour(OFF.world, p, now, calm);
     // A nearby hidden person still drives footsteps and hand sounds.
     const model=hidden || !officeDrawPerson(p, crowd)?(OFF.audible ||= shaper(true)).clear():M;
-    const v0 = model.n, q = drawPerson(model, { ...shown, face, look: hon ? null : look, act: hon ? honourAct(hon, sit) : line?.act || act, since: hon ? hon.u : tapped ? now - p.tap : shown.since, now, dt: Math.min(dt, .1), carry: hon ? null : p.carry, fade: 1, calm, detail: px > 120 ? 2 : px > 34 ? 1 : 0 }); if (Y > 0) { for (let i = v0 * 12 + 1; i < model.n * 12; i += 12) model.d[i] += Y; q.head[1] += Y; if (q.hand) q.hand[1] += Y; }   // somebody on the gallery or on its stairs
+    const v0 = model.n, q = drawPerson(model, { ...shown, face, look: hon ? null : look, act: hon ? honourAct(hon, sit) : line?.act || act, since: hon ? hon.u : tapped ? now - p.tap : shown.since, now, dt: Math.min(dt, .1), carry: hon ? null : p.carry, fade: 1, calm, detail: px > 120 ? 2 : px > 34 ? 1 : 0 }); if (Y) { for (let i = v0 * 12 + 1; i < model.n * 12; i += 12) model.d[i] += Y; q.head[1] += Y; if (q.hand) q.hand[1] += Y; }   // somebody on the gallery or on its stairs
     p.head = q.head; p.hx = p.x; p.hz = p.z; heads.set(p.key, q.head); if (hon && !hidden) drawHonour(M, hon, q.hand, face, gl ? signOf : null); if (px > 9 && !(p.act === "rest" && p.there && !p.boss)) OFF.stir = OFF.stir || !calm && (p.live || px > 60); }
   const edges = rift ? riftEdges(liftAt(OFF.world, RIFT_KEY).d0, rift.seed) : null; if (edges) riftDraw(M, rift, edges);
   const reds = OFF.world.reds.size ? officeReds(OFF.world, P, now, eye, calm) : []; if (reds.length && !calm) officeDust(M, reds, eye, v.R, v.U, foot, small);   // Claude has finished a turn
