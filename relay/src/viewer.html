@@ -4162,6 +4162,7 @@ function officeCrew(W, S, d, t, now, jump, o) {
   const men = [...W.men.values()].filter((p) => p.sid === d.id && !p.dead && p.role !== "sub"), crew = (p) => !p.boss; if (jump) for (const p of men) { p.plan = []; p.books = []; p.after = null; p.loose = null; if (!p.stage) p.carry = null; } if (jump) for (let i = men.length; i--;) if (men[i].role === "temp" || men[i].role === "post") { W.men.delete(men[i].key); men.splice(i, 1); } if (d.mode === "load") return men.filter(crew);
   if (!men.some((p) => p.role === "clerk")) men.push({ id: "clerk", role: "clerk", plan: [], fresh: true }); return officeStaff(W, S, d, men, t, now, jump, o).filter(crew);
 }
+const personCell = (a, b) => a * 65536 + b;
 const PASS_STEPS = [[.6, .8], [.6, -.8], [0, 1], [0, -1], [-.6, .8], [-.6, -.8]];
 // Two walking paths can meet between waypoints. Check the whole step, not just its endpoint.
 function clearOfPeople(p, x, z, near) {
@@ -4176,20 +4177,20 @@ function clearOfPeople(p, x, z, near) {
 }
 function officeStep(W, P, offices, t, now, dt, calm, me = null) {
   let walkers;
+  const people = [];
   const nearby = (p, reach) => {
-    const key = (x, z) => x + ":" + z;
     if (!walkers) {
       walkers = new Map();
       for (const q of W.men.values()) {
-        const k = key(Math.floor(q.x), Math.floor(q.z)), row = walkers.get(k);
+        const k = personCell(Math.floor(q.x), Math.floor(q.z)), row = walkers.get(k);
         if (row) row.push(q);
         else walkers.set(k, [q]);
       }
     }
-    const people = [];
+    people.length = 0;
     for (let a = Math.floor(p.x - reach); a <= Math.floor(p.x + reach); a++) {
       for (let b = Math.floor(p.z - reach); b <= Math.floor(p.z + reach); b++) {
-        const row = walkers.get(key(a, b));
+        const row = walkers.get(personCell(a, b));
         if (row) for (const q of row) people.push(q);
       }
     }
@@ -4338,7 +4339,8 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
       else if (p.way) { const e = p.way[p.leg], dx = e[0] - p.x, dz = e[1] - p.z, l = Math.hypot(dx, dz), left = p.long - p.gone, top = p.long > 9 || p.stage ? OFFICE.fast + LIMIT((p.long - 20) * .02, 0, .7) : OFFICE.walk + Math.min(.6, p.long * .06), back = left < .5 && chairAt(p.at), face = back ? seatAt(p.at.r, p.at.i, 0, 0, 0, p.at.side).yaw + p.at.r.f.th : Math.atan2(dx, dz), turn = Math.atan2(Math.sin(face - p.face), Math.cos(face - p.face)), v = p.pace = LIMIT(p.pace + dt * 4, .3, Math.min(top, .5 + left * 2) * (back ? 1 : turning(turn))), s = v * dt; p.act = "walk";
         p.face += LIMIT(turn * (1 - Math.exp(-dt * 9)), -dt * 6, dt * 6);
         const distance = Math.min(s, l), ux = dx / (l || 1), uz = dz / (l || 1), people = nearby(p, distance + .55);
-        if (!clearOfPeople(p, p.x + ux * distance, p.z + uz * distance, people)) {
+        const x1 = p.x + ux * distance, z1 = p.z + uz * distance;
+        if (!clearOfPeople(p, x1, z1, people) || p.detour && walled(P, false, [p.x, p.z], [x1, z1])) {
           // A waypoint is a guide to the next leg. A crowd can pass it on either side
           // when the remaining path still clears the wall and furniture.
           const next = p.way[p.leg + 1];
@@ -4347,6 +4349,7 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
             const k = Math.min(1, .33 / d);
             if (!officeHits(P, p.x + a * k, p.z + b * k, false, .14)) {
               p.gone += l;
+              p.detour = true;
               p.leg++;
               continue;
             }
@@ -4359,12 +4362,12 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
             const z = p.z + (uz * along + ux * across) * distance;
             if (!clearOfPeople(p, x, z, people) || officeHits(P, x, z, false, .14)
               || walled(P, false, [p.x, p.z], [x, z])) continue;
-            p.x = x; p.z = z; p.walk += distance; sidestep = true; break;
+            p.x = x; p.z = z; p.walk += distance; p.detour = true; sidestep = true; break;
           }
           if (!sidestep) p.pace = 0;
           continue;
         }
-        p.gone += Math.min(s, l); p.walk += Math.min(s, l); if (l <= s + .001) { p.x = e[0]; p.z = e[1]; if (++p.leg >= p.way.length) { if (chairAt(p.at)) { p.way = null; p.sit = { key: p.at.r.key, i: p.at.i, side: p.at.side, s: 0, v: 0, turn: 0, tv: 0, roll: 0, rv: 0, off: 0 }; p.down = 0; } else land(p); } } else { p.x += dx / l * s; p.z += dz / l * s; } if (Math.floor(p.walk / .72) !== Math.floor((p.walk - s) / .72)) say("step", p.x, 0, p.z, undefined, p); }
+        p.gone += Math.min(s, l); p.walk += Math.min(s, l); if (l <= s + .001) { p.x = e[0]; p.z = e[1]; p.detour = false; if (++p.leg >= p.way.length) { if (chairAt(p.at)) { p.way = null; p.sit = { key: p.at.r.key, i: p.at.i, side: p.at.side, s: 0, v: 0, turn: 0, tv: 0, roll: 0, rv: 0, off: 0 }; p.down = 0; } else land(p); } } else { p.x += dx / l * s; p.z += dz / l * s; } if (Math.floor(p.walk / .72) !== Math.floor((p.walk - s) / .72)) say("step", p.x, 0, p.z, undefined, p); }
       else { p.pace = 0; const g = p.at && p.at.r ? spotOf(p.at.r, placeOf(p.at)).face + p.at.r.f.th : p.at && p.at.lift != null ? S.house.lift.f.th : p.ride || p.at && p.at.out ? (p.inn === RIFT_KEY ? W.rift || { f: p } : P.house.inns.find((q) => q.key === p.inn).lift).f.th + (p.ride || p.slot != null ? Math.PI : 0) : p.face; p.face += Math.atan2(Math.sin(g - p.face), Math.cos(g - p.face)) * (1 - Math.exp(-dt * 7)); }
       p.live = d.live; p.seen = now; p.fail = p.boss ? d.fail : 0; const w = whereIs(P, p.x, p.z); p.room = w.room || null; p.suite = S;
     }
@@ -4499,10 +4502,27 @@ function bossPhone(p, r) {
   };
 }
 function contemplationTable(p, r) {
-  if (!r || !OKEYS[r.id] || r.id === "you" || !r.id || p.at.i !== 0) return null;
-  const [,y,z] = OKEYS[r.id], direction = r.id === "boss" ? -1 : 1, top = OROOM[r.id].desk?.top ?? y - .008;
-  return [personTablePoint(p, r, direction * .325, top, z - direction * .16),
-    personTablePoint(p, r, -direction * .325, top, z - direction * .16)];
+  if (!r || !OKEYS[r.id] || r.id === "you" || p.at.i !== 0) return null;
+  const fig = p.fig ||= {};
+  const table = fig.thinkTable ||= { anchors: [], hands: [[0, 0, 0], [0, 0, 0]] };
+  if (table.frame !== r.f || table.more !== r.more) {
+    table.frame = r.f;
+    table.more = r.more;
+    const [, y, z] = OKEYS[r.id], side = r.id === "boss" ? -1 : 1;
+    table.top = OROOM[r.id].desk?.top ?? y - .008;
+    const b = deepen(r, z - side * .16);
+    table.anchors[0] = r.f.at(side * .325, b);
+    table.anchors[1] = r.f.at(-side * .325, b);
+  }
+  const c = Math.cos(p.face), n = Math.sin(p.face);
+  for (let i = 0; i < 2; i++) {
+    const world = table.anchors[i], target = table.hands[i];
+    const x = world[0] - p.x, z = world[1] - p.z;
+    target[0] = x * c - z * n;
+    target[1] = table.top;
+    target[2] = x * n + z * c;
+  }
+  return table.hands;
 }
 function officeShown(W, p, now, spot = p.there && p.at && p.at.r && spotOf(p.at.r, p.at.beside ? -1 - p.at.i : p.at.i), line = phoneAct(p, now)) {
   const s = now - p.since, act0 = p.sit && !p.there ? "seat" : p.way ? "stand" : (p.act === "rest" || p.act === "think" || p.act === "wait" || p.act === "read" || p.act === "type" || (p.at?.beside && PERSON_SEATED.has(p.act))) && !(spot && spot.sit) ? "stand" : p.act;
@@ -5524,16 +5544,17 @@ const { PERSON_ACTS, PERSON_CUES, PERSON_SEATED, chairSwing, drawPerson, keyHit,
     P[LEAN] += .27 * k;
     P[ROLL] -= .24 * k;
   }
+  const THINK_HAND = [.16, 0, 0, .18, .30];
   function thinkHands(P, act, t, table, seed) {
     const chin = Math.max(1 - span(t, 9.4, 10.7), span(t, 15.3, 16.7));
     if (act === "think") atFace(P, 1, chin, .065, -.038, .060);
-    const left = table[0], right = table[1];
-    for (const [o, sign, point, down] of [[LH, 1, left, 1], [RH, -1, right, 1 - chin]]) {
-      if (act === "wait" && o === RH) continue;
+    const count = act === "wait" ? 1 : 2;
+    for (let i = 0; i < count; i++) {
+      const o = i ? RH : LH, sign = i ? -1 : 1, point = table[i], down = i ? 1 - chin : 1;
       P[o] = mix(P[o], sign * point[0] * U, down);
       P[o + 1] = mix(P[o + 1], (point[1] + .031) * U, down);
       P[o + 2] = mix(P[o + 2], (point[2] - .065) * U, down);
-      for (let i = 3; i < 8; i++) P[o + i] = mix(P[o + i], [.16, 0, 0, .18, .30][i - 3], down);
+      for (let i = 3; i < 8; i++) P[o + i] = mix(P[o + i], THINK_HAND[i - 3], down);
     }
     if (act === "think") for (let i = 0; i < 4; i++) FING[5 + i] = (1 - chin) * (.2 + .2 * Math.sin(t * 11 + seed - i * 1.3));
   }
@@ -7319,8 +7340,11 @@ function officeSitStep(P, k, dt, walks, t) {   // walks: a key to walk is held, 
 function officeWalkStep(P, dt, now) {
   const k = OFF.walk, K = OFF.keys, s = OFF.stick, on = (...a) => a.some((q) => K.has(q)); let f = (on("w", "arrowup") ? 1 : 0) - (on("s", "arrowdown") ? 1 : 0), r = (on("d") ? 1 : 0) - (on("a") ? 1 : 0), t = (on("arrowright", "e") ? 1 : 0) - (on("arrowleft", "q") ? 1 : 0); if (s) { f -= s[1]; r += s[0]; } if (k.sit) return officeSitStep(P, k, dt, Math.hypot(f, r) > .3, t);
   k.turn = (k.turn || 0) + (t * 2.1 - (k.turn || 0)) * (1 - Math.exp(-dt * 10)); k.yaw -= k.turn * dt * officeOptions.look; const n = Math.max(1, Math.hypot(f, r)), v = (on("shift") ? 5.2 : 2.9) * officeOptions.walking, sx = Math.sin(k.yaw), cz = Math.cos(k.yaw), wx = (sx * f - cz * r) / n * v, wz = (cz * f + sx * r) / n * v, e = 1 - Math.exp(-dt * 9); k.vx += (wx - k.vx) * e; k.vz += (wz - k.vz) * e;
-  const people = k.up || !(k.vx || k.vz) ? [] : [...OFF.world.men.values()].filter((p) =>
-    Math.abs(p.x - k.x) < 1 + Math.abs(k.vx * dt) && Math.abs(p.z - k.z) < 1 + Math.abs(k.vz * dt));
+  const people = [];
+  if (!k.up && (k.vx || k.vz)) {
+    const dx = 1 + Math.abs(k.vx * dt), dz = 1 + Math.abs(k.vz * dt);
+    for (const p of OFF.world.men.values()) if (Math.abs(p.x - k.x) < dx && Math.abs(p.z - k.z) < dz) people.push(p);
+  }
   const free = (x, z) => !officeHits(P, x, z, k.up) && clearOfPeople(k, x, z, people);
   const steps = Math.max(1, Math.ceil(Math.hypot(k.vx, k.vz) * dt / .1)); let went = 0; for (let i = 0; i < steps; i++) { const x = k.x + k.vx * dt / steps, z = k.z + k.vz * dt / steps; if (officeHits(P, k.x, k.z, k.up)) { k.x = x; k.z = z; if (officeHits(P, x, z, k.up) && now - (k.freeAt || 0) > .5) { const q = officeFree(P, k); k.x = q[0]; k.z = q[1]; } } else { const d = Math.hypot(k.vx, k.vz) * dt / steps, ax = Math.abs(k.vx) > Math.abs(k.vz) * .6, az = Math.abs(k.vz) > Math.abs(k.vx) * .6, sx = free(x, k.z); if (sx) { went += Math.abs(x - k.x); k.x = x; } const sz = free(k.x, z); if (sz) { went += Math.abs(z - k.z); k.z = z; } if (!sx && ax) went += officeSlip(k, x - k.x, 0, d, free); if (!sz && az) went += officeSlip(k, 0, z - k.z, d, free); if (!sx) k.vx *= .7; if (!sz) k.vz *= .7; k.freeAt = now; } }
   officeEndless(P, k); const inn = whereIs(P, k.x, k.z, k.up), h = inn.lift && (inn.house || P.houses.find((q) => q.key === OFF.world.top)); if (h) { const L = liftAt(OFF.world, h.key); if (L.y === (k.up ? 0 : 1)) officeCarry(P, k, h, !k.up); k.y = L.y * OFFICE.up; } else k.y = k.up ? OFFICE.up : floorAt(P, k.x, k.z); const was = k.gone; k.gone += went; k.bob = officeCalm() ? 0 : Math.sin(k.gone * 4.2) * .012 * Math.min(1, Math.hypot(k.vx, k.vz)); if (Math.floor(k.gone / .75) !== Math.floor(was / .75)) SOUND.step(k.x, k.y, k.z, true); k.moved = went > .0005 || Math.abs(k.turn) > .01;
