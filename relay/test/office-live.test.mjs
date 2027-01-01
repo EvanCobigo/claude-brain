@@ -102,3 +102,30 @@ test("six minutes of arrivals and departures in five repositories", () => {
     }
   }
 });
+
+test("a collapsed window keeps the last picture and Auto presents on the resize frame", () => {
+  const { g, C, V } = live();
+  const canvas = C.el;
+  const events = [];
+  C.n.present = () => events.push("present");
+  let width = canvas.width;
+  Object.defineProperty(canvas, "width", {
+    get: () => width,
+    set(value) { width = value; events.push("resize"); }
+  });
+  const pix = V.get("PIX");
+  const initial = [canvas.width, canvas.height];
+  g.drawOffice(0, 600, .04);
+  g.drawOffice(900, 0, .04);
+  assert.deepEqual([canvas.width, canvas.height], initial);
+  assert.deepEqual(events, []);
+  const programs = C.n.programs;
+  for (const step of [1, 2, 0]) {
+    pix.step = step;
+    events.length = 0;
+    g.drawOffice(920, 620, .04);
+    assert.deepEqual(events, ["resize", "present"]);
+    assert.ok(g.ROOM.COUNT.tris > 0);
+  }
+  assert.equal(C.n.programs, programs);
+});

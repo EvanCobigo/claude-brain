@@ -7454,7 +7454,15 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
   }
   // v: { bend: null or { k, sharp }, room: how many points more on each side there are for the lens (VP is made for that larger picture while there is a bend), many: samples, W, H, dpr, VP, size: points of the page for a metre at one metre, eye, cut, now, still, haze, lamps: 64 x 64, signs, parts: [key], sees: what the walls leave in sight }
   function paint(v) {
-    const cw = Math.round(v.W * v.dpr), ch = Math.round(v.H * v.dpr); if (E.width !== cw || E.height !== ch) { E.width = cw; E.height = ch; } COUNT.draws = COUNT.tris = 0; COUNT.sent = COUNT.was; COUNT.was = 0; const L = G.nobend ? null : wide(cw + 2 * v.room[0], ch + 2 * v.room[1], v.many), bend = L && v.bend, w = bend ? L.w : cw, h = bend ? L.h : ch; if (bend) v = { ...v, W: v.W * w / cw, H: v.H * h / ch }; v.w = w; v.h = h;
+    const cw = Math.round(v.W * v.dpr), ch = Math.round(v.H * v.dpr);
+    if (!(cw > 0 && ch > 0 && v.VP.every(Number.isFinite) && v.eye.every(Number.isFinite))) return;
+    // Changing either attribute erases the displayed frame. Finish the
+    // offscreen passes first, then resize immediately before presentation.
+    const resize = () => {
+      if (E.width !== cw) E.width = cw;
+      if (E.height !== ch) E.height = ch;
+    };
+    COUNT.draws = COUNT.tris = 0; COUNT.sent = COUNT.was; COUNT.was = 0; const L = G.nobend ? null : wide(cw + 2 * v.room[0], ch + 2 * v.room[1], v.many), bend = L && v.bend, w = bend ? L.w : cw, h = bend ? L.h : ch; if (bend) v = { ...v, W: v.W * w / cw, H: v.H * h / ch }; v.w = w; v.h = h;
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, G.lamps); { const l = v.lamps, n = l.length >> 2, q = G.lampsAre ||= new Uint8Array(n * 4); let same = !!G.lampsIn; for (let i = 0; same && i < v.lit * 4; i += 4) same = l[i] === q[i]; if (!same) { G.lampsIn = true; q.set(l); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 64, 64, 0, gl.RGBA, gl.UNSIGNED_BYTE, l); } } gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, G.tubes); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, G.signs); if (v.signs.c && G.sver !== v.signs.ver) { G.sver = v.signs.ver; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v.signs.c); gl.generateMipmap(gl.TEXTURE_2D); }
     { const q = v.follow; if (q) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, G.follow); if (G.followIs !== q.ver) { G.followIs = q.ver; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, FOLLOW.N, FOLLOW.N, 0, gl.RGBA, gl.UNSIGNED_BYTE, q.d); } } }
     { const q = v.glow; gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, G.glow); if (G.glowIs !== q) { G.glowIs = q; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, q.w, q.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, q.d); q.fresh = null; } if (q.fresh) { const [a, b, c, e] = q.fresh; q.fresh = null; gl.pixelStorei(gl.UNPACK_ROW_LENGTH, q.w); gl.texSubImage2D(gl.TEXTURE_2D, 0, a, b, c - a + 1, e - b + 1, gl.RGBA, gl.UNSIGNED_BYTE, q.d, (b * q.w + a) * 4); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); } }
@@ -7463,10 +7471,18 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
     G.main = G.custom ? (officeOptions.pbr ? (G.materialsCustom ||= G.own(false, false, true, true)) : (G.plainCustom ||= G.own(false, false, false, true)))
       : (officeOptions.pbr ? (G.materials ||= G.own(false, false, true)) : G.plain);
     G.light = G.custom && v.haze ? (G.lightCustom ||= G.own(true, false, false, true)) : G.baseLight;
-    tell(G.main, v); if (v.haze) tell(G.light, v); const soft = haze(v, v.haze); if (L) { gl.bindFramebuffer(gl.FRAMEBUFFER, L.f); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, w, h); } gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST);
-    pick(v, 1); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.disable(gl.BLEND); solids(v, false);
+    tell(G.main, v); if (v.haze) tell(G.light, v); const soft = haze(v, v.haze);
+    pick(v, 1);
+    if (!SOLID.n && !WALL.n) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); return; }
+    if (!L) resize();
+    if (L) { gl.bindFramebuffer(gl.FRAMEBUFFER, L.f); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, w, h); } gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST);
+    gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.disable(gl.BLEND); solids(v, false);
     gl.useProgram(G.main.p); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); gl.bindVertexArray(HEAP.v); run(SHADE); own1(1); gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindVertexArray(HEAP.v); run(CLEAR); own1(2); gl.depthMask(true); gl.bindVertexArray(null);
-    if (soft) halos(v.haze, .5 + .5 * v.cut); if (bend) bent(L, cw, ch, v.bend); else if (L) plain(L, cw, ch);
+    if (soft) halos(v.haze, .5 + .5 * v.cut);
+    if (L) {
+      resize();
+      if (bend) bent(L, cw, ch, v.bend); else plain(L, cw, ch);
+    }
   }
   return { get ok() { return !!G; }, get bends() { return !!G && !G.nobend; }, get gen() { return gen; }, get hidden() { return !shown; }, has: (k) => !!(G && (G.parts.has(k) || G.split.has(k))), on(want) { const go = want && start(); if (go !== shown) { shown = go; E.hidden = !go; } return go; }, send, cut, drop, sheet, cell, paint, COUNT, get card() { return card || ""; }, get off() { return off; }, get canvas() { return E; } };
 })();
@@ -7801,6 +7817,8 @@ function officeStare(world,p,eye,now,enabled) {
   return world.staring===p.key && now-world.stareAt<3.2 ? Math.atan2(dx,dz) : null;
 }
 function drawOffice(W, H, dt) {
+  // A collapsed pane has no projection. Leave both the camera and canvas alone.
+  if (!(W > 0 && H > 0 && Number.isFinite(W + H))) return;
   const now = performance.now() / 1000, wall = Date.now() / 1000, t = wall - LAG, calm = officeCalm(), small = W < 560, live = officeList([...sessions.values()]), in0 = OFF.walk && !OFF.walk.up && OFF.plan ? whereIs(OFF.plan, OFF.walk.x, OFF.walk.z).suite : null, list = [...live, ...officeClosing(OFF.leaving, OFF.slots, live, (id) => sessions.get(id), OFF.world, OFF.tanks, in0 && !in0.hub ? in0 : null, now, calm)]; OFF.runs = new Set(live.map((s) => s.id)); OFF.stir = false; if (opened) ledgerPoll(LEDGER, live, wall); const occupied=OFF.slots.occupied=new Set();
   if(in0)occupied.add(in0.site.repo);
   for(const p of OFF.world.men.values()) if(p.room?.suite)occupied.add(p.room.suite.site.repo);
