@@ -6615,13 +6615,15 @@ function officeKelvin(r) {
   for (const c of r.key || r.id) seed = (31 * seed + c.charCodeAt(0)) | 0;
   return base + Math.round(330 * lampHash(seed % 65521, 7) - 165);
 }
-const LAMP_SWING = .024;
+const LAMP_SWING = .024, LAMP_RATE = .013, LAMP_SPREAD = .011;
 function cameraMotion() {
   return officeOptions.quality !== "Low" && !officeNoFlicker();
 }
 function surveillance() {
   return officeOptions.camera === "Surveillance" && officeOptions.quality !== "Low" ? cameraStrength() : 0;
 }
+// On software Recording uses full resolution linear sampling like the phone lens.
+// Surveillance reconstructs protected text in the sharp branch regardless.
 function cameraStrength() {
   return officeOptions.camera === "Clean" ? 0 : officeOptions.cameraStrength;
 }
@@ -6652,7 +6654,16 @@ function officeLamps(P) {
     const [x,z]=E.f.at(a,b);
     add(x,z,.66,.29,L,0,E.box,.98,false);
   }
-  { const q = P.you; field(q.f, -q.A / 2, 0, q.A / 2, q.B, 4.8, 5.4, .62, .62, H.up + L, YOU_LIT, q.box, false); } return out;
+  { const q = P.you; field(q.f, -q.A / 2, 0, q.A / 2, q.B, 4.8, 5.4, .62, .62, H.up + L, YOU_LIT, q.box, false); }
+  // Number panels locally. Appending a hallway must not age every lamp after it.
+  const groups = new Map();
+  for (const r of P.rooms.values()) groups.set(r.box, { seed: officeKelvin(r), n: 0 });
+  for (const q of out) {
+    const group = groups.get(q.b);
+    const age = group ? lampHash(group.seed, group.n++) : lampHash(q.x, q.z);
+    q.panel = 1 + Math.floor(age * 1023);
+  }
+  return out;
 }
 // the floor plan as a picture of light, 0 to 1, a value every 20 cm: bright under a lamp, dim between two, and in a wall the darker of its two sides, so that no light comes through. Red: the ground floor, green: the one above. Only its own lamps light a room
 const officeGlow = (P) => whole(officeGlowBits(P));
@@ -6670,7 +6681,10 @@ function* officeGlowBits(P) {
       if (z < Y[1]-1.5 || z > Y[3]+1.5 || x < Y[0]-1.5 || x > Y[2]+1.5) d[4*(j*w+i)+1] = 128;
     }
   }
-  for (const r of new Set(P.rooms.values())) {
+  // A suite floor spans the offices as well. Paint that underlying area first.
+  const rooms = [...new Set(P.rooms.values())];
+  rooms.sort((a,b) => Number(b.id === "floor") - Number(a.id === "floor"));
+  for (const r of rooms) {
     if (r.id === "you") continue;
     const [a,b,c,f] = r.box, tone = (officeKelvin(r) - 4350) / 850;
     for (let j = Math.ceil((b-z0)/S-.5); j < (f-z0)/S-.5; j++) {
@@ -6795,7 +6809,7 @@ function* officeShellBits(m, P, plain = false) {   // plain: without the woodwor
   const H = OFFICE, half = H.wall / 2, own = P.walls || (P.walls = officeWalls(P)), walls = own.concat(officePosts(own)), sets = new Map(), floors = [], many = P.suites.length > 12; for (const w of walls) { if (!sets.has(w.set)) sets.set(w.set, []); sets.get(w.set).push(w); }
   // floors and ceilings: each reaches to the middle of the walls round it, where the next one begins, so they never lie on each other
   const flat = (b, y, col, lit) => { m.lit = lit; m.quad([b[0], y, b[3]], [b[2], y, b[3]], [b[2], y, b[1]], [b[0], y, b[1]], col, 10, [0, 1, 0]); floors.push({ b, y: y > 1 ? H.up : 0 }); }, over = (b, y, base) => { const a = m.n; m.quad([b[0], y, b[1]], [b[2], y, b[1]], [b[2], y, b[3]], [b[0], y, b[3]], OC.ceil, 7, [0, -1, 0]); for (let i = a * OV; i < m.n * OV; i += OV) { m.d[i + 10] = m.lit; m.d[i + 11] = base; } if (!plain) ceilingGrid(m, P, b, y, many); }, both = (b, y, col, lit) => { flat(b, y, col, lit); over(b, y + H.high, y); }, wide = (b) => [b[0] - half, b[1] - half, b[2] + half, b[3] + half];
-  for (const q of P.lamps || (P.lamps = officeLamps(P))) { const a = m.n; m.lit = q.lit; m.quad([q.x - q.w, q.y, q.z - q.d], [q.x + q.w, q.y, q.z - q.d], [q.x + q.w, q.y, q.z + q.d], [q.x - q.w, q.y, q.z + q.d], OC.light.map((c, i) => c * (.25 + .75 * q.k) * (q.k < .5 ? [.86, 1.02, .92][i] : 1)), 9, [0, -1, 0]); for (let i = a * OV; i < m.n * OV; i += OV) { m.d[i + 10] = m.lit; m.d[i + 11] = P.lamps.indexOf(q) + 1; } } if (!plain) P.lamps.forEach((q, n) => { const a = m.n; lampTray(m, q); for (let i = a * OV; i < m.n * OV; i += OV) if (m.d[i + 9] === 9) m.d[i + 11] = n + 1; });
+  for (const q of P.lamps || (P.lamps = officeLamps(P))) { const a = m.n; m.lit = q.lit; m.quad([q.x - q.w, q.y, q.z - q.d], [q.x + q.w, q.y, q.z - q.d], [q.x + q.w, q.y, q.z + q.d], [q.x - q.w, q.y, q.z + q.d], OC.light.map((c, i) => c * (.25 + .75 * q.k) * (q.k < .5 ? [.86, 1.02, .92][i] : 1)), 9, [0, -1, 0]); for (let i = a * OV; i < m.n * OV; i += OV) { m.d[i + 10] = m.lit + q.panel / 4096; m.d[i + 11] = P.lamps.indexOf(q) + 1; } } if (!plain) P.lamps.forEach((q, n) => { const a = m.n; lampTray(m, q); for (let i = a * OV; i < m.n * OV; i += OV) if (m.d[i + 9] === 9) { m.d[i + 10] = q.lit + q.panel / 4096; m.d[i + 11] = n + 1; } });
   const rug = { library: OB.carpet, printroom: OB.lab, testlab: OB.tile, archive: OB.lab, phones: OB.carpet, breakroom: OB.tile, tanks: OB.lab };
   { const slab = (x0, z0, x1, z1) => m.box(x0, -.5, z0, x1, -.12, z1, OB.dark, undefined, 0, OMIX(OB.dark, OB.carpet, .25));
     m.lit=0;
@@ -7262,13 +7276,14 @@ layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) i
 uniform sampler2D lamps;
 uniform vec4 tone;
 const float lampSwing = ${LAMP_SWING};
+// K.x rounds to the original light index. Its low bits carry the panel seed.
 vec3 panel(float id){
   float age=fract(id*.618034), lot=fract(id*.34729);
-  float drift=tone.y<0.?0.:lampSwing*sin(tone.y*(.013+.011*lot)+age*6.283185);
+  float drift=tone.y<0.?0.:lampSwing*sin(tone.y*(${LAMP_RATE}+${LAMP_SPREAD}*lot)+age*6.283185);
   vec3 tint=vec3(.027*age,lot<.075?-.032:.012*age,-.044*age);
   return (1.+drift)*(1.+tone.x*(vec3(.086-.035*age)+tint));
 }
-void main(){ kind=int(c.a*255.+.5); P=p; N=n; C=c.rgb; K=k; if(kind==9) C*=panel(k.y); if(kind==12) P+=n*.05*just; if(redN>.5&&(kind==7||kind==9)&&p.y<${OFFICE.up.toFixed(1)}) for(int i=0;i<4;i++){ vec4 b=redBox[i]; vec2 m=(b.xy+b.zw)*.5, h=(b.zw-b.xy)*.5; if(all(lessThan(abs(p.xz-m),h+.06))) P.y-=dot(redShake[i],vec3(1.,(p.xz-m)/h)); } bool over=(kind>=7&&kind<=9)||kind==11||kind==12||kind==20||kind==21; if(kind==4||kind==5) P.y=k.y+min(p.y-k.y,mix(1.,${OFFICE.high.toFixed(2)},cut)); Y=P.y; floorUp=p.y>${(OFFICE.up - .05).toFixed(2)}&&all(greaterThan(p.xz,upAt.xy))&&all(lessThan(p.xz,upAt.zw))?1.:0.; if(floorUp>.5){ Y-=${OFFICE.up.toFixed(2)}; } int i=int(k.x+.5); if(kind==1||kind==2||kind==3||kind==6||kind==8||kind==12) i=0; lit=texelFetch(lamps,ivec2(i&63,i>>6),0).r; gl_Position=(over&&cut<.6)||(kind==13&&cut>=.6)?vec4(2.,2.,2.,1.):VP*vec4(P,1.); }`, FS = `#version 300 es
+void main(){ kind=int(c.a*255.+.5); P=p; N=n; C=c.rgb; K=k; if(kind==9) C*=panel(fract(k.x)*4096.); if(kind==12) P+=n*.05*just; if(redN>.5&&(kind==7||kind==9)&&p.y<${OFFICE.up.toFixed(1)}) for(int i=0;i<4;i++){ vec4 b=redBox[i]; vec2 m=(b.xy+b.zw)*.5, h=(b.zw-b.xy)*.5; if(all(lessThan(abs(p.xz-m),h+.06))) P.y-=dot(redShake[i],vec3(1.,(p.xz-m)/h)); } bool over=(kind>=7&&kind<=9)||kind==11||kind==12||kind==20||kind==21; if(kind==4||kind==5) P.y=k.y+min(p.y-k.y,mix(1.,${OFFICE.high.toFixed(2)},cut)); Y=P.y; floorUp=p.y>${(OFFICE.up - .05).toFixed(2)}&&all(greaterThan(p.xz,upAt.xy))&&all(lessThan(p.xz,upAt.zw))?1.:0.; if(floorUp>.5){ Y-=${OFFICE.up.toFixed(2)}; } int i=int(k.x+.5); if(kind==1||kind==2||kind==3||kind==6||kind==8||kind==12) i=0; lit=texelFetch(lamps,ivec2(i&63,i>>6),0).r; gl_Position=(over&&cut<.6)||(kind==13&&cut>=.6)?vec4(2.,2.,2.,1.):VP*vec4(P,1.); }`, FS = `#version 300 es
 precision highp float; in vec3 P, N, C; in vec2 K; in float Y; flat in int kind; flat in float lit, floorUp; uniform vec3 eye; uniform float cut, now, still; uniform sampler2D tubes, signs, glow, follow; uniform vec4 glowAt, followAt, flick, screen, hotAt; uniform vec3 hotIs; uniform vec4 upAt; uniform vec2 nookUp; uniform vec4 tone; uniform vec2 recording; out vec4 o;
 #ifdef CUSTOM_FINISH
 uniform vec4 finish, drawOptions;
@@ -7611,6 +7626,12 @@ const lensRoom = (w, h, small) => { const k = small ? LENS.small : LENS.much; re
 // how the halos are made: css pixels a point of the small picture (div), corners smoothed, fetches a step, a far halo too, and how strong each is. A phone gets a cheaper one; where frames get slow, first fewer points, at last none
 const HAZE = { step: 0, mean: 33, how: -1, t: 0, back: 0, last: 0, hold: false, off: false };
 const OFFICE_QUALITY = { Low: { pixels: .7, haze: 2, samples: 0 }, Medium: { pixels: .85, haze: 1, samples: 2 }, High: { pixels: 1, haze: 0, samples: 4 } };
+// Software rasterizers resolve multisampling on the CPU. Keep native pixels
+// for type, and reserve multisampling for hardware or an explicit preset.
+function officeSamples(quality, card) {
+  if (quality) return quality.samples;
+  return cameraStrength() && byHand(card) ? 0 : 4;
+}
 const OFFICE_FIXED_LENS = { step: 0 };
 const officeQuality = () => OFFICE_QUALITY[officeOptions.quality];
 const officeDistance = (foot) => foot ? officeOptions.distance : 0;
@@ -8073,7 +8094,7 @@ function drawOffice(W, H, dt) {
   officePoint(P, W, H, v, C, at, foot, mine, cx, cy); officePopStep(now);
   if (gl) {
     ctx.clearRect(0, 0, W, H); const n = LIMIT(C.D * .06, .08, 30), f = C.D * 3 + 90 * (foot ? 2 : 1), K = C.K * V.z, full = Math.min(2, window.devicePixelRatio || 1), dpr = Math.min(full, Math.max(.5, full * officeOptions.resolution * (quality?.pixels ?? Math.max(.75 / full, PIXELS[PIX.step])))), pw = Math.round(W * dpr), ph = Math.round(H * dpr), rim = lensRoom(pw, ph, small), sensor = surveillance()*OFF.cut, more = OFF.bend.k > 1e-4 || sensor ? rim : null, SW = more ? W * (pw + 2 * more[0]) / pw : W, SV = more ? H * (ph + 2 * more[1]) / ph : H, bx = (2 * (cx + C.ox * V.z + V.x) - W) / SW, by = (H - 2 * (cy + C.oy * V.z + V.y)) / SV, { R, U, B } = v, row = (a, k, b) => [0, 1, 2].map((i) => a[i] * k - B[i] * b), ex = row(R, 2 * K / SW, bx), ey = row(U, 2 * K / SV, by), ez = B.map((q) => -q * (f + n) / (f - n)), dot = (a) => -(a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2]);
-    ROOM.send("move", M, false); { const n = performance.now(); if (!quality) hazePace(HAZE, n - HAZE.last); HAZE.last = n; } ROOM.paint({ W, H, exposure: meterOffice(OFF.glow, OFF.walk, dt, now), upperTone: (officeKelvin(P.you)-4350)/850, still: calm, haze: HAZE.off || !officeOptions.bloom ? null : hazeOf(small, quality?.haze ?? HAZE.step), distance, bend: more && { k: OFF.bend.k, sensor, sharp: !small }, room: rim, many: Math.min(quality?.samples ?? 4, OFF.walk && (small || dpr > 1.7) ? 2 : 4), size: K, lit: YOU_LIT + 1, dpr, VP: new Float32Array([ex[0], ey[0], ez[0], -B[0], ex[1], ey[1], ez[1], -B[1], ex[2], ey[2], ez[2], -B[2], dot(ex), dot(ey), dot(ez) - 2 * f * n / (f - n), -dot(B)]), eye, cut: OFF.cut, now, lamps, signs: SIGNS, parts, glow: OFF.glow, upAt: P.you.box.map((v, i) => i < 2 ? v - 1.2 : v + 1.2), sees: sight && sight.sees, follow, reds, dim, rift: edges && { f: rift.f, edges }, flick, grain: film && officeOptions.grain && !officeNoFlicker() && (officeOptions.camera === "Clean" || cameraMotion()) ? 1 + Math.floor(now * 12) % 89 * 1.37 : 0, hot: OFF.hot });
+    ROOM.send("move", M, false); { const n = performance.now(); if (!quality) hazePace(HAZE, n - HAZE.last); HAZE.last = n; } ROOM.paint({ W, H, exposure: meterOffice(OFF.glow, OFF.walk, dt, now), upperTone: (officeKelvin(P.you)-4350)/850, still: calm, haze: HAZE.off || !officeOptions.bloom ? null : hazeOf(small, quality?.haze ?? HAZE.step), distance, bend: more && { k: OFF.bend.k, sensor, sharp: !small && (cameraStrength() < 1 || !byHand(ROOM.card)) }, room: rim, many: Math.min(officeSamples(quality, ROOM.card), OFF.walk && (small || dpr > 1.7) ? 2 : 4), size: K, lit: YOU_LIT + 1, dpr, VP: new Float32Array([ex[0], ey[0], ez[0], -B[0], ex[1], ey[1], ez[1], -B[1], ex[2], ey[2], ez[2], -B[2], dot(ex), dot(ey), dot(ez) - 2 * f * n / (f - n), -dot(B)]), eye, cut: OFF.cut, now, lamps, signs: SIGNS, parts, glow: OFF.glow, upAt: P.you.box.map((v, i) => i < 2 ? v - 1.2 : v + 1.2), sees: sight && sight.sees, follow, reds, dim, rift: edges && { f: rift.f, edges }, flick, grain: film && officeOptions.grain && !officeNoFlicker() && (officeOptions.camera === "Clean" || cameraMotion()) ? 1 + Math.floor(now * 12) % 89 * 1.37 : 0, hot: OFF.hot });
   } else { officeFlat(W, H, [OFF.shell, ...flat, M], at, (i) => (OFF.lit.get(Math.round(i)) ?? .6) * (1 - .8 * dim), eye, distance); for (const q of reds) { const [a, b, c, d] = q.S.box, l = [[a, b], [c, b], [c, d], [a, d]].map(([x, z]) => at([x, 0, z])); if (l.some((p) => p[2] < .1)) continue; ctx.fillStyle = `rgba(255,40,24,${.3 * q.k})`; ctx.beginPath(); l.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); } }
   if (OFF.walk) officeHud(W, H, P, byId, men, at, now, small, mine); else { officeWords(W, H, offices, at, v, now, small, S, P, men); officeLine(offices, W, H, small); }
   officeSpeak(W, H, at, now, small, byId); officeHint(W, H, now, small); if (dark) { ctx.fillStyle = `rgba(4,8,6,${dark})`; ctx.fillRect(0, 0, W, H); }
