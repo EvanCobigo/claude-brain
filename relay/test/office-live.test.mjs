@@ -54,3 +54,51 @@ test("a full shift leaves through the hatch before closing", () => {
   assert.equal(gone.size, count, JSON.stringify(men().slice(0, 3).map(p => [p.key, p.at?.wait, p.slot, p.blocked, p.leg, p.there])));
   assert.equal(men().length, 0);
 });
+
+test("a reused wing moves with its rooms when the session name changes", () => {
+  const { run, end, add, g, V } = live();
+  run(55);
+  const before = g.OFF.plan, old = before.by.get("s0");
+  end("s0");
+  add("replacement", "/w/repo0");
+  run(35);
+  for (let i = 1; i < 5; i++) add("other" + i, "/w/repo" + i);
+  run(80);
+  const after = g.OFF.plan, next = after.by.get("replacement");
+  assert.equal(next.k, old.k);
+  assert.equal(next.site.repo, old.site.repo);
+  assert.ok(!after.by.has("s0"));
+  const shift = V.get("officeShift")(before, after);
+  for (const [a, b] of [[old.F, next.F], [old.boss.f, next.boss.f]]) {
+    const [x,z] = a.at(0,1), [dx,dz] = shift(x,z), [u,v] = b.at(0,1);
+    assert.ok(Math.hypot(x+dx-u,z+dz-v) < .01, "occupant follows the renamed wing");
+  }
+});
+
+test("six minutes of arrivals and departures in five repositories", () => {
+  const { run, end, add, g, V, men } = live(2);
+  const { whereIs, riftIn } = V.get("({whereIs, riftIn})");
+  const stopped = new Map();
+  let stalled = 0, last;
+  for (let tick = 0; tick < 3600; tick++) {
+    if (tick % 300 === 0) {
+      const i = tick / 300;
+      if (i >= 3) end("s" + (i - 3));
+      add("s" + (i + 1), "/w/repo" + ((i + 1) % 5), 2);
+    }
+    run(.1);
+    const W = g.OFF.world, people = men();
+    const front = people.filter(p => p.leaving).sort((a,b) => a.ticket-b.ticket)[0];
+    stalled = front && (W.trap || people.some(p => p.at?.wait != null && p.there)) && front === last ? stalled + 1 : 0;
+    last = front;
+    assert.ok(stalled <= 200, "line stopped at " + front?.key + " tick " + tick + " leg " + front?.leg + " slot " + front?.slot);
+    for (const p of people) {
+      if (riftIn(W,p)) continue;
+      assert.ok(whereIs(g.OFF.plan,p.x,p.z).house, "outside " + p.key + " tick " + tick);
+      const q = stopped.get(p);
+      if (p.at?.wait != null || p.there || !q || Math.hypot(p.x-q.x,p.z-q.z) > .03)
+        stopped.set(p, { x:p.x, z:p.z, tick });
+      else assert.ok(tick-q.tick <= 50, "stuck " + p.key + " tick " + tick);
+    }
+  }
+});

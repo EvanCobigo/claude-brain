@@ -3685,12 +3685,16 @@ function whereIs(P, x, z, up = false) {
 // Match a point to the frame it belongs to. In the hall preserve the
 // closest corner, doorway or side wall, including the distance across it.
 function officeShift(A,B) {
-  const doors=A.suites.map(s=>[s.F,B.by.get(s.id)?.F])
+  // An outgoing and incoming session can name the same physical wing.
+  const wings = new Map(A.suites.map(s => [s, B.branches.get(s.site.repo)?.site.suites.find(q => q.k === s.k)]));
+  const doors=A.suites.map(s=>[s.F,wings.get(s)?.F])
     .concat(A.hubs.flatMap(h=>h.rooms.map(r=>[r.f,B.rooms.get(r.key)?.f]))).filter(q=>q[1]);
   const move=(x,z)=>{
     const w=whereIs(A,x,z);
     let f=w.far?.f || w.room?.f || w.suite?.F;
-    let g=w.far?B.far.find(q=>q.key===w.far.key)?.f:w.room?B.rooms.get(w.room.key)?.f:B.by.get(w.suite?.id)?.F;
+    const next = wings.get(w.suite);
+    const key = next && w.room ? next.id + w.room.key.slice(w.suite.id.length) : w.room?.key;
+    let g=w.far?B.far.find(q=>q.key===w.far.key)?.f:w.room?B.rooms.get(key)?.f:next?.F;
     if(w.hall?.branch) {
       const old=w.hall.branch, next=B.branches.get(old.site.repo);
       if(next) {
