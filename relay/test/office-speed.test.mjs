@@ -24,6 +24,13 @@ function office({ many = 3, subs = 3, phone = false, byId = {} } = {}) {
 }
 const stand = (g, S, a, b) => { g.OFF.focus = null; g.officeWalk(true); const [x, z] = S.F.at(a, b); Object.assign(g.OFF.walk, { x, z, yaw: S.th }); };
 
+test("speed: the card's buttons say how long each list is without making it", () => {
+  const { V, g, M, say, draw } = office({ many: 2, subs: 3 }), use = V.get("({ countOf, listOf, LISTS, LIST_IS })"); let n = 0;
+  for (const [tool, input] of [["Read", { file_path: "/w/repo0/a.js" }], ["Edit", { file_path: "/w/repo0/b.js", old_string: "a", new_string: "b" }], ["Grep", { pattern: "x" }], ["Bash", { command: "npm test" }], ["Bash", { command: "git commit -m one" }], ["WebFetch", { url: "https://example.org" }]]) for (const who of [{}, { agent_id: "s0g1", agent_type: "Explore" }]) { const id = "u" + ++n; say("s0", "PreToolUse", { tool_name: tool, tool_input: input, tool_use_id: id, ...who }); if (n % 5) say("s0", "PostToolUse", { tool_name: tool, tool_input: input, tool_response: "", tool_use_id: id, ...who }); }
+  draw(5); const S = g.sessions.get("s0").state, kinds = new Set([...Object.keys(use.LISTS), ...Object.keys(use.LIST_IS)]); let some = 0;
+  for (const t of [M.wall, M.wall - 5.5]) for (const k of kinds) for (const o of [{}, { ag: "main" }, { ag: "s0g1" }, { tool: "Bash" }]) { const l = use.listOf(S, k, t, o).length; some += l; assert.equal(use.countOf(S, k, t, o), l, `${k} ${JSON.stringify(o)}`); } assert.ok(some > 20, "there was something to count");
+});
+
 test("speed: a picture of a full office is a dozen calls, also with many more sessions", () => {
   const few = office({ many: 2, subs: 2 }), lots = office({ many: 10, subs: 8 });
   for (const [o, name] of [[few, "few"], [lots, "lots"]]) { o.draw(120, 50); Object.assign(o.C.n, { draws: 0, programs: 0 }); o.draw(60); const d = o.C.n.draws / 60; assert.ok(d <= 25, `${name}: ${d} calls a picture`); assert.equal(o.C.n.programs, 0, "no shader is made while the office is shown"); }
