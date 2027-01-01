@@ -4481,7 +4481,9 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
       if (a.boss && d.answered != null && d.answered !== p.answered) { if (!jump && !came && turnStart(W, d.id, d.answered, t, now)) (W.hush ||= new Set()).add(d.id); p.answered = d.answered; if (t - d.answered < 30) p.give = 1; } if (over && a.good && !p.brought && p.give == null) p.give = 1; if (over && !a.good) p.brought = true;
       p.murmur = false; while (p.plan[0]?.skip && p.plan[0].t0 == null && p.plan[0].skip()) p.plan.shift(); const step = p.plan[0];
       if (step && p.role !== "sub" && !p.boss) { p.spent = true; p.pause = p.desked = null; }
-      if (step?.lay && step.room.startsWith("desk") && !P.rooms.has(d.id+"|"+step.room)) Object.assign(step,layOn(S.boss,step.lay,step.say));
+      // Keep the parcel until the new desk is in the live plan.
+      if (step?.lay && p.role === "sub" && own.id === "desk" && step.room !== "desk" + own.i)
+        Object.assign(step, layOn(own, step.lay, step.say));
       if (step && !p.stage) want = { step }; else if (p.role === "temp") { p.busy = false; want = afterwards(p, d, own); } else if (p.fetch || p.role === "post") want = {fetch:1}; else if (p.role === "clerk") want = afterwards(p, d, own);
       else if (p.stage || p.give && !(p.boss && W.staff.get(d.id)?.mail[0]?.sent)) want = { lift: 1 }; else if (over) { p.job = null; want = a.good ? resting(p, d, own, IDLE_SPOTS) : { out: 1 }; }   // who finished waits to be called again; who was stopped or failed goes home
       else { p.desked = null; const c = a.boss ? null : c0, q = roomOfCall(c), open = c && (c.end == null || c.end > t), young = c && t - (open ? t : c.end) < (p.did === c.id ? 2.2 : 9);
@@ -4512,6 +4514,10 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
       else if (onLine(p, S)) { p.since += dt; if (step && step.t0 != null) step.t0 += dt; }   // at the telephone: what lay in the hands waits, and goes on where it was
       else if (awaits(W, p) && !d.over) { if (p.act === "seat" || p.act === "walk") p.since = now; }
       else if (sips && p.at && !(want.r === p.at.r && want.i == null && (want.spot == null || want.spot === p.at.i))) { if (cupBack(p.act, now - p.since, p.seed) > 0) p.since -= dt * 2; }   // wanted elsewhere: the cup goes back to its place first, a little quicker
+      else if (want.step?.lay && p.role === "sub" && own.id === "breakroom") {
+        if (!same(p, own)) { p.there = false; go(p, S, { r: own }); }
+        else if (p.there) act(p, "stand");
+      }
       else if (want.step) { const s = want.step, r = s.own ? own : s.room === "boss" ? S.boss : P.rooms.get(`${d.id}|${s.room}`), num = s.i != null, near = p.at && p.at.r === r && (num ? p.at.i === s.i : s.at ? s.at.includes(p.at.i) : p.at.i < STAND_AT); p.leaving = false; p.tell = s.idle ? "" : s.say || "";
         if (!near) { let to = num ? { r, i: s.i, fix: true } : { r, i: 0 }; if (s.at) {
             // Bring the next papers up to the front of the desk while the
