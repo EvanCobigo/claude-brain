@@ -27,7 +27,7 @@ test("each new session gets one wing, even when a project turns a corner",()=>{
   for(let n=1;n<=5;n++) {
     const P=building([0,4,8],n);
     assert.equal(P.suites.length,2+n);
-    assert.equal(new Set(P.suites.map(s=>s.door)).size,2+n);
+    assert.equal(new Set(P.suites.map(s=>s.F.x+","+s.F.z)).size,2+n);
     assert.ok(P.loop.length>=length);
     length=P.loop.length;
   }
