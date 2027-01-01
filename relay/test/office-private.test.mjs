@@ -153,3 +153,15 @@ for (const sim of [true,false]) test(sim ? "60-agent simulator keeps moving" : "
 });
 
 
+
+test("a subagent finishing before the new wing is built can pack at Claude's desk",()=>{
+  const a=floor();
+  a.emit("SubagentStart",{agent_id:"early",agent_type:"Explore"});
+  a.run(.2);
+  const p=a.W.men.get("a|early");
+  a.P.rooms.delete(p.home);
+  a.emit("SubagentStop",{agent_id:"early",agent_type:"Explore"});
+  a.run(90);
+  assert.ok(p.brought);
+  assert.equal(p.stage,null);
+});
