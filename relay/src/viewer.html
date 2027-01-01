@@ -367,7 +367,7 @@
         </dialog>
         <div id="offpop" role="dialog" hidden><button id="offclose" type="button" title="close (Esc)" aria-label="close">×</button><div id="offbar"></div><div id="offline"></div><div id="offbody" tabindex="0"></div><div id="offkeys" role="group" aria-label="what this terminal can show"></div></div><button id="fullx" type="button" title="leave the whole screen" aria-label="leave the whole screen">×</button>
         <div id="footpad" role="application" aria-label="walk: drag to move"><i id="footknob"></i></div>
-        <div id="webkey" aria-label="key"><div class="k m"><span>claude-brain 2.0</span></div><div class="k"><i class="c"></i><span id="legendAI">Claude</span> and subagents <i class="t"></i>tools <i class="f"></i>files <i class="y"></i>you</div><div class="k m n"><span>● edited</span><span>○ folder, or only read</span><span>ring closing in: read</span><span>ring running out: written</span><span>✕ failed</span><span>ringed: waiting or open</span><span>numbered: a subagent</span><span>in the fleet: 1 is a Claude, 1.2 its second subagent; numbers after a name say who used it; two rings: two Claudes edit it at once</span><span>small dots round a node: its flags, patterns, functions, tests, commits</span><span>thick fibre: used often; faint: long ago</span><span>a light running along: at work now</span><span>a faint, slow one: an echo; a similar way near by was just used, nothing was called</span><span>in the brain: each cell is a node, a dark nucleus a folder or a file only read; more bulbs at a fibre’s end, more use; folds that light up: that part of the work is under way; the engraved surface and the outline are only its shape</span></div><div class="k m o"><span>an open floor: a session that is running; each repository on ground of its own; the more a session has done, the larger its rooms</span><span>the large cubicle in the middle: <span id="cubicleAI">Claude</span>; the small ones behind it: its subagents</span><span>library: a file is read (a book each, brighter once edited) · copier: a search · lab: tests, a lamp for each run · archive: git, a folder for each commit · telephones: the web and connectors · at one’s own desk: edits and commands</span><span>who is new comes out of a staff lift, who leaves goes back in · a blue parcel: a prompt of yours, brought to <span id="parcelAI">Claude</span> (blue cap: a messenger); a green one: a task handed over; carried to the lift in the lobby: finished work, on its way up to you</span><span>break room: a subagent that is done · hand up: waiting on you · hands in the lap: your turn</span><span>figures on a terminal: the tokens of its latest steps; boxes: its todo list</span><span>cash register: what the session has cost, an estimate; a new page: the cost went up</span><span>what lights up when you point at it can be used: books, screens, machines, telephones, folders, the lift</span><span>people walk a little behind the events; the building and its furniture are only the place</span></div></div>
+        <div id="webkey" aria-label="key"><div class="k m"><span>claude-brain 2.0</span></div><div class="k"><i class="c"></i><span id="legendAI">Claude</span> and subagents <i class="t"></i>tools <i class="f"></i>files <i class="y"></i>you</div><div class="k m n"><span>● edited</span><span>○ folder, or only read</span><span>ring closing in: read</span><span>ring running out: written</span><span>✕ failed</span><span>ringed: waiting or open</span><span>numbered: a subagent</span><span>in the fleet: 1 is a Claude, 1.2 its second subagent; numbers after a name say who used it; two rings: two Claudes edit it at once</span><span>small dots round a node: its flags, patterns, functions, tests, commits</span><span>thick fibre: used often; faint: long ago</span><span>a light running along: at work now</span><span>a faint, slow one: an echo; a similar way near by was just used, nothing was called</span><span>in the brain: each cell is a node, a dark nucleus a folder or a file only read; more bulbs at a fibre’s end, more use; folds that light up: that part of the work is under way; the engraved surface and the outline are only its shape</span></div><div class="k m o"><span>an open floor: a session that is running; each repository on ground of its own; the more a session has done, the larger its rooms</span><span>the large cubicle in the middle: <span id="cubicleAI">Claude</span>; the small ones behind it: its subagents</span><span>library: a file is read (a book each, brighter once edited) · copier: a search · lab: tests, a lamp for each run · archive: git, a folder for each commit · telephones: the web and connectors · at one’s own desk: edits and commands</span><span>the private elevator admits newcomers through the hatch and sees people out through the floor · a blue parcel: a prompt of yours, brought to <span id="parcelAI">Claude</span> (blue cap: a messenger); a green one: a task handed over; carried to the lift in the lobby: finished work, on its way up to you</span><span>break room: a subagent that is done · hand up: waiting on you · hands in the lap: your turn</span><span>figures on a terminal: the tokens of its latest steps; boxes: its todo list</span><span>cash register: what the session has cost, an estimate; a new page: the cost went up</span><span>what lights up when you point at it can be used: books, screens, machines, telephones, folders, the lift</span><span>people walk a little behind the events; the building and its furniture are only the place</span></div></div>
         <div id="cam"><button id="settings" type="button" aria-haspopup="dialog">settings</button><button id="deep" type="button" aria-pressed="false" title="the same layers in three dimensions">3D</button><button id="spin" type="button" title="turn slowly by itself" aria-label="turn slowly by itself">⟳</button><button id="zout" type="button" title="zoom out" aria-label="zoom out">−</button><button id="zin" type="button" title="zoom in" aria-label="zoom in">+</button><button id="resetview" type="button" title="back to the whole picture" aria-label="back to the whole picture">⌂</button><button id="keybtn" type="button" aria-pressed="false" title="what the colours and marks mean" aria-label="what the colours and marks mean">?</button></div>
       </div>
     </div>
@@ -3931,7 +3931,7 @@ function seatAt(r, i, s, turn = 0, roll = 0, side = 1) {
   const q = chairSpot(r, i, side), soft = (u) => .5 - .5 * Math.cos(Math.PI * LIMIT(u, 0, 1)), u = s / SEAT.low, down = u <= 0 ? 0 : u >= 1 ? 1 : u * u * u * (u * (u * 6 - 15) + 10), v = (s - SEAT.low + SEAT.lap) / SEAT.swing, k = 1 - soft(v / .82), l = 1 - soft((v - .25) / .75), out = q.face + q.out[2], yaw = q.face + q.out[2] * k + turn, a = q.a + q.out[0] * l - Math.sin(yaw) * roll, b = q.b + q.out[1] * l - Math.cos(yaw) * roll, d = SEAT.reach * (1 - down);
   return { a: a + Math.sin(out) * d, b: b + Math.cos(out) * d, yaw, down, chair: { a, b, yaw } };
 }
-const emptyChair = (id, more = 0, k = SEAT.left) => { const q = spotOf({ id, more }, 0); return { a: q.a + q.out[0], b: q.b + q.out[1], yaw: q.face + q.out[2] * k }; };   // as whoever got up last has left it
+const emptyChair = (id, more = 0, k = SEAT.left, side=1) => { const q = chairSpot({ id, more }, 0, side); return { a: q.a + q.out[0], b: q.b + q.out[1], yaw: q.face + q.out[2] * k }; };   // as whoever got up last has left it
 const wayLong = (way) => way.reduce((s, p, i) => i ? s + Math.hypot(p[0] - way[i - 1][0], p[1] - way[i - 1][1]) : 0, 0);
 // ---- what the events say ---- the room a call belongs to, and what one does there
 const OFF_SEEK = /^(?:\w+=\S+ )*(rg|grep|egrep|fgrep|ag|find|fd|ls|tree|which|locate|git grep)\b/;
@@ -4046,7 +4046,7 @@ const OFF_NONE = { files: 0, edited: 0, searches: 0, tests: [], commits: 0, call
 const turning = (turn) => LIMIT(1.35 - Math.abs(turn), .12, 1);   // how much of their speed is left to somebody who still has to turn that far: first round, then on, so that nobody walks sideways
 // ---- who walks where ---- W: what lasts from step to step { men, lifts: one for every house, top: whose is upstairs, drops, flights, sounds }. offices: [{ d: officeState, desks: Map(agent -> room) }]
 const officeWorld = () => ({ rift: null, riftNext: false, honours: new Map(), reds: new Map(), men: new Map(), chairs: new Map(), lifts: new Map(), top: null, drops: new Map(), flights: [], sounds: [], seen: new Map(), taken: new Map(), staff: new Map(), homes: new Map(), due: new Map(), knew: new Set(), calls: new Map(), rung: new Set(), t0: 0, born: 0, t: null });
-// ---- who comes in ---- Everybody who is new comes by a staff lift (`inn`): stands in its shut cabin, the doors open, and he walks out to his place. Whoever leaves goes the same way back, and is gone only when the doors are shut again. At once in place are those who were there before anybody looked.
+// The elevator admits each new person on a free patch of the platform.
 // homes: session -> { late: it came while somebody looked, t0, load }, due: who waits for a cabin, knew: every subagent that was ever here, t0 and born: when somebody began to look (time of the events, clock of the page)
 const OFF_YOUNG = 25, OFF_LOOK = 3;   // seconds: what began longer ago than that was there before; while a page has just been opened
 // ---- a desk with nothing on it ---- An employee at the own desk without an errand types often, in bursts, and in between thinks or looks at the screen, everybody at a pace of their own. It stands for nothing in the events: it is the office's murmur, the user asked for it, and nothing counts it. DESKING.near: how many of them are heard at once
@@ -4332,7 +4332,7 @@ const PASS_STEPS = [[.8, .6], [.6, .8], [0, 1], [.8, -.6], [.6, -.8], [0, -1], [
 function clearOfPeople(p, x, z, near, gap = .25) {
   const dx = x - p.x, dz = z - p.z, d = dx * dx + dz * dz;
   for (const other of near) {
-    if (other === p || other.ride && other.inn===RIFT_KEY || other.hid || other.dead) continue;
+    if (other === p || other.ride && other.inn!=="elevator" || other.hid || other.dead) continue;
     const a = other.x - p.x, b = other.z - p.z;
     const u = LIMIT((a * dx + b * dz) / (d || 1), 0, 1);
     if (u > 0 && (a - dx * u) ** 2 + (b - dz * u) ** 2 < gap ** 2) return false;
@@ -4467,6 +4467,7 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
         if (a.boss) p.answered = d.answered; }
       if (p.at && p.at.r && P.rooms.get(p.at.r.key) !== p.at.r) { const r = P.rooms.get(p.at.r.key); if (!r) p.at = p.way = null; else if (p.there) { p.at.r = r; [p.x, p.z] = toSpot(r, placeOf(p.at)).pop(); p.face = spotOf(r, placeOf(p.at)).face + r.f.th; } else { p.at = p.way = null; p.there = false; } }   // the office got more rooms: whoever sits moves with the room, whoever walks sets off anew
       p.n = a.n || 0; const at = own.key; if (p.home && p.home !== at && !p.leaving) p.at = null; p.home = at;
+      if (calm) { p.height=p.bend=0; p.hid=false; }
       if (snap && p.ride) { p.height=p.bend=0; p.ride = false; p.slot = p.at = null; } if (jump && p.role === "sub" && p.plan.length) { p.plan = []; if (!p.stage) p.carry = null; }
       // what is to be done now
       const c0 = a.boss ? d.call : a.call, over = a.boss ? false : a.ended != null; let want = null;
@@ -4651,7 +4652,7 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
   }
   // an empty chair stays as it was left: it only swings to rest
   { const q = me && me.sit, r = q && q.i === 0 && P.rooms.get(q.key); if (r && spotOf(r, 0).out && !W.chairs.has(q.key)) W.chairs.set(q.key, { ...emptyChair(r.id, r.more), v: 0, now: 0 }); }
-  for (const [k, c] of W.chairs) { const r = P.rooms.get(k); if (!r) { W.chairs.delete(k); continue; } if (c.now === now) continue; const wait = [...W.men.values()].some((p) => p.sit && p.sit.key === k), yours = !wait && me && me.sit && me.sit.key === k && me.sit.i === 0, to = yours ? seatAt(r, 0, SEAT.long).chair : emptyChair(r.id, r.more, wait ? 1 : SEAT.left), e = calm ? 1 : 1 - Math.exp(-dt * (wait ? 9 : yours ? 6 : 2.2)); if (Math.abs(to.yaw - c.yaw) < .003 && Math.abs(to.a - c.a) < .001 && Math.abs(to.b - c.b) < .001) { c.yaw = to.yaw; c.a = to.a; c.b = to.b; continue; } c.yaw += (to.yaw - c.yaw) * e; c.a += (to.a - c.a) * e; c.b += (to.b - c.b) * e; if (Math.abs(to.yaw - c.yaw) > .004) W.swing = now; }
+  for (const [k, c] of W.chairs) { const r = P.rooms.get(k); if (!r) { W.chairs.delete(k); continue; } if (c.now === now) continue; const wait = [...W.men.values()].some((p) => p.sit && p.sit.key === k), yours = !wait && me && me.sit && me.sit.key === k && me.sit.i === 0, to = yours ? seatAt(r, 0, SEAT.long).chair : emptyChair(r.id, r.more, wait ? 1 : SEAT.left,c.side), e = calm ? 1 : 1 - Math.exp(-dt * (wait ? 9 : yours ? 6 : 2.2)); if (Math.abs(to.yaw - c.yaw) < .003 && Math.abs(to.a - c.a) < .001 && Math.abs(to.b - c.b) < .001) { c.yaw = to.yaw; c.a = to.a; c.b = to.b; continue; } c.yaw += (to.yaw - c.yaw) * e; c.a += (to.a - c.a) * e; c.b += (to.b - c.b) * e; if (Math.abs(to.yaw - c.yaw) > .004) W.swing = now; }
   for (const [k, p] of W.men) if (p.dead || !live.has(k)) { leave(p); W.men.delete(k); } for (const k of W.staff.keys()) if (!P.by.has(k)) W.staff.delete(k); for (const k of W.homes.keys()) if (!P.by.has(k)) W.homes.delete(k); for (const k of W.calls.keys()) if (!P.by.has(k)) W.calls.delete(k); if (W.rung.size > 4000) W.rung.clear();
   snap = jump || calm;
   if (W.trap && !W.men.has(W.trap.key)) W.trap = null;
@@ -6582,6 +6583,12 @@ function officeLamps(P) {
   const field = (f, a0, b0, a1, b1, da, db, w, d, y, lit, b, hall) => { const n = Math.max(1, Math.round((a1 - a0) / da)), m = Math.max(1, Math.round((b1 - b0) / db)); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const [x, z] = f.at(a0 + (i + .5) * (a1 - a0) / n, b0 + (j + .5) * (b1 - b0) / m), r = lampHash(x - f.x + i, z - f.z + j), t = Math.abs(Math.sin(f.th)) > .5; add(x, z, t ? d : w, t ? w : d, y, lit, b, hall && r < .16 ? .3 + r * 1.5 : hall ? .85 + .15 * r : 1, hall); } };
   const O = frameAt(0, 0, 0, 0); for (const q of P.halls) { const n = out.length; field(O, ...q.b, 3.4, 3.2, q.site ? .75 : .62, q.site ? .3 : .62, L, 0, q.floor, true); if (q.way) for (const l of out.slice(n)) l.way = true; }   // way: a hallway's own, the only lights that ever go on and off
   { for (const S of P.all) { S.parts.forEach((b, i) => field(O, ...b, i ? 2.4 : 3, 2.9, .62, .2, L, S.base, S.floors[i], true)); for (const q of S.rooms) if (q.id === "tanks") field(q.f, -q.A / 2, 0, q.A / 2, q.B, 2.8, 2.9, .62, .62, L, q.light, q.box, false); else if (q.id === "library") field(q.f, -q.A / 2, 0, q.A / 2, q.B, 3.5, 3.2, .62, q.stage > 1 ? .3 : .62, q.high - .02, q.light, q.box, false); else if (q.left != null) { const far = q.id === "breakroom" ? Math.ceil(q.B / 4.7) : q.B > 6 ? 2 : 1; for (let j = 0; j < far; j++) { const [x, z] = q.f.at(0, q.B * (j + .5) / far); add(x, z, .62, .62, L, q.light, q.box, 1, false); } } } }
+  // Leave the hatch clear, with a steady pool of light on each side.
+  const E=P.house.elevator;
+  for(const a of [-2.75,2.75]) for(const b of [1.6,DECK,7.55]) {
+    const [x,z]=E.f.at(a,b);
+    add(x,z,.66,.29,L,0,E.box,.98,false);
+  }
   { const q = P.you; field(q.f, -q.A / 2, 0, q.A / 2, q.B, 4.8, 5.4, .62, .62, H.up + L, YOU_LIT, q.box, false); } return out;
 }
 // the floor plan as a picture of light, 0 to 1, a value every 20 cm: bright under a lamp, dim between two, and in a wall the darker of its two sides, so that no light comes through. Red: the ground floor, green: the one above. Only its own lamps light a room
@@ -7957,7 +7964,10 @@ function riftPlaces(P) {
 // which of them: the nearest one that the visitor can see from where he stands, else one by the person's own name. Never where somebody stands
 function riftChoose(W, P, S, key, me = null) {
   const ok = riftPlaces(P).filter((q) => (!q.sid || q.sid === S.id) && (!q.site || q.site === S.site)).filter((q) => { const [x, z] = q.f.at(0, -.7); return ![...W.men.values(), ...(me && !me.up ? [me] : [])].some((p) => Math.hypot(p.x - x, p.z - z) < 1.3); }); if (!ok.length) return null;
-  if (me && !me.up) { const at = whereIs(P, me.x, me.z), far = (q) => { const [x, z] = q.f.at(0, -.6), w = whereIs(P, x, z), d = Math.hypot(x - me.x, z - me.z); return d < 14 && (at.hall ? w.hall : at.suite && w.suite === at.suite) ? d : 1e9; }, best = ok.reduce((a, q) => far(q) < far(a) ? q : a); if (far(best) < 1e9) return best; } return ok[Number(fnv(key) % BigInt(ok.length))];
+  if (me && !me.up) { const at = whereIs(P, me.x, me.z), far = (q) => { const [x, z] = q.f.at(0, -.6), w = whereIs(P, x, z), d = Math.hypot(x - me.x, z - me.z); return d < 14 && (at.hall ? w.hall : at.suite && w.suite === at.suite) ? d : 1e9; }, best = ok.reduce((a, q) => far(q) < far(a) ? q : a); if (far(best) < 1e9) return best; } // A row of offices may be added during the opening. Prefer a wall
+  // that does not recede when the next agent gets a desk.
+  const stable=ok.filter(q=>!q.sid), candidates=stable.length?stable:ok;
+  return candidates[Number(fnv(key)%BigInt(candidates.length))];
 }
 function riftOpen(W, P, f, key, now) { W.rift = { f, who: key, P, seed: Number(fnv(key || "nobody") % 997n), t0: now, said: 0 }; const L = liftAt(W, RIFT_KEY); L.slots = [key]; L.next = 0; L.d0 = 0; }
 function riftBoard(W, P, S, key, now, me) { if (W.rift || !(W.riftNext || riftLot(key))) return false; const q = riftChoose(W, P, S, key, me); if (!q) return false; W.riftNext = false; riftOpen(W, P, q.f, key, now); return true; }
@@ -8052,6 +8062,19 @@ function privateRoom(m, h) {
       box(u-.047,0,z-.05,u+.047,.91,z+.05,BRASS);
     }
     box(s*2.62-.055,.91,3,s*2.62+.055,.995,8.5,BRASS);
+  }
+  // The indicator has no floor numbers. Every pointer points down.
+  const velvet=hexCol("#135044"), ivory=hexCol("#ffedba");
+  for(let i=-4;i<=4;i++) {
+    const a=i*.91;
+    box(a-.409,.09,8.91,a+.409,2.96,9.06,i%2?velvet:OB.dark,4);
+    if(i>-4) box(a-.48,.07,8.85,a-.43,2.98,8.96,BRASS,4);
+    const at=(x,y)=>f([a+x,y,8.83]);
+    m.tri(at(-.15,2.23),at(.15,2.23),at(0,2.03),i?BRASS:ivory,11,[1,0,0]);
+    if(Math.abs(i)===3) {
+      box(a-.115,1.22,8.71,a+.115,2.42,8.86,BRASS,11);
+      box(a-.08,1.29,8.62,a+.08,2.35,8.75,ivory,11);
+    }
   }
   // Recessed mouth, lip and receiving tray.
   box(4.03,1.52,1.86,4.21,2.24,2.64,BRASS);
