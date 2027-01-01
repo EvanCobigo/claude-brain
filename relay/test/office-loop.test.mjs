@@ -4,7 +4,7 @@ import { Offices, listOffices } from "../src/offices.mjs";
 import { listNotes } from "../src/memory.mjs";
 import { load } from "./harness.mjs";
 
-const names = "({ OFFICE, REST, OFF_STAND, officePlan, officeWalls, officeSlots, homesOf, officeLedger, ledgerTake, officePlaces, officeFiles, commitsAll, officeWorld, officeMove, officeShift, officeWalkStep, OFF, loopWay, wayTo, cuts, whereIs })";
+const names = "({ OFFICE, REST, OFF_STAND, hallWay,officePlan, officeWalls, officeSlots, homesOf, officeLedger, ledgerTake, officePlaces, officeFiles, commitsAll, officeWorld, officeMove, officeShift, officeWalkStep, OFF, loopWay, wayTo, cuts, whereIs })";
 const D = load(), g = D.get(names);
 const distance = (a,b) => Math.hypot(a[0]-b[0], a[1]-b[1]);
 const close = (a,b,message) => assert.ok(Math.abs(a-b) < 1e-6, message || `${a} != ${b}`);
@@ -75,8 +75,8 @@ function circulation(P) {
     const path=g.loopWay(L,L.lobby,door);
     close(length(path),shortest(L,L.lobby,door));
     clear(lobby,path[0]);
-    clear(path.at(-1),f.at(0,.4));
-    assert.ok(distance(path.at(-1),f.at(0,0))<2.1);
+    const into=[path.at(-1),...g.hallWay(P,path.at(-1),f.at(0,-.65)),f.at(0,-.65),f.at(0,.4)];
+    for(let j=1;j<into.length;j++)clear(into[j-1],into[j]);
     for (let i=1;i<path.length;i++) clear(path[i-1],path[i]);
   }
   for (const S of P.suites) {
@@ -85,7 +85,7 @@ function circulation(P) {
       const path=g.wayTo(P,S,{r:S.boss,i:0},goal);
       for(let i=1;i<path.length;i++) clear(path[i-1],path[i]);
       const end=g.whereIs(P,...path.at(-1));
-      if (goal.out) assert.equal(end.inn?.key,S.inn.key);
+      if (goal.out) assert.equal(end.elevator?.key,P.house.elevator.key);
       else assert.ok(end.hall);
     }
   }

@@ -68,5 +68,6 @@ test("walking collision checks block a crossed path and let a person back away",
   assert.equal(free(p, 1, 0, [p, other]), false);
   assert.equal(free(p, 0, .5, [p, other]), true);
   assert.equal(free(p, -.3, 0, [p, { x: .12, z: 0 }]), true);
-  assert.equal(free(p, 1, 0, [{ ...other, ride: true }]), true);
+  assert.equal(free(p, 1, 0, [{ ...other, ride: true, inn: "innrift" }]), true);
+  assert.equal(free(p, 1, 0, [{ ...other, ride: true, inn: "elevator" }]), false);
 });

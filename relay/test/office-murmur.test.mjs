@@ -16,7 +16,7 @@ test("murmur: everybody has a pace of their own: uneven bursts, with pauses to t
 });
 test("murmur: only employees, only at their own desks and only without an errand; Claude and subagents never", () => {
   const typed = new Set(), acts = new Set(); let both = 0; play([...three, ev("SubagentStart", T0 + 6, { agent_id: "s1", agent_type: "Explore" }), ...grep(70, 15)], 2, 200, (W, at, d) => { let k = 0; for (const p of W.men.values()) { if (p.boss || p.role === "sub") { assert.ok(!p.murmur); continue; } if (p.murmur) assert.ok(!p.plan.length && !p.pause && !p.ride); if (p.murmur && p.there && p.act !== "seat") { acts.add(p.act); if (p.act === "type") { k++; typed.add(p.key); assert.ok(p.sit && p.at.r.key === p.home); assert.match(g.officeTalk(p, d, T0 + at).says[0], /until I am needed again|until Claude needs a file/, "says it does nothing"); } } } if (k > 1) both++; });
-  assert.deepEqual([...typed].sort(), ["a|clerk", "a|t1", "a|t2", "a|t3"]); assert.deepEqual([...acts].sort(), ["rest", "think", "type"]); assert.ok(both > 20, "several at once");
+  assert.deepEqual([...typed].sort(), ["a|clerk", ...Array.from({ length: 8 }, (_, i) => "a|t" + (i + 1))]); assert.deepEqual([...acts].sort(), ["rest", "think", "type"]); assert.ok(both > 20, "several at once");
 });
 test("murmur: it is counted nowhere", () => {
   let first = null; play(three, 60, 120, (W, at, d, s) => { const now = JSON.stringify([d.info.searches, d.info.commits, d.info.files, d.usd, d.steps, s.state.calls.length, W.staff.get("a").papers.length, W.staff.get("a").binned]); if (at < 62) return; first ??= now; assert.equal(now, first); assert.equal(W.sounds.filter((q) => !/step|sit|chair/.test(q[0])).length, 0); });
