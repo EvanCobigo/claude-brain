@@ -77,7 +77,7 @@ test("real prompts at the same instant remain ordered across two reloads",()=>{
   a.run(2.5);
   const before=a.W.staff.get("a").mail;
   assert.equal(new Set(before.map(m=>m.key)).size,3);
-  assert.ok(before.every(m=>m.sounded)); assert.ok(!JSON.stringify([...storage]).includes("first"));
+  assert.equal(a.W.tray,before[0]); assert.equal(before.filter(m=>m.sounded).length,1); assert.ok(!JSON.stringify([...storage]).includes("first"));
   a.reload();
   a.run(300,W=>{
     assert.ok(!W.sounds.some(s=>s[0]==="chute"));
@@ -164,4 +164,22 @@ test("a subagent finishing before the new wing is built can pack at Claude's des
   a.run(90);
   assert.ok(p.brought);
   assert.equal(p.stage,null);
+});
+
+test("the next box slides in only after pickup",()=>{
+  const a=floor();
+  for(const prompt of ["one","two"]) a.emit("UserPromptSubmit",{prompt});
+  a.run(.1);
+  const [first,second]=a.W.staff.get("a").mail;
+  let replaced=false;
+  a.run(90,W=>{
+    if(!first.picked) assert.equal(W.tray,first);
+    if(W.tray===second && !replaced) {
+      assert.ok(first.picked);
+      assert.ok(second.start>first.start);
+      assert.ok(W.sounds.some(s=>s[0]==="chute"));
+      replaced=true;
+    }
+  });
+  assert.ok(replaced);
 });
