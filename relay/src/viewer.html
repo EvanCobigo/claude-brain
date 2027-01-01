@@ -3530,7 +3530,9 @@ function officePlan(offices, repos) {
   const room = (key, o) => { const A = o.A ?? OROOM[o.id].A, B = o.B ?? OROOM[o.id].B + (o.more || 0), r = { key, A, B, box: rect(o.f, -A / 2, 0, A / 2, B), ...o }; P.rooms.set(key, r); return r; }, all = offices.map((o, i) => ({ repo: "", n: i, k: 0, desks: 0, more: {}, ...o })).sort((a, b) => !!a.over - !!b.over);   // who is on the way out has no say
   // the tower: half its width, and where its front and its back are
   const X = OROOM.you.A / 2 + T, Z = (OROOM.you.B + H.deep + 3 * T) / 2, out = X + H.flank, half = T / 2; P.core = [-X, -Z, X, Z]; P.up = { f: frameAt(0, 0, Z, Math.PI) };
-  const h = P.house = { key: "house", x: 0, z: Z + H.front / 2, suites: P.suites, sites: P.sites, b: [-out, Z, out, Z + H.front], lift: P.up, inns: [1, -1].map((s, i) => ({ key: "inn" + i, side: s, lift: { f: frameAt(s * X, 0, 0, -s * Math.PI / 2) } })) }; P.houses = [h];
+  const E=frameAt(X,0,0,-Math.PI/2);
+  const h = P.house = { key:"house",x:0,z:Z+H.front/2,suites:P.suites,sites:P.sites,b:[-out,Z,out,Z+H.front],lift:P.up,
+    elevator:{ key:"elevator", f:E, box:rect(E,-4.3,0,4.3,9.1) } }; P.houses=[h];
   const hall = (b, floor, site = null, way = false) => P.halls.push({ b, floor, site, way, light: 0 }); hall(h.b, [-out - half, Z - half, out + half, Z + H.front + half]);
   for (const s of [1, -1]) hall(s > 0 ? [X, -H.hall - 1.2, out, Z] : [-out, -H.hall - 1.2, -X, Z], s > 0 ? [X - half, -H.hall - 1.2 - half, out + half, Z - half] : [-out - half, -H.hall - 1.2 - half, -X + half, Z - half]);
   // the offices and their places. Whoever needs one more than there are gets the lowest free one
@@ -3574,7 +3576,7 @@ function officePlan(offices, repos) {
     if(site.key===site.repo)officeHub(P,site,room);
     for (const o of site.mine.sort((a, b) => a.k - b.k)) {
       const w = wingAt(o.k), had = site.suites.find((q) => q.k === o.k); if (had) { P.by.set(o.id, had); for (const r of [...had.rooms, had.open]) P.rooms.set(o.id + r.key.slice(had.id.length), r); continue; }   // the wing has gone to the next session already: whoever is still in it leaves from there
-      const door=L.doors[site.entries.get(o.k)], F=loopFrame(L,door), th=F.th, back=false, base = 1 + (o.n % 63) * 64, both = site.mine.filter((q) => q.k === o.k), more = (id) => Math.max(0, ...both.map((q) => q.more[id] || 0)), rows = denRows(Math.max(...both.map((q) => q.desks))), S = { id: o.id, k: o.k, house: h, inn: h.inns[loopDelta(L,L.lobby,door)>=0?0:1], site, door, back, F, th, desks: 4 * rows - 6, rows, rooms: [], base, col: w.col }; let n = base + 1; const lamp = () => Math.min(base + 63, n++), add = (key, q) => { const r = room(o.id + "|" + key, { suite: S, sid: o.id, light: base, ...q }); S.rooms.push(r); return r; }, put = (u, v, turn = 0) => { const [x, z] = F.at(u, v); return frameAt(x, 0, z, th + turn); };
+      const door=L.doors[site.entries.get(o.k)], F=loopFrame(L,door), th=F.th, back=false, base = 1 + (o.n % 63) * 64, both = site.mine.filter((q) => q.k === o.k), more = (id) => Math.max(0, ...both.map((q) => q.more[id] || 0)), rows = denRows(Math.max(...both.map((q) => q.desks))), S = { id: o.id, k: o.k, house: h, site, door, back, F, th, desks: 4 * rows - 6, rows, rooms: [], base, col: w.col }; let n = base + 1; const lamp = () => Math.min(base + 63, n++), add = (key, q) => { const r = room(o.id + "|" + key, { suite: S, sid: o.id, light: base, ...q }); S.rooms.push(r); return r; }, put = (u, v, turn = 0) => { const [x, z] = F.at(u, v); return frameAt(x, 0, z, th + turn); };
       const v0 = denStart(), v1 = v0 + H.claude, end = S.end = v0 + H.den * rows - T, V = v0 + 2 * H.den; S.deep = end + T;
       S.boss = add("boss", { id: "boss", left: false, light: lamp(), f: put(0, v1) });
       H.tasks.forEach((id, i) => { if (LAND.shared.includes(id)) return; const left = i > 2; add(id, { id, left, more: more(id), light: lamp(), f: put((left ? -1 : 1) * (H.half + T), H.first + H.row * (i % 3) + (H.row - T) / 2, (left ? -1 : 1) * Math.PI / 2) }); });
@@ -3605,7 +3607,7 @@ function loopBounds(boxes) {
 function officeHub(P,site,room) {
   const H = OFFICE, T = H.wall, id = "@" + site.key, base = 1 + (((62 - P.hubs.length) % 63) + 63) % 63 * 64,
     door=k=>P.loop.inside.get(site.key+"|"+k), at=k=>loopFrame(P.loop,door(k),true),
-    F=at("library"), B=at("tanks"), S = { id, hub: true, house: P.house, inn: P.house.inns[site.side > 0 ? 0 : 1], site, F, B, th: F.th, back: false, base, rooms: [], parts: [], floors: [], stands: [] }, add = (k, f, more, o) => { const r = room(`${id}|${k}`, { id: k, suite: S, sid: null, door:door(k), left: false, more, light: base + 1 + S.rooms.length, f, ...o }); S.rooms.push(r); return r; }, stage = Math.floor(LIMIT(site.more.library || 0, 0, 3));
+    F=at("library"), B=at("tanks"), S = { id, hub: true, house: P.house, site, F, B, th: F.th, back: false, base, rooms: [], parts: [], floors: [], stands: [] }, add = (k, f, more, o) => { const r = room(`${id}|${k}`, { id: k, suite: S, sid: null, door:door(k), left: false, more, light: base + 1 + S.rooms.length, f, ...o }); S.rooms.push(r); return r; }, stage = Math.floor(LIMIT(site.more.library || 0, 0, 3));
   add("library", F, 0, { A: 2 * LIB.half[stage], B: LIB.deep[stage], stage, high: LIB.high[stage], books: site.books || null }); for (const k of ["breakroom", "tanks", "archive"]) add(k, at(k), k === "tanks" ? (site.rows - 1) * LAND.row : site.more[k] || 0); S.tanks = S.rooms[2]; S.tanks.bays = []; S.tanks.rows = site.rows;
   const b = S.rooms.map((r) => r.box); S.box = [Math.min(...b.map((q) => q[0])), Math.min(...b.map((q) => q[1])), Math.max(...b.map((q) => q[2])), Math.max(...b.map((q) => q[3]))]; site.hub = S; P.hubs.push(S); return S;
 }
@@ -3626,12 +3628,15 @@ function officeEndless(P, k) {
   const q = whereIs(P, k.x, k.z, k.up).far; if (!q) return 0; const b = q.f.back(k.x, k.z)[1]; if (b <= FAR.turn || Math.cos(k.yaw - q.f.th) < -.5) return 0;
   const d = Math.ceil((b - FAR.turn) / FAR.step) * FAR.step; k.x -= Math.sin(q.f.th) * d; k.z -= Math.cos(q.f.th) * d; return d;
 }
-// where somebody stands: { room, suite, house, hall: the stretch of hallway or lobby, site, lift, inn: a lift for the staff, up, far: a hall that goes too far }
+// where somebody stands: { room, suite, house, hall: the stretch of hallway or lobby, site, lift, elevator, up, far: a hall that goes too far }
 const inBox = (b, x, z, e = 0) => x >= b[0] - e && x <= b[2] + e && z >= b[1] - e && z <= b[3] + e;
 const inCabin = (f, x, z) => { const [a, b] = f.back(x, z), H = OFFICE; return Math.abs(a) <= H.cabin + .1 && b > .05 && b < H.wall + H.deep + .05; };
 function whereIs(P, x, z, up = false) {
   if (up) return inCabin(P.up.f, x, z) ? { lift: true, up } : inBox(P.you.box, x, z, .06) ? { room: P.you, up } : { up }; const h = P.house; for (const q of P.far) if (inBox(q.b, x, z, .05)) return { far: q, house: h }; if (!inBox(h.box, x, z, .1)) return {};
-  if (inBox(P.core, x, z)) { if (inCabin(h.lift.f, x, z)) return { lift: true, house: h }; const inn = h.inns.find((q) => inCabin(q.lift.f, x, z)); if (inn) return { inn, house: h }; }
+  if (inBox(P.core,x,z)) {
+    if (inCabin(h.lift.f,x,z)) return {lift:true,house:h};
+    if (inBox(h.elevator.box,x,z)) return {elevator:h.elevator,house:h};
+  }
   for (const S of P.all) if (inBox(S.box, x, z, .06)) { for (const r of S.rooms) if (inBox(r.box, x, z, .06)) return { room: r, suite: S, site: S.site, house: h }; for (const b of S.parts) if (inBox(b, x, z, .05)) return { suite: S, site: S.site, house: h }; }
   for (const q of P.halls) if (inBox(q.b, x, z, .05)) return { hall: q, site: q.site, house: h }; return {};
 }
@@ -3644,7 +3649,7 @@ function officeShift(A,B) {
     const w=whereIs(A,x,z);
     let f=w.far?.f || w.room?.f || w.suite?.F;
     let g=w.far?B.far.find(q=>q.key===w.far.key)?.f:w.room?B.rooms.get(w.room.key)?.f:B.by.get(w.suite?.id)?.F;
-    if(!f && !w.lift && !w.inn) {
+    if(!f && !w.lift && !w.elevator) {
       if((inBox(A.house.b,x,z) && z<=A.loop.sides[0].a[1]) || (Math.abs(x)<A.house.b[2] && z<A.core[3]))return [0,0,0];
       let best=Infinity;
       for(const [a,b] of doors) {
@@ -3827,8 +3832,10 @@ function hallWay(P,a,b) {
 }
 // from a place { r, i }, or { r, x, z } somewhere in a room, or { x, z } in a main room, in the hallway or in a lift, to a place { r, i }, to the lift { lift: n-th in the queue }, or home { out: 1 }, by one of the lifts for the staff (wait: n-th beside its door; slot: which place in its cabin). The rooms an office shares are reached over the hallway
 const LIFT_AT = -.24, loadAt = (n) => ({ dx: n % 2 ? -.18 : .18, y: .002 + .243 * (Math.floor(n / 2) % 4), dz: -.17 - .3 * Math.floor(n / 8) });   // where one stands to put a parcel into the lift to YOU, and where the nth one lies in it: beside each other and on each other, within the arms' reach
-const INN_CAB = 6, innSlot = (i) => [i & 1 ? -.42 : .42, .6 + (i >> 1) * .53], innGate = (n) => [(n & 1 ? -1 : 1) * (.98 + .55 * ((n >> 1) % 3)), -.5 - .55 * Math.floor(n / 6)];   // the places in a staff lift's cabin, the first ones at the door, and where one waits beside it: [a, b] in its frame
-const atInn = (P, x, z, near = .45) => P.house.inns.find((q) => { const [a, b] = q.lift.f.back(x, z); return Math.abs(a) < .95 && b > -near && b < OFFICE.wall + OFFICE.deep + .1; });   // in a staff lift or in its doorway
+const DECK = 4.65, LANDINGS = 12;
+const landingSpot = i => [(i%4-1.5)*.72, DECK+(Math.floor(i/4)-1)*.78];
+const railSpot = n => [-3.05-.56*(Math.floor(n/10)%2),3.25+.54*(n%10)];
+const onDeck = (P,p,r=0) => { const [a,b]=P.house.elevator.f.back(p.x,p.z); return a*a+(b-DECK)**2 < (1.92+r)**2; };
 function wayTo(P, S, from, to) {
   if (from.r === S.boss && to.r === S.boss) {
     const chair = from.i === 0 ? from : to.i === 0 ? to : null;
@@ -3842,15 +3849,20 @@ function wayTo(P, S, from, to) {
       }
     }
   }
-  const L = S.house.lift.f, N = (to.inn || S.inn).lift.f, lane = [], w = []; const put = (p, soft) => { w.push(p); lane.push(!!soft); };
+  const L = S.house.lift.f, N = P.house.elevator.f, lane = [], w = []; const put = (p, soft) => { w.push(p); lane.push(!!soft); };
   if (from.r && from.r.id === "library") { const r = from.r, q = from.i != null ? spotOf(r, from.i) : null, p = q ? [q.a, q.b] : r.f.back(from.x, from.z), t = from.r === to.r ? spotOf(r, to.i) : null; for (const c of [p, ...libWay(r, p, t && [t.a, t.b]), ...t ? [[t.a, t.b]] : []]) put(r.f.at(...c)); if (t) return w; } else if (from.r && from.i != null) toSpot(from.r, from.i, from.side).reverse().forEach((p) => put(p)); else put([from.x, from.z]); if (from.r && from.r === to.r && !(from.r.id === "library")) { const B = toSpot(to.r, to.i, to.side); let n = 0; if (from.i != null) { const A = w.slice().reverse(); while (n < A.length && n < B.length && Math.hypot(A[n][0] - B[n][0], A[n][1] - B[n][1]) < .01) n++; if (n) { w.length = A.length - n + 1; if (w.length === 1 && n === B.length) w.push(B[n - 1]); } } B.slice(n).forEach((p) => put(p)); return w; }   // two places with the first part of their way in common: only back to where it parts, not to the door
   // out of the wing one is in, along the hallway, and into the wing or the shared room one wants
   const wing = (q) => q && !q.hub ? q : null, here = from.r ? { suite: from.r.suite } : whereIs(P, from.x, from.z), A = wing(here.suite), D = to.r ? wing(to.r.suite) : null, cross = (Q, a, q) => { for (const p of openWay(Q, Q.F.back(...a), Q.F.back(...q))) put(Q.F.at(...p), true); }, last = () => w[w.length - 1];
-  if (from.r) doorOf(from.r).reverse().forEach((p) => put(p, true)); else if (atInn(P, from.x, from.z)) put(atInn(P, from.x, from.z).lift.f.at(0, -.7)); else if (here.lift) put(L.at(0, -.7));
+  if (from.r) doorOf(from.r).reverse().forEach((p) => put(p, true)); else if (here.elevator) {
+    const [a,b]=N.back(from.x,from.z);
+    if (to.slot!=null) return [last(),N.at(-2.05,2.37),N.at(...landingSpot(to.slot))];
+    if (Math.abs(a)>2.55 && b>2.6) put(N.at(Math.sign(a)*3,2.4));
+    put(N.at(0,.64)); put(N.at(0,-.7));
+  } else if (here.lift) put(L.at(0, -.7));
   if (A && A !== D) { cross(A, last(), A.F.at(0, .55)); put(A.F.at(0, .55), true); put(A.F.at(0, -1.2), true); }
   if (D && D !== A) { const g = D.F.at(0, -1.2); hallWay(P, last(), g).forEach((p) => put(p)); put(g, true); put(D.F.at(0, .55), true); }
   if (to.r) { const q = doorOf(to.r); if (D) cross(D, last(), q[0]); else hallWay(P, last(), q[0]).forEach((p) => put(p)); q.forEach((p) => put(p, true)); toSpot(to.r, to.i, to.side).forEach((p) => put(p)); }
-  else { const n = to.lift || 0, e = to.wait != null ? [N.at(...innGate(to.wait))] : to.slot != null ? [N.at(0, -.6), N.at(...innSlot(to.slot))] : to.out ? [N.at(0, -.7), N.at(0, OFFICE.wall + 1)] : n ? [L.at([0, 1, -1, 2, -2][n % 5] * .55, -.97 - Math.floor(n / 5) * .55)] : [L.at(0, -.7), L.at(0, LIFT_AT)]; hallWay(P, last(), e[0]).forEach((p) => put(p)); e.forEach((p) => put(p)); }
+  else { const n = to.lift || 0, e = to.out ? [N.at(0,-.7),N.at(0,.64),...(to.wait!=null?[N.at(-3,2.4),N.at(...railSpot(to.wait))]:[N.at(0,DECK)])] : n ? [L.at([0, 1, -1, 2, -2][n % 5] * .55, -.97 - Math.floor(n / 5) * .55)] : [L.at(0, -.7), L.at(0, LIFT_AT)]; hallWay(P, last(), e[0]).forEach((p) => put(p)); e.forEach((p) => put(p)); }
   return w.map((p, i) => { if (!lane[i] || !i || i === w.length - 1) return p; const a = w[i - 1], b = w[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [p[0] - dz / l * .14, p[1] + dx / l * .14]; });
 }
 // ---- swivel chairs ---- a place with `out` has one: how far it rolls (a, b) and how far it turns before anybody can get up. The last point of its `via` is where one stands in front of it then, SEAT.reach from its middle
@@ -4267,9 +4279,9 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
     if (p.pause) { const w = p.pause.until != null && now >= p.pause.until ? null : resting(p, d, own, p.role === "post" ? POST_SPOT.concat(IDLE_SPOTS) : IDLE_SPOTS); if (w && w.act === "sip") { if (p.there && same(p, w.r)) p.pause.until ??= now + BREAK.secs; return w; } p.pause = p.desked = null; }
     p.murmur = true; if (calm) return { r: own, act: "rest" }; const b = deskingAt(p.seed, now); if (b.act === "type" && p.act !== "type" && p.there && p.sit && same(p, own)) { act(p, "type"); p.since = now - b.skip; } return { r: own, act: b.act }; };
   let phoning = false; const live = new Set(), waiting = new Set(), busy = new Set();   // at which lifts somebody waits, or is putting something in
-  for (const h of P.house.inns) { const L = liftAt(W, h.key); if (snap || !L.slots) { L.slots = Array(INN_CAB).fill(null); L.d0 = 0; L.next = L.shut = L.due = L.t0 = -9; } }
+  for (const h of [P.house.elevator]) { const L = liftAt(W, h.key); if (snap || !L.slots) { L.slots = Array(LANDINGS).fill(null); L.d0 = 0; L.next = L.shut = L.due = L.t0 = -9; } }
   // into the shut and empty cabin of a staff lift, while there is room and the doors have not opened yet; who finds none waits for the next ride
-  const board = (p, S, key) => { if (!calm && riftBoard(W, P, S, key, now, me)) { p.slot = 0; p.inn = RIFT_KEY; p.ride = true; return true; } const L = liftAt(W, S.inn.key), i = L.slots.indexOf(null); if (L.d0 > 0 || now - L.shut < .3 || i < 0 || (now - L.t0 > .5 && L.slots.some((k) => k))) { L.due = now; return false; } if (L.slots.every((k) => !k)) L.t0 = now; L.slots[i] = key; p.slot = i; p.inn = S.inn.key; p.ride = true; return true; };
+  const board = (p, S, key) => { if (!calm && riftBoard(W, P, S, key, now, me)) { p.slot = 0; p.inn = RIFT_KEY; p.ride = true; return true; } const L = liftAt(W, P.house.elevator.key), i = L.slots.indexOf(null); if (L.d0 > 0 || now - L.shut < .3 || i < 0 || (now - L.t0 > .5 && L.slots.some((k) => k))) { L.due = now; return false; } if (L.slots.every((k) => !k)) L.t0 = now; L.slots[i] = key; p.slot = i; p.inn = P.house.elevator.key; p.ride = true; return true; };
   // a paper goes from one hand into another: both stand and face each other, both hold it for a moment, and only then the first one lets go. Who finds nobody there waits a little and then lays it on the desk
   const fetched = (p, r) => { p.carry = "parcel"; p.you = true; p.plan = [layOn(r, p.fetch, "brings your prompt")]; p.fetch = null; };
   const onLine = (p, S) => rollingPhone(p, now) && p.there;
@@ -4283,7 +4295,7 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
      
       if (!p) { const sub = !a.boss && !a.role, back = sub && W.knew.has(key), late = !snap && (a.boss ? home.late || W.due.has(key) : a.role || back || W.due.has(key) || (a.started > W.t0 && t - a.started < OFF_YOUNG)), fresh = sub && !back && a.ended == null, task = key + "|" + a.started;
         p = Object.assign(a.role ? a : {}, { key, sid: d.id, id: a.id, boss: !!a.boss, role: a.role || (a.boss ? "boss" : "sub"), plan: [], books: [], n: a.n || 0, seed: Number(fnv(key) % 9973n), fig: {}, walk: 0, pace: 0, act: "stand", since: now, carry: null, fade: 1, job: null, x: 0, z: 0, face: 0, way: null, at: null, room: null, suite: S, ...(a.role ? a : {}), fresh: false }); if (fresh && late && (a.by || "main") === "main" && !W.rung.has(task)) { W.rung.add(task); dial(W, d.id, key, "come"); } if (late && !p.ride && ((a.boss && d.mode === "load" && now - home.t0 < 5) || !board(p, S, key))) { W.due.set(key, now); if (a.role) p.fresh = true; continue; } W.due.delete(key); W.men.set(key, p); if (sub) W.knew.add(key);
-        { const gap = p.ride && p.inn === RIFT_KEY && W.rift, f = gap ? gap.f : S.inn.lift.f; [p.x, p.z] = f.at(...(gap ? [0, RIFT_DEEP * .62] : innSlot(p.slot || 0))); p.face = f.th + Math.PI; }
+        { const gap = p.ride && p.inn === RIFT_KEY && W.rift, f = gap ? gap.f : P.house.elevator.f; [p.x, p.z] = f.at(...(gap ? [0, RIFT_DEEP * .62] : landingSpot(p.slot || 0))); p.face = f.th + Math.PI; }
         if (p.ride) { if (fresh) { p.carry = "parcel"; p.plan = [layOn(own, task, "")]; } }
         else if (p.role !== "temp" && p.role !== "post") { const over = a.ended != null, w = over ? resting(p, d, own, IDLE_SPOTS) : null, r = w ? w.r : own; p.at = { r, i: 0 }; p.at.i = w && w.spot != null ? w.spot : seat(p, r); if (w && w.spot != null) W.taken.get(r.key)[w.spot] = p.key; p.at.beside = guest(p.at); [p.x, p.z] = toSpot(r, placeOf(p.at)).pop(); place(p); if (over) p.brought = true; if (fresh && calm && !jump && a.started > W.t0) W.drops.set(task, { room: own.key, t0: t, you: false }); }
         if (a.boss) p.answered = d.answered; }
@@ -4318,7 +4330,7 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
           if (to) { p.held = null; p.there = false; go(p, S, to); if (s.at) { const l = W.taken.get(r.key); l[to.i] = p.key; } } else if (p.there || !p.way) act(p, "stand"); }
         if (near && p.there) { const q = W.staff.get(d.id); if (s.t0 == null && s.pile && [...W.men.values()].some((o) => o !== p && o.sid === p.sid && o.there && o.plan[0]?.pile === s.pile && o.plan[0].t0 != null)) act(p, p.sit ? "rest" : "stand"); else { if (s.paused != null) { s.t0 += now - s.paused; s.paused = null; } if (s.t0 == null) { s.t0 = now; p.hand = s.surface ? s.surface(r, p.at.i) : s.hand || null; if (s.high) { const h = spotOf(r, p.at.i).hand; p.hand = [h[0], pileTop(s.high(), s.pile), h[2], h[3]]; } p.act = s.act; p.since = now; s.had = s.keep || s.has === undefined ? p.carry : s.has; p.folder = s.folder ?? null; if (s.begin) s.begin(); if (s.lay || s.prompt || s.plug) p.goal = inRoom(r,s.plug?SOCKET:OROOM[r.id].drop); if (!s.keep && s.has !== undefined) p.carry = s.has; if (s.act === "grab" && !s.deskTake) p.carry = s.to; } if (p.act !== s.act) { p.act = s.act; p.since = s.t0; } if (s.wait && now - s.t0 > s.wait && !s.until()) s.t0 = p.since = now - s.wait; const w = now - s.t0, turn = calm ? 0 : OFF_TURN[s.act] ?? OFF_HOLD[s.act] ?? 0; p.count = s.n || (s.keep && p.count) || 1; if (s.to !== undefined && w >= Math.min(turn, s.hold ?? 1e9) && !s.turned) { s.turned = true; p.carry = s.to; if (s.lay) { W.drops.set(s.lay, { room: r.key, t0: t, you: !!p.you }); if (p.you && r.id === "boss" && q?.mail[0]?.key === s.lay) q.inbox.push({ kind: "parcel", mail: q.mail[0] }); say("thud", p.goal[0], p.goal[1], p.goal[2], undefined, p); } if (s.then) s.then(); } if (w >= (s.hold ?? OFF_HOLD[s.act] ?? OFFICE.hold) && (!s.until || s.until())) { p.plan.shift(); p.hand = null; if (s.end) s.end(); } } } }
       else if (want.fetch) {   // the messenger goes down for the next prompt by the staff lift, and comes back with it: INNS below hands it over behind shut doors
-        p.leaving = false; p.tell = ""; p.carry = null; if (snap) fetched(p, S.boss); else if (!(p.at && p.at.out)) { p.there = false; p.inn = S.inn.key; p.slot = null; go(p, S, { out: 1, wait: 0, inn: S.inn }); } else if (p.there) { act(p, "stand"); const N = liftAt(W, p.inn), i = N.slots.lastIndexOf(null); if (p.slot == null && i >= 0 && N.d0 > .85 && now >= N.next && ![...W.men.values()].some((q) => q.ride && q.inn === p.inn)) { N.slots[i] = p.key; p.slot = i; N.next = now + .4; p.there = false; go(p, S, { out: 1, slot: i, inn: P.house.inns.find((q) => q.key === p.inn) }); } } }
+        p.leaving = false; p.tell = ""; p.carry = null; if (snap) fetched(p, S.boss); else if (!(p.at && p.at.out)) { p.there = false; p.inn = P.house.elevator.key; p.slot = null; go(p, S, { out: 1, wait: 0 }); } else if (p.there) { act(p, "stand"); const N = liftAt(W, p.inn), i = N.slots.lastIndexOf(null); if (p.slot == null && i >= 0 && N.d0 > .85 && now >= N.next && ![...W.men.values()].some((q) => q.ride && q.inn === p.inn)) { N.slots[i] = p.key; p.slot = i; N.next = now + .4; p.there = false; go(p, S, { out: 1, slot: i, inn: P.house.elevator }); } } }
       else if (want.lift) {
         if (!p.stage) { p.stage = "box"; p.carry = null; p.held = null; if (jump || calm) { p.carry = "parcel"; p.you = false; p.stage = "bring"; } }
         if (p.stage === "box") {   // the answer is packed at the own desk: a flat carton from the stack there is unfolded, and only then it is carried
@@ -4328,8 +4340,8 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
         if (p.stage === "bring") { if (!p.at || p.at.lift == null) { p.queue = [...W.men.values()].filter((q) => q !== p && q.at && q.at.lift != null && q.suite && q.suite.house === S.house).length; p.there = false; go(p, S, { lift: p.queue }); } else if (p.there && p.at.lift && ![...W.men.values()].some((q) => q !== p && q.at && q.at.lift != null && q.at.lift < p.at.lift && q.suite && q.suite.house === S.house)) { p.queue = 0; p.there = false; go(p, S, { lift: 0 }); } if (p.there) { waiting.add(S.house.key); act(p, "stand"); L.spot = loadAt(L.load.length); if ((L.phase === "down" && L.y === 0 && L.d0 > .92 && ![...W.men.values()].some((q) => q !== p && q.stage === "put" && q.suite.house === S.house)) || jump || calm) { p.stage = "put"; p.goal = S.house.lift.f([-L.spot.dx, L.spot.y, OFFICE.wall + .03 - L.spot.dz]); p.you = false; act(p, "put"); p.since = now; } } }
         if (p.stage === "put") { busy.add(S.house.key); if (p.carry && (now - p.since >= OFF_TURN.put || jump || calm)) { L.load.push({ sid: d.id, boss: p.boss, ...L.spot }); L.last = now + OFF_HOLD.put - OFF_TURN.put; p.carry = null; say("thud", p.x, .2, p.z - .5, undefined, p); } if (now - p.since >= OFF_HOLD.put || jump || calm) { p.stage = null; p.give = 0; p.brought = true; if (!p.boss) p.at = null; } }
       } else if (want.out) {   // to the lift, beside its door until it is open and everybody is out, then in. `INNS` below shuts it
-        const all = [...W.men.values()]; if (snap) { live.delete(key); p.dead = true; } else if (!p.leaving) { p.leaving = true; p.inn = S.inn.key; p.slot = null; p.there = false; p.tell = ""; if (p.carry === "cup" || p.carry === "phone") p.carry = null; let n = 0; while (all.some((q) => q !== p && q.leaving && q.inn === p.inn && q.slot == null && q.at && q.at.wait === n)) n++; go(p, S, { out: 1, wait: n, inn: S.inn }); }
-        else if (p.there) { act(p, "stand"); const N = liftAt(W, p.inn), i = N.slots.lastIndexOf(null); if (p.slot == null && i >= 0 && N.d0 > .85 && now >= N.next && !all.some((q) => q.ride && q.inn === p.inn)) { N.slots[i] = key; p.slot = i; N.next = now + .4; p.there = false; go(p, S, { out: 1, slot: i, inn: P.house.inns.find((q) => q.key === p.inn) }); } } }
+        const all = [...W.men.values()]; if (snap) { live.delete(key); p.dead = true; } else if (!p.leaving) { p.leaving = true; p.inn = P.house.elevator.key; p.slot = null; p.there = false; p.tell = ""; if (p.carry === "cup" || p.carry === "phone") p.carry = null; let n = 0; while (all.some((q) => q !== p && q.leaving && q.inn === p.inn && q.slot == null && q.at && q.at.wait === n)) n++; go(p, S, { out: 1, wait: n }); }
+        else if (p.there) { act(p, "stand"); const N = liftAt(W, p.inn), i = N.slots.lastIndexOf(null); if (p.slot == null && i >= 0 && N.d0 > .85 && now >= N.next && !all.some((q) => q.ride && q.inn === p.inn)) { N.slots[i] = key; p.slot = i; N.next = now + .4; p.there = false; go(p, S, { out: 1, slot: i, inn: P.house.elevator }); } } }
       else { p.leaving = false; const r = want.r; if (!r) continue; if (want.i != null && !(same(p, r) && p.at.i === want.i) && crowded(p, r, want.i)) { if (!jump && now - (p.held ??= now) < 7) { if (p.there || !p.way) { act(p, "stand"); p.pace = 0; } continue; } p.job.i = want.i = undefined; } p.held = null; if (!same(p, r) || (want.i != null ? p.at.i !== want.i : r === own && p.at.fix && p.at.i > 0)) { p.there = false; if (r !== own && want.job && p.role !== "sub") p.carry = null; go(p, S, want.i != null ? { r, i: want.i, fix: true } : want.spot != null ? { r, i: want.spot, fix: true } : { r, i: 0 }); if (want.spot != null) W.taken.get(r.key)[want.spot] = p.key; } p.tell = ""; if (p.there) { const s = spotOf(r, p.at.i); if (want.job && p.did !== want.job) { p.did = want.job; if (p.act === want.act && r.id !== "desk" && want.act !== "phone" && want.act !== "read") p.since = now; } if (want.act === "type" && p.carry && p.role !== "sub") p.carry = null; act(p, r.id === "breakroom" && want.act === "sip" ? (!s.hand ? "stand" : s.sit ? "sitsip" : "sip") : want.act); const w = now - p.since;
           if (p.role === "sub" && r.id !== "breakroom") { const j = p.job, got = p.got === want.job || !j ? null : p.act === "reach" && w >= OFF_TURN.reach ? "book" : p.act === "copy" && w >= OFF_TURN.copy ? "paper" : p.act === "pull" && w >= OFF_TURN.pull ? "folder" : null; if (p.carry === "cup") p.carry = null; if (got) { p.carry = got; p.got = want.job; if (got === "book") p.books = [j.book]; } }
           else p.carry = r.id === "breakroom" ? (cupUp(p, now, calm) ? "cup" : null) : p.act === "reach" && w > 2 ? "book" : p.act === "copy" && w > 4.95 ? "paper" : p.act === "file" ? (w < 1.9 ? "folder" : null) : p.act === "pull" ? (w >= 1.9 ? "folder" : null) : p.act === "phone" ? "phone" : p.act === "read" ? p.carry : r === own && p.act !== "read" ? null : p.carry; } else if (p.carry === "phone" || p.carry === "cup") p.carry = null; if (p.carry !== "book") p.books = []; p.count = 1; if (p.carry !== "folder") p.folder = p.job && p.job.folder != null && p.at && p.at.i >= 100 ? p.job.folder : null; }
@@ -4385,7 +4397,7 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
           continue;
         }
         p.blocked = 0; p.gone += Math.min(s, l); p.walk += Math.min(s, l); if (l <= s + .001) { p.x = e[0]; p.z = e[1]; p.detour = false; if (++p.leg >= p.way.length) { if (chairAt(p.at)) { p.way = null; p.sit = { key: p.at.r.key, i: p.at.i, side: p.at.side, s: 0, v: 0, turn: 0, tv: 0, roll: 0, rv: 0, off: 0 }; p.down = 0; } else land(p); } } else { p.x += dx / l * s; p.z += dz / l * s; } reindex(p, cell); if (Math.floor(p.walk / .72) !== Math.floor((p.walk - s) / .72)) say("step", p.x, 0, p.z, undefined, p); }
-      else { p.pace = 0; const g = p.at && p.at.r ? spotOf(p.at.r, placeOf(p.at)).face + p.at.r.f.th : p.at && p.at.lift != null ? S.house.lift.f.th : p.ride || p.at && p.at.out ? (p.inn === RIFT_KEY ? W.rift || { f: p } : P.house.inns.find((q) => q.key === p.inn).lift).f.th + (p.ride || p.slot != null ? Math.PI : 0) : p.face; p.face += Math.atan2(Math.sin(g - p.face), Math.cos(g - p.face)) * (1 - Math.exp(-dt * 7)); }
+      else { p.pace = 0; const g = p.at && p.at.r ? spotOf(p.at.r, placeOf(p.at)).face + p.at.r.f.th : p.at && p.at.lift != null ? S.house.lift.f.th : p.ride || p.at && p.at.out ? (p.inn === RIFT_KEY ? W.rift || { f: p } : P.house.elevator).f.th + (p.ride || p.slot != null ? Math.PI : 0) : p.face; p.face += Math.atan2(Math.sin(g - p.face), Math.cos(g - p.face)) * (1 - Math.exp(-dt * 7)); }
       p.live = d.live; p.seen = now; p.fail = p.boss ? d.fail : 0; const w = whereIs(P, p.x, p.z); p.room = w.room || null; p.suite = S;
     }
     callStep(W, S, d, now, snap, me); if (W.calls.get(d.id)?.on) phoning = true;
@@ -4395,15 +4407,15 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
   for (const [k, c] of W.chairs) { const r = P.rooms.get(k); if (!r) { W.chairs.delete(k); continue; } if (c.now === now) continue; const wait = [...W.men.values()].some((p) => p.sit && p.sit.key === k), yours = !wait && me && me.sit && me.sit.key === k && me.sit.i === 0, to = yours ? seatAt(r, 0, SEAT.long).chair : emptyChair(r.id, r.more, wait ? 1 : SEAT.left), e = calm ? 1 : 1 - Math.exp(-dt * (wait ? 9 : yours ? 6 : 2.2)); if (Math.abs(to.yaw - c.yaw) < .003 && Math.abs(to.a - c.a) < .001 && Math.abs(to.b - c.b) < .001) { c.yaw = to.yaw; c.a = to.a; c.b = to.b; continue; } c.yaw += (to.yaw - c.yaw) * e; c.a += (to.a - c.a) * e; c.b += (to.b - c.b) * e; if (Math.abs(to.yaw - c.yaw) > .004) W.swing = now; }
   for (const [k, p] of W.men) if (p.dead || !live.has(k)) { leave(p); W.men.delete(k); } for (const k of W.staff.keys()) if (!P.by.has(k)) W.staff.delete(k); for (const k of W.homes.keys()) if (!P.by.has(k)) W.homes.delete(k); for (const k of W.calls.keys()) if (!P.by.has(k)) W.calls.delete(k); if (W.rung.size > 4000) W.rung.clear();
   // INNS: the staff lifts. The doors open for those in the cabin and for those who want to leave, stay open while anybody walks in or out, and whoever is leaving is gone when they are shut. Who waits for a cabin gets it before those who leave
-  snap = jump || calm; for (const h of P.house.inns) {
-    const L = liftAt(W, h.key), all = [...W.men.values()], at = all.filter((p) => p.inn === h.key), [ax, az] = h.lift.f.at(0, 0), gate = at.filter((p) => (p.leaving || p.fetch) && p.slot == null), due = now - L.due < .2, was = L.d0; L.slots = L.slots.map((k, i) => { const p = k && W.men.get(k); return p && p.slot === i && p.inn === h.key ? k : null; }); if (snap) continue;
-    const room = L.slots.includes(null), open = L.t0 !== now && (at.some((p) => p.ride) && now - L.t0 > .7 || all.some((p) => p.way && ((p.slot != null && p.inn === h.key) || atInn(P, p.x, p.z) === h)) || room && (gate.some((p) => p.there) && (was > 0 || !due) || !due && gate.some((p) => Math.hypot(p.x - ax, p.z - az) < 3)));   // whoever has just appeared in the cabin does so behind shut doors
+  snap = jump || calm; for (const h of [P.house.elevator]) {
+    const L = liftAt(W, h.key), all = [...W.men.values()], at = all.filter((p) => p.inn === h.key), [ax, az] = h.f.at(0, 0), gate = at.filter((p) => (p.leaving || p.fetch) && p.slot == null), due = now - L.due < .2, was = L.d0; L.slots = L.slots.map((k, i) => { const p = k && W.men.get(k); return p && p.slot === i && p.inn === h.key ? k : null; }); if (snap) continue;
+    const room = L.slots.includes(null), open = L.t0 !== now && (at.some((p) => p.ride) && now - L.t0 > .7 || all.some((p) => p.way && ((p.slot != null && p.inn === h.key) || onDeck(P,p))) || room && (gate.some((p) => p.there) && (was > 0 || !due) || !due && gate.some((p) => Math.hypot(p.x - ax, p.z - az) < 3)));   // whoever has just appeared in the cabin does so behind shut doors
     L.d0 = LIMIT(was + dt * (open ? 1.5 : -1.5), 0, 1); if (!was && L.d0) { say("ding", ax, 1.5, az); say("doors", ax, 1, az); } if (was && !L.d0) { say("doors", ax, 1, az); L.shut = now; for (const p of at) if (p.fetch && !p.leaving && p.slot != null) { fetched(p, p.suite.boss); p.ride = true; L.t0 = now + 1; } L.slots = L.slots.map((k) => k && W.men.get(k)?.ride ? k : null); for (const p of at) if (p.leaving && p.slot != null) { leave(p); W.men.delete(p.key); } } for (const p of at) p.hid = p.slot != null && L.d0 < .15;   // behind shut doors nobody has a name
   }
   riftStep(W, P, now, dt, jump, calm, say);
   for (const [k, q] of W.drops) if ((q.you ? jump : t - q.t0 > 14) || t < q.t0 - 1 || !P.rooms.has(q.room)) W.drops.delete(k);   // what was put onto a desk lies there a while
   // the lifts, one to a house: each opens for whoever comes, goes up with what lies in it when the shaft upstairs is free, and brings it to the room there
-  const ease = (v, to, s) => v < to ? Math.min(to, v + dt * s) : Math.max(to, v - dt * s), D = ["d0", "d1"], inn = me && whereIs(P, me.x, me.z, me.up); for (const k of W.lifts.keys()) if (!/^inn/.test(k) && !P.houses.some((h) => h.key === k)) { W.lifts.delete(k); if (W.top === k) W.top = null; } if (me && !me.up && inn.house) me.via = inn.house.key;
+  const ease = (v, to, s) => v < to ? Math.min(to, v + dt * s) : Math.max(to, v - dt * s), D = ["d0", "d1"], inn = me && whereIs(P, me.x, me.z, me.up); for (const k of W.lifts.keys()) if (k!==RIFT_KEY && k!=="elevator" && !P.houses.some((h) => h.key === k)) { W.lifts.delete(k); if (W.top === k) W.top = null; } if (me && !me.up && inn.house) me.via = inn.house.key;
   for (const h of P.houses) {
     const L = liftAt(W, h.key), yours = !!me && (me.up ? (W.top || me.via || P.houses[0].key) === h.key : true), [ax, az] = h.lift.f.at(0, 0), [bx, bz] = P.you.f.at(0, 0), near = yours && Math.hypot(me.x - (me.up ? bx : ax), me.z - (me.up ? bz : az)) < 1.7, inside = yours && !!inn.lift && (me.up || inn.house === h), door = L.phase === "top" ? 1 : 0, bring = waiting.has(h.key), putting = busy.has(h.key), wants = (door ? near && me.up || (now - L.last < 2.6) : near && !me.up || bring || putting) ? 1 : 0, ding = (up, more) => say("ding", up ? bx : ax, up ? OFFICE.up + 1.5 : 1.5, up ? bz : az, more);
     if (calm && !me) { for (const q of L.load) W.flights.push({ sid: q.sid, boss: q.boss, t0: now - 9 }); L.load.length = 0; L.y = L.d0 = L.d1 = 0; L.phase = "down"; if (W.top === h.key) W.top = null; }
@@ -6145,8 +6157,13 @@ function officeWalls(P) {
   const room = (r, d, win) => { const at = (...q) => P.rect(r.f, ...q), a = r.A / 2; doorway(at, -a - T, a + T, 0, d, win); add(at(-a - T, 0, -a, r.B)); add(at(a, 0, a + T, r.B)); add(at(-a - T, r.B, a + T, r.B + T)); };
   const lift = (f) => { const L = (...q) => P.rect(f, ...q); for (const s of [-1, 1]) add(L(Math.min(s * H.cabin, s * (H.cabin + T)), T, Math.max(s * H.cabin, s * (H.cabin + T)), H.deep + T)); add(L(-H.cabin - T, H.deep + T, H.cabin + T, H.deep + 2 * T)); }, face = (f) => (a0, b0, a1, b1) => P.rect(f, a0, b0 + T, a1, b1 + T);
   const far = (key) => { const q = P.far.find((q) => q.key === key); doorway(face0(q.f), -q.w, q.w, 0, FAR.door); }, face0 = (f) => (...q) => P.rect(f, ...q);   // the wall a hall that goes too far opens from
-  // the tower with its three lifts, and the lobby round it
-  const h = P.house, [cx0, cz0, cx1, cz1] = P.core, out = h.b[2], z1 = h.b[3], back = -H.hall - 1.2; set++; doorway(face(h.lift.f), cx0, cx1, 0, .55); lift(h.lift.f); add([cx0, cz0, cx1, cz0 + T]); for (const q of h.inns) { const s = q.side; doorway(face(q.lift.f), s > 0 ? cz0 : -cz1, s > 0 ? cz1 : -cz0, 0, .55); lift(q.lift.f); }
+  // One door off the east gallery. The answer cabin stays on the front.
+  const h = P.house, [cx0, cz0, cx1, cz1] = P.core, out = h.b[2], z1 = h.b[3], back = -H.hall - 1.2;
+  set++; doorway(face(h.lift.f), cx0, cx1, 0, .55); lift(h.lift.f);
+  add([cx0,cz0,cx1,cz0+T]); add([cx0,cz0,cx0+T,cz1]);
+  doorway(face(h.elevator.f),cz0,cz1,0,.92);
+  for(const a of [-4.4,4.3]) add(P.rect(h.elevator.f,a,T,a+.1,9.2));
+  add(P.rect(h.elevator.f,-4.3,9.1,4.3,9.2));
   for (const s of [-1,1]) {
     add([Math.min(s*out,s*(out+T)),back-T,Math.max(s*out,s*(out+T)),P.loop.sides[0].a[1]-H.hall]);
     far("lobby"+s); far("end"+s);
@@ -6403,7 +6420,7 @@ function* officeShellBits(m, P, plain = false) {   // plain: without the woodwor
   const rug = { library: OB.carpet, printroom: OB.lab, testlab: OB.tile, archive: OB.lab, phones: OB.carpet, breakroom: OB.tile, tanks: OB.lab };
   { const slab = (x0, z0, x1, z1) => m.box(x0, -.5, z0, x1, -.12, z1, OB.dark, undefined, 0, OMIX(OB.dark, OB.carpet, .25));
     m.lit=0;
-    for(const b of [P.core,...P.halls.map(q=>q.b),...P.suites.map(s=>s.box),...P.hubs.flatMap(s=>s.rooms.map(r=>r.box))]) slab(...b);
+    for(const b of [...P.halls.map(q=>q.b),...P.suites.map(s=>s.box),...P.hubs.flatMap(s=>s.rooms.map(r=>r.box))]) slab(...b);
   }
   yield; for (const q of P.halls) both(q.floor, 0, OB.hallA, 0); for (const S of P.all) { yield; for (const b of S.floors) both(b, 0, OMIX(OC.floorB, OB.lab, .2), S.base); for (const q of S.rooms) if (q.id === "library") { flat(wide(q.box), 0, rug.library, q.light); over(wide(q.box), q.high, 0); if (q.high > H.high) officeUpper(m, q); } else if (q.left != null) both(wide(q.box), 0, rug[q.id] || OMIX(OC.floorB, OB.lab, .2), q.light); }
   // seen from above, where every wall is cut at one metre, the tower under the room of the user goes on up to its floor (kind 13: gone on foot)
@@ -6416,9 +6433,16 @@ function* officeShellBits(m, P, plain = false) {   // plain: without the woodwor
     }
   }
   both(wide(P.you.box), H.up, OB.blue, YOU_LIT);
+  {
+    const h=P.house, f=h.elevator.f;
+    for (const b of [[-4.3,.05,4.3,DECK-2.3],[-4.3,DECK+2.3,4.3,9.1],[-4.3,DECK-2.3,-2.3,DECK+2.3],[2.3,DECK-2.3,4.3,DECK+2.3]])
+      flat(P.rect(f,...b),0,OB.tile,0);
+    over(P.rect(f,-4.3,.05,4.3,9.1),H.high,0);
+    privateRoom(m,h);
+  }
   // the walls, and their woodwork where somebody can see it: where there is a floor before them
   const store = [0, H.up].map((y) => ({ floor: boxesAt(floors.filter((q) => q.y === y)), wall: boxesAt(walls.filter((w) => w.y === y && wallKind(w))) })), build = function* (list, y, lit, lift = null) { if (!list) return; const { floor, wall } = store[y ? 1 : 0], runs = plain ? null : []; yield* solidBits(m, list, y, lit, runs, (x, z) => floor(x, z).some((q) => inBox(q.b, x, z)) && !wallAt(wall, x, z, .06)); if (plain) return; yield* woodwork(m, runs, wall, y, many ? OW.panel * 2 : OW.panel); doorwork(m, list, wall, y, lit, lift); for (const w of list) if (w.win) windowork(m, w, y, lit); };
-  const lifts = [P.up, ...P.house.inns.map((q) => q.lift)].map((q) => q.f), lights = boxesAt(P.all.flatMap((S) => [...S.rooms.map((r) => ({ b: r.box, of: S.box, v: r.light })), ...S.parts.map((b) => ({ b, of: S.box, v: S.base }))])); yield* build(sets.get(1), 0, (x, z) => { for (const q of lights(x, z)) if (inBox(q.b, x, z) && inBox(q.of, x, z)) return q.v; return 0; }, lifts.map((f) => f.at(0, half))); yield* build(sets.get(2), H.up, () => YOU_LIT, [P.up.f.at(0, H.deep + H.wall + half)]);
+  const lifts = [P.up.f], lights = boxesAt(P.all.flatMap((S) => [...S.rooms.map((r) => ({ b: r.box, of: S.box, v: r.light })), ...S.parts.map((b) => ({ b, of: S.box, v: S.base }))])); yield* build(sets.get(1), 0, (x, z) => { for (const q of lights(x, z)) if (inBox(q.b, x, z) && inBox(q.of, x, z)) return q.v; return 0; }, lifts.map((f) => f.at(0, half))); yield* build(sets.get(2), H.up, () => YOU_LIT, [P.up.f.at(0, H.deep + H.wall + half)]);
   // from above the halls that go too far are not there, and the wall is whole
   m.lit = 0; for (const q of P.far) { const f = (...p) => q.f(p), a = FAR.door, u = -H.wall + .02, v = -.02, k = 1; m.quad(f(a, 0, u), f(-a, 0, u), f(-a, k, u), f(a, k, u), OC.wall, 13); m.quad(f(-a, 0, v), f(a, 0, v), f(a, k, v), f(-a, k, v), OC.wall, 13); m.quad(f(-a, k, v), f(a, k, v), f(a, k, u), f(-a, k, u), OC.cap, 13); }
   const sill = (f, b0, b1, y, lit) => { const [x0, z0, x1, z1] = P.rect(f, -.55, b0, .55, b1); m.lit = lit; m.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], OC.metal, 0, [0, 1, 0]); }; for (const f of lifts) sill(f, half, H.wall + .02, 0, 0); sill(P.up.f, H.wall + H.deep - .02, H.deep + H.wall + half, H.up, YOU_LIT);   // the sills of the lift's doors
@@ -6479,7 +6503,7 @@ function wallOccupancy(P) {
     claim(wallBounds(f, width + 2 * OFFICE.trim, OFFICE.lintel + OFFICE.trim, y, OFFICE.wall * 2), "door", true);
   for (const S of P.suites) door(S.F, 2 * OFFICE.door);
   for (const r of P.rooms.values()) if (r.left != null && r.id !== "you") door(r.f, 2 * OFFICE.door);
-  for (const q of [P.house, ...P.house.inns]) door(q.lift.f, 1.1);
+  door(P.house.lift.f,1.1); door(P.house.elevator.f,1.84);
   door(P.you.f, 1.1, OFFICE.up);
   for (const q of P.lamps || []) {
     claim(wallBounds(frameAt(q.x, 0, q.z, 0), q.w * 2, OFFICE.high - q.y % OFFICE.up, q.y, q.d * 2), "lamp", true);
@@ -6614,10 +6638,8 @@ function officeSigns(m, P, o, groups = null) {
   }
   const house = P.house, [liftX, liftZ] = house.lift.f.at(0, -.04);
   fixed(liftX, doorTop, liftZ, 1.5, house.lift.f.th + Math.PI, ["LIFT · YOU"], { ground: G.you });
-  for (const q of house.inns) {
-    const [x, z] = q.lift.f.at(0, -.04);
-    fixed(x, doorTop, z, 1.5, q.lift.f.th + Math.PI, ["STAFF LIFT"]);
-  }
+  const [ex,ez]=house.elevator.f.at(0,-.04);
+  fixed(ex,doorTop,ez,2.35,house.elevator.f.th+Math.PI,["PRIVATE ELEVATOR"]);
   const guide = officeGuide(P);
   for (const { f, rows } of guide.arrows) {
     fixed(f.x, 1.88, f.z, 2, f.th,
@@ -7328,7 +7350,11 @@ function officeCam(P, W, H, box, S, man) {
 const OFF_R = .23;
 function officeHits(P, x, z, up, r = OFF_R) {
   const H = OFFICE, hit = (b) => x > b[0] - r && x < b[2] + r && z > b[1] - r && z < b[3] + r, w = whereIs(P, x, z, up); for (const q of P.walls || (P.walls = officeWalls(P))) if (!q.trim && q.lo < 1 && (q.y > 1) === up && hit(q.b)) return true;
-  if (w.inn || !w.lift && !w.room && !w.suite && !w.hall && !w.far) return true;   // the lifts at the sides are for the staff
+  if (w.elevator) {
+    const [a,b]=P.house.elevator.f.back(x,z);
+    return (r===OFF_R && onDeck(P,{x,z},r)) || (Math.abs(Math.abs(a)-2.62)<.06+r && b>3-r && b<8.5+r) || (a>3.2-r && b>1.84-r && b<2.66+r);
+  }
+  if (!w.lift && !w.room && !w.suite && !w.hall && !w.far) return true;
   // a lift's doors, while they are shut or the cabin is elsewhere
   const h = up ? null : w.house, f = up ? P.up.f : h && h.lift.f; if (f) { const [a, b] = f.back(x, z), L = up ? OFF.world.lifts.get(OFF.world.top) : liftAt(OFF.world, h.key), b0 = up ? H.wall + H.deep : 0; if (Math.abs(a) < .8 && b > b0 - r && b < b0 + H.wall + r && (!L || L[up ? "d1" : "d0"] < .85)) return true; }
   if (h && h.blocks) for (const b of h.blocks) if (hit(b)) return true; for (const key of [w.room && w.room.key, w.suite && w.suite.open && w.suite.open.key, ...(w.room && w.room.bays || []).map((r) => r.key)]) { const q = key && OFF.rooms.get(key); if (q) for (const b of q.blocks) if (hit(b)) return true; } return false;
@@ -7516,7 +7542,7 @@ function drawOffice(W, H, dt) {
   if (mine?.lift || (seen(P.core, 0, OFFICE.up + OFFICE.high, 40) &&
     (!sight || sight.sees([towerLeft, 0, towerBack], [towerRight, OFFICE.up + OFFICE.high, towerFront])))) {
     officeLift(M, P, OFF.world, P.house);
-    for (const h of P.house.inns) officeStaffLift(M, P, OFF.world, h);
+    privatePlatform(M,P.house,OFF.world);
   }
   officeFlights(M, P, OFF.world, now, total);
   // the terminals and the walls
@@ -7605,7 +7631,7 @@ function riftBoard(W, P, S, key, now, me) { if (W.rift || !(W.riftNext || riftLo
 const riftIn = (W, p) => { const R = W.rift; return R && R.who === p.key && p.inn === RIFT_KEY && R.f.back(p.x, p.z)[1] > -.5 ? R : null; };   // still in the gap, or in the hole of the wall
 function riftStep(W, P, now, dt, jump, calm, say) {
   if (W.riftNow) { W.riftNow = false; if (!W.rift) { const at = OFF.walk && whereIs(P, OFF.walk.x, OFF.walk.z).suite, S = at && !at.hub ? at : P.suites[0], q = S && riftChoose(W, P, S, "nobody", OFF.walk); if (q) riftOpen(W, P, q.f, null, now); } }
-  const R = W.rift; if (!R) return; const L = liftAt(W, RIFT_KEY), p = W.men.get(R.who), T = RIFT_TIME, e = now - R.t0, end = () => { if (p && p.inn === RIFT_KEY) { p.hid = false; p.inn = p.suite.inn.key; if (p.ride) { p.ride = false; p.slot = p.at = null; } } W.rift = null; W.lifts.delete(RIFT_KEY); };
+  const R = W.rift; if (!R) return; const L = liftAt(W, RIFT_KEY), p = W.men.get(R.who), T = RIFT_TIME, e = now - R.t0, end = () => { if (p && p.inn === RIFT_KEY) { p.hid = false; p.inn = p.suite.house.elevator.key; if (p.ride) { p.ride = false; p.slot = p.at = null; } } W.rift = null; W.lifts.delete(RIFT_KEY); };
   if (R.P !== P && !jump && !riftFree(P, R.f)) { if (riftIn(W, p || {})) { [p.x, p.z] = R.f.at(0, -.6); p.way = p.at = null; } return end(); } R.P = P; if (jump || calm) return end();   // the building has grown, and here is no wall any more
   const inside = !!p && p.inn === RIFT_KEY && (p.ride || R.f.back(p.x, p.z)[1] > -.75), want = e > T.wait && (inside || e < T.least), [x, z] = R.f.at(0, 0); if (R.said < 1 && e > T.wait) { R.said = 1; say("rift", x, 1.3, z); } if (R.said < 2 && e > T.wait && !want) { R.said = 2; say("heal", x, 1.3, z); }
   if (e > T.wait) L.d0 = LIMIT(L.d0 + dt * (want ? 1 / T.open : -1 / T.shut), 0, 1); if (p && p.inn === RIFT_KEY) p.hid = p.ride && L.d0 < .3; if (e > T.wait && !want && L.d0 === 0) end();
@@ -7673,21 +7699,57 @@ function officeNoise(men, now, dt) { for (const p of men) { const C = p.call; if
 // the shelves upstairs: one parcel for every turn that was answered and every subagent that finished, those of one session together
 function officeParcels(r, total) { const m = OFF.room.clear(); m.lit = YOU_LIT; let i = 0; for (const o of OFF.offices) for (let j = 0; j < (o.up || 0); j++, i++) { const [a, y, b, s = 1, turn = 0] = OROOM.you.shelves(i, total), w = r.f([a, y, b]); officeBox(m, w[0], w[1], w[2], r.f.th + turn, s, O_KRAFT.map((c) => c * (.86 + .14 * (o.k % 3) / 2))); } if (ROOM.ok) ROOM.send("you-shelf", m, true); OFF.shelf = total + "|" + OFF.gen; }
 // a lift: from the lobby of a house (the frame f of its door) up to the room of the user, straight through the cabin: in at one side, out at the other. There is one shaft upstairs, so only one lift at a time is there
-function officeStaffLift(M, P, W, h) {
-  const L = liftAt(W, h.key), H = OFFICE, T = H.wall, w = H.cabin - .06, foot = OFF.cut > .6, high = L.y > .5, y = foot ? L.y * H.up : high ? H.up : 0, tall = foot ? 2.45 : .96, z0 = -T - .03, z1 = -T - H.deep + .03, mid = (z0 + z1) / 2;   // from above both floors lie side by side, and the cabin is at one or the other
-  // drawn as it is seen by who comes in: x to the right, z 0 at the door in the lobby, -z ahead
-  const pen = (f) => { const g = (p) => f([-p[0], p[1], -p[2]]), turn = ([x, , z]) => { const [a, b] = f.at(-x, -z); return [a - f.x, 0, b - f.z]; }, n = (N) => N && (N[1] ? N : turn(N)); return { g, box: (x0, y0, z0, x1, y1, z1, col, k = 0, side) => { M.box(x0, y0, Math.min(z0, z1), x1, y1, Math.max(z0, z1), col, g, 0, side, k); }, quad: (a, b, c, e, col, k, N) => M.quad(g(a), g(b), g(c), g(e), col, k, n(N)), tri: (a, b, c, col, k, N) => M.tri(g(a), g(b), g(c), col, k, n(N)), pic: (a, b, c, e, uv, k) => M.pic(g(a), g(b), g(c), g(e), uv, k, [1, 1, 1]) }; }, down = pen(h.lift.f), up = pen(P.up.f), Q = high ? up : down; M.lit = 0;
-  Q.box(-w, y - .08, z1, w, y, z0, OB.cab, 0, OB.post); for (const s of [1, -1]) { Q.quad([s * w, y, s > 0 ? z0 : z1], [s * w, y, s > 0 ? z1 : z0], [s * w, y + tall, s > 0 ? z1 : z0], [s * w, y + tall, s > 0 ? z0 : z1], OB.panel, 0, [-s, 0, 0]); Q.box(s > 0 ? w - .07 : -w + .02, y + .88, z1 + .1, s > 0 ? w - .02 : -w + .07, y + .93, z0 - .1, OC.metal); }
-  if (foot) { const z = z0 - .48; Q.box(w - .025, y + 1.02, z - .14, w + .01, y + 1.52, z + .14, OC.metal); for (const [i, c] of [[0, OC.light], [1, O_YOU]]) Q.box(w - .034, y + 1.14 + i * .17, z - .045, w - .024, y + 1.23 + i * .17, z + .045, c, Math.round(L.y) === i ? 3 : 0); }   // two buttons on a plate
-  if (foot) { Q.quad([-w, y + tall, z1], [w, y + tall, z1], [w, y + tall, z0], [-w, y + tall, z0], OC.ceil, 0, [0, -1, 0]); Q.quad([-.45, y + tall - .02, mid - .4], [.45, y + tall - .02, mid - .4], [.45, y + tall - .02, mid + .4], [-.45, y + tall - .02, mid + .4], OC.light, 3, [0, -1, 0]);
-    for (const [z, s, open] of [[z0, -1, L.y < .01], [z1, 1, L.y > .99]]) { const q = z + .012 * s, r = (a, b, c, d, col, e = q) => Q.quad([s > 0 ? a : b, y + c, e], [s > 0 ? b : a, y + c, e], [s > 0 ? b : a, y + d, e], [s > 0 ? a : b, y + d, e], col, 0, [0, 0, s]); if (open) { r(-w, -.55, 0, tall, OB.panel, z); r(.55, w, 0, tall, OB.panel, z); r(-.55, .55, H.lintel, tall, OB.panel, z); } else { r(-w, w, 0, tall, OB.panel, z); r(-.008, .008, 0, 2.2, OC.metal); for (const i of [-1, 1]) r(i < 0 ? -.62 : .55, i < 0 ? -.55 : .62, 0, 2.27, OC.trim); r(-.55, .55, 2.2, 2.27, OC.trim); }
-      const t = signOf(z === z0 ? "1  LOBBY" : "2  YOU", { w: .5, h: .11, px: 260, ground: z === z0 ? "#123126" : "#26406e" }), a = [-.25 * s, y + 2.32, q], b = [.25 * s, y + 2.32, q]; Q.pic(a, b, [b[0], y + 2.43, q], [a[0], y + 2.43, q], t, 6); } }
-  const cut = foot ? H.lintel - .004 : .96, doors = (Q, z, base, d, lit) => { M.lit = lit; for (const s of [-1, 1]) { const x = s * d * .5, a = s < 0 ? -.55 + x : 0 + x, b = s < 0 ? 0 + x : .55 + x; Q.box(a + .004, base + .01, z - .02, b - .004, base + cut, z + .02, OC.door); Q.box((s < 0 ? b - .03 : a + .01), base + .02, z - .024, (s < 0 ? b - .01 : a + .03), base + cut - .02, z + .024, OC.trim); } }, first = P.houses[0] === h, mine = W.top === h.key; doors(down, -T / 2, 0, L.d0, 0); if (mine || (!W.top && first)) doors(up, -H.deep - 1.5 * T, H.up, L.d1, YOU_LIT); M.lit = 0;
-  const arrows = (Q, z, s, base) => { for (const [i, to] of [[-1, 0], [1, 1]]) { const on = L.phase === "go" && L.to === to, c = on ? O_YOU : OC.tubeDark, q = .05, X = .78 * s, yy = base + 1.32 + (to ? .09 : -.09), d = to ? q : -q; Q.tri([X - q, yy - d * .7 * (to ? 1 : 1), z], to ? [X + q, yy - d * .7, z] : [X, yy + d * .8, z], to ? [X, yy + d * .8, z] : [X + q, yy - d * .7, z], c, on ? 3 : 0, [0, 0, s]); } }; if (foot) { arrows(down, .012, 1, 0); if (mine || (!W.top && first)) arrows(up, -H.deep - 2 * T - .012, -1, H.up); }   // the two arrows beside the doors
-  for (const q of L.load) { const p = (high ? P.up : h.lift).f([-q.dx, y + q.y, -z0 - q.dz]); officeBox(M, p[0], p[1], p[2], 0, 1, O_KRAFT); }
+// In local coordinates the lobby is at depth zero. Keep the apron clear
+// between the entrance and the round doors, with the queue along the left.
+const BRASS = hexCol("#c99a50"), INLAY = hexCol("#593a27"), VOID = hexCol("#020305");
+function privateRoom(m, h) {
+  const f = h.elevator.f, H = OFFICE, box = (a,y,b,c,t,d,col,k=0) => m.box(a,y,b,c,t,d,col,f,0,col,k);
+  m.lit = 0;
+  for (const s of [-1,1]) {
+    const a = s * 4.22;
+    for (let i=0; i<10; i++) {
+      if (s > 0 && i===2) continue;
+      const z = .17 + i*.88;
+      box(a-.04,.1,z,a+.04,2.83,z+.82,i%2 ? INLAY : OB.dark,4);
+    }
+    box(a-.06,.06,.12,a+.06,.15,9,BRASS);
+    box(a-.07,2.84,.12,a+.07,2.93,9,BRASS,11);
+    for (let i=0; i<6; i++) {
+      const z = 3.1+i*1.06, u = s*2.62;
+      box(u-.047,0,z-.05,u+.047,.91,z+.05,BRASS);
+    }
+    box(s*2.62-.055,.91,3,s*2.62+.055,.995,8.5,BRASS);
+  }
+  // Recessed mouth, lip and receiving tray.
+  box(4.03,1.52,1.86,4.21,2.24,2.64,BRASS);
+  box(3.98,1.6,1.94,4.04,2.16,2.56,VOID);
+  box(3.24,.76,1.85,4.16,.86,2.65,INLAY);
+  box(3.2,.82,1.84,3.28,.96,2.66,BRASS);
+  for (const b of [1.85,2.62]) box(3.28,.86,b,4.12,.93,b+.03,BRASS);
+  for (let i=0;i<32;i++) {
+    const a=i*Math.PI/16, b=(i+1)*Math.PI/16;
+    const point=(t,r,y)=>f([Math.cos(t)*r,y,DECK+Math.sin(t)*r]);
+    const ring=(r,R,y,c,k=0)=>m.quad(point(a,r,y),point(b,r,y),point(b,R,y),point(a,R,y),c,k,[0,1,0]);
+    const edge=t=>point(t,2.3/Math.max(Math.abs(Math.sin(t)),Math.abs(Math.cos(t))),0);
+    m.quad(point(a,2.04,0),point(b,2.04,0),edge(b),edge(a),OB.tile,10,[0,1,0]);
+    ring(1.92,2.04,0,BRASS);
+    m.quad(point(a,1.92,0),point(a,1.92,-6),point(b,1.92,-6),point(b,1.92,0),VOID);
+    m.tri(f([0,H.high-.13,DECK]),point(a,1.96,H.high-.13),point(b,1.96,H.high-.13),VOID,11,[0,-1,0]);
+    ring(1.96,2.09,H.high-.13,BRASS,11);
+  }
+}
+function privatePlatform(m,h,W) {
+  const f=h.elevator.f, open=W.trap?.open || 0;
+  for(let i=0;i<32;i++) {
+    const a=i*Math.PI/16, b=(i+1)*Math.PI/16, s=i<16?1:-1;
+    const point=(t,r)=>{const z=r*Math.sin(t)-s*1.92, angle=open*1.56;
+      return f([r*Math.cos(t),s*z*Math.sin(angle),DECK+s*1.92+z*Math.cos(angle)]);};
+    m.tri(point(a,0),point(b,1.81),point(a,1.81),i%2?INLAY:OB.dark);
+    m.quad(point(a,1.81),point(b,1.81),point(b,1.92),point(a,1.92),BRASS);
+  }
 }
 function officeLift(M, P, W, h) {
-  if (h !== P.house) return officeStaffLift(M, P, W, h);
+  if (h !== P.house) return;
   const L = liftAt(W, h.key), H = OFFICE, T = H.wall, foot = OFF.cut > .6;
   const y = L.y * H.up, w = H.cabin - .06, z0 = -T - .03, z1 = -T - H.deep + .03;
   const cabin = { y, w, z0, z1, tall: foot ? 2.45 : .96, lamp: officeOptions.liftLamp };

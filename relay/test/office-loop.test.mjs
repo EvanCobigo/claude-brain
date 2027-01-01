@@ -85,7 +85,7 @@ function circulation(P) {
       const path=g.wayTo(P,S,{r:S.boss,i:0},goal);
       for(let i=1;i<path.length;i++) clear(path[i-1],path[i]);
       const end=g.whereIs(P,...path.at(-1));
-      if (goal.out) assert.equal(end.inn?.key,S.inn.key);
+      if (goal.out) assert.equal(end.elevator?.key,P.house.elevator.key);
       else assert.ok(end.hall);
     }
   }
