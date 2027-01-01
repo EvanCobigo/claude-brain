@@ -6608,6 +6608,17 @@ function windowork(m, w, y, lit) {
 }
 // every lamp in the ceilings: where it hangs, how large, how strong it burns (1: as it should), and the space it lights. In the halls about every third one is weak: that never changes, it comes from its place
 const lampHash = (a, b) => { const x = Math.sin(a * 91.7 + b * 37.3 + 4.1) * 43758.5453; return x - Math.floor(x); };
+// Use permanent room keys, never the current coordinates of a wing.
+function officeKelvin(r) {
+  const base = { breakroom:3670, archive:3900, library:4050, boss:4150, testlab:5000, printroom:4730, tanks:4890, you:4190 }[r.id] || 4450;
+  let seed = 0;
+  for (const c of r.key || r.id) seed = (31 * seed + c.charCodeAt(0)) | 0;
+  return base + Math.round(330 * lampHash(seed % 65521, 7) - 165);
+}
+const LAMP_SWING = .024;
+function lampMotion() {
+  return officeOptions.camera !== "Clean" && officeOptions.lampDrift !== false && officeOptions.quality !== "Low" && !officeNoFlicker();
+}
 function officeLamps(P) {
   const H = OFFICE, half = H.wall / 2, L = H.high - .02, out = [], add = (x, z, w, d, y, lit, b, k, hall) => out.push({ x, z, w, d, y, lit, b, k, hall }), wide = (b) => [b[0] - half, b[1] - half, b[2] + half, b[3] + half];
   // over a large floor in even rows; a few of them are weak
@@ -6628,6 +6639,22 @@ function* officeGlowBits(P) {
   const x0 = P.x0 - 2, z0 = P.z0 - 2, S = Math.max(.2, (P.x1 - x0 + 2) / 1900, (P.z1 - z0 + 2) / 1900), w = Math.ceil((P.x1 + 2 - x0) / S), h = Math.ceil((P.z1 + 2 - z0) / S), d = new Uint8Array(w * h * 4), by = new Map(); for (const l of P.lamps || (P.lamps = officeLamps(P))) { const k = l.b.join(); if (!by.has(k)) by.set(k, []); by.get(k).push(l); }
   for (const list of by.values()) { const l0 = list[0], b = l0.b, up = l0.lit === YOU_LIT ? 1 : 0, open = l0.hall && l0.lit > 0, dim = open ? .30 : l0.hall ? .24 : .40, e = l0.hall ? 0 : OFFICE.wall / 2, r0 = e + S * .75, i0 = Math.max(0, Math.floor((b[0] - r0 - x0) / S)), i1 = Math.min(w - 1, Math.ceil((b[2] + r0 - x0) / S)), j0 = Math.max(0, Math.floor((b[1] - r0 - z0) / S)), j1 = Math.min(h - 1, Math.ceil((b[3] + r0 - z0) / S)), near = list.length > 12 ? (x) => list.filter((q) => Math.abs(q.x - x) < 6) : () => list;
     for (let i = i0; i <= i1; i++) { if (!(i & 15)) yield; const x = x0 + (i + .5) * S, l = near(x); for (let j = j0; j <= j1; j++) { const z = z0 + (j + .5) * S; let v = dim; for (const q of l) { const r = ((x - q.x) ** 2 + (z - q.z) ** 2) / (open ? 1.5 : l0.hall ? 1.9 : 5.2); v += (open ? .62 : l0.hall ? .92 : .80) * q.k / Math.pow(1 + r, 1.5); } const o = (j * w + i) * 4 + up, u = Math.round(255 * Math.min(1, v)); const deep = Math.min(x - b[0], b[2] - x, z - b[1], b[3] - z) + e; if (deep > S * .75 || !d[o]) d[o] = u; else if (deep > -S * .75) d[o] = Math.min(d[o], u); } } }
+  // Away from YOU green is free. Ease to corridor white (4350 K) over the last metre.
+  const Y = P.you.box;
+  for (const r of new Set(P.rooms.values())) {
+    if (r.id === "you") continue;
+    const [a,b,c,f] = r.box, tone = (officeKelvin(r) - 4350) / 850;
+    for (let j = Math.ceil((b-z0)/S-.5); j < (f-z0)/S-.5; j++) {
+      if (!(j & 31)) yield;
+      const z = z0 + (j+.5)*S;
+      for (let i = Math.ceil((a-x0)/S-.5); i < (c-x0)/S-.5; i++) {
+        const x = x0 + (i+.5)*S;
+        if (x > Y[0]-1.5 && x < Y[2]+1.5 && z > Y[1]-1.5 && z < Y[3]+1.5) continue;
+        const edge = Math.min(1,x-a,c-x,z-b,f-z);
+        d[(j*w+i)*4+1] = Math.round(128 + 126*tone*edge*edge*(3-2*edge));
+      }
+    }
+  }
   return yield* officeNooks({ d, w, h, x0, z0, S }, P);
 }
 // ---- corners ---- soft shadows where walls, floor, ceiling and furniture meet, baked into the two free numbers of the picture of light: blue, how much hides the floor here (walls from the ground up, and furniture), alpha, how much hides the ceiling (walls that reach it).
@@ -7200,8 +7227,16 @@ const ROOM = (() => {
   const VS = `#version 300 es
 layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec4 c; layout(location=3) in vec2 k; uniform mat4 VP; uniform vec4 upAt; uniform float cut, redN; uniform vec4 redBox[4]; uniform vec3 redShake[4]; out vec3 P, N, C; out vec2 K; out float Y; flat out int kind; flat out float lit, floorUp;
 uniform sampler2D lamps;
-void main(){ kind=int(c.a*255.+.5); P=p; N=n; C=c.rgb; K=k; if(kind==12) P+=n*.05*just; if(redN>.5&&(kind==7||kind==9)&&p.y<${OFFICE.up.toFixed(1)}) for(int i=0;i<4;i++){ vec4 b=redBox[i]; vec2 m=(b.xy+b.zw)*.5, h=(b.zw-b.xy)*.5; if(all(lessThan(abs(p.xz-m),h+.06))) P.y-=dot(redShake[i],vec3(1.,(p.xz-m)/h)); } bool over=(kind>=7&&kind<=9)||kind==11||kind==12||kind==20||kind==21; if(kind==4||kind==5) P.y=k.y+min(p.y-k.y,mix(1.,${OFFICE.high.toFixed(2)},cut)); Y=P.y; floorUp=p.y>${(OFFICE.up - .05).toFixed(2)}&&all(greaterThan(p.xz,upAt.xy))&&all(lessThan(p.xz,upAt.zw))?1.:0.; if(floorUp>.5){ Y-=${OFFICE.up.toFixed(2)}; } int i=int(k.x+.5); if(kind==1||kind==2||kind==3||kind==6||kind==8||kind==12) i=0; lit=texelFetch(lamps,ivec2(i&63,i>>6),0).r; gl_Position=(over&&cut<.6)||(kind==13&&cut>=.6)?vec4(2.,2.,2.,1.):VP*vec4(P,1.); }`, FS = `#version 300 es
-precision highp float; in vec3 P, N, C; in vec2 K; in float Y; flat in int kind; flat in float lit, floorUp; uniform vec3 eye; uniform float cut, now, still; uniform sampler2D tubes, signs, glow, follow; uniform vec4 glowAt, followAt, flick, screen, hotAt; uniform vec3 hotIs; uniform vec2 nookUp; out vec4 o;
+uniform vec4 tone;
+const float lampSwing = ${LAMP_SWING};
+vec3 panel(float id){
+  float age=fract(id*.618034), lot=fract(id*.34729);
+  float drift=tone.y<0.?0.:lampSwing*sin(tone.y*(.013+.011*lot)+age*6.283185);
+  vec3 tint=vec3(.027*age,lot<.075?-.032:.012*age,-.044*age);
+  return (1.+drift)*(1.+tone.x*(vec3(.115-.045*age)+tint));
+}
+void main(){ kind=int(c.a*255.+.5); P=p; N=n; C=c.rgb; K=k; if(kind==9) C*=panel(k.y); if(kind==12) P+=n*.05*just; if(redN>.5&&(kind==7||kind==9)&&p.y<${OFFICE.up.toFixed(1)}) for(int i=0;i<4;i++){ vec4 b=redBox[i]; vec2 m=(b.xy+b.zw)*.5, h=(b.zw-b.xy)*.5; if(all(lessThan(abs(p.xz-m),h+.06))) P.y-=dot(redShake[i],vec3(1.,(p.xz-m)/h)); } bool over=(kind>=7&&kind<=9)||kind==11||kind==12||kind==20||kind==21; if(kind==4||kind==5) P.y=k.y+min(p.y-k.y,mix(1.,${OFFICE.high.toFixed(2)},cut)); Y=P.y; floorUp=p.y>${(OFFICE.up - .05).toFixed(2)}&&all(greaterThan(p.xz,upAt.xy))&&all(lessThan(p.xz,upAt.zw))?1.:0.; if(floorUp>.5){ Y-=${OFFICE.up.toFixed(2)}; } int i=int(k.x+.5); if(kind==1||kind==2||kind==3||kind==6||kind==8||kind==12) i=0; lit=texelFetch(lamps,ivec2(i&63,i>>6),0).r; gl_Position=(over&&cut<.6)||(kind==13&&cut>=.6)?vec4(2.,2.,2.,1.):VP*vec4(P,1.); }`, FS = `#version 300 es
+precision highp float; in vec3 P, N, C; in vec2 K; in float Y; flat in int kind; flat in float lit, floorUp; uniform vec3 eye; uniform float cut, now, still; uniform sampler2D tubes, signs, glow, follow; uniform vec4 glowAt, followAt, flick, screen, hotAt; uniform vec3 hotIs; uniform vec2 nookUp; uniform vec4 tone; out vec4 o;
 #ifdef CUSTOM_FINISH
 uniform vec4 finish, drawOptions;
 #else
@@ -7277,7 +7312,14 @@ void main(){
   if(kind==21){ o=vec4(far(C*(.94+.06*n.y),.22),1.); return; }
   if(kind==6||kind==8){ o=vec4(far(texture(signs,K).rgb*(.94+.06*n.y),.22),1.); return; }
   if(kind==4){ o=vec4(far(C*(.40+.58*L),1.),1.); return; }
-  vec3 c=C; float y=Y; c*=1.-vec3(1.,.97,.95)*(finish.w==0.?0.:nook(floorUp>.5?texture(glow,at+nookUp).ba:two.ba,n,y));
+  vec3 c=C; float y=Y;
+  if(tone.x>0. && (kind==0||kind==5||kind==7||kind==10||kind==11)){
+    bool tower=all(bvec4(greaterThan(P.xz,upAt.xy-.3),lessThan(P.xz,upAt.zw+.3)));
+    float temp=floorUp>.5?tone.z:(two.g>.05 && !tower?(two.g*255.-128.)/126.:0.);
+    float chroma=max(C.r,max(C.g,C.b))-min(C.r,min(C.g,C.b));
+    c*=1.+vec3(-.064,-.012,.090)*temp*tone.x*(1.-smoothstep(.14,.32,chroma));
+  }
+  c*=1.-vec3(1.,.97,.95)*(finish.w==0.?0.:nook(floorUp>.5?texture(glow,at+nookUp).ba:two.ba,n,y));
 #ifdef MATERIALS
   float floorSeam=0.;
 #endif
@@ -7347,7 +7389,7 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
       }
       const variants = [[false, false], [true, false], [false, true], [true, true], [false, false, true]];
       for (const args of variants) prepare(...args);
-      const own = (just, gap = false, materials = false, custom = false) => { const p = done(prepare(just, gap, materials, custom)); return { p, ...Object.fromEntries(["still", "VP", "eye", "cut", "now", "lamps", "tubes", "signs", "glow", "glowAt", "upAt", "nookUp", "follow", "followAt", "flick", "screen", "hotAt", "hotIs", "redN", "redBox", "redAt", "redShake", "gapAt", "gapIs", "finish", "drawOptions"].map((k) => [k, gl.getUniformLocation(p, k)])) }; }, main = own(false), light = own(true), tex = (min, mag = gl.LINEAR) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, mag], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
+      const own = (just, gap = false, materials = false, custom = false) => { const p = done(prepare(just, gap, materials, custom)); return { p, ...Object.fromEntries(["tone", "still", "VP", "eye", "cut", "now", "lamps", "tubes", "signs", "glow", "glowAt", "upAt", "nookUp", "follow", "followAt", "flick", "screen", "hotAt", "hotIs", "redN", "redBox", "redAt", "redShake", "gapAt", "gapIs", "finish", "drawOptions"].map((k) => [k, gl.getUniformLocation(p, k)])) }; }, main = own(false), light = own(true), tex = (min, mag = gl.LINEAR) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, mag], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
       who(); gen++; G = { main, plain:main, light, baseLight: light, own, lamps: tex(gl.NEAREST, gl.NEAREST), tubes: tex(gl.LINEAR), signs: tex(gl.LINEAR_MIPMAP_LINEAR), glow: tex(gl.LINEAR), glowIs: null, follow: tex(gl.LINEAR), followIs: -1, tw: 0, th: 0, sver: -1, parts: new Map(), split: new Map(), many: gl.getExtension("WEBGL_multi_draw"), make, tex, hz: null }; heap();
       const current = G;
       const warm = (index = 0) => {
@@ -7447,6 +7489,7 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
       gl.uniform4f(U.finish, officeOptions.vignette, officeOptions.grade, officeOptions.grain, officeOptions.occlusion ? 1 : 0);
       gl.uniform4f(U.drawOptions, v.distance || 0, officeOptions.shadows ? 1 : 0, officeOptions.glow, officeOptions.scan ? 1 : 0);
     }
+    gl.uniform4f(U.tone, officeOptions.camera !== "Clean" && officeOptions.temperature !== false ? v.cut : 0, lampMotion() ? v.now : -1, v.upperTone, 0);
     gl.uniform1f(U.still, v.still ? 1 : 0); gl.uniformMatrix4fv(U.VP, false, v.VP); gl.uniform3fv(U.eye, v.eye); gl.uniform1f(U.cut, v.cut); gl.uniform1f(U.now, v.now); gl.uniform1i(U.lamps, 0); gl.uniform1i(U.tubes, 1); gl.uniform1i(U.signs, 2); gl.uniform1i(U.glow, 3); gl.uniform1i(U.follow, 7);
     const q = v.follow, g = v.glow, f = v.flick || [0, 0, 0], h = v.hot, l = v.reds || []; if (q) gl.uniform4f(U.followAt, q.at[0], q.at[1], 1 / (FOLLOW.N * FOLLOW.C), 1); else gl.uniform4f(U.followAt, 0, 0, 0, 0); gl.uniform4f(U.upAt, ...(v.upAt || [-1e4, -1e4, 1e4, 1e4])); gl.uniform4f(U.glowAt, g.x0, g.z0, 1 / (g.w * g.S), 1 / (g.h * g.S)); gl.uniform2f(U.nookUp, 0, g.up[1] / g.h); gl.uniform4f(U.flick, f[0], f[1], f[2], v.dim || 0); gl.uniform4f(U.screen, v.w, v.h, Math.max(1, v.dpr * .8), v.grain || 0); if (h) { gl.uniform4f(U.hotAt, h.at[0], h.at[1], h.at[2], h.yaw); gl.uniform3f(U.hotIs, h.is[0], h.is[1], h.is[2]); } else gl.uniform3f(U.hotIs, 0, 0, 0);
     if (v.rift && U.gapAt) { const f = v.rift.f; gl.uniform4f(U.gapAt, f.x, f.z, Math.sin(f.th), Math.cos(f.th)); gl.uniform2fv(U.gapIs, Float32Array.from(v.rift.edges.flat())); }
@@ -7962,7 +8005,7 @@ function drawOffice(W, H, dt) {
   officePoint(P, W, H, v, C, at, foot, mine, cx, cy); officePopStep(now);
   if (gl) {
     ctx.clearRect(0, 0, W, H); const n = LIMIT(C.D * .06, .08, 30), f = C.D * 3 + 90 * (foot ? 2 : 1), K = C.K * V.z, full = Math.min(2, window.devicePixelRatio || 1), dpr = Math.min(full, Math.max(.5, full * officeOptions.resolution * (quality?.pixels ?? Math.max(.75 / full, PIXELS[PIX.step])))), pw = Math.round(W * dpr), ph = Math.round(H * dpr), rim = lensRoom(pw, ph, small), more = OFF.bend.k > 1e-4 ? rim : null, SW = more ? W * (pw + 2 * more[0]) / pw : W, SV = more ? H * (ph + 2 * more[1]) / ph : H, bx = (2 * (cx + C.ox * V.z + V.x) - W) / SW, by = (H - 2 * (cy + C.oy * V.z + V.y)) / SV, { R, U, B } = v, row = (a, k, b) => [0, 1, 2].map((i) => a[i] * k - B[i] * b), ex = row(R, 2 * K / SW, bx), ey = row(U, 2 * K / SV, by), ez = B.map((q) => -q * (f + n) / (f - n)), dot = (a) => -(a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2]);
-    ROOM.send("move", M, false); { const n = performance.now(); if (!quality) hazePace(HAZE, n - HAZE.last); HAZE.last = n; } ROOM.paint({ W, H, still: calm, haze: HAZE.off || !officeOptions.bloom ? null : hazeOf(small, quality?.haze ?? HAZE.step), distance, bend: more && { k: OFF.bend.k, sharp: !small }, room: rim, many: Math.min(quality?.samples ?? 4, OFF.walk && (small || dpr > 1.7) ? 2 : 4), size: K, lit: YOU_LIT + 1, dpr, VP: new Float32Array([ex[0], ey[0], ez[0], -B[0], ex[1], ey[1], ez[1], -B[1], ex[2], ey[2], ez[2], -B[2], dot(ex), dot(ey), dot(ez) - 2 * f * n / (f - n), -dot(B)]), eye, cut: OFF.cut, now, lamps, signs: SIGNS, parts, glow: OFF.glow, upAt: P.you.box.map((v, i) => i < 2 ? v - 1.2 : v + 1.2), sees: sight && sight.sees, follow, reds, dim, rift: edges && { f: rift.f, edges }, flick, grain: film && officeOptions.grain && !officeNoFlicker() ? 1 + Math.floor(now * 12) % 89 * 1.37 : 0, hot: OFF.hot });
+    ROOM.send("move", M, false); { const n = performance.now(); if (!quality) hazePace(HAZE, n - HAZE.last); HAZE.last = n; } ROOM.paint({ W, H, upperTone: (officeKelvin(P.you)-4350)/850, still: calm, haze: HAZE.off || !officeOptions.bloom ? null : hazeOf(small, quality?.haze ?? HAZE.step), distance, bend: more && { k: OFF.bend.k, sharp: !small }, room: rim, many: Math.min(quality?.samples ?? 4, OFF.walk && (small || dpr > 1.7) ? 2 : 4), size: K, lit: YOU_LIT + 1, dpr, VP: new Float32Array([ex[0], ey[0], ez[0], -B[0], ex[1], ey[1], ez[1], -B[1], ex[2], ey[2], ez[2], -B[2], dot(ex), dot(ey), dot(ez) - 2 * f * n / (f - n), -dot(B)]), eye, cut: OFF.cut, now, lamps, signs: SIGNS, parts, glow: OFF.glow, upAt: P.you.box.map((v, i) => i < 2 ? v - 1.2 : v + 1.2), sees: sight && sight.sees, follow, reds, dim, rift: edges && { f: rift.f, edges }, flick, grain: film && officeOptions.grain && !officeNoFlicker() ? 1 + Math.floor(now * 12) % 89 * 1.37 : 0, hot: OFF.hot });
   } else { officeFlat(W, H, [OFF.shell, ...flat, M], at, (i) => (OFF.lit.get(Math.round(i)) ?? .6) * (1 - .8 * dim), eye, distance); for (const q of reds) { const [a, b, c, d] = q.S.box, l = [[a, b], [c, b], [c, d], [a, d]].map(([x, z]) => at([x, 0, z])); if (l.some((p) => p[2] < .1)) continue; ctx.fillStyle = `rgba(255,40,24,${.3 * q.k})`; ctx.beginPath(); l.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); } }
   if (OFF.walk) officeHud(W, H, P, byId, men, at, now, small, mine); else { officeWords(W, H, offices, at, v, now, small, S, P, men); officeLine(offices, W, H, small); }
   officeSpeak(W, H, at, now, small, byId); officeHint(W, H, now, small); if (dark) { ctx.fillStyle = `rgba(4,8,6,${dark})`; ctx.fillRect(0, 0, W, H); }
