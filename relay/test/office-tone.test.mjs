@@ -126,4 +126,3 @@ test("office ink stays at 4.5 to 1 and status colours bypass the recording wash"
     for (const b of colours) if(b!==c) assert.ok(Math.hypot(...c.map((v,i)=>v-b[i]))>.2);
   }
 });
-
