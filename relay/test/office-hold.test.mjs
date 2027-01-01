@@ -32,18 +32,22 @@ const DAY = [ev("SessionStart", 0), ask(1, "fix the cart"), ...call("Bash", { co
 const PICK = new Set(["grab", "reach", "copy", "pick", "pull", "dial", "answer", "phone", "sip", "sitsip"]), LAY = new Set(["drop", "put", "shelve", "file", "toss", "dial", "answer", "phone", "hang", "sip", "sitsip"]);
 
 test("hold: whatever is carried is there in every picture, once, at the hand, outside the body, and only a hand or a surface gives and takes it", () => {
-  const was = new Map(), kinds = new Set(); let given = 0, frames = 0;
-  play(DAY, 135, (W, t, now, dt) => {
+  const was = new Map(), kinds = new Set(); const laid = [], taken = []; let frames = 0;
+  play(DAY, 150, (W, t, now, dt) => {
     const all = []; for (const p of W.men.values()) all.push([p, shoot(p, W, now, dt)]);
+    const staff = W.staff.get("a");
+    for (const paper of staff.papers) if (!laid.includes(paper)) laid.push(paper);
+    for (const paper of staff.sheaf) if (!taken.includes(paper)) taken.push(paper);
     for (const [p, r] of all) {
+      assert.ok(r.act !== "give" && r.act !== "accept", "deliveries use the desk");
+      if (p.boss && p.plan[0]?.deskTake) assert.ok(p.sit && !p.way && r.hip < .56, "the boss picks up seated");
       const b = was.get(p.key), say = `${t.toFixed(2)} s, ${p.key}, ${r.act}, ${r.kind}`; was.set(p.key, { ...r, hid: p.hid }); if (p.hid) continue;   // in the shut cabin
       if (r.kind) { frames++; kinds.add(r.kind); assert.ok(r.solid >= 2, say + ": nothing is drawn"); assert.ok(r.hand < .075, `${say}: ${r.hand.toFixed(3)} m from the hand`); assert.ok(r.deep < .02, `${say}: ${r.deep.toFixed(3)} m in the body`); }
       if (!b || b.hid) continue; if (b.kind && b.kind === r.kind && r.kind !== "phone") assert.ok(dist(b.at, r.at) / dt < 4.6, `${say}: ${(dist(b.at, r.at) / dt).toFixed(1)} m/s`);
       if (r.kind && !b.kind && r.act !== "accept") assert.ok(PICK.has(r.act), say + ": from nowhere"); if (!r.kind && b.kind && !LAY.has(b.act) && b.act !== "give") assert.ok(b.act === "stand" && r.act === "accept", `${say}: gone, after ${b.act}`);
-      if (b.kind && !r.kind && b.act === "give") { given++; const c = all.find(([q]) => q.boss), before = c[1]; assert.equal(before.act, "accept", say); assert.equal(before.kind, "paper", say + ": Claude has it in the very same picture"); assert.ok(before.hip > .8, `Claude stands: ${before.hip.toFixed(2)}`); assert.ok(before.hand < .075, "Claude touches it"); assert.ok(dist(before.at, b.at) < .06, `it stays where it is: ${dist(before.at, b.at).toFixed(3)}`); }
     }
   });
-  assert.ok(given >= 2, given + " papers from hand to hand"); assert.ok(frames > 1500, frames + " pictures"); for (const k of ["paper", "stack", "book", "folder", "parcel"]) assert.ok(kinds.has(k), k + " was never carried: " + [...kinds]);
+  assert.ok(laid.length >= 2, laid.length + " papers left on the desk"); assert.deepEqual(taken, laid); assert.ok(frames > 1500, frames + " pictures"); for (const k of ["paper", "stack", "book", "folder", "parcel"]) assert.ok(kinds.has(k), k + " was never carried: " + [...kinds]);
 });
 const person = (o, path, secs, see, fps = 60) => { const fig = {}, hands = [], dt = 1 / fps; let x = 0, z = 0, face = 0, walk = 0; fig.probe = (i, sh, el, h) => { hands[i] = [...h]; }; for (let i = 0; i < secs * fps; i++) { const t = i * dt, [v, w] = path(t); face += w * dt; x += Math.sin(face) * v * dt; z += Math.cos(face) * v * dt; walk += v * dt; m.clear(); const q = g.drawPerson(m, { x, y: 0, z, face, act: "stand", since: t, now: 9 + t, dt, walk: v > 0 ? walk : null, down: null, pace: v || 1.2, carry: null, fig, seed: 3, kind: "sub", size: SIZE, fade: 1, calm: false, detail: 2, fail: 0, ...o }); see({ t, v, x, z, q, hands, dt, feet: fig.feet.map((f) => ({ x: f.x, z: f.z, down: !f.up && !f.skip && f.y < 1e-3 && f.lift < .01, along: (f.x - x) * Math.sin(q.yaw) + (f.z - z) * Math.cos(q.yaw), aside: (f.x - x) * Math.cos(q.yaw) - (f.z - z) * Math.sin(q.yaw) })) }); } };
 test("walk: a standing foot does not slide, legs stay under the body, arms swing against the legs, a carrying arm does not swing, and nobody changes size", () => {
@@ -54,4 +58,34 @@ test("walk: a standing foot does not slide, legs stay under the body, arms swing
     const mean = (i) => pairs.reduce((a, p) => a + p[i], 0) / pairs.length, A = mean(0), B = mean(1), c = pairs.reduce((a, p) => a + (p[0] - A) * (p[1] - B), 0) / Math.sqrt(pairs.reduce((a, p) => a + (p[0] - A) ** 2, 0) * pairs.reduce((a, p) => a + (p[1] - B) ** 2, 0)); assert.ok(c < -.9, `${name}: arms with the legs (${c.toFixed(2)})`); assert.ok(Math.max(...heads) - Math.min(...heads) < .09, "size");
   }
   for (const [carry, n] of [["stack", 5], ["folder", 1], ["book", 1], ["parcel", 1], ["paper", 1]]) { const lo = [9, 9], hi = [-9, -9]; person({ carry, n }, (t) => t > 1 ? [1.4, 0] : [0, 0], 5, (f) => { if (f.t > 2) for (const i of [0, 1]) { lo[i] = Math.min(lo[i], f.hands[i][2]); hi[i] = Math.max(hi[i], f.hands[i][2]); } }); const least = Math.min(hi[0] - lo[0], hi[1] - lo[1]); assert.ok(least < .05, `${carry}: ${least.toFixed(3)} m`); }
+});
+
+test("ten simultaneous desk deliveries wait through a call and are taken once in FIFO order", () => {
+  const papers = Array.from({ length: 10 }, (_, i) => ({ n: 1, says: [{ what: "test", say: String(i) }] }));
+  const taken = [];
+  let sent = false, heldForCall = 0;
+  let last;
+  play([ev("SessionStart", 0), ask(1, "check the cart"), ...call("Grep", { pattern: "cart" }, 12, 1)], 130, (W) => {
+    const boss = W.men.get("a|main"), q = W.staff.get("a");
+    last = q;
+    if (!sent && boss.call?.from === "desk") {
+      q.papers.push(...papers);
+      q.inbox.push(...papers.map(paper => ({ kind: "paper", paper })));
+      sent = true;
+    }
+    if (!sent) return;
+    if (boss.call?.from === "desk" && taken.length === 0) {
+      assert.deepEqual(Array.from(q.papers), papers);
+      heldForCall++;
+    }
+    const paper = q.sheaf[0];
+    if (paper && papers.includes(paper) && taken.at(-1) !== paper) {
+      assert.ok(boss.sit && boss.down === 1);
+      assert.ok(!q.papers.includes(paper));
+      taken.push(paper);
+    }
+  });
+  assert.ok(heldForCall > 15);
+  assert.deepEqual(taken, papers);
+  assert.equal(last.inbox.length, 0);
 });

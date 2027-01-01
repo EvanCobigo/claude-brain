@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./harness.mjs";
 
-const D=load(),g=D.get("({monitorPlane,glassSize,tubeGrid,frameAt,OTEL,MOUSE,mouseAt,TYPE_LONG,OROOM,OKEYS,paperCorners})");
+const D=load(),g=D.get("({monitorPlane,glassSize,tubeGrid,frameAt,OTEL,CALL_ROLL,MOUSE,mouseAt,TYPE_LONG,OROOM,OKEYS,paperCorners})");
 test("the whole terminal fits the glass except on an upright phone",()=>{
   for(const ratio of [1.2,1.75]){
     const plane=g.monitorPlane({id:"boss",key:"sample",f:g.frameAt(0,0,0,1)},[[0,0,0],[ratio,0,0],[ratio,1,0],[0,1,0]]);
@@ -95,7 +95,7 @@ test("flat hand sheets have four coplanar corners and stacks only crumple on tos
 });
 test("the boss phone clears the mouse and palm throughout the stroke and stays within reach",()=>{
   const [x,,z]=g.OTEL.boss,seat=g.OROOM.boss.spots[0];
-  assert.ok(Math.hypot(x-seat.a,z-seat.b)<.7);
+  assert.ok(Math.hypot(x-seat.a-g.CALL_ROLL.right,z-seat.b)<.7);
   for(let seed=0;seed<20;seed++) for(let t=0;t<g.TYPE_LONG;t+=.03){
     const m=g.mouseAt(seed,t);
     assert.ok(x-.15>g.OKEYS.boss[0]+g.MOUSE.x+m.x+Math.max(.075,g.MOUSE.w));
