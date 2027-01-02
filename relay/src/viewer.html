@@ -5056,7 +5056,18 @@ function labTrack(p,d,now,calm) {
   l.beat=beat;
   return v;
 }
+// Mechanical faces only. The time used by events and text never passes here.
+function dialMillis(ms,lot,fast=0,disagree=true) {
+  if(!disagree) return ms+fast*1000;
+  const offset=((lot%361)-180)*1000, period=7200000;
+  const phase=((ms%period)+(lot>>>7)*113)%period;
+  // Hold for 45 seconds, then recover those seconds gradually over the cycle.
+  const pause=lot%7===0 ? Math.min(phase,45000)*(period-phase)/(period-Math.min(phase,45000)) : 0;
+  const drift=16000*Math.sin(2*Math.PI*Math.max(0,phase-45000)/(period-45000));
+  return ms+offset+drift-pause+fast*1000;
+}
 const OFIT = (() => {
+  const frost=Object.assign(hexCol("#d8ddd2"),{finish:6});
   const C = OC2, dim = (c, k) => [c[0] * k, c[1] * k, c[2] * k], rnd = (i, s = 0) => { const x = Math.sin(i * 127.1 + s * 311.7 + 1.3) * 43758.5453; return x - Math.floor(x); }, num = (v) => Math.max(0, Math.floor(+v || 0));
   // a box without the faces nobody sees. miss: t top, d underside, f front (+z), b back, l (-x), r (+x)
   const box = (m, f, x0, y0, z0, x1, y1, z1, col, side = col, miss = "d", k = 0) => {
@@ -5165,7 +5176,7 @@ const OFIT = (() => {
   };
   // a clock on the wall. Its hands are drawn in MOVE and show the true time
   const CLOCK = { library: [0, 2.66, 0, OPI], breakroom: [-.72, 1.78, 4.6, OPI] }, clock = (m, f, r = .15) => { const n = 14, p = (i, q, z) => { const a = i / n * 6.2832; return f([Math.cos(a) * q, Math.sin(a) * q, z]); }; for (let i = 0; i < n; i++) { m.quad(p(i, r, 0), p(i + 1, r, 0), p(i + 1, r, .04), p(i, r, .04), C.steelDark, 11); m.quad(p(i, r, .04), p(i + 1, r, .04), p(i + 1, r * .9, .04), p(i, r * .9, .04), C.steel, 11); m.quad(p(i + 1, r * .9, .016), p(i, r * .9, .016), p(i, r * .9, .04), p(i + 1, r * .9, .04), C.panel, 11); } dial(m, f, 0, 0, .016, r * .9, n, C.white, 11); for (let i = 0; i < 12; i++) { const a = i / 6 * OPI, s = Math.sin(a), c = Math.cos(a), w = i % 3 ? .0025 : .005, u = (d, e) => f([s * r * d + c * e, c * r * d - s * e, .02]); m.quad(u(.7, -w), u(.7, w), u(.82, w), u(.82, -w), C.gap, 11); } };
-  const clockHands = (m, f, r = .15, fast = 0) => { const d = new Date(Date.now() + fast * 1000), M = (d.getMinutes() + d.getSeconds() / 60 + d.getMilliseconds() / 6e4) / 60, H = (d.getHours() % 12 + M) / 12; [[H, .48, .009, .025], [M, .74, .006, .03]].forEach(([v, l, w, z]) => { const a = v * 6.2832, s = Math.sin(a), c = Math.cos(a), u = (q, e) => f([s * r * q + c * e, c * r * q - s * e, z]); m.quad(u(-.14, -w), u(-.14, w), u(l, w * .5), u(l, -w * .5), C.black, 11); }); };
+  const clockHands = (m, f, r = .15, fast = 0) => { const d = new Date(dialMillis(Date.now(),interiorLot(f),fast,officeOptions.disagree!==false)), M = (d.getMinutes() + d.getSeconds() / 60 + d.getMilliseconds() / 6e4) / 60, H = (d.getHours() % 12 + M) / 12; [[H, .48, .009, .025], [M, .74, .006, .03]].forEach(([v, l, w, z]) => { const a = v * 6.2832, s = Math.sin(a), c = Math.cos(a), u = (q, e) => f([s * r * q + c * e, c * r * q - s * e, z]); m.quad(u(-.14, -w), u(-.14, w), u(l, w * .5), u(l, -w * .5), C.black, 11); }); };
   const exting = (m, f, y = .34) => { box(m, f, -.03, y + .1, 0, .03, y + .42, .03, C.steelDark, C.steelDark, "b"); const g = OPUT(f, 0, y, .11); m.turned([[0, .068], [.02, .078], [.4, .078], [.455, .042], [.48, .024]], C.cream, 8, g); box(m, g, -.05, .15, .05, .05, .3, .08, OC.leaf, OC.leaf, "b"); box(m, g, -.022, .48, -.03, .022, .525, .03, C.steelDark, C.black); box(m, g, -.012, .53, -.03, .012, .545, .11, C.gap, C.black, ""); cord(m, g, [.02, .5, 0], [.1, .1, .03], -.02, C.black, .009, 4); };   // grey, not red: red is a failure
   const crumple = (m, f, x, y, z, r, seed) => { const a = rnd(seed, 1) * 6, s = Math.sin(a) * r, c = Math.cos(a) * r; m.limb([x - s, y - r * .5, z - c], [x + s, y + r * .6, z + c], r * .8, r * 1.05, r * 1.0, r * .7, rnd(seed, 2) > .5 ? C.white : C.card, 4, f); };
   const picture = (m, f, w, h, y, seed = 1, hue = C.panel) => {   // a framed picture on a wall: hills, a wood, a pale sun, as in every corridor
@@ -5318,8 +5329,8 @@ const OFIT = (() => {
         for(const x of [-.59,0,.59]) front(m,g,x,.14,x+.013,.914,.423,C.panel);
         block(kit,2.69,.04,0,-.97,.012,.97,.47);
       }
-      // the front door: two leaves of glass in a frame, the day outside
-      if(!info.free(0,1.5))return; const D = W, day = OMIX(C.white, C.glass, .22); for (const s of [-1, 1]) { box(m, D, s > 0 ? 1.2 : -1.3, 0, .002, s > 0 ? 1.3 : -1.2, 2.36, .1, C.cream, C.panel, "dbt"); const a0 = s > 0 ? .012 : -1.19, a1 = s > 0 ? 1.19 : -.012; for (const [p, q, y0, y1] of [[a0, a0 + .09, .02, 2.34], [a1 - .09, a1, .02, 2.34], [a0 + .09, a1 - .09, .02, .26], [a0 + .09, a1 - .09, 2.24, 2.34], [a0 + .09, a1 - .09, 1.0, 1.05]]) box(m, D, p, y0, .004, q, y1, .062, C.steel, C.steelDark, "b"); front(m, D, a0 + .09, .26, a1 - .09, 1.0, .034, day, 3); front(m, D, a0 + .09, 1.05, a1 - .09, 2.24, .034, OMIX(day, C.white, .5), 3); rod(m, D, [s * .16, .82, .11], [s * .16, 1.42, .11], .014, C.steelDark, 6); for (const y of [.88, 1.36]) rod(m, D, [s * .16, y, .06], [s * .16, y, .11], .009, C.steelDark, 4); } box(m, D, -1.3, 2.36, .002, 1.3, 2.44, .1, C.cream, C.panel, "blr"); flat(m, D, -1.1, .14, 1.1, 1.0, .0135, C.gap); at(0, 0, -1.3, 0, 1.3, .12);
+      // the front door: two leaves of glass in a frame, diffuse light behind the wired glass
+      if(!info.free(0,1.5))return; const D = W, day = officeOptions.surface==="Off"?OMIX(C.white,C.glass,.22):frost; for (const s of [-1, 1]) { box(m, D, s > 0 ? 1.2 : -1.3, 0, .002, s > 0 ? 1.3 : -1.2, 2.36, .1, C.cream, C.panel, "dbt"); const a0 = s > 0 ? .012 : -1.19, a1 = s > 0 ? 1.19 : -.012; for (const [p, q, y0, y1] of [[a0, a0 + .09, .02, 2.34], [a1 - .09, a1, .02, 2.34], [a0 + .09, a1 - .09, .02, .26], [a0 + .09, a1 - .09, 2.24, 2.34], [a0 + .09, a1 - .09, 1.0, 1.05]]) box(m, D, p, y0, .004, q, y1, .062, C.steel, C.steelDark, "b"); front(m, D, a0 + .09, .26, a1 - .09, 1.0, .034, day, 3); front(m, D, a0 + .09, 1.05, a1 - .09, 2.24, .034, day===frost?day:OMIX(day,C.white,.5), 3); rod(m, D, [s * .16, .82, .11], [s * .16, 1.42, .11], .014, C.steelDark, 6); for (const y of [.88, 1.36]) rod(m, D, [s * .16, y, .06], [s * .16, y, .11], .009, C.steelDark, 4); } box(m, D, -1.3, 2.36, .002, 1.3, 2.44, .1, C.cream, C.panel, "blr"); flat(m, D, -1.1, .14, 1.1, 1.0, .0135, C.gap); at(0, 0, -1.3, 0, 1.3, .12);
     },
     hall(m, f, info, kit) {   // one side of the hallway for the length of one office: benches, pictures and plants. f: on the floor at the middle of its wall, looking away from it. hub: the shared rooms open here, so there are things only where the wall is whole
       const hang = (g, w, h, y, ...style) => kit?.picture
@@ -5617,12 +5628,16 @@ const OFIT = (() => {
       // the walls between them. The wall with the lift keeps its own
       { const A = 7.5, l = at(A, 0, -OPI / 2), r = at(-A, 0, OPI / 2), w = at(0, 11, OPI); dado(l, .025, 4.19); dado(l, 10.21, 10.96); dado(r, -4.19, -.025); dado(r, -10.96, -10.21); dado(w, -7.42, -4.75, .02); dado(w, 4.75, 7.42, 0, .02); }
 
-      // ---- the window over the back: a deep frame, and outside, one behind the other, sky, hills, woods and snow ----
-      const W = at(0, 10.965, OPI), X = 4.5, y0 = .56, y1 = 2.52, out = (x0, a, x1, b, z, c) => m.quad(W([x0, a, z]), W([x1, a, z]), W([x1, b, z]), W([x0, b, z]), c, 3), sky = (t) => OMIX(OMIX(C.bluePale, O_YOU, .13), C.white, t);
+      // Opaque acid-etched panes. Keep the original scene only for Off.
+      const W = at(0, 10.965, OPI), X = 4.5, y0 = .56, y1 = 2.52, out = (x0, a, x1, b, z, c) => m.quad(W([x0, a, z]), W([x1, a, z]), W([x1, b, z]), W([x0, b, z]), c, 3);
+      if(officeOptions.surface!=="Off") out(-X,y0,X,y1,.047,frost);
+      else {
+      const sky = (t) => OMIX(OMIX(C.bluePale, O_YOU, .13), C.white, t);
       m.quad(W([X + .1, 0, 0]), W([-X - .1, 0, 0]), W([-X - .1, y1 + .1, 0]), W([X + .1, y1 + .1, 0]), C.stone); for (let i = 0; i < 6; i++) out(-X, y0 + (y1 - y0) * i / 6, X, y0 + (y1 - y0) * (i + 1) / 6, .004, sky([.95, .86, .66, .44, .22, 0][i])); { const p = []; for (let i = 0; i < 14; i++) { const q = i / 14 * 6.2832; p.push(W([-1.9 + Math.cos(q) * .16, 2.02 + Math.sin(q) * .16, .012])); } for (let i = 2; i < 14; i++) m.tri(p[0], p[i - 1], p[i], C.white, 3); }
       const land = (z, c, base, amp, n, seed) => { const top = (i) => base + amp * (Math.sin(i * 1.7 / n * 9 + seed) * .55 + rnd(i, seed) * .8 - .4); for (let i = 0; i < n; i++) m.quad(W([-X + 2 * X * i / n, y0, z]), W([-X + 2 * X * (i + 1) / n, y0, z]), W([-X + 2 * X * (i + 1) / n, top(i + 1), z]), W([-X + 2 * X * i / n, top(i), z]), c, 3); return (x) => { const q = (x + X) / (2 * X) * n, i = Math.min(n - 1, Math.floor(q)); return top(i) + (top(i + 1) - top(i)) * (q - i); }; };
       const wood1 = (on, z, n, h, c, seed) => { for (let i = 0; i < n; i++) { const x = -X + .12 + (2 * X - .24) * (i + rnd(i, seed) * .9) / n, t = h * (.65 + .6 * rnd(i, seed + 1)), y = on(x) - .03; const v = z + (i % 3) * .003; m.tri(W([x - t * .2, y, v]), W([x + t * .2, y, v]), W([x, y + t, v]), c, 3); if (t > .2) m.tri(W([x - t * .15, y + t * .34, v + .009]), W([x + t * .05, y + t * .34, v + .009]), W([x, y + t, v + .009]), OMIX(c, C.white, .55), 3); } };
       land(.021, OMIX(sky(.3), C.blueSoft, .34), 1.5, .2, 18, 1.2); { const on = land(.029, OMIX(sky(.5), C.blueSoft, .2), 1.24, .12, 14, 4.1); wood1(on, .034, 44, .12, OMIX(C.blueSoft, sky(.4), .35), 2); } { const on = land(.054, OMIX(C.bluePale, C.white, .45), .98, .09, 12, 2.2); wood1(on, .059, 30, .27, OMIX(C.panel, C.blueSoft, .42), 5); } land(.082, C.white, .76, .06, 10, 6.3);
+      }
       for (const s of [-1, 1]) box(m, W, s < 0 ? -X - .1 : X, .5, 0, s < 0 ? -X : X + .1, y1, .25, C.cream, pale, "tb"); box(m, W, -X - .1, y1, 0, X + .1, y1 + .1, .27, C.cream, C.cream, "b"); box(m, W, -X, .5, 0, X, y0, .16, C.cream, pale, "bdlr"); for (let i = 0; i <= 6; i++) { const x = LIMIT(-X + i * X / 3, -X + .03, X - .03); box(m, W, x - .03, y0, .095, x + .03, y1, .155, C.cream, C.cream, "td"); } box(m, W, -X, 1.98, .1, X, 2.02, .145, C.cream, C.cream, "lr"); for (const i of [1, 4]) box(m, W, -X + i * X / 3 + .045, 1.2, .155, -X + i * X / 3 + .06, 1.32, .18, C.steelDark, C.steelDark, "");
       // the seat along it, and the radiators under the seat
       box(m, W, -X - .1, .45, 0, X + .1, .5, .56, C.cream, pale, "b"); shade(m, W, -X - .15, .1, X + .15, .75, .45); front(m, W, -X, 0, X, .45, .04, C.inner); for (let i = 0; i < 4; i++) { const x = -X - .02 + i * (2 * X + .04) / 3; box(m, W, x - .04, 0, .04, x + .04, .45, .5, wood, wood, "tdb"); }
@@ -8047,6 +8062,13 @@ void main(){
   if(just>0.){ bool on=kind==1&&C.r>=.5&&C.g>=.7; vec3 g=vec3(0.); if(kind==9){ g=C*(.18+.95*min(1.,pool*1.05)*(.35+.65*lit))*sw; g=red(g,1.); g*=g; } else if(kind==3) g=C*C; else if(kind==12) g=C*beat(); else if(on){ g=texture(tubes,K).rgb; g*=g*1.5; } o=vec4(g*(1.-fog(.6)),on||kind==6||kind==8||kind==21?1.:0.); return; }
   if(kind==12){ o=vec4(far(C*(.22+.78*beat()),.2),1.); return; }
   if(kind==2){ if(drawOptions.y==0.) discard; float r=length(K); o=vec4(0.,.02,.01,C.r*smoothstep(1.,.15,r)); return; }
+#ifdef SURFACE
+  if(kind==3 && K.y==6.){
+    vec2 pane=vec2(abs(n.x)>.6?P.z:P.x,Y);
+    float grain=fleck(floor(pane*84.))*resolveAt(length(fwidth(pane)),84.);
+    o=vec4(C*(.958+.04*grain+.033*pool),1.); return;
+  }
+#endif
   if(kind==3||kind==22){ o=vec4(C,1.); return; }
   if(kind==9){ o=vec4(far(C*mix(.35+.65*L,.18+.95*min(1.,pool*1.05)*(.35+.65*lit),cut)*sw,.55),1.); return; }
   if(kind==1){ if(C.r<.5){ o=vec4(vec3(.03,.06,.05),1.); return; } vec3 s=texture(tubes,K).rgb; if(C.g>=.7) s=mix(vec3(.008,.074,.047),s,drawOptions.z); if(C.g<.7){ o=vec4(far(s*(.42+.58*L),.4),1.); return; } float w=mix(1.,.94+.06*sin(P.y*900.),drawOptions.w); o=vec4(far(s*1.14*mix(1.,w,cut)*(1.+.25*hot()),.12),1.); return; }
