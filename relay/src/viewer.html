@@ -4772,7 +4772,7 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
     const runner = W.men.get(d.id+"|"+item.runner);
     // A newly admitted runner starts right here at the hatch. Returning
     // runners wait beside the tray before reserving the shared chute.
-    if (!runner || runner.fetch!==item.key || !(runner.there && runner.at?.tray>=0 || runner.ride && W.staff.size===1)) continue;
+    if (!runner || runner.fetch!==item.key || !(runner.there && runner.at?.tray>=0 || runner.ride)) continue;
     if (!W.tray || item.submitted < W.tray.submitted) W.tray = item;
   }
   if (W.tray && W.tray !== tray && !W.tray.sounded) {
