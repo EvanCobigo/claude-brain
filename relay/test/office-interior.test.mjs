@@ -95,6 +95,8 @@ test("Chrome links the actual surface, gap, PBR, camera and halo variants",()=>{
   for(const detail of [0,1,2]) for(const pbr of [false,true]) for(const custom of [false,true])
     for(const gap of [false,true]) pairs.push(get(false,gap,pbr,custom,detail));
   for(const gap of [false,true]) for(const custom of [false,true]) pairs.push(get(true,gap,false,custom,0));
+  for(const [,fragment] of pairs) assert.doesNotMatch(fragment,/finishSurface|float fleck/);
+  assert.match(pairs[23][1],/if\(carpet<\.5\) shine\+=cut/);
   assert.doesNotMatch(pairs[0][1],/^#define SURFACE/m);
   assert.match(pairs[23][1],/^#define FINE/m);
   function compile(pairs){

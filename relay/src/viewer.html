@@ -4808,10 +4808,7 @@ function shaper(live = false) {
   if (live) return liveShaper(); let d = new Float32Array(OV * 3000), n = 0; const M = { lit: 0, get d() { return d; }, get n() { return n; }, clear() { n = 0; return M; } };
   const vert = (p, N, c, k, u, v) => { if ((n + 1) * OV > d.length) { const e = new Float32Array(d.length * 2); e.set(d); d = e; } let o = n++ * OV; d[o] = p[0]; d[o + 1] = p[1]; d[o + 2] = p[2]; d[o + 3] = N[0]; d[o + 4] = N[1]; d[o + 5] = N[2]; d[o + 6] = c[0]; d[o + 7] = c[1]; d[o + 8] = c[2]; d[o + 9] = k; d[o + 10] = u; d[o + 11] = v; };
   M.vert = vert; M.stamp = (q, o, X, Y, Z, k) => { const e = q.d, w = (i, s, t) => [t[0] + (X[0] * e[i] + Y[0] * e[i + 1] + Z[0] * e[i + 2]) * s, t[1] + (X[1] * e[i] + Y[1] * e[i + 1] + Z[1] * e[i + 2]) * s, t[2] + (X[2] * e[i] + Y[2] * e[i + 1] + Z[2] * e[i + 2]) * s], none = [0, 0, 0]; for (let i = 0; i < q.n * OV; i += OV) vert(w(i, k, o), w(i + 3, 1, none), [e[i + 6], e[i + 7], e[i + 8]], e[i + 9], M.lit, 0); };   // a thing made once, set down with its axes X, Y, Z at o, k times as large
-  M.tri = (a, b, c, col, k = 0, N = null) => { if (!N) { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; N = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; const l = Math.hypot(...N); if (l < 1e-9) return; N = [N[0] / l, N[1] / l, N[2] / l]; } // Static solids have no UVs. Keep the lamp number and the wall clipping height intact.
-    const surface = col.finish || (k===11 && col===OC2.glass ? 5 : k === 0 ? (col === OC.door ? 3 : col === OC2.beige || col === OC2.beigeDark || col === OC.tube || col === OC.tubeDark ? 4
-      : col === OC2.glass ? 5 : 0) : 0);
-    vert(a,N,col,k,M.lit,surface); vert(b,N,col,k,M.lit,surface); vert(c,N,col,k,M.lit,surface); };
+  M.tri = (a, b, c, col, k = 0, N = null) => { if (!N) { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; N = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; const l = Math.hypot(...N); if (l < 1e-9) return; N = [N[0] / l, N[1] / l, N[2] / l]; } vert(a, N, col, k, M.lit, 0); vert(b, N, col, k, M.lit, 0); vert(c, N, col, k, M.lit, 0); };
   M.quad = (a, b, c, e, col, k = 0, N = null) => { M.tri(a, b, c, col, k, N); M.tri(a, c, e, col, k, N); };   // seen from where it runs anticlockwise
   M.pic = (a, b, c, e, uv, k = 1, col = [1, 1, 1]) => { const x = b.map((v, i) => v - a[i]), y = e.map((v, i) => v - a[i]), N = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], l = Math.hypot(...N) || 1, m = N.map((v) => v / l), [u0, v0, u1, v1] = uv; vert(a, m, col, k, u0, v1); vert(b, m, col, k, u1, v1); vert(c, m, col, k, u1, v0); vert(a, m, col, k, u0, v1); vert(c, m, col, k, u1, v0); vert(e, m, col, k, u0, v0); };
  return shapes(M);
@@ -5066,7 +5063,7 @@ function dialMillis(ms,lot,fast=0,disagree=true) {
   return ms+offset+drift-pause+fast*1000;
 }
 const OFIT = (() => {
-  const frost=Object.assign(hexCol("#d8ddd2"),{finish:6});
+  const frost=hexCol("#d8ddd2");
   const C = OC2, dim = (c, k) => [c[0] * k, c[1] * k, c[2] * k], rnd = (i, s = 0) => { const x = Math.sin(i * 127.1 + s * 311.7 + 1.3) * 43758.5453; return x - Math.floor(x); }, num = (v) => Math.max(0, Math.floor(+v || 0));
   // a box without the faces nobody sees. miss: t top, d underside, f front (+z), b back, l (-x), r (+x)
   const box = (m, f, x0, y0, z0, x1, y1, z1, col, side = col, miss = "d", k = 0) => {
@@ -5152,8 +5149,7 @@ const OFIT = (() => {
       const ring = [0, 1, 2].map((j) => { const q = j * 2.0944 + .5, c = Math.cos(q) * r, s = Math.sin(q) * r; return f(p.map((v, k) => v + B[k] * c + N[k] * s)); }); if (was) for (let j = 0; j < 3; j++) m.quad(was[j], was[(j + 1) % 3], ring[(j + 1) % 3], ring[j], col); was = ring; }
   };
   const outlet = (m, f, x, y, n = 1, plugs = 0) => { box(m, f, x - .042, y - .042, 0, x - .042 + .084 * n, y + .042, .012, C.white, C.card, "b"); for (let i = 0; i < n; i++) { dial(m, f, x + i * .084, y, .016, .026, 6, C.stone); if (plugs >> i & 1) box(m, f, x + i * .084 - .016, y - .016, .016, x + i * .084 + .016, y + .016, .046, C.gap, C.black, "b"); else for (const s of [-.01, .006]) front(m, f, x + i * .084 + s, y - .008, x + i * .084 + s + .004, y + .008, .02, C.black); } };
-  const switchFace=Object.assign([...C.white],{finish:4});
-  const wswitch = (m, f, x, y = 1.16) => { box(m, f, x - .042, y - .042, 0, x + .042, y + .042, .012, switchFace, C.card, "b", 11); m.quad(f([x - .022, y - .026, .024]), f([x + .022, y - .026, .024]), f([x + .022, y + .026, .015]), f([x - .022, y + .026, .015]), C.white, 11); };
+  const wswitch = (m, f, x, y = 1.16) => { box(m, f, x - .042, y - .042, 0, x + .042, y + .042, .012, C.white, C.card, "b", 11); m.quad(f([x - .022, y - .026, .024]), f([x + .022, y - .026, .024]), f([x + .022, y + .026, .015]), f([x - .022, y + .026, .015]), C.white, 11); };
   const slats = (m, f, x0, y0, x1, n, dy, z, col, d = .012) => { front(m, f, x0 - .012, y0 - .012, x1 + .012, y0 + n * dy, z + .003, C.gap); for (let i = 0; i < n; i++) { const y = y0 + i * dy; m.quad(f([x0, y, z + d]), f([x1, y, z + d]), f([x1, y + dy * .55, z + .004]), f([x0, y + dy * .55, z + .004]), col); flat(m, f, x0, z + .004, x1, z + d, y, dim(col, .6)); } };   // a vent
   const ledge = (m, f, x0, x1, y, d, k = 11) => { box(m, f, x0, y - .024, 0, x1, y, d, C.cream, C.stone, "b", k); for (const x of [x0 + .1, x1 - .12]) { const p = (dx, py, z) => f([x + dx, py, z]), a = d * .8; box(m, f, x - .004, y - .16, 0, x + .024, y - .024, .008, C.steelDark, C.steelDark, "btd", k); m.tri(p(.02, y - .15, .008), p(.02, y - .024, a), p(.02, y - .024, .008), C.steelDark, k); m.tri(p(0, y - .15, .008), p(0, y - .024, .008), p(0, y - .024, a), C.steelDark, k); m.quad(p(0, y - .15, .008), p(.02, y - .15, .008), p(.02, y - .024, a), p(0, y - .024, a), dim(C.steelDark, .8), k); } };   // a board on two brackets
   const carton = (m, f, w, h, d, col = C.beige, k = 0, lid = true) => { const dark = dim(col, .82); box(m, f, -w / 2, 0, 0, w / 2, h, d, col, dark, lid ? "td" : "d", k); if (lid) box(m, f, -w / 2 - .009, h - .055, -.009, w / 2 + .009, h + .012, d + .009, col, dim(col, .92), "", k); else { front(m, f, -.02, h * .55, .02, h, d + .003, C.cream, k); flat(m, f, -.02, 0, .02, d, h + .003, C.cream, k); } front(m, f, -w * .22, h * .22, w * .22, h * .22 + Math.min(.07, h * .3), d + .004, C.card, k); if (lid) front(m, f, -.03, h * .22 + Math.min(.07, h * .3) + .014, .03, h * .22 + Math.min(.07, h * .3) + .03, d + .004, C.gap, k); };
@@ -5323,7 +5319,7 @@ const OFIT = (() => {
         // Empty counter in the recess between the lift and the first bench.
         const desk=OPUT(f,3.29,0,.04), g=([x,y,z])=>desk([x*.66,y,z]);
         box(m,g,-.91,.015,.035,.91,1.015,.415,C.panel,C.beigeDark,"tdb");
-        box(m,g,-.97,1.015,.012,.97,1.085,.47,Object.assign([...OC.desk],{finish:1}),Object.assign([...OC.deskSide],{finish:1}),"db");
+        box(m,g,-.97,1.015,.012,.97,1.085,.47,OC.desk,OC.deskSide,"db");
         front(m,g,-.88,.14,.88,.914,.419,C.stone);
         for(const x of [-.59,0,.59]) front(m,g,x,.14,x+.013,.914,.423,C.panel);
         block(kit,3.29,.04,0,-.641,.012,.641,.47);
@@ -7303,11 +7299,6 @@ function officeLights(P, men, now, dt, calm) {
 // a ceiling: a grid of bars that hang a little lower than its tiles, those across it a little higher so that they can cross, set so that the lamps lie in it (a bar runs over the rim of the first one); and in some rooms a vent, always the same ones
 function ceilingGrid(m, P, b, y, many) {   // many: in a very large building only the long bars, as its panels are twice as wide
   const w = b[2] - b[0], d = b[3] - b[1], half = OFFICE.wall / 2, rim = .035, lamps = P.lamps.filter((q) => q.x > b[0] && q.x < b[2] && q.z > b[1] && q.z < b[3] && Math.abs(q.y - y) < .1), L = lamps[0] || { x: b[0] + w / 2, z: b[1] + d / 2, w: .62, d: .62 }, tile = (v) => v < .5 ? .62 : (v * 2 + rim) / Math.round(v * 2 / .62), gx = tile(L.w), gz = tile(L.d), long = d >= w, line = (o, lo, hi, g) => { const l = []; for (let v = o + Math.ceil((lo + half + .08 - o) / g) * g; v < hi - half - .08; v += g) l.push(v); return l; };
-  // Register the acoustic backing with the existing runners.
-  for(let i=(m.n-6)*OV;i<m.n*OV;i+=OV){
-    m.d[i+10]=(m.d[i]-L.x+L.w+rim/2)/(long?gx*2:gx);
-    m.d[i+11]=(m.d[i+2]-L.z+L.d+rim/2)/(long?gz:gz*2);
-  }
   const bar = (x0, z0, x1, z1, h) => { if (many && h < .012) return; const Y = y - h; m.quad([x0, Y, z0], [x1, Y, z0], [x1, Y, z1], [x0, Y, z1], OW.bar, 7, [0, -1, 0]); if (h < .012) return; if (x1 - x0 < z1 - z0) { m.quad([x1, Y, z1], [x1, Y, z0], [x1, y, z0], [x1, y, z1], OW.bar, 7, [1, 0, 0]); m.quad([x0, Y, z0], [x0, Y, z1], [x0, y, z1], [x0, y, z0], OW.bar, 7, [-1, 0, 0]); } else { m.quad([x0, Y, z1], [x1, Y, z1], [x1, y, z1], [x0, y, z1], OW.bar, 7, [0, 0, 1]); m.quad([x1, Y, z0], [x0, Y, z0], [x0, y, z0], [x1, y, z0], OW.bar, 7, [0, 0, -1]); } }, e = .015, i = half + .01;
   const xs = line(L.x - L.w - rim / 2, b[0], b[2], long ? gx * 2 : gx), zs = line(L.z - L.d - rim / 2, b[1], b[3], long ? gz : gz * 2); for (const x of xs) bar(x - e, b[1] + i, x + e, b[3] - i, long ? .015 : .009); for (const z of zs) bar(b[0] + i, z - e, b[2] - i, z + e, long ? .009 : .015);
   // the vent hangs in one tile of the grid
@@ -7714,7 +7705,7 @@ const OFFICE_SETTINGS = [
   ["Office","incidentSlips","Incident slips",[false,true],true],
   ["Office", "minimap", "Minimap", ["Off","Small","Large"], "Small"],
   ["Office", "mapTurn", "Rotate map with me", [false,true], false],
-  ["Graphics", "surface", "Surface detail", ["Off", "Low", "Full"], surfacePreset("Auto")],
+  ["Graphics", "surface", "Interior detail", ["Off", "Low", "Full"], surfacePreset("Auto")],
   ["Graphics", "quality", "Quality preset", ["Auto", "Low", "Medium", "High"], "Auto"],
   ["Graphics", "camera", "Camera look", ["Clean", "Recording", "Surveillance"], "Recording"],
   ["Graphics", "cameraStrength", "Camera strength", officeRange(1, .1), 1, officePercent],
@@ -7939,7 +7930,7 @@ vec3 panel(float id){
   vec3 tint=vec3(.027*age,lot<.075?-.032:.012*age,-.044*age);
   return (1.+drift)*(1.+tone.x*(vec3(.086-.035*age)+tint));
 }
-void main(){ kind=int(c.a*255.+.5); P=p; N=n; C=c.rgb; K=k; if(kind==9) C*=panel(fract(k.x)*4096.); if(kind==12) P+=n*.05*just; if(redN>.5&&(kind==7||kind==9)&&p.y<${OFFICE.up.toFixed(1)}) for(int i=0;i<4;i++){ vec4 b=redBox[i]; vec2 m=(b.xy+b.zw)*.5, h=(b.zw-b.xy)*.5; if(all(lessThan(abs(p.xz-m),h+.06))) P.y-=dot(redShake[i],vec3(1.,(p.xz-m)/h)); } bool over=(kind>=7&&kind<=9)||kind==11||kind==12||kind==20||kind==21; if(kind==4||kind==5) P.y=k.y+min(p.y-k.y,mix(1.,${OFFICE.high.toFixed(2)},cut)); Y=P.y; floorUp=p.y>${(OFFICE.up - .05).toFixed(2)}&&all(greaterThan(p.xz,upAt.xy))&&all(lessThan(p.xz,upAt.zw))?1.:0.; if(floorUp>.5){ Y-=${OFFICE.up.toFixed(2)}; } int i=int(k.x+.5); if(kind==7||kind==1||kind==2||kind==3||kind==6||kind==8||kind==12) i=0; lit=texelFetch(lamps,ivec2(i&63,i>>6),0).r; gl_Position=(over&&cut<.6)||(kind==13&&cut>=.6)?vec4(2.,2.,2.,1.):VP*vec4(P,1.); }`, FS = `#version 300 es
+void main(){ kind=int(c.a*255.+.5); P=p; N=n; C=c.rgb; K=k; if(kind==9) C*=panel(fract(k.x)*4096.); if(kind==12) P+=n*.05*just; if(redN>.5&&(kind==7||kind==9)&&p.y<${OFFICE.up.toFixed(1)}) for(int i=0;i<4;i++){ vec4 b=redBox[i]; vec2 m=(b.xy+b.zw)*.5, h=(b.zw-b.xy)*.5; if(all(lessThan(abs(p.xz-m),h+.06))) P.y-=dot(redShake[i],vec3(1.,(p.xz-m)/h)); } bool over=(kind>=7&&kind<=9)||kind==11||kind==12||kind==20||kind==21; if(kind==4||kind==5) P.y=k.y+min(p.y-k.y,mix(1.,${OFFICE.high.toFixed(2)},cut)); Y=P.y; floorUp=p.y>${(OFFICE.up - .05).toFixed(2)}&&all(greaterThan(p.xz,upAt.xy))&&all(lessThan(p.xz,upAt.zw))?1.:0.; if(floorUp>.5){ Y-=${OFFICE.up.toFixed(2)}; } int i=int(k.x+.5); if(kind==1||kind==2||kind==3||kind==6||kind==8||kind==12) i=0; lit=texelFetch(lamps,ivec2(i&63,i>>6),0).r; gl_Position=(over&&cut<.6)||(kind==13&&cut>=.6)?vec4(2.,2.,2.,1.):VP*vec4(P,1.); }`, FS = `#version 300 es
 precision highp float; in vec3 P, N, C; in vec2 K; in float Y; flat in int kind; flat in float lit, floorUp; uniform vec3 eye; uniform float cut, now, still; uniform sampler2D tubes, signs, glow, follow; uniform vec4 glowAt, followAt, flick, screen, hotAt; uniform vec3 hotIs; uniform vec4 upAt; uniform vec2 nookUp; uniform vec4 tone; uniform vec2 recording; out vec4 o;
 #ifdef CUSTOM_FINISH
 uniform vec4 finish, drawOptions;
@@ -7948,54 +7939,6 @@ const vec4 finish=vec4(1.), drawOptions=vec4(0.,1.,1.,1.);
 #endif
 const float FARK[4]=float[4](${FAR.lamps.map((v) => v.toFixed(2)).join()});
 float grid(vec2 p,float w){ vec2 f=abs(fract(p)-.5), d=fwidth(p)+.0001; vec2 g=smoothstep(.5-w-d,vec2(.5-w),f); return max(g.x,g.y)*clamp(1.-max(d.x,d.y)*3.,0.,1.); }
-#ifdef SURFACE
-float fleck(vec2 p){
-  vec3 h=fract(vec3(p.xyx)*.1031);
-  h+=dot(h,h.yzx+33.33);
-  return fract((h.x+h.y)*h.z)-.5;
-}
-float resolveAt(float footprint,float cycles){
-  return 1.-smoothstep(.16,.49,footprint*cycles);
-}
-// The pads and rails are already separate faces of the wall mesh.
-vec3 finishSurface(vec3 c,vec3 n,float y){
-  vec2 uv=abs(n.y)>.65?P.xz:vec2(abs(n.x)>.65?P.z:P.x,y);
-  vec2 fw=fwidth(uv);
-  float px=max(fw.x,fw.y), close=mix(.09,1.,cut)*resolveAt(px,1.3);
-  if(close<=0.) return c;
-  float grit=0.;
-#ifdef FINE
-  if(px<.0048) grit=fleck(floor(uv*100.))*resolveAt(px,100.);
-#endif
-  vec3 dye=c;
-  if(kind==7 && distance(C,vec3(.788,.851,.808))<.01 && n.y<-.9){
-    float aged=step(.37,fleck(floor(K)))*resolveAt(px,1.62);
-    dye=c*vec3(1.12,1.015,.92)*(1.+.35*grit)-aged*vec3(.012,.033,.083);
-  }else if(kind==11 && K.y==5.) dye=vec3(.77,.805,.76)+.06*grit+.025*sin(uv.x*12.);
-  else if(kind==11 && K.y==4.) dye=c*vec3(1.04,1.,.88)*(1.+.1*grit);
-  else if(kind==5 || kind==11){
-    if(distance(C,vec3(.624,.706,.651))<.009){
-      float v=uv.x*116.+1.5*sin(y*3.);
-      return mix(c,vec3(.65,.49,.36)*(1.+.095*sin(v)*resolveAt(px,20.)),close);
-    }
-    bool pad=distance(C,vec3(.596,.741,.651))<.009 || distance(C,vec3(.498,.627,.549))<.009;
-    if(pad){
-      vec2 thread=cos(uv*285.)*resolveAt(px,46.);
-      dye=vec3(.405,.496,.529)*(.88+.20*C.g+.061*thread.x+.045*thread.y+.18*grit);
-    }else return c;
-  }else if(kind==0 && K.y>.5){
-    if(K.y<3.5){
-      float along=K.y>2.5?y:(K.y<1.5?P.x:P.z);
-      float across=K.y>2.5?uv.x:(abs(n.y)<.6?y:(K.y<1.5?P.z:P.x));
-      float grain=across*95.+1.6*sin(3.*along+across*9.);
-      dye=vec3(.657,.485,.334)*(.86+.2*C.g+.088*sin(grain)*resolveAt(px,18.)
-        +.06*sin(3.3*grain)*resolveAt(px,55.)+.08*grit);
-    }else if(K.y<4.5) dye=c*vec3(1.06,.997,.858)*(1.+.115*grit);
-    else dye=mix(c,vec3(.78,.83,.79),.73)+.035*grit;
-  }
-  return mix(c,dye*mix(1.,1.085,cut),close);
-}
-#endif
 float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 #ifdef MATERIALS
 // Project the reflection onto the actual ceiling light field. Its low resolution
@@ -8064,14 +8007,7 @@ void main(){
   // just: only what is light, for the halos (haze): lamps, what shines by itself, lit screens. Everything else is dark and hides what lies behind it; alpha marks what has to stay sharp, screens and signs
   if(just>0.){ bool on=kind==1&&C.r>=.5&&C.g>=.7; vec3 g=vec3(0.); if(kind==9){ g=C*(.18+.95*min(1.,pool*1.05)*(.35+.65*lit))*sw; g=red(g,1.); g*=g; } else if(kind==3) g=C*C; else if(kind==12) g=C*beat(); else if(on){ g=texture(tubes,K).rgb; g*=g*1.5; } o=vec4(g*(1.-fog(.6)),on||kind==6||kind==8||kind==21?1.:0.); return; }
   if(kind==12){ o=vec4(far(C*(.22+.78*beat()),.2),1.); return; }
-  if(kind==2){ float r=length(K); o=vec4(0.,.02,.01,drawOptions.y*C.r*(1.-smoothstep(.15,1.,r))); return; }
-#ifdef SURFACE
-  if(kind==3 && K.y==6.){
-    vec2 pane=vec2(abs(n.x)>.6?P.z:P.x,Y);
-    float grain=fleck(floor(pane*84.))*resolveAt(length(fwidth(pane)),84.);
-    o=vec4(C*(.958+.04*grain+.033*pool),1.); return;
-  }
-#endif
+  if(kind==2){ if(drawOptions.y==0.) discard; float r=length(K); o=vec4(0.,.02,.01,C.r*smoothstep(1.,.15,r)); return; }
   if(kind==3||kind==22){ o=vec4(C,1.); return; }
   if(kind==9){ o=vec4(far(C*mix(.35+.65*L,.18+.95*min(1.,pool*1.05)*(.35+.65*lit),cut)*sw,.55),1.); return; }
   if(kind==1){ if(C.r<.5){ o=vec4(vec3(.03,.06,.05),1.); return; } vec3 s=texture(tubes,K).rgb; if(C.g>=.7) s=mix(vec3(.008,.074,.047),s,drawOptions.z); if(C.g<.7){ o=vec4(far(s*(.42+.58*L),.4),1.); return; } float w=mix(1.,.94+.06*sin(P.y*900.),drawOptions.w); o=vec4(far(s*1.14*mix(1.,w,cut)*(1.+.25*hot()),.12),1.); return; }
@@ -8088,9 +8024,6 @@ void main(){
   c*=1.-vec3(1.,.97,.95)*(finish.w==0.?0.:nook(floorUp>.5?texture(glow,at+nookUp).ba:two.ba,n,y));
 #ifdef MATERIALS
   float floorSeam=0.;
-#endif
-#ifdef SURFACE
-  if(cut>.01 && (kind==5||kind==7||kind==11||(kind==0&&K.y>.5))) c=finishSurface(c,n,y);
 #endif
   if(kind==10){ float dk=C.g-max(C.r,C.b), near=clamp(1.4-length(fwidth(P.xz))*60.,0.,1.); float g=grid(P.xz/(dk>.06?.9:.6),.006); c*=1.-.16*g;
 #ifdef MATERIALS
@@ -8123,15 +8056,13 @@ void main(){
     float wear=clamp(.35-two.b-.55*two.a-.55*floorSeam,-.5,.5);
     float carpet=step(.06,C.g-max(C.r,C.b));
     float rough=.48+.21*carpet+.06*wear;
-    float sheen=panels(reflect(-V,n),floorUp)*min(.095,polish(clamp(V.y,0.,1.),rough)*1.7);
+    float facing=clamp(V.y,0.,1.);
+    float shine=min(.095,polish(facing,rough)*1.7);
+    #ifdef SURFACE
+    if(carpet<.5) shine+=cut*(.045+.11*pow(1.-facing,4.));
+    #endif
+    float sheen=panels(reflect(-V,n),floorUp)*shine;
     c=c*(1.+.032*wear)+vec3(.87,1.,.90)*sheen*L*(1.-.65*carpet);
-#ifdef SURFACE
-  }else if(cut>.01 && ((kind==0 && K.y>.5 && K.y<4.5) || (kind==5 && distance(C,vec3(.624,.706,.651))<.009) || (kind==11 && K.y==4.))){
-    vec3 V=normalize(eye-P);
-    float nv=clamp(dot(V,n),0.,1.), rough=(K.y<3.5?.38:.55)+.06*(.5-two.b);
-    float sheen=.063+.14*pow(1.-nv,4.)+min(.033,polish(nv,rough));
-    c+=vec3(1.,.97,.86)*panels(reflect(-V,n),floorUp)*L*sheen*(1.-rough);
-#endif
   }
 #endif
   float h=hot(); c+=h*max(vec3(0.),vec3(.88,1.12,.94)*(.06+.22*c)*(1.3-c)); o=vec4(far(c,1.),1.); }
