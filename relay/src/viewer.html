@@ -6655,7 +6655,7 @@ const SOUND = (() => {
   // the room itself: air from the ceiling, deeper and wider in the halls, and the lift's motor when it runs. Two layers of air, 7.3 and 11.9 s long, each swelling at its own slow pace: together they never come round to the same place
   function* air(len, lowTo, more, q) { const sr = Math.min(ctx.sampleRate, 12000), n = Math.floor(sr * len), tail = Math.floor(sr * .9), b = ctx.createBuffer(2, n, sr);
     for (let channel=0; channel<2; channel++) {
-      const d = b.getChannelData(channel), f = low(sr, lowTo), g = band(sr, more, q), raw = new Float32Array(n + tail); for (let i = 0; i < n + tail; i++) { if (!(i & 2047)) yield; const x = ns(); raw[i] = f(x) * 1.5 + g(x) * .12; } for (let i = 0; i < n; i++) { if (!(i & 2047)) yield; const k = i < tail ? i / tail : 1; d[i] = raw[i] * Math.sqrt(k) + (i < tail ? raw[n + i] * Math.sqrt(1 - k) : 0); }
+      const d = b.getChannelData(channel), f = low(sr, lowTo), g = band(sr, more, q), raw = new Float32Array(n + tail); for (let i = 0; i < n + tail; i++) { if (!(i & 2047)) yield; const x = ns(); raw[i] = f(x) * .62 + g(x) * .056; } for (let i = 0; i < n; i++) { if (!(i & 2047)) yield; const k = i < tail ? i / tail : 1; d[i] = raw[i] * Math.sqrt(k) + (i < tail ? raw[n + i] * Math.sqrt(1 - k) : 0); }
     }
     const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; return s; }
   function hum(level = 0, motor = 0, hall = 0) {
@@ -6673,15 +6673,15 @@ const SOUND = (() => {
       Q.a.gain.setTargetAtTime(officeOptions.air * humLevel * .030 * E.gain * (1 - .35 * hallLevel), t, .7); Q.h.gain.setTargetAtTime(officeOptions.air * humLevel * .042 * E.gain * hallLevel, t, .9); Q.m.gain.setTargetAtTime(officeOptions.elevator * motorLevel * MOTOR * E.gain, t, .25); Q.o1.frequency.setTargetAtTime(70 + 24 * motorLevel, t, .4); Q.o2.frequency.setTargetAtTime(140 + 48 * motorLevel, t, .4);
     } catch (e) { /* no hum */ }
   }
-  // the buzz of the tube lights: the mains at 100 Hz with a few harmonics, two of them a hair apart so that it breathes, and three slow swells that never come round together. Nothing in it is high, and nothing is a recording, so no loop can be heard. level: 0 to 1 (officeBuzz)
-  const BUZZ = .02;
+  // the buzz of the tube lights: the mains at 100 Hz with a few harmonics, two of them a hair apart so that it breathes, and two slow swells that never come round together. Nothing in it is high, and nothing is a recording, so no loop can be heard. level: 0 to 1 (officeBuzz)
+  const BUZZ = .028;
   let mainsLevel = 0;
   function mains(level = 0) {
     const k = mainsLevel = cl(num(level), 0, 1); if (!ctx || !G || !on || resting) return; try {
       if (!G.mains) { if (k <= 0) return; const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; }, duck = gain(1, G.out), a = gain(0, duck), life = gain(1, a), lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 800; lp.Q.value = .5; lp.connect(life);
-        const amps = [0, 1, .62, .42, .24, .09, .13, .04, .08], wave = ctx.createPeriodicWave(new Float32Array(amps.length), Float32Array.from(amps)), osc = (hz, v, to, w) => { const o = ctx.createOscillator(); if (w) o.setPeriodicWave(w); o.frequency.value = hz; o.connect(gain(v, to)); o.start(); };
-        osc(100, .72, lp, wave); osc(100.19, .28, lp, wave); for (const [hz, depth] of [[.037, .16], [.089, .11], [.233, .06]]) osc(hz, depth, life.gain); G.mains = { a, duck }; }
-      G.mains.a.gain.setTargetAtTime(k * BUZZ * E.gain * officeOptions.grainSound, ctx.currentTime, .12);
+        const amps = [0, 1, .61, .28, .58, .33, .29, .12, .08], wave = ctx.createPeriodicWave(new Float32Array(amps.length), Float32Array.from(amps)), osc = (hz, v, to, w) => { const o = ctx.createOscillator(); if (w) o.setPeriodicWave(w); o.frequency.value = hz; o.connect(gain(v, to)); o.start(); };
+        osc(100, .94, lp, wave); osc(100.087, .06, lp, wave); for (const [hz, depth] of [[.037, .035], [.089, .018]]) osc(hz, depth, life.gain); G.mains = { a, duck }; }
+      G.mains.a.gain.setTargetAtTime(k * BUZZ * E.gain * officeOptions.lightHum, ctx.currentTime, .29);
     } catch (e) { /* no buzz */ }
   }
   // anything else that is heard goes in front of the buzz
@@ -7038,7 +7038,7 @@ function officeFollowMap(lamps, v, x0, z0, d, num, den) {
 // how loud the buzz of the lights is, 0 to 1: louder near a panel that burns (v: how strongly each does), quieter where people are at work (busy: how many are near)
 function officeBuzz(lamps, v, x, z, up, busy) {
   let near = 0; lamps.forEach((q, i) => { if ((q.y > 4) !== !!up) return; const d2 = (q.x - x) ** 2 + (q.z - z) ** 2; near = Math.max(near, (v ? v[i] : 1) * Math.min(1, q.k + .2) / (1 + d2 / 2.2)); });
-  return (.25 + .75 * near) * (.45 + .55 / (1 + .5 * busy));
+  return (.43 + .57 * near) * (.45 + .55 / (1 + .5 * busy));
 }
 // each frame: the panels follow the visitor, click softly when they switch, and buzz. Gives what the graphics card needs, or null from above
 function officeLights(P, men, now, dt, calm) {
@@ -7378,6 +7378,7 @@ const OFFICE_SETTINGS = [
   ["Sound", "sound", "Sound", [false, true], true],
   ["Sound", "master", "Master volume", officeRange(1, .1), 1, officePercent],
   ["Sound", "air", "Ventilation", officeRange(1.5, .1), 1, officePercent],
+  ["Sound", "lightHum", "Light hum", officeRange(1.5, .1), 1, officePercent],
   ["Sound", "grainSound", "Film grain sound", officeRange(1.5, .1), 1, officePercent],
   ["Sound", "typing", "Typing", officeRange(1.5, .1), 1, officePercent],
   ["Sound", "ambientTyping", "Ambient employee typing", officeRange(1.5, .1), 1, officePercent],
