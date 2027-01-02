@@ -6656,7 +6656,9 @@ const SOUND = (() => {
       ctx = own || new C({ latencyHint: "interactive" }); const sum = ctx.createGain(), out = ctx.createGain(), comp = ctx.createDynamicsCompressor(), wet = ctx.createGain(), room = ctx.createConvolver(), sr = ctx.sampleRate; comp.threshold.value = -20; comp.knee.value = 14; comp.ratio.value = 5; comp.attack.value = .002; comp.release.value = .16; out.gain.value = 0; wet.gain.value = .30;
       const n = Math.floor(sr * .34), b = ctx.createBuffer(2, n, sr); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c), f = low(sr, 3200); for (let i = 0; i < n; i++) d[i] = f(ns()) * Math.exp(-i / sr / .062) * Math.min(1, i / (sr * .003)) * .5; for (const [t, a] of [[.0061 + c * .0013, .26], [.0117 - c * .0016, .2], [.0193 + c * .0021, .14]]) d[Math.floor(t * sr)] += a * .5; } room.normalize = false; room.buffer = b;
       const hall = ctx.createConvolver(), into = ctx.createGain(), top = ctx.createBiquadFilter(), echo = function* () { const hn = Math.floor(sr * 2.4), hb = ctx.createBuffer(2, hn, sr); for (let c = 0; c < 2; c++) { const d = hb.getChannelData(c); let y = 0; for (let i = 0; i < hn; i++) { if (!(i & 2047)) yield; const t = i / sr, k = 1 - Math.exp(-TAU * (420 + 3000 * Math.exp(-t / .38)) / sr); y += (ns() - y) * k; d[i] = y * Math.exp(-t / .52) * Math.min(1, t / .03) * .34; } for (let j = 1; j < 7; j++) { const i = Math.floor(sr * (.021 * j + .0041 * j * j * (c ? 1.07 : 1))); for (let q = 0; q < 40; q++) d[i + q] += ns() * .16 / j * Math.exp(-q / 12); } } hall.normalize = false; hall.buffer = hb; }; if (own) whole(echo()); else jobs.push(echo()); top.type = "highshelf"; top.frequency.value = 5200; top.gain.value = -7;
-      sum.connect(top); sum.connect(room); room.connect(wet); wet.connect(top); into.connect(hall); hall.connect(top); top.connect(comp); comp.connect(out); out.connect(ctx.destination); G = { sum, out, comp, into, hum: null }; return true;
+      const colour=ctx.createBiquadFilter();
+      colour.type="lowpass"; colour.frequency.value=15000; colour.Q.value=.55;
+      sum.connect(colour); colour.connect(top); sum.connect(room); room.connect(wet); wet.connect(top); into.connect(hall); hall.connect(top); top.connect(comp); comp.connect(out); out.connect(ctx.destination); G = { sum, out, comp, into, wet, colour, hum: null }; return true;
     } catch (e) { ctx = null; G = null; return false; }
   }
   const volume = (v, s) => { try { const p = G.out.gain, t = ctx.currentTime; p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.linearRampToValueAtTime(v, t + s); } catch (e) { /* closed */ } };
@@ -6667,15 +6669,59 @@ const SOUND = (() => {
   const gainFor = (channel, staff = false) => officeOptions[channel] * (staff ? officeOptions.employees : 1);
   const channelFor = (name) => channels[name] || "effects";
   // ---- playing one ---- how far, how much to the side, how dull; near things win when too much happens at once
+  function pathTo(x,y,z,o,from) {
+    const own=!!o.own, dx=x-E.x, dy=y-E.y, dz=z-E.z;
+    const dist=own?0:Math.hypot(dx,dy,dz);
+    const shut=!own && from && E.at && from.key!==E.at.key;
+    const wall=o.through || own?1:Math.abs(dy)>2.6 ? .3:shut ? .46:1;
+    const echo=E.at?Math.max(own?0:(from?.hall||0)*(shut ? .6:1),E.at.hall*(shut ? .8:1)):0;
+    const far=o.far||1;
+    return {level:E.gain*wall*far/(far+dist*dist/2.6),
+      cut:Math.max(480,Math.min(o.dull||15000,15000/(1+dist*.55))*(wall<1 ? .29:1)),
+      wet:echo*(o.wet??1)*(.22+Math.min(.9,dist*.07)),
+      pan:cl((-dx*Math.cos(E.yaw)+dz*Math.sin(E.yaw))/(dist||1)*.8*Math.min(1,dist/.7),-.85,.85)};
+  }
+  function listen() {
+    if (!ctx || !G || resting || !on) return;
+    const t=ctx.currentTime;
+    if (t<G.refresh && G.place===E.at?.key) return;
+    G.refresh=t+.065; G.place=E.at?.key;
+    G.wet.gain.setTargetAtTime(E.at?.wet ?? .30,t,.30);
+    G.colour.frequency.setTargetAtTime(E.at?.cutoff??15000,t,.30);
+    for (const a of voices.values()) if (a.follow) {
+      const {x,y,z,o,from,base,filter,send,pan}=a.follow;
+      const q=pathTo(x,y,z,o,from);
+      a.g=base*q.level;
+      a.gain.setTargetAtTime(a.g*gainFor(a.channel,a.staff),t,.29);
+      filter.frequency.setTargetAtTime(q.cut,t,.29);
+      if(send) send.gain.setTargetAtTime(q.wet,t,.29);
+      if(pan) pan.pan.setTargetAtTime(q.pan,t,.12);
+    }
+    music();
+  }
   function play(name, x, y, z, o = {}) {
     if (!on || resting || !ctx || !G) return false; const M = MAKE[name], channel = o.channel || channelFor(name), staff = voice < 1, mix = gainFor(channel, staff); if (!mix) return false; try {
-      const now = ctx.currentTime, own = !!o.own, dx = num(x, E.x) - E.x, dy = num(y, E.y) - E.y, dz = num(z, E.z) - E.z, dist = own ? 0 : Math.hypot(dx, dy, dz), from = own ? E.at : E.where && E.where(num(x, E.x), num(y, E.y), num(z, E.z)), shut = !own && from && E.at && from.key !== E.at.key, wall = Math.abs(dy) > 2.6 && !o.through ? .3 : shut && !o.through ? .5 : 1, echo = E.at ? Math.max(own ? 0 : (from ? from.hall : 0) * (shut ? .6 : 1), E.at.hall * (shut ? .8 : 1)) : 0, g = M.loud * E.gain * (o.k || 1) * (o.paper ? 1 : voice) * wall * (own ? 1 : (o.far || 1) / ((o.far || 1) + dist * dist / 2.6)); if (g * mix < (o.least || .0035)) return false;
+      x=num(x,E.x); y=num(y,E.y); z=num(z,E.z);
+      const now=ctx.currentTime, own=!!o.own, from=own?E.at:E.where?.(x,y,z);
+      const path=pathTo(x,y,z,o,from), base=M.loud*(o.k||1)*(o.paper?1:voice), g=base*path.level;
+      if (g * mix < (o.least || .0035)) return false;
       budget = Math.min(24, budget + (now - last) * 34); last = now; const need = g < .02 ? 12 : g < .06 ? 6 : 1; if (budget < need || voices.size > (o.big ? 40 : 30)) return false;
       if (o.gap && now - (lastOf[name] ?? -9) < o.gap) return false; lastOf[name] = now; let pick = o.v == null ? Math.floor(rnd() * M.n) : Math.abs(o.v | 0) % M.n; if (M.n > 1 && pick === lastOf[name + "#"]) pick = (pick + 1) % M.n; lastOf[name + "#"] = pick;   // never the very same one twice in a row
       const has = buffer(name, pick); if (!has) return false; budget--; const s = ctx.createBufferSource(), v = ctx.createGain(); s.buffer = has; s.playbackRate.value = (o.rate || 1) * (1 + (rnd() - .5) * (o.wobble ?? .03)); v.gain.value = g * mix; let end = v; s.connect(v);
-      if (echo > .05 && o.wet !== 0) { const w = ctx.createGain(); w.gain.value = echo * (o.wet ?? 1) * (.22 + Math.min(.9, dist * .07)); v.connect(w); w.connect(G.into); } const cut = Math.min(o.dull || 1e9, 15000 / (1 + dist * .55)) * (wall < 1 ? .3 : 1); if (cut < 12000) { const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = Math.max(500, cut); f.Q.value = .4; end.connect(f); end = f; }
-      if (!own && ctx.createStereoPanner) { const side = (-dx * Math.cos(E.yaw) + dz * Math.sin(E.yaw)) / (dist || 1), p = ctx.createStereoPanner(); p.pan.value = cl(side * .8 * Math.min(1, dist / .7), -.85, .85); end.connect(p); end = p; }
-      end.connect(G.sum); if (g * mix > .05 && name !== "tick") duckBuzz(now); voices.set(s, { gain: v.gain, g, channel, staff }); s.onended = () => { voices.delete(s); try { end.disconnect(); v.disconnect(); s.disconnect(); } catch (e) { /* gone */ } }; s.start(now + (o.at || 0)); return true;
+      const track=!own && E.where && M.len>=.4;
+      let filter,send,pan;
+      if (track || path.cut<12000) {
+        filter=ctx.createBiquadFilter(); filter.type="lowpass"; filter.frequency.value=path.cut; filter.Q.value=.4;
+        end.connect(filter); end=filter;
+      }
+      if (path.wet>0) {
+        send=ctx.createGain(); send.gain.value=path.wet; end.connect(send); send.connect(G.into);
+      }
+      if (!own && ctx.createStereoPanner) {
+        pan=ctx.createStereoPanner(); pan.pan.value=path.pan; end.connect(pan); end=pan;
+      }
+      const follow=track?{x,y,z,o,from,base,filter,send,pan}:null;
+      end.connect(G.sum); if (g * mix > .05 && name !== "tick") duckBuzz(now); voices.set(s, { gain: v.gain, g, channel, staff, follow }); s.onended = () => { voices.delete(s); try { end.disconnect(); v.disconnect(); s.disconnect(); } catch (e) { /* gone */ } }; s.start(now + (o.at || 0)); return true;
     } catch (e) { return false; }
   }
   const PAGE_K = .15, STAFF_K = .7;   // turning a page, for everyone; every other sound of those who are no agents
@@ -6772,9 +6818,10 @@ const SOUND = (() => {
       for (const { gain, g, channel, staff } of voices.values()) gain.setTargetAtTime(g * gainFor(channel, staff), ctx.currentTime, .025);
     },
     gainFor: (name, staff = false) => gainFor(channelFor(name), staff),
+    get space(){return E.at;},
     get active(){return !!ctx && !resting && on;},
     announce(speaking){if(G){G.speaking=speaking;music();}},
-    wake, rest, work, hum, mains, tick(x, y, z) { play("tick", x, y, z, { far: 1.5, gap: .12, wobble: .08, wet: .3 }); }, ear(x, y, z, yaw, gain = 1, where = null) { E.where = where; E.at = where ? where(num(x), num(y, 1.6), num(z)) : null; E.x = num(x); E.y = num(y, 1.6); E.z = num(z); E.yaw = num(yaw); E.gain = cl(num(gain, 1), 0, 1.5); music(); },
+    wake, rest, work, hum, mains, tick(x, y, z) { play("tick", x, y, z, { far: 1.5, gap: .12, wobble: .08, wet: .3 }); }, ear(x, y, z, yaw, gain = 1, where = null) { E.where = where; E.at = where ? where(num(x), num(y, 1.6), num(z)) : null; E.x = num(x); E.y = num(y, 1.6); E.z = num(z); E.yaw = num(yaw); E.gain = cl(num(gain, 1), 0, 1.5); listen(); },
     key(x, y, z, seed = 0, boss = true) { press("down", "up", x, y, z, seed, boss ? 1 : OTHERS); }, hush(x, y, z, seed = 0) { play("down", x, y, z, { v: (seed | 0) * 3 + Math.floor(rnd() * 4), rate: .93 - ((seed | 0) % 5) * .01, channel: "ambientTyping", k: HUSH * (.78 + rnd() * .4) / STAFF_K, dull: 1500, least: .0009, at: rnd() * .02 }); }, space(x, y, z, seed = 0) { press("bar", "barup", x, y, z, seed, 1); },
     ding(x, y, z) { play("ding", x, y, z, { far: 3, big: true, wobble: 0, gap: .25, wet: LIFT_WET }); }, thud(x, y, z) { play("thud", x, y, z, { far: 1.6, wobble: .08 }); }, doors(x, y, z) { play("doors", x, y, z, { far: 2, big: true, gap: .2, wet: LIFT_WET }); },
     squeeze(x, y, z) { play("squeeze", x, y, z, { far: 1.8, gap: 3, at: .45, wobble: .03 }); },
@@ -8655,12 +8702,36 @@ function ventLevel(P, ear, here) {
   }
   return .8*(here?.air ?? 1)*(1+.19*near);
 }
-function officeSpace(P, x, y, z) { const w = whereIs(P, x, z, y > OFFICE.up - .4), r = w.room; return w.lift ? { key: "lift", hall: .1, hard: true } : r && r.left != null ? { key: r.key, speaker:r.id==="breakroom"?r.box:w.suite?.parts[0], leak:r.id==="breakroom"?undefined:.13, air: .74+.26*Math.min(1,r.A*r.B/55), hall: .05, hard: r.id === "testlab" || r.id === "breakroom" } : r && r.id === "you" ? { key: r.key, hall: .16, hard: false } : w.suite ? { key: w.suite.id, speaker:w.suite.parts.find(b=>inBox(b,x,z,.06)), hall: .3, hard: false } : { key: w.house ? w.house.key : "out", speaker:w.hall?.b || w.far?.b, hall: .8, hard: true }; }
+function roomTone(r) {
+  const hard=r.id==="testlab" || r.id==="breakroom";
+  const size=Math.min(1,Math.sqrt(r.A*r.B)/11);
+  const absorption=({library:.54,archive:.61,boss:.7,desk:.77,printroom:.8,phones:.66,tanks:.91,testlab:.94,breakroom:1})[r.id] ?? .75;
+  return {key:r.key,hard,air:.74+.26*Math.min(1,r.A*r.B/55),
+    hall:(.028+.069*size)*absorption,wet:.09+.21*size*absorption,
+    cutoff:3400+7300*absorption+1400*size};
+}
+function officeSpace(P,x,y,z) {
+  const w=whereIs(P,x,z,y>OFFICE.up-.4), r=w.room;
+  if (w.lift) return {key:"lift",hall:.1,hard:true,wet:.23,cutoff:7100};
+  if (r && r.left!=null) {
+    const tone=roomTone(r);
+    if (r.id==="breakroom") tone.speaker=r.box;
+    else {
+      const [u,v]=r.f.back(x,z), d=Math.hypot(u,v);
+      // Only the hall leaks through the doorway. No room speaker.
+      if (d<3) {tone.speaker=w.suite?.parts[0];tone.leak=.18*(1-d/3);}
+    }
+    return tone;
+  }
+  if (r?.id==="you") return {key:r.key,hall:.16,hard:false,wet:.18,cutoff:8500};
+  if (w.suite) return {key:w.suite.id,speaker:w.suite.parts.find(b=>inBox(b,x,z,.06)),hall:.3,hard:false,wet:.22,cutoff:12000};
+  return {key:w.house?w.house.key:"out",speaker:w.hall?.b || w.far?.b,hall:.8,hard:true,wet:.3,cutoff:15000};
+}
 // which moments of a call have come since the last picture, each once however long a picture takes
 const callAt = (p, C, now) => { const u = callLeft(C, now), was = p.heard && p.heard[0] === C ? p.heard[1] : 0; p.heard = [C, u]; return (v) => was < v && u >= v; };
 function officeNoise(men, now, dt) { for (const p of men) { const C = p.call; if (C) {   // the handset, three keys, a few low words, the handset again
       const at = callAt(p, C, now); if (at(CALL.up) || at(CALL.down)) SOUND.fork(p.x, 1, p.z); for (const v of CALL.keys) if (at(v)) SOUND.digit(p.x, 1, p.z); for (const v of [1.08, 1.2, 1.31, 1.42]) if (at(v)) SOUND.murmur(p.x, 1.2, p.z, .85); } if (p.ring && p.loud) { const at = callAt(p, p.ring, now); if (at(CALL.ring)) SOUND[p.by === "desk" ? "trill" : "pager"](p.x, 1, p.z); if (p.by === "desk" && (at(CALL.ring + CALL.take) || at(CALL.ring + CALL.lay))) SOUND.fork(p.x, 1, p.z); } if (!p.there) { p.snd = null; continue; } const w = now - p.since, k = p.act, once = (at, f) => { if (w >= at && w - dt < at + .001 && w >= at) SOUND.as(p, f); };
-    const x = p.x, z = p.z; if (onPhone(p, now)) continue; if (k === "reach") once(.5, () => SOUND.page(x, 1.3, z)); else if (k === "copy") once(.6, () => SOUND.print(x, 1, z)); else if (k === "file") { once(.4, () => SOUND.drawer(x, .9, z)); once(1.6, () => SOUND.drawer(x, .9, z)); } else if (k === "check") once(.7, () => SOUND.knob(x, 1, z)); else if (k === "phone") once(.1, () => SOUND.ring(x, 1.3, z)); else if (k === "sip") once(.6, () => SOUND.pour(x, 1, z)); else if (k === "read" && Math.floor(w / 5) !== Math.floor((w - dt) / 5)) SOUND.page(x, 1, z); } const here = OFF.walk && OFF.plan ? officeSpace(OFF.plan, OFF.walk.x, OFF.walk.y + 1, OFF.walk.z) : null; SOUND.hum(here ? ventLevel(OFF.plan, OFF.walk, here) : .1, OFF.walk && [...OFF.world.lifts.values()].some((L) => L.phase === "go") ? 1 : 0, here ? here.hall : 0); }
+    const x = p.x, z = p.z; if (onPhone(p, now)) continue; if (k === "reach") once(.5, () => SOUND.page(x, 1.3, z)); else if (k === "copy") once(.6, () => SOUND.print(x, 1, z)); else if (k === "file") { once(.4, () => SOUND.drawer(x, .9, z)); once(1.6, () => SOUND.drawer(x, .9, z)); } else if (k === "check") once(.7, () => SOUND.knob(x, 1, z)); else if (k === "phone") once(.1, () => SOUND.ring(x, 1.3, z)); else if (k === "sip") once(.6, () => SOUND.pour(x, 1, z)); else if (k === "read" && Math.floor(w / 5) !== Math.floor((w - dt) / 5)) SOUND.page(x, 1, z); } const here = OFF.walk && OFF.plan && SOUND.space; SOUND.hum(here ? ventLevel(OFF.plan, OFF.walk, here) : .1, OFF.walk && [...OFF.world.lifts.values()].some((L) => L.phase === "go") ? 1 : 0, here ? here.hall : 0); }
 // the shelves upstairs: one parcel for every turn that was answered and every subagent that finished, those of one session together
 function officeParcels(r, total) { const m = OFF.room.clear(); m.lit = YOU_LIT; let i = 0; for (const o of OFF.offices) for (let j = 0; j < (o.up || 0); j++, i++) { const [a, y, b, s = 1, turn = 0] = OROOM.you.shelves(i, total), w = r.f([a, y, b]); officeBox(m, w[0], w[1], w[2], r.f.th + turn, s, O_KRAFT.map((c) => c * (.86 + .14 * (o.k % 3) / 2))); } if (ROOM.ok) ROOM.send("you-shelf", m, true); OFF.shelf = total + "|" + OFF.gen; }
 // a lift: from the lobby of a house (the frame f of its door) up to the room of the user, straight through the cabin: in at one side, out at the other. There is one shaft upstairs, so only one lift at a time is there
