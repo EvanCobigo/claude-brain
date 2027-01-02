@@ -5,7 +5,7 @@ import { office } from "./office-card.mjs";
 
 const sizes = [1, 2, 4, 8, 12];
 const setup = () => load().get(`({
-  OFF, OFFICE, officeOptions, officePlan, officeWalls, officeSigns, officeHits,
+  OFF, OFFICE, officeOptions, officePlan, officeWalls, officeSigns, officeHits, officeSight,
   officeWalkStep, officeAtlas, atlasPosition, atlasPath, wayTo, wayLong,
   whereIs, cuts, shaper, strangeRoomAt, strangeOverlap, riftPlaces, officeSpace, ceilingFeed
 })`);
@@ -44,6 +44,13 @@ for (const n of sizes) test(`real building, routes, collision and repeat visits 
   const walls=P.walls=g.officeWalls(P);
   const w=P.strange.window;
   assert.ok(g.officeHits(P,...w.f.at(0,-.05),false),"the glass cannot be walked through");
+  const sight=g.officeSight(P,...w.f.at(0,-2.5));
+  const target=depth=>{
+    const [x,z]=w.f.at(0,depth);
+    return sight.sees([x-.02,1,z-.02],[x+.02,2,z+.02]);
+  };
+  assert.ok(target(-.05),"the window can be seen");
+  assert.ok(!target(7),"the real building beyond the cubicles is occluded");
   for (const q of P.strange.rooms) {
     assert.ok(q.doors.every(d=>!g.officeHits(P,...d.anchor,false)));
     assert.ok(q.cells.every(b=>P.halls.every(h=>!g.strangeOverlap(b,h.b))));

@@ -3805,8 +3805,10 @@ function cubicleFloor(m, q) {
     strip(-side, side, z, end, high, faded(OC.ceil), -1);
     for (const x of [-5.1, -2.55, 0, 2.55, 5.1]) {
       wall(x-.94, x+.94, 0, 1.31, z + 1.25, faded(OW.cloth));
-      strip(x-.94, x+.94, z+1.25, z+1.32, 1.31, faded(OW.pad), 1);
-      strip(x-.66, x+.66, z+1.29, z+2.15, .76, faded(OC.trim), 1);
+      if (row<10) {
+        strip(x-.94, x+.94, z+1.25, z+1.32, 1.31, faded(OW.pad), 1);
+        strip(x-.66, x+.66, z+1.29, z+2.15, .76, faded(OC.trim), 1);
+      }
       strip(x-.58, x+.58, z+2.43, z+3.55, high-.014, faded(OC.light), -1);
     }
   }
@@ -7196,7 +7198,13 @@ function officeWalls(P) {
 const SIGHT = 2048, SIGHT_K = SIGHT / (2 * Math.PI);
 function officeSight(P, x, z, S = {}) {
   if (S.P === P && S.x === x && S.z === z) return S;
-  const all = P.whole ||= officeWalls(P).filter((w) => w.y < 1 && !w.win && !w.part && !w.trim && w.lo <= 0 && w.hi >= OFFICE.high).map((w) => w.b), d = S.d ||= new Float32Array(SIGHT), span = [0, 0]; S.P = P; S.x = x; S.z = z; d.fill(1e9);
+  // The scene behind the long window has an opaque back and sides.
+  // Let its mouth be seen, and stop rays that would draw the real building beyond.
+  const all=P.whole ||= [
+    ...officeWalls(P).filter(w=>w.y<1 && !w.win && !w.part && !w.trim && w.lo<=0 && w.hi>=OFFICE.high).map(w=>w.b),
+    ...(P.strange.window?[P.strange.window.space]:[])
+  ];
+  const d=S.d ||= new Float32Array(SIGHT), span=[0,0]; S.P = P; S.x = x; S.z = z; d.fill(1e9);
   // from which look to which a box reaches, as whole and broken numbers
   const reach = (x0, z0, x1, z1) => { const m = Math.atan2((x0 + x1) / 2 - x, (z0 + z1) / 2 - z); let a = 0, b = 0; for (let i = 0; i < 4; i++) { let q = Math.atan2((i & 1 ? x1 : x0) - x, (i & 2 ? z1 : z0) - z) - m; if (q > Math.PI) q -= 2 * Math.PI; else if (q < -Math.PI) q += 2 * Math.PI; if (q < a) a = q; if (q > b) b = q; } span[0] = (m + a) * SIGHT_K; span[1] = (m + b) * SIGHT_K; };
   const X = S.X ||= Float64Array.from({ length: SIGHT }, (_, i) => Math.sin(i / SIGHT_K)), Z = S.Z ||= Float64Array.from({ length: SIGHT }, (_, i) => Math.cos(i / SIGHT_K));
