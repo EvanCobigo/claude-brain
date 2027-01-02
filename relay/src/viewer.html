@@ -4110,7 +4110,7 @@ function officeLoose(W, id) { const out = new Set(); for (const p of W.men.value
 const trayOf = (room) => OROOM[room]?.extra ? room : "testlab", sheetFrom = (room, more) => ({ ...more, room: trayOf(room), at: [STAND_AT], act: "grab", to: "paper" });   // an empty sheet, for what one has just found out
 // Contents travel with their owner. Only the local anchors belong to the furniture.
 const workerPile = (id,book=false) => book?[.6,.75,id==="pool"?1.93:3.83]:[.49,.75,id==="pool"?2.2:4.1];
-function stackLayer(i,n,book=false,base=.774) {
+function stackLayer(i,n,book=false,base=.7745) {
   const nominal=pileStep(n,book?.034:.004,book?.42:.16);
   const exposed=Math.min(8,n), hidden=n-exposed;
   const step=hidden?Math.max(.002,nominal):nominal;
@@ -5796,7 +5796,7 @@ const OFIT = (() => {
   // a book of a subagent's own pile: it goes back to its shelf when the subagent goes there again
   function onDesk(m, f, info) {
     const papers = info.papers || [], books = info.books || [], eds = info.eds || "", word = info.words || {}, mark = [1, .5, 1], np = papers.length, nb = books.length, hb = pileStep(nb, .034, .42);
-    const base=info.workerId ? .75 : .774;
+    const base=info.workerId ? .75 : .7745;
     const frame=(i,n,book=false)=>{
       const [x,,z]=info.workerId?workerPile(info.workerId,book):deskPoint(book?"book":"paper");
       const layer=stackLayer(i,n,book,base);
@@ -8967,7 +8967,7 @@ function useHtml(u, t, G = newLook()) {   // G: what is unfolded and filtered in
     const rows=(u.i?q.books:q.papers).slice().reverse();
     return h(u.i?"BOOKS":"PAPERS","Newest first")+
       rows.map((x,i)=>sec(String(i+1)+"  "+(u.i?base(files[x.k]?.path||"File "+x.k):paperTitle(x)))+
-      (u.i?esc(bookSays(x,"")):(x.says||[]).map(y=>cardRow(" ",y.say)).join(""))).join("")+load;
+      (u.i?esc(files[x.k] && ownBook(S,x.k)?.edited?"\u25cf edited":files[x.k] && ownBook(S,x.k)?"\u25cb read":bookSays(x,"")):(x.says||[]).map(y=>cardRow(" ",y.say)).join(""))).join("")+load;
   }
     if (u.kind === "tests") { const l = S ? listOf(S, "tests", t) : [], n = (st) => l.filter((q) => q.st === st).length; return h("TEST RUNS", `${d.project} · of ${memN(l.length, "run")}, ${n("ok")} passed and ${n("bad")} failed`) + list("tests") + load; }
   if (u.kind === "printer") return h("SEARCHES", `${d.project} · ${memN(count("searches"), "search", "searches")}, the newest first`) + list("searches") + load;
