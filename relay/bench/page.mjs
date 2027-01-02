@@ -27,6 +27,13 @@ export async function open(b, url, { phone = false, W = phone ? 390 : 1440, H = 
 }
 export const SCENES = {   // where one stands: run in the page
   above: () => { officeWalk(false); OFF.focus = null; }, office: () => { officeWalk(false); OFF.focus = OFF.plan.suites[0].id; }, hall: () => { OFF.focus = null; officeWalk(true); const S = OFF.plan.suites[0], [x, z] = S.F.at(0, -1); Object.assign(OFF.walk, { x, z, yaw: Math.PI / 2 * (S.F.x > 0 ? 1 : -1) }); }, inside: () => { OFF.focus = null; officeWalk(true); const S = OFF.plan.suites[0], [x, z] = S.F.at(0, .8); Object.assign(OFF.walk, { x, z, yaw: S.th }); },
+  window: () => {
+    OFF.focus = null;
+    officeWalk(true);
+    const L = OFF.plan.loop, edge = L.sides[1], f = loopFrame(L, edge.start + edge.length / 2, true);
+    const [x,z] = f.at(0,-2.75);
+    Object.assign(OFF.walk, { x, z, yaw: f.th, pitch: 0 });
+  },
   library: () => { OFF.focus = null; officeWalk(true); const r = OFF.plan.rooms.get(OFF.plan.suites[0].id + "|library"), [x, , z] = r.f([0, 0, 1]), [u, , w] = r.f([0, 0, 2]); Object.assign(OFF.walk, { x, z, yaw: Math.atan2(u - x, w - z), pitch: 0 }); } };
 // a picture of the page as it is now (the page's own frames stand still, so the browser is asked for it directly)
 export async function shot(p) { p.cdp ||= await p.context().newCDPSession(p); return (await p.cdp.send("Page.captureScreenshot", { format: "png" })).data; }

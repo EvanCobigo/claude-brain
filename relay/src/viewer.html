@@ -3646,6 +3646,7 @@ function officePlan(offices, repos) {
   P.all = [...P.suites, ...P.hubs]; for (const S of P.suites) { S.common = P.hubs.find((q) => q.site.repo === S.site.repo); }   // what an office shares goes by the name of each of its sessions too
   for (const o of all) { const S = P.by.get(o.id); if (!S) continue; for (const r of S.common.rooms) if (r.id !== "tanks") P.rooms.set(`${o.id}|${r.id}`, r); const q = S.common.tanks, i = o.k; q.bays.push(room(o.id + "|context", { id: "context", suite: S.common, within: S.common.tanks, sid: o.id, slot: i, light: q.light, bay: true, f: tankFrame(q, i) })); }
   P.far=officeHalls(P);
+  P.strange=officeStrange(P);
   P.you = room(OROOM_YOU, { id: "you", suite: null, f: frameAt(0, H.up, Z - H.deep - 2 * T, Math.PI), light: YOU_LIT });
   h.box=loopBounds([P.core,...P.halls.map(q=>q.b),...P.sites.map(s=>s.box)]);
   [P.x0,P.z0,P.x1,P.z1]=h.box; return P;
@@ -3678,6 +3679,79 @@ function officeHalls(P) {
 
 }
 // whoever has gone so far in that no lamp is left, and does not look back, is set back by a few doors: there everything looks the same, so nobody can tell, and the way out never gets longer than FAR.turn. Gives how far
+// Scenery occupies the empty court inside the loop. Its boxes never participate
+// in the real plan, the room directory, or anyone else's routes.
+const STRANGE_WINDOW = { half: 2.7, low: .92, high: 2.53, depth: 6 };
+function officeStrange(P) {
+  const window = STRANGE_WINDOW, edge = P.loop.sides[1];
+  const at = edge.length / 2;
+  const f = loopFrame(P.loop, edge.start + at, true);
+  const b = P.rect(f, -window.half, -OFFICE.wall, window.half, 0);
+  const space = P.rect(f, -7, .01, 7, window.depth);
+  const occupied = [P.core, P.house.elevator.box, ...P.halls.map(q => q.b),
+    ...P.sites.map(q => q.box), ...P.far.map(q => q.b)];
+  const overlaps = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+  const clear = officeOptions.strangeSpaces && at > OFFICE.hall + 7 && !occupied.some(q => overlaps(q, space));
+  return { window: clear ? { f, b, at, edge: edge.i, space } : null };
+}
+
+function strangeWindowVisible(q, eye, seen, sight) {
+  if (!q || !officeOptions.strangeSpaces) return false;
+  const [a, d] = q.f.back(eye[0], eye[2]);
+  if (d > -OFFICE.wall || d < -8 || Math.abs(a) > STRANGE_WINDOW.half + 10) return false;
+  const [x, z, X, Z] = q.b, { low, high } = STRANGE_WINDOW;
+  return seen(q.b, low, high) && (!sight || sight.sees([x, low, z], [X, high, Z]));
+}
+
+// A long floor fits in a shallow pocket behind the glass. Keep its perspective
+// from the far side of the hall and bring each successive row nearer the horizon.
+function cubiclePoint(f, x, y, z) {
+  const depth = STRANGE_WINDOW.depth * z / (z + 10);
+  const scale = (depth + 2.75) / (z + 2.75);
+  return f([x * scale, 1.55 + (y - 1.55) * scale, depth]);
+}
+function cubicleFloor(m, q) {
+  const f = q.f, haze = hexCol("#c3cbc0"), side = 7, high = 2.61, depth = 100;
+  const point = (x, y, z) => cubiclePoint(f, x, y, z);
+  const quad = (a, b, c, d, col, normal) => m.quad(point(...a), point(...b), point(...c), point(...d), col, 0, normal);
+  const strip = (a, b, z, end, y, col, up) => quad(
+    [a,y,z], [b,y,z], [b,y,end], [a,y,end], col, [0,up,0]);
+  const wall = (a, b, y, top, z, col) => quad(
+    [a,y,z], [b,y,z], [b,top,z], [a,top,z], col, [-Math.sin(f.th),0,-Math.cos(f.th)]);
+  m.lit = 0;
+  for (const s of [-1, 1]) quad([-side*s,0,0],[-side*s,0,depth],
+    [-side*s,high,depth],[-side*s,high,0], haze,[s*Math.cos(f.th),0,-s*Math.sin(f.th)]);
+  wall(-side, side, 0, high, depth, haze);
+  for (let row = 0; row < 24; row++) {
+    const z = row * 4, end = row === 23 ? depth : z + 4;
+    const faded = (col, offset = 0) => OMIX(col, haze, Math.min(1, (z + offset) / 94) ** .78);
+    strip(-side, side, z, end, 0, faded(OB.hallA), 1);
+    strip(-side, side, z, end, high, faded(OC.ceil), -1);
+    for (const x of [-5.1, -2.55, 0, 2.55, 5.1]) {
+      wall(x-.94, x+.94, 0, 1.31, z + 1.25, faded(OW.cloth));
+      strip(x-.94, x+.94, z+1.25, z+1.32, 1.31, faded(OW.pad), 1);
+      strip(x-.66, x+.66, z+1.29, z+2.15, .76, faded(OC.trim), 1);
+      strip(x-.58, x+.58, z+2.43, z+3.55, high-.014, faded(OC.light), -1);
+    }
+  }
+}
+function cubicleWorkers(m, q, now, calm) {
+  m.lit = 0;
+  for (const [i, x, z] of [[0,-2.55,10.4],[1,2.55,14.4],[2,-5.1,22.4],[3,0,30.4]]) {
+    const turn = calm ? 0 : Math.sin(now * .52 + i * 2) * .14;
+    const at = (a, y, b) => cubiclePoint(q.f, x + a, y, z + b);
+    const head = [.13, 1.64 + turn * .12, .13];
+    const box = (a, y, b, X, Y, Z, col) => {
+      const p = at(a,y,b), q = at(X,Y,Z);
+      m.box(Math.min(p[0],q[0]),p[1],Math.min(p[2],q[2]),Math.max(p[0],q[0]),q[1],Math.max(p[2],q[2]),col);
+    };
+    box(-.19,.72,-.13,.19,1.36,.15,OC.suit);
+    box(-head[0],1.35,-head[2],head[0],head[1],head[2],OC2.cream);
+    box(-.135,head[1]-.07,-.135,.135,head[1]+.015,.135,OB.dark);
+    box(.13,.91,-.30+turn,.23,1.04,.06,OC.suit);
+  }
+}
+
 function officeEndless(P, k) {
   const q = whereIs(P, k.x, k.z, k.up).far; if (!q) return 0; const b = q.f.back(k.x, k.z)[1]; if (b <= FAR.turn || Math.cos(k.yaw - q.f.th) < -.5) return 0;
   const d = Math.ceil((b - FAR.turn) / FAR.step) * FAR.step; k.x -= Math.sin(q.f.th) * d; k.z -= Math.cos(q.f.th) * d; return d;
@@ -6984,6 +7058,14 @@ function officeWalls(P) {
     const extent=inner?-H.hall:H.hall+T;
     let cursor=-extent;
     const end=edge.length+extent, gaps=[];
+    const window = inner && P.strange.window?.edge === edge.i ? P.strange.window : null;
+    if (window) {
+      const { half, low, high } = STRANGE_WINDOW;
+      gaps.push([window.at - half, window.at + half]);
+      add(window.b, 0, low);
+      add(window.b, high, H.high);
+      add(window.b, low, high, 0, { win: true, cubicles: true });
+    }
     if(!edge.i&&!inner) gaps.push([-extent,extent],[edge.length-extent,end],[P.loop.lobby-out,P.loop.lobby+out]);
     if(!inner) for(const item of P.branches.values()) {
       if(loopSide(P.loop,item.door)!==edge)continue;
@@ -7355,10 +7437,19 @@ function* officeShellBits(m, P, plain = false) {   // plain: without the woodwor
     privateRoom(m,h);
   }
   // the walls, and their woodwork where somebody can see it: where there is a floor before them
-  const store = [0, H.up].map((y) => ({ floor: boxesAt(floors.filter((q) => q.y === y)), wall: boxesAt(walls.filter((w) => w.y === y && wallKind(w))) })), build = function* (list, y, lit, lift = null) { if (!list) return; const { floor, wall } = store[y ? 1 : 0], runs = plain ? null : []; yield* solidBits(m, list, y, lit, runs, (x, z) => floor(x, z).some((q) => inBox(q.b, x, z)) && !wallAt(wall, x, z, .06)); if (plain) return; yield* woodwork(m, runs, wall, y, OW.panel * (many ? 7 : 2.1)); doorwork(m, list, wall, y, lit, lift); for (const w of list) if (w.win) windowork(m, w, y, lit); };
+  const store = [0, H.up].map((y) => ({ floor: boxesAt(floors.filter((q) => q.y === y)), wall: boxesAt(walls.filter((w) => w.y === y && wallKind(w))) })), build = function* (list, y, lit, lift = null) { if (!list) return; const { floor, wall } = store[y ? 1 : 0], runs = plain ? null : []; yield* solidBits(m, list, y, lit, runs, (x, z) => floor(x, z).some((q) => inBox(q.b, x, z)) && !wallAt(wall, x, z, .06)); if (plain) return; yield* woodwork(m, runs, wall, y, OW.panel * (many ? 7 : 2.1)); doorwork(m, list, wall, y, lit, lift); for (const w of list) if (w.win && !w.cubicles) windowork(m, w, y, lit); };
   const lifts = [P.up.f], lights = boxesAt(P.all.flatMap((S) => [...S.rooms.map((r) => ({ b: r.box, of: S.box, v: r.light })), ...S.parts.map((b) => ({ b, of: S.box, v: S.base }))])); yield* build(sets.get(1), 0, (x, z) => { for (const q of lights(x, z)) if (inBox(q.b, x, z) && inBox(q.of, x, z)) return q.v; return 0; }, lifts.map((f) => f.at(0, half))); yield* build(sets.get(2), H.up, () => YOU_LIT, [P.up.f.at(0, H.deep + H.wall + half)]);
   // from above the halls that go too far are not there, and the wall is whole
   m.lit = 0; for (const q of P.far) { const f = (...p) => q.f(p), a = FAR.door, u = -H.wall + .02, v = -.02, k = 1; m.quad(f(a, 0, u), f(-a, 0, u), f(-a, k, u), f(a, k, u), OC.wall, 13); m.quad(f(-a, 0, v), f(a, 0, v), f(a, k, v), f(-a, k, v), OC.wall, 13); m.quad(f(-a, k, v), f(a, k, v), f(a, k, u), f(-a, k, u), OC.cap, 13); }
+  if (P.strange.window) {
+    const { f } = P.strange.window, { half, low, high } = STRANGE_WINDOW, t = H.wall;
+    m.lit = 0;
+    for (const y of [low, high - .045]) m.box(-half,y,-t-.026,half,y+.045,.026,OW.frame,f);
+    for (const x of [-half,-half/3,half/3,half-.035])
+      m.box(x,low+.045,-t-.015,x+.035,high-.045,.015,OW.frame,f);
+    const d = -t+.002;
+    m.quad(f([half,0,d]),f([-half,0,d]),f([-half,1,d]),f([half,1,d]),OC.wall,13);
+  }
   const sill = (f, b0, b1, y, lit) => { const [x0, z0, x1, z1] = P.rect(f, -.55, b0, .55, b1); m.lit = lit; m.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], OC.metal, 0, [0, 1, 0]); }; for (const f of lifts) sill(f, half, H.wall + .02, 0, 0); sill(P.up.f, H.wall + H.deep - .02, H.deep + H.wall + half, H.up, YOU_LIT);   // the sills of the lift's doors
   { const h = P.house; h.blocks = []; h.uses = [];
     const decor = P.wallDecor = { pictures: [], plants: [] };
@@ -7436,6 +7527,10 @@ function wallOccupancy(P) {
   for (const r of P.rooms.values()) if (r.left != null && r.id !== "you") door(r.f, 2 * OFFICE.door);
   door(P.house.lift.f,1.1); door(P.house.elevator.f,1.84);
   door(P.you.f, 1.1, OFFICE.up);
+  if (P.strange.window) {
+    const { half, low, high } = STRANGE_WINDOW;
+    claim(wallBounds(P.strange.window.f, 2 * half, high - low, low, OFFICE.wall * 2), "window", true);
+  }
   for (const q of P.lamps || []) {
     claim(wallBounds(frameAt(q.x, 0, q.z, 0), q.w * 2, OFFICE.high - q.y % OFFICE.up, q.y, q.d * 2), "lamp", true);
   }
@@ -7702,6 +7797,7 @@ function surfaceLevel(){
   return officeOptions.surface==="Off"?0:officeOptions.surface==="Low"?1:2;
 }
 const OFFICE_SETTINGS = [
+  ["Office", "strangeSpaces", "Strange spaces", [false,true], true],
   ["Office","incidentSlips","Incident slips",[false,true],true],
   ["Office", "minimap", "Minimap", ["Off","Small","Large"], "Small"],
   ["Office", "mapTurn", "Rotate map with me", [false,true], false],
@@ -8610,7 +8706,7 @@ function drawOffice(W, H, dt) {
   // the plan is worked out again only when an office is taken, left, or needs more rooms or deeper ones; what an office once had it keeps while the session is here
   const plan = every.map((o) => { let q = OFF.most.get(o.d.id); if (!q) OFF.most.set(o.d.id, q = { desks: 0, more: {} }); q.desks = Math.max(q.desks, o.desks.n); for (const [k, v] of Object.entries(officeMore(o.d.info, o.d.crew.length))) q.more[k] = Math.max(q.more[k] || 0, v); const more = { ...q.more }; for (const id of LAND.shared) delete more[id]; return { id: o.d.id, repo: o.repo, k: o.k, n: o.n, desks: q.desks, more, ...(o.d.over && every.some((x) => x !== o && x.repo === o.repo && x.k === o.k && !x.d.over) ? { over: true } : {}) }; }), homes = homesOf(OFF.slots).sort((a,b)=>a.at[0]-b.at[0]);
   plan.sort((a,b)=>(a.repo<b.repo?-1:a.repo>b.repo?1:0)||a.k-b.k||a.id.localeCompare(b.id));
-  const sig = JSON.stringify([homes,plan,small]);
+  const sig = JSON.stringify([homes,plan,small,officeOptions.strangeSpaces]);
   const gl = ROOM.on(true); if (gl && OFF.gen !== ROOM.gen) { OFF.gen = ROOM.gen; OFF.shellAt = OFF.next = null; OFF.signSig = ""; for (const q of OFF.rooms.values()) q.sig = q.laid = ""; } if (!gl) OFF.next = null;
   const due=now-(OFF.changed??-Infinity)>=30;
   if(OFF.next && OFF.next.sig!==sig) OFF.next=null;
@@ -8658,6 +8754,19 @@ function drawOffice(W, H, dt) {
   const parts = ["shell" + OFF.key], M = (gl ? OFF.live : OFF.move).clear(), busy = new Map(), nobody = { n: 0, sit: new Set(), held: new Set(), at: 0 }, near = []; for (const p of men) if (p.there && p.at && p.at.r && !p.at.beside) { let q = busy.get(p.at.r.key); if (!q) busy.set(p.at.r.key, q = { n: 0, sit: new Set(), held: new Set(), at: 1e9 }); q.n++; if (roomThing(p, now, calm)) q.held.add(p.at.i); q.sit.add(p.at.i); q.at = Math.min(q.at, now - p.since); if (telUp(p, now)) q.tel = true; if (p.act === "type" && p.sit && !onPhone(p, now)) q.type = [p.seed, calm ? TYPE_STILL : now - p.since]; }
   const sight = OFF.sight = OFF.walk && !OFF.walk.up && !OFF.walk.ride && !OFF.gliding && OFF.cut > .99 && !rift && (eye[1] < OFFICE.high || OFF.walk.y > .1) && !OFF.noSight ? officeSight(P, eye[0], eye[2], OFF.sightIs ||= {}) : null;   // behind a wall nothing has to be worked out or drawn
   const distance = officeDistance(foot);
+  const window = P.strange.window;
+  if (gl && foot && !OFF.walk?.up && strangeWindowVisible(window, eye, seen, sight) &&
+      (!distance || officeNearBox(window.b, eye, distance))) {
+    const key = "cubicles" + OFF.key;
+    if (OFF.cubicles !== P || !ROOM.has(key)) {
+      cubicleFloor(OFF.room.clear(), window);
+      ROOM.send(key, OFF.room, true);
+      OFF.cubicles = P;
+    }
+    parts.push(key);
+    cubicleWorkers(M, window, now, calm);
+    if (!calm) OFF.stir = true;
+  }
   const visibleRoom=r=>(!distance || officeNearBox(r.box, eye, distance)) && (!sight || sight.sees(r.lo ||= [r.box[0],0,r.box[1]],r.hi ||= [r.box[2],r.high||OFFICE.high,r.box[3]]));
   const all = officeRooms(P); for (const r of all) { const cxz = [(r.box[0] + r.box[2]) / 2, (r.box[1] + r.box[3]) / 2], far = Math.hypot(cxz[0] - eye[0], cxz[1] - eye[2]); if (foot && (r.id === "you" ? !OFF.walk?.up : OFF.walk?.up || !distance && far > 48)) continue; if (seen(r.box, r.f.y, r.f.y + (r.high || OFFICE.high)) && visibleRoom(r)) { near.push([far, r]); if (r.stage != null) for (const q of officeStacks(r)) if (visibleRoom(q) && seen(q.box, 0, q.high)) near.push([Math.hypot((q.box[0] + q.box[2]) / 2 - eye[0], (q.box[1] + q.box[3]) / 2 - eye[2]), q]); } } near.sort((a, b) => a[0] - b[0]); let left = OFF.rooms.size < near.length && !OFF.rooms.size ? 40 : 7; const t0 = performance.now(), flat = [];
   const t1 = performance.now(), total = offices.reduce((a, o) => a + (o.up = officeUp(OFF.world, o.d)), 0), hubs = new Map(P.hubs.map((H) => [H, hubState(H, offices)])); for (const [far, r] of near) {
