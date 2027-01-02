@@ -23,6 +23,10 @@ catch {
 }`);
 
 if (step.startsWith("private elevator,")) swap("const idleLimit = () => officeOptions.idleMinutes*60;", "const idleLimit = () => 20;");
+if (step.startsWith("office atlas,")) {
+  swap("PA_LIMIT=10*PA_MINUTE","PA_LIMIT=PA_MINUTE");
+  swap("minutes*PA_MINUTE","PA_MINUTE");
+}
 const signs = step.startsWith("signs and elevator,");
 const seated = step.startsWith("3B part 2,") || step.startsWith("private elevator,");
 const square = step.startsWith("square loop,");

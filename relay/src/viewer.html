@@ -6656,6 +6656,7 @@ const SOUND = (() => {
     pat(x, y, z) { play("pat", x, y, z, { wobble: .05 }); }, honour(x, y, z) { play("honour", x, y, z, { wobble: .01, gap: 3 }); }, murmur(x, y, z, voice) { play("murmur", x, y, z, { far: 1.4, gap: .05, rate: voice }); },
         page(x, y, z) { play("page", x, y, z, { wobble: .1, k: PAGE_K, paper: true }); }, as(p, f) { voice = p && STAFF.has(p.role) ? STAFF_K : 1; try { f(); } finally { voice = 1; } }, print(x, y, z) { play("print", x, y, z, { wobble: .02 }); }, drawer(x, y, z) { play("drawer", x, y, z, { wobble: .06 }); }, pour(x, y, z) { play("pour", x, y, z); }, step(x, y, z, own) { const w = own ? E.at : E.where && E.where(num(x), num(y), num(z)); foot = !foot; play(w && w.hard ? "tap" : "step", x, y, z, { own, far: .6, k: (own ? .42 : .8) * (.5 + rnd() * .6) * (foot ? 1 : .85), wobble: .14 }); }, knob(x, y, z) { play("knob", x, y, z, { wobble: .06 }); }, ring(x, y, z) { play("ring", x, y, z, { gap: 1.5, wobble: .01 }); }, pick(x, y, z) { play("pick", x, y, z, { wobble: .08 }); },
     till(x, y, z) { play("till", x, y, z, { far: 2.4, big: true, gap: 1, wobble: .015, k: TILL_K }); }, shut(x, y, z, k = TILL_K) { play("shut", x, y, z, { wobble: .05, k, channel: k === TILL_K ? "register" : "effects" }); }, reel(x, y, z) { play("reel", x, y, z, { wobble: .05, k: TILL_K }); }, tear(x, y, z) { play("tear", x, y, z, { wobble: .08, k: TILL_K }); }, flap(x, y, z) { play("flap", x, y, z, { wobble: .1, k: TILL_K }); }, buzz(x, y, z) { play("buzz", x, y, z, { far: 2, gap: 4, wobble: .04 }); }, hand(x, y, z) { play("hand", x, y, z, { gap: .4, wobble: .02 }); }, open() { play("open", 0, 0, 0, { own: true, wobble: .04 }); }, close() { play("close", 0, 0, 0, { own: true, wobble: .04 }); },
+    pa(){play("ding",E.x,E.y,E.z,{own:true,channel:"intercomVolume",k:.24,dull:1550,wet:.36});},
     privateBell(x,y,z) { play("ding",x,y,z,{channel:"trapdoor",k:.48}); },
     trapdoor(x,y,z) { play("doors",x,y,z,{channel:"trapdoor",k:.65}); play("page",x,y,z,{channel:"trapdoor",k:.25}); },
     chute(x,y,z) { play("page",x,y,z,{channel:"chute",k:.7}); play("thud",x,y,z,{channel:"chute",k:.27}); },
@@ -7333,6 +7334,8 @@ const OFFICE_SETTINGS = [
   ["Sound", "bell", "Bell", officeRange(1.5, .1), 1, officePercent],
   ["Sound", "register", "Cash register", officeRange(1.5, .1), 1, officePercent],
   ["Sound", "effects", "Effects", officeRange(1.5, .1), 1, officePercent],
+  ["Sound","intercom","Intercom interval",[0,10,20,30,60],10,n=>n?n+" min":"Off"],
+  ["Sound","intercomVolume","Intercom volume",officeRange(1,.1),.4,officePercent],
   ["Movement", "walking", "Walking speed", officeRange(2, .1, .5), 1, officePercent],
   ["Movement", "look", "Look sensitivity", officeRange(2, .1, .2), 1, officePercent],
   ["Movement", "invert", "Invert look vertically", [false, true], false],
@@ -8332,6 +8335,7 @@ function drawOffice(W, H, dt) {
   atlasDraw(P,men,byId,now,W,H);
   if (OFF.walk) officeHud(W, H, P, byId, men, at, now, small, mine); else { officeWords(W, H, offices, at, v, now, small, S, P, men); officeLine(offices, W, H, small); }
   officeSpeak(W, H, at, now, small, byId); officeHint(W, H, now, small); if (dark) { ctx.fillStyle = `rgba(4,8,6,${dark})`; ctx.fillRect(0, 0, W, H); }
+  officePA(offices,t,now,reds,W,H);
 }
 // ---- hollow rewards ---- A subagent that ended by itself (`good`) gets a small, slightly sad ceremony: a framed certificate or one balloon, out of the pocket and back into it, a few seconds. Only subagents: Claude's own tasks
 // are every call it makes, and a certificate every few seconds would be noise. Only one that was seen at work (never from events that were over before anybody looked, nor across a time jump), never more than one at a time in an office,
@@ -8411,6 +8415,60 @@ function officeRift(now = false) { if (now) OFF.world.riftNow = true; else OFF.w
 // ---- when Claude has finished a turn ---- For two seconds the light in its offices is red, their clocks run 230 times as fast, their ceilings shake and dust falls from them. Then all of it is over at once: every part is worked out from the seconds
 // since the turn ended and from nothing else, so nothing can be left behind. Only Claude's own turns, never a subagent's; only one that was seen to end; and a turn that ends soon after another adds nothing. The red is steady. With reduced motion nothing shakes, so no dust falls either
 const TURN_END = { secs: 2, edge: .12, gap: 6, join: .5, apart: 3, young: 6, fast: 230, drop: .03, most: 4 };   // how long; how softly the red comes and goes within that; from one to the next in an office at least; the offices seen from above share one picture, so who finishes within `join` of the latest red goes with it, and the next red begins `apart` after that one at the earliest; how long ago the turn may have ended; how fast the clocks run; how far the ceiling gives way, in metres; how many at once are painted
+const PA_MINUTE=60, PA_LIMIT=10*PA_MINUTE;
+function paLine(result,t) {
+  if(!result || result.interrupted || result.ok==null || t<result.end || t-result.end>12) return "";
+  return result.ok?"A test run has passed. Please remain seated.":"A test run has failed. Please stand by.";
+}
+function paNext(state,offices,t,now,blocked,minutes) {
+  if(blocked || !minutes || now-state.last<Math.max(PA_LIMIT,minutes*PA_MINUTE)) return "";
+  for(const o of offices) {
+    const line=paLine(o.d.lastResult,t);
+    if(line) {state.last=now; return line;}
+  }
+  return "";
+}
+function paSound(state,line) {
+  const gain=officeOptions.intercomVolume*officeOptions.master;
+  if(!gain || !SOUND.on) return;
+  const voice=globalThis.speechSynthesis;
+  try {
+    const local=voice && !voice.pending && !voice.speaking && voice.getVoices().find(v=>v.localService && /^en[-_]/i.test(v.lang) && /Samantha|Serena|Natural|Ava|Zira/i.test(v.name));
+    if(local) {
+      const msg=new SpeechSynthesisUtterance(line);
+      msg.voice=local;msg.lang=local.lang;msg.volume=gain*.38;msg.pitch=.83;msg.rate=.91;
+      state.voice=msg;
+      msg.onend=()=>{if(state.voice===msg) state.voice=null;};
+      msg.onerror=()=>{if(state.voice===msg){state.voice=null;SOUND.pa();}};
+      voice.speak(msg);return;
+    }
+  } catch { state.voice=null; }
+  SOUND.pa();
+}
+function officePA(offices,t,now,reds,W,H) {
+  const state=OFF.pa ||= {last:-Infinity,until:0};
+  if(!state.loaded) {
+    state.loaded=true;
+    try { state.last=Number(localStorage.getItem("officePA"))||-Infinity; } catch {}
+  }
+  const blocked=reds.length || OFF.world.youRinging || OFF.pop || ATLAS.big || OFF.who || document.hidden;
+  if(blocked || !officeOptions.intercom || !officeOptions.sound || !officeOptions.intercomVolume) {
+    if(state.voice) {state.voice=null;globalThis.speechSynthesis?.cancel();}
+    if(blocked || !officeOptions.intercom) {state.until=0;return;}
+  }
+  const line=paNext(state,offices,t,Date.now()/1000,blocked,officeOptions.intercom);
+  if(line) {
+    try {localStorage.setItem("officePA",String(state.last));} catch {}
+    state.line=line; state.until=now+5; paSound(state,line);
+  }
+  if(now>=state.until) return;
+  OFF.stir=true;
+  if(ATLAS.el) ATLAS.el.hidden=true;
+  ctx.save(); ctx.font=fontOf(12,true);ctx.textBaseline="middle";ctx.textAlign="center";
+  const w=Math.min(W-20,ctx.measureText(state.line).width+30),y=OFF.walk?Math.min(H*.32,88):H*.32;
+  ctx.fillStyle="#102b25";ctx.fillRect((W-w)/2,y-15,w,30);
+  ctx.fillStyle="#fff1cc";ctx.fillText(state.line,W/2,y,w-12);ctx.restore();
+}
 function turnAt(t0, now) { const e = now - t0, T = TURN_END; return t0 != null && e >= 0 && e < T.secs ? { e, k: LIMIT(Math.min(e + .02, T.secs - e) / T.edge, 0, 1) } : null; }   // e: seconds since it began, k: how much of it, 0 to 1; null: nothing at all
 function turnStart(W, id, ended, t, now) { if (!officeOptions.turn || !officeOptions.turnStrength) return false; const was = W.reds.get(id), T = TURN_END; if (t - ended > T.young || (was != null && now - was < T.gap)) return false; const last = W.redLast ?? -1e9; W.redLast = now - last < T.join ? last : Math.max(now, last + T.apart); W.reds.set(id, W.redLast); return true; }   // the time given may lie a little ahead: until then turnAt has nothing
 const turnFast = (W, id, now) => { const q = !officeCalm() && officeOptions.turn && turnAt(W.reds.get(id), now); return q ? (TURN_END.fast - 1) * q.e * officeOptions.turnStrength : 0; };   // how many seconds the clocks of this office are ahead
