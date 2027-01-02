@@ -6523,10 +6523,61 @@ if (act === "reach" || act === "shelve") book1(P, act, t, F, !!o.pile); else if 
 })();
 // ---- sound ---- everything is computed here, sample by sample, once, when it is first heard (no files): keys, the lift's bell, paper, drawers, steps. Nothing exists before wake(), and without WebAudio every call does nothing.
 // wake() from a tap or a key (or when the view opens again); rest() when the view is left. ear(x, y, z, yaw, gain, where): yaw as `face`: 0 looks along +z, positive toward +x; where(x, y, z) says which space a place is in: { key, hall: how much it echoes, 0 to 1, hard: a floor of tiles }
+// The three players share a pitch collection but leave different amounts
+// of space. Their 7, 11 and 13 phrase cycles continue across announcements.
+const MUSIC_PREVIEW = false;
+function officeProgramme(start, random, preview=MUSIC_PREVIEW) {
+  const end=start+182+random()*86;
+  return {start,end,next:end+(preview?60:180+random()*540)};
+}
+function officePhrase(i) {
+  const changes=[[0,2],[3,2],[1,3],[4,2],[2,2],[0,3],[4,1],[1,2],[3,3],[2,3],[4,3]], scale=[0,2,4,7,9];
+  const patterns=[[2,4,3],[4,1],[3,5,4],[2,1,3],[4,2],[1,3,5],[3,2]];
+  const spaces=[6,0,12,3,9,4,7,11,1,8,10,5,2];
+  const [root,inner]=changes[i%11], space=spaces[i%13], notes=[];
+  const note=(part,at,degree,octave,length,level)=>{
+    const midi=38+12*octave+scale[degree%5]+12*Math.floor(degree/5);
+    notes.push({part,at,hz:440*2**((midi-69)/12),length,level});
+  };
+  note("bass",.08,root,0,5.8,.26);
+  note("pad",.24,root+inner,1,6.9,.11);
+  note("pad",.24,root+4,1,6.9,.09);
+  patterns[i%7].forEach((n,k)=>note("keys",.57+space*.08+[0,1.65,3.94][k],root+n,1,2.85,.22-k*.024));
+  return notes;
+}
+function ceilingFeed(here,x,z) {
+  const b=here?.speaker;
+  if (!b) return 0;
+  // Nearest of equally spaced mono speakers along the long axis.
+  const axis=(p,l,h)=>{const count=Math.max(1,Math.round((h-l)/8)), step=(h-l)/count;
+    return l+step*(.5+LIMIT(Math.floor((p-l)/step),0,count-1));};
+  const dx=x-axis(x,b[0],b[2]), dz=z-axis(z,b[1],b[3]);
+  return (here.leak ?? 1)/Math.sqrt(1+(dx*dx+dz*dz)/13);
+}
 const SOUND = (() => {
   const cl = (v, a, b) => v < a ? a : v > b ? b : v, num = (v, d = 0) => Number.isFinite(v) ? v : d, TAU = 6.283185307; let R = 20250217; const rnd = () => { R = Math.imul(R ^ (R >>> 15), 0x2c1b3c6d); R = Math.imul(R ^ (R >>> 12), 0x297a2d39); R ^= R >>> 15; return (R >>> 0) / 4294967296; }, ns = () => rnd() * 2 - 1;
   let on = true, warm = null, alone = false, ctx = null, G = null, asked = false, resting = true, live = 0, budget = 24, last = 0, humLevel = 0, motorLevel = 0, hallLevel = 0, foot = 1; const E = { x: 0, y: 1.6, z: 0, yaw: 0, gain: 1, where: null, at: null }, bufs = new Map(), voices = new Map(), lastOf = {};
   try { on = localStorage.getItem("cbSound") !== "0"; } catch (e) { /* no storage: on */ }
+  // Include half-built generators, scheduled notes and the one-shot wet sends.
+  const nodes=new Set(), targets=new WeakMap();
+  function node(factory) {
+    const n=ctx[factory]();
+    nodes.add(n);
+    return n;
+  }
+  function release(n) {
+    if (!n || !nodes.delete(n)) return;
+    if (n.stop) {
+      n.onended=null;
+      try {n.stop();} catch {} // already ended, or never started
+    }
+    n.disconnect();
+  }
+  function smooth(p,value,t,seconds) {
+    if (targets.get(p)===value) return;
+    targets.set(p,value);
+    p.setTargetAtTime(value,t,seconds);
+  }
   // ---- making samples ---- d: the samples, sr: how many a second
   const band = (sr, hz, q) => { const w = TAU * cl(hz, 20, sr * .45) / sr, a = Math.sin(w) / (2 * q), b0 = a / (1 + a), a1 = -2 * Math.cos(w) / (1 + a), a2 = (1 - a) / (1 + a); let x1 = 0, x2 = 0, y1 = 0, y2 = 0; return (x) => { const y = b0 * (x - x2) - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; }; };
   const low = (sr, hz) => { const k = 1 - Math.exp(-TAU * hz / sr); let y = 0, z = 0; return (x) => { y += (x - y) * k; z += (y - z) * k; return z; }; }, soft = (t, a, b, len) => cl(t / a, 0, 1) * cl((len - t) / b, 0, 1);
@@ -6622,10 +6673,26 @@ const SOUND = (() => {
   function open(own) {
     if (ctx) return true; alone = !!own; const C = own ? null : globalThis.AudioContext || globalThis.webkitAudioContext; if (!own && !C) return false;
     try {
-      ctx = own || new C({ latencyHint: "interactive" }); const sum = ctx.createGain(), out = ctx.createGain(), comp = ctx.createDynamicsCompressor(), wet = ctx.createGain(), room = ctx.createConvolver(), sr = ctx.sampleRate; comp.threshold.value = -20; comp.knee.value = 14; comp.ratio.value = 5; comp.attack.value = .002; comp.release.value = .16; out.gain.value = 0; wet.gain.value = .30;
+      ctx = own || new C({ latencyHint: "interactive" }); const sum = node("createGain"), out = node("createGain"), comp = node("createDynamicsCompressor"), wet = node("createGain"), room = node("createConvolver"), sr = ctx.sampleRate; comp.threshold.value = -20; comp.knee.value = 14; comp.ratio.value = 5; comp.attack.value = .002; comp.release.value = .16; out.gain.value = 0; wet.gain.value = .30;
       const n = Math.floor(sr * .34), b = ctx.createBuffer(2, n, sr); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c), f = low(sr, 3200); for (let i = 0; i < n; i++) d[i] = f(ns()) * Math.exp(-i / sr / .062) * Math.min(1, i / (sr * .003)) * .5; for (const [t, a] of [[.0061 + c * .0013, .26], [.0117 - c * .0016, .2], [.0193 + c * .0021, .14]]) d[Math.floor(t * sr)] += a * .5; } room.normalize = false; room.buffer = b;
-      const hall = ctx.createConvolver(), into = ctx.createGain(), top = ctx.createBiquadFilter(), echo = function* () { const hn = Math.floor(sr * 2.4), hb = ctx.createBuffer(2, hn, sr); for (let c = 0; c < 2; c++) { const d = hb.getChannelData(c); let y = 0; for (let i = 0; i < hn; i++) { if (!(i & 2047)) yield; const t = i / sr, k = 1 - Math.exp(-TAU * (420 + 3000 * Math.exp(-t / .38)) / sr); y += (ns() - y) * k; d[i] = y * Math.exp(-t / .52) * Math.min(1, t / .03) * .34; } for (let j = 1; j < 7; j++) { const i = Math.floor(sr * (.021 * j + .0041 * j * j * (c ? 1.07 : 1))); for (let q = 0; q < 40; q++) d[i + q] += ns() * .16 / j * Math.exp(-q / 12); } } hall.normalize = false; hall.buffer = hb; }; if (own) whole(echo()); else jobs.push(echo()); top.type = "highshelf"; top.frequency.value = 5200; top.gain.value = -7;
-      sum.connect(top); sum.connect(room); room.connect(wet); wet.connect(top); into.connect(hall); hall.connect(top); top.connect(comp); comp.connect(out); out.connect(ctx.destination); G = { sum, out, comp, into, hum: null }; return true;
+      const hall = node("createConvolver"), into = node("createGain"), top = node("createBiquadFilter"), echo = function* () { const hn = Math.floor(sr * 2.4), hb = ctx.createBuffer(2, hn, sr); for (let c = 0; c < 2; c++) { const d = hb.getChannelData(c); let y = 0; for (let i = 0; i < hn; i++) { if (!(i & 2047)) yield; const t = i / sr, k = 1 - Math.exp(-TAU * (420 + 3000 * Math.exp(-t / .38)) / sr); y += (ns() - y) * k; d[i] = y * Math.exp(-t / .52) * Math.min(1, t / .03) * .34; } for (let j = 1; j < 7; j++) { const i = Math.floor(sr * (.021 * j + .0041 * j * j * (c ? 1.07 : 1))); for (let q = 0; q < 40; q++) d[i + q] += ns() * .16 / j * Math.exp(-q / 12); } } hall.normalize = false; hall.buffer = hb; }; if (own) whole(echo()); else jobs.push(echo()); top.type = "highshelf"; top.frequency.value = 5200; top.gain.value = -7;
+      const colour=node("createBiquadFilter");
+      colour.type="lowpass"; colour.frequency.value=15000; colour.Q.value=.55;
+      sum.connect(colour); colour.connect(top); sum.connect(room); room.connect(wet); wet.connect(top); into.connect(hall); hall.connect(top); top.connect(comp); comp.connect(out); // Keep unity gain through ordinary peaks. Bound even the dry
+      // background and compressor attack after the master slider.
+      if (ctx.createWaveShaper) {
+        const trim=node("createGain"), ceiling=node("createWaveShaper");
+        trim.gain.value=.5;
+        ceiling.curve=Float32Array.from({length:4097},(_,i)=>{
+          const x=(i-2048)/1024, a=Math.abs(x);
+          return a<=.7?x:Math.sign(x)*(.7+.24*Math.tanh((a-.7)/.24));
+        });
+        out.connect(trim); trim.connect(ceiling); ceiling.connect(ctx.destination);
+      } else out.connect(ctx.destination);
+      const bed=node("createGain"), activity=node("createGain");
+      bed.gain.value=activity.gain.value=1;
+      bed.connect(out); activity.connect(sum);
+      G = { sum, out, comp, into, wet, colour, bed, activity, hum: null }; return true;
     } catch (e) { ctx = null; G = null; return false; }
   }
   const volume = (v, s) => { try { const p = G.out.gain, t = ctx.currentTime; p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.linearRampToValueAtTime(v, t + s); } catch (e) { /* closed */ } };
@@ -6636,15 +6703,63 @@ const SOUND = (() => {
   const gainFor = (channel, staff = false) => officeOptions[channel] * (staff ? officeOptions.employees : 1);
   const channelFor = (name) => channels[name] || "effects";
   // ---- playing one ---- how far, how much to the side, how dull; near things win when too much happens at once
+  function pathTo(x,y,z,o,from) {
+    const own=!!o.own, dx=x-E.x, dy=y-E.y, dz=z-E.z;
+    const dist=own?0:Math.hypot(dx,dy,dz);
+    const shut=!own && from && E.at && from.key!==E.at.key;
+    const wall=o.through || own?1:Math.abs(dy)>2.6 ? .3:shut ? .46:1;
+    const echo=E.at?Math.max(own?0:(from?.hall||0)*(shut ? .6:1),E.at.hall*(shut ? .8:1)):0;
+    const far=o.far||1;
+    return {level:E.gain*wall*far/(far+dist*dist/2.6),
+      cut:Math.max(480,Math.min(o.dull||15000,15000/(1+dist*.55))*(wall<1 ? .29:1)),
+      wet:echo*(o.wet??1)*(.22+Math.min(.9,dist*.07)),
+      pan:cl((-dx*Math.cos(E.yaw)+dz*Math.sin(E.yaw))/(dist||1)*.8*Math.min(1,dist/.7),-.85,.85)};
+  }
+  function listen() {
+    if (!ctx || !G || resting || !on) return;
+    const t=ctx.currentTime;
+    if (t<G.refresh && G.place===E.at?.key) return;
+    G.refresh=t+.065; G.place=E.at?.key;
+    smooth(G.wet.gain,E.at?.wet ?? .30,t,.30);
+    smooth(G.colour.frequency,E.at?.cutoff??15000,t,.30);
+    for (const a of voices.values()) if (a.follow) {
+      const {x,y,z,o,from,base,filter,send,pan}=a.follow;
+      const q=pathTo(x,y,z,o,from);
+      a.g=base*q.level;
+      a.gain.setTargetAtTime(a.g*gainFor(a.channel,a.staff),t,.29);
+      filter.frequency.setTargetAtTime(q.cut,t,.29);
+      if(send) send.gain.setTargetAtTime(q.wet,t,.29);
+      if(pan) pan.pan.setTargetAtTime(q.pan,t,.12);
+    }
+    music();
+  }
   function play(name, x, y, z, o = {}) {
     if (!on || resting || !ctx || !G) return false; const M = MAKE[name], channel = o.channel || channelFor(name), staff = voice < 1, mix = gainFor(channel, staff); if (!mix) return false; try {
-      const now = ctx.currentTime, own = !!o.own, dx = num(x, E.x) - E.x, dy = num(y, E.y) - E.y, dz = num(z, E.z) - E.z, dist = own ? 0 : Math.hypot(dx, dy, dz), from = own ? E.at : E.where && E.where(num(x, E.x), num(y, E.y), num(z, E.z)), shut = !own && from && E.at && from.key !== E.at.key, wall = Math.abs(dy) > 2.6 && !o.through ? .3 : shut && !o.through ? .5 : 1, echo = E.at ? Math.max(own ? 0 : (from ? from.hall : 0) * (shut ? .6 : 1), E.at.hall * (shut ? .8 : 1)) : 0, g = M.loud * E.gain * (o.k || 1) * (o.paper ? 1 : voice) * wall * (own ? 1 : (o.far || 1) / ((o.far || 1) + dist * dist / 2.6)); if (g * mix < (o.least || .0035)) return false;
-      budget = Math.min(24, budget + (now - last) * 34); last = now; const need = g < .02 ? 12 : g < .06 ? 6 : 1; if (budget < need || voices.size > (o.big ? 40 : 30)) return false;
+      x=num(x,E.x); y=num(y,E.y); z=num(z,E.z);
+      const now=ctx.currentTime, own=!!o.own, from=own?E.at:E.where?.(x,y,z);
+      const path=pathTo(x,y,z,o,from), base=M.loud*(o.k||1)*(o.paper?1:voice), g=base*path.level;
+      if (g * mix < (o.least || .0035)) return false;
+      budget = Math.min(24, budget + (now - last) * 34); last = now; const middle=channel==="typing" || channel==="footsteps";
+      const first=channel==="phones" || channel==="intercomVolume" || own && !middle || now<G.touch;
+      const need = g < .02 ? 12 : g < .06 ? 6 : 1;
+      if ((!first && budget < need) || voices.size >= (first?44:o.big?40:30)) return false;
       if (o.gap && now - (lastOf[name] ?? -9) < o.gap) return false; lastOf[name] = now; let pick = o.v == null ? Math.floor(rnd() * M.n) : Math.abs(o.v | 0) % M.n; if (M.n > 1 && pick === lastOf[name + "#"]) pick = (pick + 1) % M.n; lastOf[name + "#"] = pick;   // never the very same one twice in a row
-      const has = buffer(name, pick); if (!has) return false; budget--; const s = ctx.createBufferSource(), v = ctx.createGain(); s.buffer = has; s.playbackRate.value = (o.rate || 1) * (1 + (rnd() - .5) * (o.wobble ?? .03)); v.gain.value = g * mix; let end = v; s.connect(v);
-      if (echo > .05 && o.wet !== 0) { const w = ctx.createGain(); w.gain.value = echo * (o.wet ?? 1) * (.22 + Math.min(.9, dist * .07)); v.connect(w); w.connect(G.into); } const cut = Math.min(o.dull || 1e9, 15000 / (1 + dist * .55)) * (wall < 1 ? .3 : 1); if (cut < 12000) { const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = Math.max(500, cut); f.Q.value = .4; end.connect(f); end = f; }
-      if (!own && ctx.createStereoPanner) { const side = (-dx * Math.cos(E.yaw) + dz * Math.sin(E.yaw)) / (dist || 1), p = ctx.createStereoPanner(); p.pan.value = cl(side * .8 * Math.min(1, dist / .7), -.85, .85); end.connect(p); end = p; }
-      end.connect(G.sum); if (g * mix > .05 && name !== "tick") duckBuzz(now); voices.set(s, { gain: v.gain, g, channel, staff }); s.onended = () => { voices.delete(s); try { end.disconnect(); v.disconnect(); s.disconnect(); } catch (e) { /* gone */ } }; s.start(now + (o.at || 0)); return true;
+      const has = buffer(name, pick); if (!has) return false; budget--; const s = node("createBufferSource"), v = node("createGain"); s.buffer = has; s.playbackRate.value = (o.rate || 1) * (1 + (rnd() - .5) * (o.wobble ?? .03)); v.gain.value = g * mix; let end = v; s.connect(v);
+      const track=!own && E.where && M.len>=.4;
+      let filter,send,pan;
+      if (track || path.cut<12000) {
+        filter=node("createBiquadFilter"); filter.type="lowpass"; filter.frequency.value=path.cut; filter.Q.value=.4;
+        end.connect(filter); end=filter;
+      }
+      if (path.wet>0) {
+        send=node("createGain"); send.gain.value=path.wet; end.connect(send); send.connect(G.into);
+      }
+      if (!own && ctx.createStereoPanner) {
+        pan=node("createStereoPanner"); pan.pan.value=path.pan; end.connect(pan); end=pan;
+      }
+      const follow=track?{x,y,z,o,from,base,filter,send,pan}:null;
+      end.connect(middle && !first?G.activity:G.sum);
+      if (name!=="tick") duckBuzz(now,first,M.len+(o.at||0)); voices.set(s, { gain: v.gain, g, channel, staff, follow }); s.onended = () => { voices.delete(s); for (const n of [s,v,filter,send,pan]) release(n); }; s.start(now + (o.at || 0)); return true;
     } catch (e) { return false; }
   }
   const PAGE_K = .15, STAFF_K = .7;   // turning a page, for everyone; every other sound of those who are no agents
@@ -6653,29 +6768,113 @@ const SOUND = (() => {
   const OTHERS = .4, HUSH = .15, TILL_K = .2, NOISE = 1.5, MOTOR = .009, LIFT_WET = .12;   // how loud: the keys of everybody but Claude, those of employees who type without an errand (duller too), the cash register, the noise in the air, the lift's motor; how much of the lift's bell and doors the hall gives back (an echo makes a short bell long again)
   const press = (down, up, x, y, z, seed, k) => { const at = rnd() * .008, v = (seed | 0) * 3 + Math.floor(rnd() * 4), rate = 1 + (((seed | 0) * 37) % 11 - 5) * .008, hard = k * (.78 + rnd() * .4); if (play(down, x, y, z, { at, v, rate, k: hard })) play(up, x, y, z, { at: at + .062 + rnd() * .05, rate, k: hard, v: Math.floor(rnd() * 8) }); };
   // the room itself: air from the ceiling, deeper and wider in the halls, and the lift's motor when it runs. Two layers of air, 7.3 and 11.9 s long, each swelling at its own slow pace: together they never come round to the same place
-  function* air(len, lowTo, more, q) { const sr = Math.min(ctx.sampleRate, 12000), n = Math.floor(sr * len), tail = Math.floor(sr * .9), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0), f = low(sr, lowTo), g = band(sr, more, q), raw = new Float32Array(n + tail); for (let i = 0; i < n + tail; i++) { if (!(i & 2047)) yield; const x = ns(); raw[i] = f(x) * 1.5 + g(x) * .12; } for (let i = 0; i < n; i++) { const k = i < tail ? i / tail : 1; d[i] = raw[i] * Math.sqrt(k) + (i < tail ? raw[n + i] * Math.sqrt(1 - k) : 0); } const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; return s; }
+  function* air(len, lowTo, more, q) { const sr = Math.min(ctx.sampleRate, 12000), n = Math.floor(sr * len), tail = Math.floor(sr * .9), b = ctx.createBuffer(2, n, sr);
+    for (let channel=0; channel<2; channel++) {
+      const d = b.getChannelData(channel), f = low(sr, lowTo), g = band(sr, more, q), raw = new Float32Array(n + tail); for (let i = 0; i < n + tail; i++) { if (!(i & 2047)) yield; const x = ns(); raw[i] = f(x) * .62 + g(x) * .056; } for (let i = 0; i < n; i++) { if (!(i & 2047)) yield; const k = i < tail ? i / tail : 1; d[i] = raw[i] * Math.sqrt(k) + (i < tail ? raw[n + i] * Math.sqrt(1 - k) : 0); }
+    }
+    const s = node("createBufferSource"); s.buffer = b; s.loop = true; return s; }
   function hum(level = 0, motor = 0, hall = 0) {
     humLevel = cl(num(level), 0, 1); motorLevel = cl(num(motor), 0, 1); hallLevel = cl(num(hall), 0, 1); if (!ctx || !G || !on || resting) return; try {
-      if (!G.hum) { if (humLevel <= 0 && motorLevel <= 0) return; if (!G.air) { const get = function* () { const g = G; g.air = [yield* air(7.3, 210, 620, .5), yield* air(11.9, 130, 330, .7)]; hum(humLevel, motorLevel, hallLevel); }; G.air = []; if (alone) return whole(get()); jobs.push(get()); } if (!G.air.length) return; const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; }, tone = (hz, k, to, type = "sine") => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = hz; o.connect(gain(k, to)); o.start(); return o; }, a = gain(0, G.out), h = gain(0, G.out), m = gain(0, G.sum), lp = ctx.createBiquadFilter(), swell = (hz, depth, g) => tone(hz, depth, g.gain);
-        const a1 = gain(.8, a), a2 = gain(.6, a), h1 = gain(.8, h), [s1, s2] = G.air; s1.connect(gain(NOISE, a1)); s2.connect(gain(NOISE, a2)); s2.connect(gain(NOISE, h1)); s1.start(); s2.start(); swell(.043, .28, a1); swell(.071, .24, a2); swell(.029, .35, h1); tone(60, .035, a); tone(120, .018, a); tone(49, .16, h1); tone(73.6, .07, h1); tone(146.9, .012, h1);
-        lp.type = "lowpass"; lp.frequency.value = 320; lp.connect(m); const o1 = tone(87, .35, lp, "triangle"), o2 = tone(174, .16, lp); G.hum = { a, h, m, o1, o2 }; }
-      const t = ctx.currentTime, Q = G.hum; Q.a.gain.setTargetAtTime(officeOptions.air * humLevel * .030 * E.gain * (1 - .35 * hallLevel), t, .7); Q.h.gain.setTargetAtTime(officeOptions.air * humLevel * .042 * E.gain * hallLevel, t, .9); Q.m.gain.setTargetAtTime(officeOptions.elevator * motorLevel * MOTOR * E.gain, t, .25); Q.o1.frequency.setTargetAtTime(70 + 24 * motorLevel, t, .4); Q.o2.frequency.setTargetAtTime(140 + 48 * motorLevel, t, .4);
+      if (!G.hum) { if (humLevel <= 0 && motorLevel <= 0) return; if (!G.air) { const get = function* () { const g = G; g.air = [yield* air(7.3, 210, 620, .5), yield* air(11.9, 130, 330, .7)]; hum(humLevel, motorLevel, hallLevel); }; G.air = []; if (alone) return whole(get()); jobs.push(get()); } if (!G.air.length) return; const gain = (v, to) => { const g = node("createGain"); g.gain.value = v; g.connect(to); return g; }, tone = (hz, k, to, type = "sine") => { const o = node("createOscillator"); o.type = type; o.frequency.value = hz; o.connect(gain(k, to)); o.start(); return o; }, fan = gain(1, G.bed), a = gain(0, fan), h = gain(0, fan), m = gain(0, G.sum), lp = node("createBiquadFilter"), swell = (hz, depth, g) => tone(hz, depth, g.gain);
+        const a1 = gain(.8, a), a2 = gain(.6, a), h1 = gain(.8, h), [s1, s2] = G.air; s1.connect(gain(NOISE, a1)); s2.connect(gain(NOISE, a2)); s2.connect(gain(NOISE, h1)); s1.start(); s2.start(); swell(.043, .045, a1); swell(.071, .038, a2); swell(.029, .04, h1);
+        tone(43, .039, a); tone(51, .025, h1);
+        lp.type = "lowpass"; lp.frequency.value = 320; lp.connect(m); const o1 = tone(87, .35, lp, "triangle"), o2 = tone(174, .16, lp); G.hum = { a, h, m, o1, o2, fan, next: ctx.currentTime + 120 + rnd()*140, high: false }; }
+      const t = ctx.currentTime, Q = G.hum;
+      if (t>=Q.next) {
+        Q.next=t+120+rnd()*140;
+        Q.high=!Q.high;
+        Q.fan.gain.setTargetAtTime((Q.high?1.07:.88)+.06*rnd(),t,6);
+      }
+      smooth(Q.a.gain,officeOptions.air * humLevel * .030 * E.gain * (1 - .35 * hallLevel), t, .7); smooth(Q.h.gain,officeOptions.air * humLevel * .042 * E.gain * hallLevel, t, .9); smooth(Q.m.gain,officeOptions.elevator * motorLevel * MOTOR * E.gain, t, .25); smooth(Q.o1.frequency,70 + 24 * motorLevel, t, .4); smooth(Q.o2.frequency,140 + 48 * motorLevel, t, .4);
     } catch (e) { /* no hum */ }
   }
-  // the buzz of the tube lights: the mains at 100 Hz with a few harmonics, two of them a hair apart so that it breathes, and three slow swells that never come round together. Nothing in it is high, and nothing is a recording, so no loop can be heard. level: 0 to 1 (officeBuzz)
-  const BUZZ = .02;
+  // the buzz of the tube lights: the mains at 100 Hz with a few harmonics, two of them a hair apart so that it breathes, and two slow swells that never come round together. Nothing in it is high, and nothing is a recording, so no loop can be heard. level: 0 to 1 (officeBuzz)
+  const BUZZ = .028;
   let mainsLevel = 0;
+  function musicNote(bus,n,t) {
+    const env=node("createGain"), osc=node("createOscillator"), a=env.gain;
+    const keys=n.part==="keys", attack=keys ? .035:n.part==="pad"?1.24:.31;
+    osc.frequency.value=n.hz;
+    if (keys) osc.setPeriodicWave(bus.keys);
+    if (n.part==="bass") osc.setPeriodicWave(bus.bass);
+    osc.connect(env); env.connect(bus.filter);
+    a.setValueAtTime(0,t);
+    a.linearRampToValueAtTime(n.level,t+attack);
+    a.setTargetAtTime(0,t+attack,keys ? .65:2.6);
+    a.setValueAtTime(n.level*Math.exp(-(n.length-.45-attack)/(keys ? .65:2.6)),t+n.length-.45);
+    a.linearRampToValueAtTime(0,t+n.length);
+    bus.notes.set(osc,env);
+    osc.onended=()=>{bus.notes.delete(osc);release(osc);release(env);};
+    osc.start(t); osc.stop(t+n.length+.01);
+  }
+  function music() {
+    if (!on || resting || !ctx || !G) return;
+    const t=ctx.currentTime;
+    if (!G.programme) G.programme=officeProgramme(t+(MUSIC_PREVIEW?20:48+rnd()*38),rnd);
+    let q=G.programme;
+    if (t>=q.next) q=G.programme=officeProgramme(q.next,rnd);
+    const feed=ceilingFeed(E.at,E.x,E.z)*officeOptions.music;
+    if (!G.music) {
+      if (!feed || t<q.start-.5) return;
+      const filter=node("createBiquadFilter"), low=node("createBiquadFilter"), volume=node("createGain");
+      filter.type="highpass"; filter.frequency.value=155; filter.Q.value=.5;
+      low.type="lowpass"; low.frequency.value=1760; low.Q.value=.48;
+      volume.gain.value=0; filter.connect(low); low.connect(volume); volume.connect(G.bed);
+      const wave=a=>ctx.createPeriodicWave(new Float32Array(a.length),Float32Array.from(a));
+      G.music={filter,low,volume,notes:new Map(),keys:wave([0,1,.21,.065,0,.024]),bass:wave([0,1,.32,.12]),index:0,next:q.start};
+    }
+    const b=G.music;
+    if (b.next<q.start) b.next=q.start;
+    const fade=cl(Math.min((t-q.start)/6,(q.end-t)/8),0,1);
+    smooth(b.volume.gain,.021*fade*feed*E.gain*(G.speaking || t<G.chime ? .09:1),t,G.speaking || t<G.chime ? .055:.32);
+    smooth(b.low.frequency,E.at?.leak?490:1760,t,.29);
+    if (t+.35<b.next || b.next>=q.end) return;
+    if (t>b.next+9) b.next=t+.04;
+    if (feed) for (const n of officePhrase(b.index)) musicNote(b,n,Math.max(b.next,t+.015)+n.at);
+    b.next+=8.3+.19*(b.index++%5);
+  }
   function mains(level = 0) {
     const k = mainsLevel = cl(num(level), 0, 1); if (!ctx || !G || !on || resting) return; try {
-      if (!G.mains) { if (k <= 0) return; const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; }, duck = gain(1, G.out), a = gain(0, duck), life = gain(1, a), lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 800; lp.Q.value = .5; lp.connect(life);
-        const amps = [0, 1, .62, .42, .24, .09, .13, .04, .08], wave = ctx.createPeriodicWave(new Float32Array(amps.length), Float32Array.from(amps)), osc = (hz, v, to, w) => { const o = ctx.createOscillator(); if (w) o.setPeriodicWave(w); o.frequency.value = hz; o.connect(gain(v, to)); o.start(); };
-        osc(100, .72, lp, wave); osc(100.19, .28, lp, wave); for (const [hz, depth] of [[.037, .16], [.089, .11], [.233, .06]]) osc(hz, depth, life.gain); G.mains = { a, duck }; }
-      G.mains.a.gain.setTargetAtTime(k * BUZZ * E.gain * officeOptions.grainSound, ctx.currentTime, .12);
+      if (!G.mains) { if (k <= 0) return; const gain = (v, to) => { const g = node("createGain"); g.gain.value = v; g.connect(to); return g; }, life = gain(1, G.bed), a = gain(0, life), lp = node("createBiquadFilter"); lp.type = "lowpass"; lp.frequency.value = 800; lp.Q.value = .5; lp.connect(a);
+        const amps = [0, 1, .61, .28, .58, .33, .29, .12, .08], wave = ctx.createPeriodicWave(new Float32Array(amps.length), Float32Array.from(amps)), osc = (hz, v, to, w) => { const o = node("createOscillator"); if (w) o.setPeriodicWave(w); o.frequency.value = hz; o.connect(gain(v, to)); o.start(); };
+        osc(100, .94, lp, wave); osc(100.087, .06, lp, wave); for (const [hz, depth] of [[.037, .035], [.089, .018]]) osc(hz, depth, life.gain); G.mains = { a }; }
+      smooth(G.mains.a.gain,k * BUZZ * E.gain * officeOptions.lightHum, ctx.currentTime, .29);
     } catch (e) { /* no buzz */ }
   }
   // anything else that is heard goes in front of the buzz
-  const duckBuzz = (now) => { const p = G.mains && G.mains.duck.gain; if (!p) return; p.cancelScheduledValues(now); p.setTargetAtTime(.45, now, .02); p.setTargetAtTime(1, now + .25, .5); };
-  function rest() { resting = true; if (!ctx || !G) return; const c = ctx, mine = ++live; volume(0, .06); setTimeout(() => { if (mine !== live || !resting) return; for (const s of voices.keys()) { try { s.stop(); } catch (e) { /* ended */ } } voices.clear(); try { const p = c.suspend && c.state === "running" ? c.suspend() : null; if (p && p.catch) p.catch(() => {}); } catch (e) { /* closed */ } }, 90); }
+  function duckBuzz(now,first,duration) {
+    if (G.speaking || !first && now<G.priorityUntil) return;
+    const until=now+Math.min(3,duration);
+    if (first) G.priorityUntil=Math.max(G.priorityUntil||0,until);
+    const lower=(param,value,end)=>{
+      param.cancelScheduledValues(now);
+      param.setTargetAtTime(value,now,.046);
+      param.setTargetAtTime(1,end,.52);
+    };
+    lower(G.bed.gain,first ? .32:.67,first?G.priorityUntil:until);
+    if(first) lower(G.activity.gain,.64,G.priorityUntil);
+  }
+  function rest() {
+    if (OFF.pa?.voice) {
+      OFF.pa.voice=null;
+      globalThis.speechSynthesis?.cancel();
+    }
+    if (resting || !ctx || !G) return;
+    resting=true;
+    G.speaking=false;
+    const mine=++live;
+    volume(0,.06);
+    setTimeout(()=>{
+      if (mine!==live || !resting) return;
+      for (const n of nodes) release(n);
+      voices.clear(); jobs.length=0; warm=making=null;
+      for (const k in lastOf) delete lastOf[k];
+      budget=24; last=humLevel=motorLevel=hallLevel=mainsLevel=0;
+      const c=ctx;
+      ctx=G=E.where=E.at=null;
+      try { if (!alone) c.close?.()?.catch?.(()=>{}); } catch {}
+    },90);
+  }
   function wake(own) { asked = true; if (!on || !open(own)) return false; resting = false; live++; try { const p = ctx.state === "suspended" && ctx.resume && !own ? ctx.resume() : null; if (p && p.catch) p.catch(() => {}); } catch (e) { /* not from a tap: the next one will do */ } volume(.8 * officeOptions.master, .12); hum(humLevel, motorLevel, hallLevel); if (!warm && !own) { warm = Object.keys(MAKE).flatMap((k) => Array.from({ length: MAKE[k].n }, (_, v) => [k, v])).sort((a, b) => a[1] - b[1]); } return true; }
   return {
     get on() { return on; }, set on(v) { on = !!v; try { localStorage.setItem("cbSound", on ? "1" : "0"); } catch (e) { /* not kept */ } if (!on) rest(); else if (asked) wake(); },
@@ -6684,11 +6883,22 @@ const SOUND = (() => {
       if (!ctx || resting) return;
       volume(.8 * officeOptions.master, .04);
       hum(humLevel, motorLevel, hallLevel);
-      mains(mainsLevel);
+      mains(mainsLevel); music();
       for (const { gain, g, channel, staff } of voices.values()) gain.setTargetAtTime(g * gainFor(channel, staff), ctx.currentTime, .025);
     },
     gainFor: (name, staff = false) => gainFor(channelFor(name), staff),
-    wake, rest, work, hum, mains, tick(x, y, z) { play("tick", x, y, z, { far: 1.5, gap: .12, wobble: .08, wet: .3 }); }, ear(x, y, z, yaw, gain = 1, where = null) { E.where = where; E.at = where ? where(num(x), num(y, 1.6), num(z)) : null; E.x = num(x); E.y = num(y, 1.6); E.z = num(z); E.yaw = num(yaw); E.gain = cl(num(gain, 1), 0, 1.5); },
+    get space(){return E.at;},
+    get active(){return !!ctx && !resting && on;},
+    announce(speaking){
+      if (!G) return;
+      G.speaking=speaking;
+      for(const node of [G.bed,G.activity]) {
+        node.gain.cancelScheduledValues(ctx.currentTime);
+        node.gain.setTargetAtTime(speaking?(node===G.bed ? .34:.65):1,ctx.currentTime,speaking ? .045:.5);
+      }
+      music();
+    },
+    wake, rest, work, hum, mains, tick(x, y, z) { play("tick", x, y, z, { far: 1.5, gap: .12, wobble: .08, wet: .3 }); }, ear(x, y, z, yaw, gain = 1, where = null) { E.where = where; E.at = where ? where(num(x), num(y, 1.6), num(z)) : null; E.x = num(x); E.y = num(y, 1.6); E.z = num(z); E.yaw = num(yaw); E.gain = cl(num(gain, 1), 0, 1.5); listen(); },
     key(x, y, z, seed = 0, boss = true) { press("down", "up", x, y, z, seed, boss ? 1 : OTHERS); }, hush(x, y, z, seed = 0) { play("down", x, y, z, { v: (seed | 0) * 3 + Math.floor(rnd() * 4), rate: .93 - ((seed | 0) % 5) * .01, channel: "ambientTyping", k: HUSH * (.78 + rnd() * .4) / STAFF_K, dull: 1500, least: .0009, at: rnd() * .02 }); }, space(x, y, z, seed = 0) { press("bar", "barup", x, y, z, seed, 1); },
     ding(x, y, z) { play("ding", x, y, z, { far: 3, big: true, wobble: 0, gap: .25, wet: LIFT_WET }); }, thud(x, y, z) { play("thud", x, y, z, { far: 1.6, wobble: .08 }); }, doors(x, y, z) { play("doors", x, y, z, { far: 2, big: true, gap: .2, wet: LIFT_WET }); },
     squeeze(x, y, z) { play("squeeze", x, y, z, { far: 1.8, gap: 3, at: .45, wobble: .03 }); },
@@ -6698,8 +6908,8 @@ const SOUND = (() => {
     fork(x, y, z) { play("fork", x, y, z, { wobble: .06, gap: .05 }); }, digit(x, y, z) { play("digit", x, y, z, { wobble: .05, gap: .05 }); }, trill(x, y, z) { play("trill", x, y, z, { wobble: .02, gap: .08, far: 1.4 }); }, pager(x, y, z) { play("pager", x, y, z, { wobble: .03, gap: .08, far: 1 }); },
     pat(x, y, z) { play("pat", x, y, z, { wobble: .05 }); }, honour(x, y, z) { play("honour", x, y, z, { wobble: .01, gap: 3 }); }, murmur(x, y, z, voice) { play("murmur", x, y, z, { far: 1.4, gap: .05, rate: voice }); },
         page(x, y, z) { play("page", x, y, z, { wobble: .1, k: PAGE_K, paper: true }); }, as(p, f) { voice = p && STAFF.has(p.role) ? STAFF_K : 1; try { f(); } finally { voice = 1; } }, print(x, y, z) { play("print", x, y, z, { wobble: .02 }); }, drawer(x, y, z) { play("drawer", x, y, z, { wobble: .06 }); }, pour(x, y, z) { play("pour", x, y, z); }, step(x, y, z, own) { const w = own ? E.at : E.where && E.where(num(x), num(y), num(z)); foot = !foot; play(w && w.hard ? "tap" : "step", x, y, z, { own, far: .6, k: (own ? .42 : .8) * (.5 + rnd() * .6) * (foot ? 1 : .85), wobble: .14 }); }, knob(x, y, z) { play("knob", x, y, z, { wobble: .06 }); }, ring(x, y, z) { play("ring", x, y, z, { gap: 1.5, wobble: .01 }); }, pick(x, y, z) { play("pick", x, y, z, { wobble: .08 }); },
-    till(x, y, z) { play("till", x, y, z, { far: 2.4, big: true, gap: 1, wobble: .015, k: TILL_K }); }, shut(x, y, z, k = TILL_K) { play("shut", x, y, z, { wobble: .05, k, channel: k === TILL_K ? "register" : "effects" }); }, reel(x, y, z) { play("reel", x, y, z, { wobble: .05, k: TILL_K }); }, tear(x, y, z) { play("tear", x, y, z, { wobble: .08, k: TILL_K }); }, flap(x, y, z) { play("flap", x, y, z, { wobble: .1, k: TILL_K }); }, buzz(x, y, z) { play("buzz", x, y, z, { far: 2, gap: 4, wobble: .04 }); }, hand(x, y, z) { play("hand", x, y, z, { gap: .4, wobble: .02 }); }, open() { play("open", 0, 0, 0, { own: true, wobble: .04 }); }, close() { play("close", 0, 0, 0, { own: true, wobble: .04 }); },
-    pa(){play("ding",E.x,E.y,E.z,{own:true,channel:"intercomVolume",k:.24,dull:1550,wet:.36});},
+    till(x, y, z) { play("till", x, y, z, { far: 2.4, big: true, gap: 1, wobble: .015, k: TILL_K }); }, shut(x, y, z, k = TILL_K) { play("shut", x, y, z, { wobble: .05, k, channel: k === TILL_K ? "register" : "effects" }); }, reel(x, y, z) { play("reel", x, y, z, { wobble: .05, k: TILL_K }); }, tear(x, y, z) { play("tear", x, y, z, { wobble: .08, k: TILL_K }); }, flap(x, y, z) { play("flap", x, y, z, { wobble: .1, k: TILL_K }); }, buzz(x, y, z) { play("buzz", x, y, z, { far: 2, gap: 4, wobble: .04 }); }, hand(x, y, z) { play("hand", x, y, z, { gap: .4, wobble: .02 }); }, open() { if(G) G.touch=ctx.currentTime+.12; play("open", 0, 0, 0, { own: true, wobble: .04 }); }, close() { play("close", 0, 0, 0, { own: true, wobble: .04 }); },
+    pa(){if(G){G.chime=ctx.currentTime+1.8; music();} play("ding",E.x,E.y,E.z,{own:true,channel:"intercomVolume",k:.24,dull:1550,wet:.36});},
     privateBell(x,y,z) { play("ding",x,y,z,{channel:"trapdoor",k:.48}); },
     trapdoor(x,y,z) { play("doors",x,y,z,{channel:"trapdoor",k:.65}); play("page",x,y,z,{channel:"trapdoor",k:.25}); },
     chute(x,y,z) { play("page",x,y,z,{channel:"chute",k:.7}); play("thud",x,y,z,{channel:"chute",k:.27}); },
@@ -7027,7 +7237,7 @@ function officeFollowMap(lamps, v, x0, z0, d, num, den) {
 // how loud the buzz of the lights is, 0 to 1: louder near a panel that burns (v: how strongly each does), quieter where people are at work (busy: how many are near)
 function officeBuzz(lamps, v, x, z, up, busy) {
   let near = 0; lamps.forEach((q, i) => { if ((q.y > 4) !== !!up) return; const d2 = (q.x - x) ** 2 + (q.z - z) ** 2; near = Math.max(near, (v ? v[i] : 1) * Math.min(1, q.k + .2) / (1 + d2 / 2.2)); });
-  return (.25 + .75 * near) * (.45 + .55 / (1 + .5 * busy));
+  return (.43 + .57 * near) * (.45 + .55 / (1 + .5 * busy));
 }
 // each frame: the panels follow the visitor, click softly when they switch, and buzz. Gives what the graphics card needs, or null from above
 function officeLights(P, men, now, dt, calm) {
@@ -7054,7 +7264,10 @@ function ceilingGrid(m, P, b, y, many) {   // many: in a very large building onl
   const xs = line(L.x - L.w - rim / 2, b[0], b[2], long ? gx * 2 : gx), zs = line(L.z - L.d - rim / 2, b[1], b[3], long ? gz : gz * 2); for (const x of xs) bar(x - e, b[1] + i, x + e, b[3] - i, long ? .015 : .009); for (const z of zs) bar(b[0] + i, z - e, b[2] - i, z + e, long ? .009 : .015);
   // the vent hangs in one tile of the grid
   if (w * d < 7 || lampHash(m.lit, Math.round(L.x)) < .4) return; const cells = []; for (const x of xs) for (const z of zs) { const cx = x + gx / 2, cz = z + gz / 2; if (cx + .3 < b[2] - half && cz + .3 < b[3] - half && !lamps.some((q) => Math.abs(q.x - cx) < q.w + .34 && Math.abs(q.z - cz) < q.d + .34)) cells.push([cx, cz]); } if (!cells.length) return;
-  const [cx, cz] = cells[Math.floor(lampHash(m.lit, 11) * cells.length)], r = .25, V = y - .004, W = y - .024; m.quad([cx - r, V, cz - r], [cx + r, V, cz - r], [cx + r, V, cz + r], [cx - r, V, cz + r], OW.vent, 7, [0, -1, 0]); for (let i = 0; i < 6; i++) { const z = cz - r + .02 + i * .078; m.quad([cx - r, W, z], [cx + r, W, z], [cx + r, V - .003, z + .055], [cx - r, V - .003, z + .055], OW.slat, 7, [0, -.94, .34]); }
+  const [cx, cz] = cells[Math.floor(lampHash(m.lit, 11) * cells.length)];
+  // Index the actual grilles once as the ceiling is built.
+  (P.vents ??= new Map()).set(cx+","+cz+","+y,{x:cx,z:cz,up:y>4});
+  const r = .25, V = y - .004, W = y - .024; m.quad([cx - r, V, cz - r], [cx + r, V, cz - r], [cx + r, V, cz + r], [cx - r, V, cz + r], OW.vent, 7, [0, -1, 0]); for (let i = 0; i < 6; i++) { const z = cz - r + .02 + i * .078; m.quad([cx - r, W, z], [cx + r, W, z], [cx + r, V - .003, z + .055], [cx - r, V - .003, z + .055], OW.slat, 7, [0, -.94, .34]); }
   frameUnder(m, cx, cz, r, r, .028, y, W - .004, W - .004, OW.slat, 7);
 }
 // a rim that hangs from a ceiling round a rectangle: outside down to y1, a level edge, and inside up to y0 again
@@ -7363,7 +7576,9 @@ const OFFICE_SETTINGS = [
   ["Graphics", "speed", "Speed overlay", [false, true], false],
   ["Sound", "sound", "Sound", [false, true], true],
   ["Sound", "master", "Master volume", officeRange(1, .1), 1, officePercent],
-  ["Sound", "air", "Noise in the air", officeRange(1.5, .1), 1, officePercent],
+  ["Sound", "air", "Ventilation", officeRange(1.5, .1), 1, officePercent],
+  ["Sound", "lightHum", "Light hum", officeRange(1.5, .1), 1, officePercent],
+  ["Sound", "music", "Office music", officeRange(1.5, .1), 1, officePercent],
   ["Sound", "grainSound", "Film grain sound", officeRange(1.5, .1), 1, officePercent],
   ["Sound", "typing", "Typing", officeRange(1.5, .1), 1, officePercent],
   ["Sound", "ambientTyping", "Ambient employee typing", officeRange(1.5, .1), 1, officePercent],
@@ -8380,7 +8595,7 @@ function drawOffice(W, H, dt) {
     ROOM.send("move", M, false); { const n = performance.now(); if (!quality) hazePace(HAZE, n - HAZE.last); HAZE.last = n; } ROOM.paint({ W, H, exposure: meterOffice(OFF.glow, OFF.walk, dt, now), upperTone: (officeKelvin(P.you)-4350)/850, still: calm, haze: HAZE.off || !officeOptions.bloom ? null : hazeOf(small, quality?.haze ?? HAZE.step), distance, bend: more && { k: OFF.bend.k, sensor, sharp: !small && (cameraStrength() < 1 || !byHand(ROOM.card)) }, room: rim, many: Math.min(officeSamples(quality, ROOM.card), OFF.walk && (small || dpr > 1.7) ? 2 : 4), size: K, lit: YOU_LIT + 1, dpr, VP: new Float32Array([ex[0], ey[0], ez[0], -B[0], ex[1], ey[1], ez[1], -B[1], ex[2], ey[2], ez[2], -B[2], dot(ex), dot(ey), dot(ez) - 2 * f * n / (f - n), -dot(B)]), eye, cut: OFF.cut, now, lamps, signs: SIGNS, parts, glow: OFF.glow, upAt: P.you.box.map((v, i) => i < 2 ? v - 1.2 : v + 1.2), sees: sight && sight.sees, follow, reds, dim, rift: edges && { f: rift.f, edges }, flick, grain: film && officeOptions.grain && !officeNoFlicker() && (officeOptions.camera === "Clean" || cameraMotion()) ? 1 + Math.floor(now * 12) % 89 * 1.37 : 0, hot: OFF.hot });
   } else { officeFlat(W, H, [OFF.shell, ...flat, M], at, (i) => (OFF.lit.get(Math.round(i)) ?? .6) * (1 - .8 * dim), eye, distance); for (const q of reds) { const [a, b, c, d] = q.S.box, l = [[a, b], [c, b], [c, d], [a, d]].map(([x, z]) => at([x, 0, z])); if (l.some((p) => p[2] < .1)) continue; ctx.fillStyle = `rgba(255,40,24,${.3 * q.k})`; ctx.beginPath(); l.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); } }
   atlasDraw(P,men,byId,now,W,H);
-  if(ATLAS.big && OFF.pa?.voice) { OFF.pa.voice=null; globalThis.speechSynthesis?.cancel(); }
+  if(ATLAS.big && OFF.pa?.voice) { OFF.pa.voice=null; SOUND.announce(false); globalThis.speechSynthesis?.cancel(); }
   if (ATLAS.big && OFF.walk) return;
   if (OFF.walk) officeHud(W, H, P, byId, men, at, now, small, mine); else { officeWords(W, H, offices, at, v, now, small, S, P, men); officeLine(offices, W, H, small); }
   officeSpeak(W, H, at, now, small, byId); officeHint(W, H, now, small); if (dark) { ctx.fillStyle = `rgba(4,8,6,${dark})`; ctx.fillRect(0, 0, W, H); }
@@ -8479,19 +8694,19 @@ function paNext(state,offices,t,now,blocked,minutes) {
 }
 function paSound(state,line) {
   const gain=officeOptions.intercomVolume*officeOptions.master;
-  if(!gain || !SOUND.on) return;
+  if(!gain || !SOUND.active) return;
   const voice=globalThis.speechSynthesis;
   try {
     const local=voice && !voice.pending && !voice.speaking && voice.getVoices().find(v=>v.localService && /^en[-_]/i.test(v.lang) && /Samantha|Serena|Natural|Ava|Zira/i.test(v.name));
     if(local) {
       const msg=new SpeechSynthesisUtterance(line);
       msg.voice=local;msg.lang=local.lang;msg.volume=gain*.38;msg.pitch=.83;msg.rate=.91;
-      state.voice=msg;
-      msg.onend=()=>{if(state.voice===msg) state.voice=null;};
-      msg.onerror=()=>{if(state.voice===msg){state.voice=null;SOUND.pa();}};
+      state.voice=msg; SOUND.announce(true);
+      msg.onend=()=>{if(state.voice===msg) {state.voice=null; SOUND.announce(false);}};
+      msg.onerror=()=>{if(state.voice===msg){state.voice=null;SOUND.announce(false);SOUND.pa();}};
       voice.speak(msg);return;
     }
-  } catch { state.voice=null; }
+  } catch { state.voice=null; SOUND.announce(false); }
   SOUND.pa();
 }
 function officePA(offices,t,now,reds,W,H) {
@@ -8502,7 +8717,7 @@ function officePA(offices,t,now,reds,W,H) {
   }
   const blocked=reds.length || OFF.world.youRinging || OFF.pop || ATLAS.big || OFF.who || document.hidden;
   if(blocked || !officeOptions.intercom || !officeOptions.sound || !officeOptions.intercomVolume) {
-    if(state.voice) {state.voice=null;globalThis.speechSynthesis?.cancel();}
+    if(state.voice) {state.voice=null;SOUND.announce(false);globalThis.speechSynthesis?.cancel();}
     if(blocked || !officeOptions.intercom) {state.until=0;return;}
   }
   const line=paNext(state,offices,t,Date.now()/1000,blocked,officeOptions.intercom);
@@ -8555,12 +8770,45 @@ const OFF_TALL = .9;   // people are a tenth shorter than they were made; what t
 const PERSON0 = { walk: null, pace: 0, carry: null, kind: "sub", size: 1, fade: 1, calm: false, detail: 0, fail: 0 };
 // what the rooms sound of while somebody is at it
 // which space a place is in, for the ear: a hall echoes, an office's corridor less, the lobby most; the halls have tiles
-function officeSpace(P, x, y, z) { const w = whereIs(P, x, z, y > OFFICE.up - .4), r = w.room; return w.lift ? { key: "lift", hall: .1, hard: true } : r && r.left != null ? { key: r.key, hall: .05, hard: r.id === "testlab" || r.id === "breakroom" } : r && r.id === "you" ? { key: r.key, hall: .16, hard: false } : w.suite ? { key: w.suite.id, hall: .3, hard: false } : { key: w.house ? w.house.key : "out", hall: .8, hard: true }; }
+function ventLevel(P, ear, here) {
+  let near=0;
+  if (P.vents) for (const v of P.vents.values()) {
+    if (v.up!==!!ear.up) continue;
+    const d=(v.x-ear.x)**2+(v.z-ear.z)**2;
+    if (d<6) near=Math.max(near,1-d/6);
+  }
+  return .8*(here?.air ?? 1)*(1+.19*near);
+}
+function roomTone(r) {
+  const hard=r.id==="testlab" || r.id==="breakroom";
+  const size=Math.min(1,Math.sqrt(r.A*r.B)/11);
+  const absorption=({library:.54,archive:.61,boss:.7,desk:.77,printroom:.8,phones:.66,tanks:.91,testlab:.94,breakroom:1})[r.id] ?? .75;
+  return {key:r.key,hard,air:.74+.26*Math.min(1,r.A*r.B/55),
+    hall:(.028+.069*size)*absorption,wet:.09+.21*size*absorption,
+    cutoff:3400+7300*absorption+1400*size};
+}
+function officeSpace(P,x,y,z) {
+  const w=whereIs(P,x,z,y>OFFICE.up-.4), r=w.room;
+  if (w.lift) return {key:"lift",hall:.1,hard:true,wet:.23,cutoff:7100};
+  if (r && r.left!=null) {
+    const tone=roomTone(r);
+    if (r.id==="breakroom") tone.speaker=r.box;
+    else {
+      const [u,v]=r.f.back(x,z), d=Math.hypot(u,v);
+      // Only the hall leaks through the doorway. No room speaker.
+      if (d<3) {tone.speaker=w.suite?.parts[0];tone.leak=.18*(1-d/3);}
+    }
+    return tone;
+  }
+  if (r?.id==="you") return {key:r.key,hall:.16,hard:false,wet:.18,cutoff:8500};
+  if (w.suite) return {key:w.suite.id,speaker:w.suite.parts.find(b=>inBox(b,x,z,.06)),hall:.3,hard:false,wet:.22,cutoff:12000};
+  return {key:w.house?w.house.key:"out",speaker:w.hall?.b || w.far?.b,hall:.8,hard:true,wet:.3,cutoff:15000};
+}
 // which moments of a call have come since the last picture, each once however long a picture takes
 const callAt = (p, C, now) => { const u = callLeft(C, now), was = p.heard && p.heard[0] === C ? p.heard[1] : 0; p.heard = [C, u]; return (v) => was < v && u >= v; };
 function officeNoise(men, now, dt) { for (const p of men) { const C = p.call; if (C) {   // the handset, three keys, a few low words, the handset again
       const at = callAt(p, C, now); if (at(CALL.up) || at(CALL.down)) SOUND.fork(p.x, 1, p.z); for (const v of CALL.keys) if (at(v)) SOUND.digit(p.x, 1, p.z); for (const v of [1.08, 1.2, 1.31, 1.42]) if (at(v)) SOUND.murmur(p.x, 1.2, p.z, .85); } if (p.ring && p.loud) { const at = callAt(p, p.ring, now); if (at(CALL.ring)) SOUND[p.by === "desk" ? "trill" : "pager"](p.x, 1, p.z); if (p.by === "desk" && (at(CALL.ring + CALL.take) || at(CALL.ring + CALL.lay))) SOUND.fork(p.x, 1, p.z); } if (!p.there) { p.snd = null; continue; } const w = now - p.since, k = p.act, once = (at, f) => { if (w >= at && w - dt < at + .001 && w >= at) SOUND.as(p, f); };
-    const x = p.x, z = p.z; if (onPhone(p, now)) continue; if (k === "reach") once(.5, () => SOUND.page(x, 1.3, z)); else if (k === "copy") once(.6, () => SOUND.print(x, 1, z)); else if (k === "file") { once(.4, () => SOUND.drawer(x, .9, z)); once(1.6, () => SOUND.drawer(x, .9, z)); } else if (k === "check") once(.7, () => SOUND.knob(x, 1, z)); else if (k === "phone") once(.1, () => SOUND.ring(x, 1.3, z)); else if (k === "sip") once(.6, () => SOUND.pour(x, 1, z)); else if (k === "read" && Math.floor(w / 5) !== Math.floor((w - dt) / 5)) SOUND.page(x, 1, z); } const here = OFF.walk && OFF.plan ? officeSpace(OFF.plan, OFF.walk.x, OFF.walk.y + 1, OFF.walk.z) : null; SOUND.hum(OFF.walk ? .8 : .1, OFF.walk && [...OFF.world.lifts.values()].some((L) => L.phase === "go") ? 1 : 0, here ? here.hall : 0); }
+    const x = p.x, z = p.z; if (onPhone(p, now)) continue; if (k === "reach") once(.5, () => SOUND.page(x, 1.3, z)); else if (k === "copy") once(.6, () => SOUND.print(x, 1, z)); else if (k === "file") { once(.4, () => SOUND.drawer(x, .9, z)); once(1.6, () => SOUND.drawer(x, .9, z)); } else if (k === "check") once(.7, () => SOUND.knob(x, 1, z)); else if (k === "phone") once(.1, () => SOUND.ring(x, 1.3, z)); else if (k === "sip") once(.6, () => SOUND.pour(x, 1, z)); else if (k === "read" && Math.floor(w / 5) !== Math.floor((w - dt) / 5)) SOUND.page(x, 1, z); } const here = OFF.walk && OFF.plan && SOUND.space; SOUND.hum(here ? ventLevel(OFF.plan, OFF.walk, here) : .1, OFF.walk && [...OFF.world.lifts.values()].some((L) => L.phase === "go") ? 1 : 0, here ? here.hall : 0); }
 // the shelves upstairs: one parcel for every turn that was answered and every subagent that finished, those of one session together
 function officeParcels(r, total) { const m = OFF.room.clear(); m.lit = YOU_LIT; let i = 0; for (const o of OFF.offices) for (let j = 0; j < (o.up || 0); j++, i++) { const [a, y, b, s = 1, turn = 0] = OROOM.you.shelves(i, total), w = r.f([a, y, b]); officeBox(m, w[0], w[1], w[2], r.f.th + turn, s, O_KRAFT.map((c) => c * (.86 + .14 * (o.k % 3) / 2))); } if (ROOM.ok) ROOM.send("you-shelf", m, true); OFF.shelf = total + "|" + OFF.gen; }
 // a lift: from the lobby of a house (the frame f of its door) up to the room of the user, straight through the cabin: in at one side, out at the other. There is one shaft upstairs, so only one lift at a time is there
