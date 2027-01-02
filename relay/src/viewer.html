@@ -7140,7 +7140,7 @@ function officeWalls(P) {
       gaps.push([window.at - half, window.at + half]);
       add(window.b, 0, low);
       add(window.b, high, H.high);
-      add(window.b, low, high, 0, { win: true, cubicles: true });
+      add(window.b, low, high, 0, { cubicles: true });
     }
     if (inner) for (const q of P.strange.rooms) if (q.edge === edge.i) {
       const at = (...p) => P.rect(q.f,...p);
@@ -7213,7 +7213,7 @@ const litAt = (P, x, z, up) => { if (up) return YOU_LIT; const w = whereIs(P, x,
 // one body out of boxes that touch and run into each other: space is cut along all their edges, and a face stands only between a piece that is full and one that is empty. So no face lies in another, and none is hidden inside a wall.
 // Kinds: 5 a wall, 4 its top edge, 11 what has nothing under it (over a doorway or a window): not there when the building is seen from above. Made of: 1 wall, 2 doorframe, 3 a low partition (part), 4 the post at its end
 // runs: gets every stretch of upright face at the floor and under the ceiling, for the woodwork; inner(x, z): is it a face that somebody in the building can see
-const wallKind = (w) => w.win ? 0 : w.trim ? 2 : w.post ? 4 : w.part ? 3 : 1;
+const wallKind = (w) => w.win || w.cubicles ? 0 : w.trim ? 2 : w.post ? 4 : w.part ? 3 : 1;
 // A `*` function does its work in bites (each yield is a place to stop), so that a building can be made ready behind the picture; `whole` does all of it at once
 const whole = (job) => { let r = job.next(); while (!r.done) r = job.next(); return r.value; };
 const solid = (...a) => whole(solidBits(...a));
@@ -7548,7 +7548,7 @@ function* officeShellBits(m, P, plain = false) {   // plain: without the woodwor
     privateRoom(m,h);
   }
   // the walls, and their woodwork where somebody can see it: where there is a floor before them
-  const store = [0, H.up].map((y) => ({ floor: boxesAt(floors.filter((q) => q.y === y)), wall: boxesAt(walls.filter((w) => w.y === y && wallKind(w))) })), build = function* (list, y, lit, lift = null) { if (!list) return; const { floor, wall } = store[y ? 1 : 0], runs = plain ? null : []; yield* solidBits(m, list, y, lit, runs, (x, z) => floor(x, z).some((q) => inBox(q.b, x, z)) && !wallAt(wall, x, z, .06)); if (plain) return; yield* woodwork(m, runs, wall, y, OW.panel * (many ? 7 : 2.1)); doorwork(m, list, wall, y, lit, lift); for (const w of list) if (w.win && !w.cubicles) windowork(m, w, y, lit); };
+  const store = [0, H.up].map((y) => ({ floor: boxesAt(floors.filter((q) => q.y === y)), wall: boxesAt(walls.filter((w) => w.y === y && wallKind(w))) })), build = function* (list, y, lit, lift = null) { if (!list) return; const { floor, wall } = store[y ? 1 : 0], runs = plain ? null : []; yield* solidBits(m, list, y, lit, runs, (x, z) => floor(x, z).some((q) => inBox(q.b, x, z)) && !wallAt(wall, x, z, .06)); if (plain) return; yield* woodwork(m, runs, wall, y, OW.panel * (many ? 7 : 2.1)); doorwork(m, list, wall, y, lit, lift); for (const w of list) if (w.win) windowork(m, w, y, lit); };
   const lifts = [P.up.f], lights = boxesAt(P.all.flatMap((S) => [...S.rooms.map((r) => ({ b: r.box, of: S.box, v: r.light })), ...S.parts.map((b) => ({ b, of: S.box, v: S.base }))])); yield* build(sets.get(1), 0, (x, z) => { for (const q of lights(x, z)) if (inBox(q.b, x, z) && inBox(q.of, x, z)) return q.v; return 0; }, lifts.map((f) => f.at(0, half))); yield* build(sets.get(2), H.up, () => YOU_LIT, [P.up.f.at(0, H.deep + H.wall + half)]);
   // from above the halls that go too far are not there, and the wall is whole
   m.lit = 0; for (const q of P.far) { const f = (...p) => q.f(p), a = FAR.door, u = -H.wall + .02, v = -.02, k = 1; m.quad(f(a, 0, u), f(-a, 0, u), f(-a, k, u), f(a, k, u), OC.wall, 13); m.quad(f(-a, 0, v), f(a, 0, v), f(a, k, v), f(-a, k, v), OC.wall, 13); m.quad(f(-a, k, v), f(a, k, v), f(a, k, u), f(-a, k, u), OC.cap, 13); }
@@ -10234,12 +10234,19 @@ function officeAtlas(P) {
   for(const r of rooms) if(!r.within) door(r.f,r===P.you?1.1:.64,r===P.you?shift:0);
   for(const branch of P.branches.values()) door(branch.f,1);
   door(lift,H.cabin); door(P.house.elevator.f,1);
-  tag([P.house.x,P.house.z],"Lobby"); tag(lift.at(0,1),"Lift"); tag(P.house.elevator.f.at(0,4),"Private");
+  const lobby=[P.house.x,P.house.z];
+  destinations.set("lobby",{r:{id:"lobby",at:lobby},name:"Lobby"});
+  tag(lobby,"Lobby"); tag(lift.at(0,1),"Lift"); tag(P.house.elevator.f.at(0,4),"Private");
   tag(upper(P.you.f.at(0,5)),"YOU");
   bounds[2]=P.you.box[2]+shift;
   return {P,bounds,shift,upper,shapes:shapes.join(""),labels,destinations};
 }
 function atlasPosition(P,k,last) {
+  const side=!k.up && strangeRoomAt(P,k.x,k.z);
+  if (side) {
+    const entered=k.strange?.id===side.id && side.doors.find(d=>d.x===k.strange.x);
+    return (entered || strangeEntry(side,k.x,k.z)).anchor;
+  }
   const w=whereIs(P,k.x,k.z,k.up);
   if(w.far) return w.far.f.at(0,0);
   if(!w.room&&!w.suite&&!w.hall&&!w.lift&&!w.elevator) return last || [P.house.x,P.house.z];
@@ -10248,14 +10255,18 @@ function atlasPosition(P,k,last) {
 function atlasPath(A,k,point,key) {
   const P=A.P, goal=A.destinations.get(key)?.r;
   if(!goal) return [];
+  const inside=!k.up && Number.isFinite(k.x+k.z) && strangeRoomAt(P,k.x,k.z);
+  point=inside?atlasPosition(P,k,point):point;
   const [x,z]=point,w=whereIs(P,x,z,k.up), lift=P.house.lift.f;
+  if (goal.id==="lobby" && !k.up && w.hall===P.halls[0]) return [];
   if(w.room===goal || (goal.id==="floor" && !w.room && w.suite===goal.suite)) return [];
   const up=[P.up.f.at(0,1),P.up.f.at(0,OFFICE.deep+OFFICE.wall),P.you.f.at(0,0),P.you.f.at(0,1)].map(A.upper);
   if(k.up && goal===P.you) return [[A.upper(point),...up.slice(1)]];
   const from=k.up?{x:lift.at(0,1)[0],z:lift.at(0,1)[1]}:{x,z,r:w.room?.id==="floor"?null:w.room};
   const S=goal.suite||P.suites[0]||{house:P.house,boss:null};
-  const to=goal===P.you?{lift:0}:goal.id==="floor"?{r:goal.suite.boss,i:0}:{r:goal,i:0};
+  const to=goal===P.you || goal.id==="lobby"?{lift:0}:goal.id==="floor"?{r:goal.suite.boss,i:0}:{r:goal,i:0};
   let route=wayTo(P,S,from,to);
+  if (goal.id==="lobby") route=[...route.slice(0,-2),goal.at];
   if(goal.id==="floor") route=route.slice(0,Math.max(1,route.findIndex(p=>inBox(goal.suite.box,...p))+1));
   return [[[from.x,from.z],...route],...(goal===P.you?[up]:k.up?[[A.upper(point),...up.slice(0,3).reverse()]]:[])];
 }
