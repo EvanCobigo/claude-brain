@@ -366,9 +366,10 @@
           </div>
         </dialog>
         <style>
-#atlas { position:absolute; left:max(8px,var(--sl)); z-index:3; background:#102723ed; border:1px solid #97b3a0; border-radius:8px; overflow:hidden; cursor:pointer; font:11px monospace }
+#atlas { position:absolute; right:max(8px,var(--sr,0px)); z-index:3; background:#102723ed; border:1px solid #97b3a0; border-radius:8px; overflow:hidden; cursor:pointer; font:11px monospace }
 #atlas[hidden],#v2:not(.office.onfoot) #atlas,#atlas:not(.directory) footer {display:none}
 #atlas.directory {background:#102723;z-index:5}
+#v2.office:has(#atlas.directory:not([hidden])) :is(#footpad,#cam,#softnote,#speedbox,#simbox,#fullx) {visibility:hidden}
 #atlas.directory svg {height:calc(100% - 46px)}
 #atlas footer {display:flex;gap:6px;padding:4px}
 #atlas select {min-width:0;flex:1}
@@ -4015,7 +4016,16 @@ function officeState(s, t) {
   for (const q of S.layers.subs) { const a = S.agents.get(q.id); if (!a || q.started > t + .5) continue; const z = agentState(S, q.id, t, X.callsOf.get(q.id) || []), tn = N.tree && N.tree.at2.get(q.id), cut = tn && /^(stopped|cut|failed)$/.test(tn.state) && z.state !== "done" && z.state !== "failed"; if (tn && tn.state === "queued") continue;
     if (z.state === "done") { const n = [...S.agents.values()].filter((k) => k.parent === q.id && k.status !== "done" && k.status !== "failed" && !k.stopped && !(N.tree && /^(cut|stopped|failed)$/.test(N.tree.at2.get(k.id)?.state))).length; if (n) { z.state = "waiting"; z.text = `waiting for ${n} subagent${n > 1 ? "s" : ""}`; } }   // its own subagents still work: it is not done
     const over = cut || z.state === "done" || z.state === "failed", ended = cut ? tn.ended ?? t : over ? a.ended ?? t : null, good = !cut && !a.stopped && z.state === "done"; out.crew.push({ id: q.id, started: a.started, ended, keep: good }); if (over && !good && t - ended > OFFICE.pause + 30) continue;   // who finished can be sent something new as long as the session runs, so it stays
-    const c = over ? null : lastOf(q.id); const l = X.callsOf.get(q.id) || [], had = (s.offOwn ||= new Map()).get(q.id); let own = had; if (!had || had.of !== l.length) { const f = new Set(), e = new Set(); for (const c of l) for (const k of c.keys || []) if (String(k[1]).startsWith("f:")) { f.add(k[1]); if (EDITING.has(c.tool)) e.add(k[1]); } s.offOwn.set(q.id, own = { of: l.length, files: f.size, edited: e.size, list: [...f].map((k) => k.slice(2)), eds: [...f].map((k) => e.has(k) ? 1 : 0).join("") }); } out.subs.push({ id: q.id, own, by: a.parent || "main", n: z.n, state: cut ? (tn.state === "failed" ? "failed" : "done") : z.state, good, text: cut ? tn.state : z.text, task: z.task || z.kind, kind: z.kind, secs: z.secs, started: a.started, ended, call: c }); const agent=out.subs.at(-1); agent.sheets=agentSheets({...agent,results:l},t); }
+    const c = over ? null : lastOf(q.id); const l = X.callsOf.get(q.id) || [], had = (s.offOwn ||= new Map()).get(q.id); let own = had; if (!had || had.of !== l.length) { const f = new Set(), e = new Set(); for (const c of l) for (const k of c.keys || []) if (String(k[1]).startsWith("f:")) { f.add(k[1]); if (EDITING.has(c.tool)) e.add(k[1]); } s.offOwn.set(q.id, own = { of: l.length, files: f.size, edited: e.size, list: [...f].map((k) => k.slice(2)), eds: [...f].map((k) => e.has(k) ? 1 : 0).join("") }); } out.subs.push({ id: q.id, own, by: a.parent || "main", n: z.n, state: cut ? (tn.state === "failed" ? "failed" : "done") : z.state, good, text: cut ? tn.state : z.text, task: z.task || z.kind, kind: z.kind, secs: z.secs, started: a.started, ended, call: c });
+    const agent=out.subs.at(-1),calls=X.callsOf.get(agent.id)||[],record=agent.own;
+    const stamp=calls.length+"|"+S.last+"|"+agent.task;
+    if(record.stamp!==stamp || t<record.asOf || t>=record.nextEnd) {
+      record.sheets=agentSheets({task:agent.task,results:calls},t);
+      record.stamp=stamp; record.asOf=t;record.nextEnd=Infinity;
+      for(const call of calls) if(call.end>t) record.nextEnd=Math.min(record.nextEnd,call.end);
+    }
+    agent.sheets=record.sheets;
+  }
   out.subJob = (c) => { const k = officeTask(S, c, t, false); return k.books.length && k.room === "library" ? { i: 100 + k.books[0], book: k.books[0] } : k.room === "archive" && k.drawer >= 0 ? { i: 100 + drawerOf(k.drawer), folder: k.drawer, act: k.kind === "commit" ? "file" : "pull" } : {}; }; out.subs.sort((a, b) => a.n - b.n); out.mode = st.state === "rest" || st.state === "done" ? "rest" : st.state === "waiting" ? (/^waiting on you/.test(st.text) ? "wait" : "think") : st.state === "working" ? "work" : "think"; out.text = st.text; out.secs = st.secs; out.call = out.mode === "rest" ? null : lastOf("main"); out.fail = bad && t - bad.end < 6 ? 1 - (t - bad.end) / 6 : 0; if (!live) { out.mode = "wait"; out.text = "waiting on you"; out.call = null; out.secs = Math.max(0, t - (s.last || t)); } return out;   // it waits for you: its people are still here
 }
 // ---- the context room ---- how much context a session holds: the very number of the meter in the top bar (`ctxOf`), or null when nobody can know it: before the first answer, and after a compaction until the next one. Nothing is guessed.
@@ -4101,8 +4111,12 @@ const trayOf = (room) => OROOM[room]?.extra ? room : "testlab", sheetFrom = (roo
 // Contents travel with their owner. Only the local anchors belong to the furniture.
 const workerPile = (id,book=false) => book?[.6,.75,id==="pool"?1.93:3.83]:[.49,.75,id==="pool"?2.2:4.1];
 function stackLayer(i,n,book=false,base=.774) {
-  const step=pileStep(n,book?.034:.004,book?.42:.16);
-  return {bottom:base+i*step,top:base+(i+1)*step,step,yaw:Math.sin(i*7.3)*.05};
+  const nominal=pileStep(n,book?.034:.004,book?.42:.16);
+  const exposed=Math.min(8,n), hidden=n-exposed;
+  const step=hidden?Math.max(.002,nominal):nominal;
+  const baseStep=hidden?(nominal*n-step*exposed)/hidden:0;
+  const bottom=base+Math.min(hidden,i)*baseStep+Math.max(0,i-hidden)*step;
+  return {bottom,top:bottom+(i<hidden?baseStep:step),step:i<hidden?baseStep:step,yaw:Math.sin(i*7.3)*.05};
 }
 function stackTake(list,item) {
   const i=list.indexOf(item);
@@ -4120,16 +4134,16 @@ function agentSheets(a,t) {
   out.sort((a,b)=>(a.at||0)-(b.at||0));
   return out;
 }
-function workerStacks(W,r,who) {
+function workerStacks(W,r,who,staff) {
   const papers=[],books=[];
   if(!r) return {papers,books};
   if(r.id==="desk") {
     const p=who && W.men.get(r.sid+"|"+who.id);
-    if(!p?.plan.some(s=>s.lay && !s.turned) && !p?.brought)
-      for(const sheet of who?.sheets||[]) papers.push(sheet);
+    if(!p?.plan.some(s=>s.lay && !s.turned) && !p?.brought && !(p?.stage && p?.carry==="parcel"))
+      for(const sheet of (who?.sheets||[]).slice(0,p?.posted??Infinity)) papers.push(sheet);
     for(const k of p?.lent||[]) books.push({k});
   } else if(r.id==="pool") {
-    for(const p of W.men.values()) if(p.home===r.key) for(const s of p.plan) {
+    for(const p of staff || W.men.values()) if(p.home===r.key) for(const s of p.plan) {
       if(!s.turned && s.orders) papers.push(...s.orders);
       if(!s.turned && s.volumes) books.push(...s.volumes);
     }
@@ -4560,6 +4574,17 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
         if (a.boss) p.answered = d.answered; }
       if (p.at && p.at.r && P.rooms.get(p.at.r.key) !== p.at.r) { const r = P.rooms.get(p.at.r.key); if (!r) p.at = p.way = null; else if (p.there) { p.at.r = r; [p.x, p.z] = toSpot(r, placeOf(p.at)).pop(); p.face = spotOf(r, placeOf(p.at)).face + r.f.th; } else { p.at = p.way = null; p.there = false; } }   // the office got more rooms: whoever sits moves with the room, whoever walks sets off anew
       p.n = a.n || 0; const at = own.key; if (p.home && p.home !== at && !p.leaving) p.at = null; p.home = at;
+      if(p.role==="sub" && own.id==="desk" && a.sheets) {
+        const total=a.sheets.length;
+        if(p.posted==null || jump || snap || calm || total<p.posted) p.posted=total;
+        // Collect results in one hand on returning to the desk. No detour from an active job.
+        if(total>p.posted && !p.plan.length && !p.stage && !p.job && !p.call && !p.carry && p.there && p.at?.r===own && p.at.i===0) {
+          const n=total-p.posted;
+          p.plan.push({own:1,i:0,act:"drop",has:n>1?"stack":"paper",to:null,n,
+            surface:(r,i)=>deskIntake(r,i,workerPile(r.id),stackLayer(p.posted,total,false,.75).bottom),
+            then(){p.posted=total;}});
+        }
+      }
       if (calm) { p.height=p.bend=0; p.hid=false; }
       if (snap && p.ride) { p.height=p.bend=0; p.ride = false; p.slot = p.at = null; } if (jump && p.role === "sub" && p.plan.length) { p.plan = []; if (!p.stage) p.carry = null; }
       // what is to be done now
@@ -4643,7 +4668,7 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
         if (p.stage === "box") {   // the answer is packed at the own desk: a flat carton from the stack there is unfolded, and only then it is carried
           const r = own?.id === "desk" ? own : S.boss, i = r.id === "desk" ? 4 : 11, lies = W.drops.size && [...W.drops.values()].find((q) => q.room === r.key); if (lies && !lies.you && t - lies.t0 < 12.6) lies.t0 = t - 12.6;
           if (!(same(p, r) && p.at.i === i && p.at.fix)) { if (crowded(p, r, i) && now - (p.held ??= now) < 4) { if (p.there || !p.way) { act(p, "stand"); p.pace = 0; } } else { p.held = null; p.there = false; go(p, S, { r, i, fix: true }); } }
-          else if (p.there) { if (p.act !== "pick") { if (lies) act(p, "stand"); else { act(p, "pick"); p.since = now; p.you = false; p.goal = inRoom(r, OROOM[r.id].drop); } } else { if (now - p.since >= OFF_TURN.pick) p.carry = "parcel"; if (now - p.since >= OFF_HOLD.pick) p.stage = "bring"; } } }
+          else if (p.there) { if (p.act !== "pick") { if (lies) act(p, "stand"); else { act(p, "pick"); p.since = now; p.you = false; p.goal = inRoom(r, r.id==="desk"?workerPile(r.id):OROOM[r.id].drop); } } else { if (now - p.since >= OFF_TURN.pick) p.carry = "parcel"; if (now - p.since >= OFF_HOLD.pick) p.stage = "bring"; } } }
         if (p.stage === "bring") { if (!p.at || p.at.lift == null) { p.queue = [...W.men.values()].filter((q) => q !== p && q.at && q.at.lift != null && q.suite && q.suite.house === S.house).length; p.there = false; go(p, S, { lift: p.queue }); } else if (p.there && p.at.lift && ![...W.men.values()].some((q) => q !== p && q.at && q.at.lift != null && q.at.lift < p.at.lift && q.suite && q.suite.house === S.house)) { p.queue = 0; p.there = false; go(p, S, { lift: 0 }); } if (p.there) { waiting.add(S.house.key); act(p, "stand"); L.spot = loadAt(L.load.length); if ((L.phase === "down" && L.y === 0 && L.d0 > .92 && ![...W.men.values()].some((q) => q !== p && q.stage === "put" && q.suite.house === S.house)) || jump || calm) { p.stage = "put"; p.goal = S.house.lift.f([-L.spot.dx, L.spot.y, OFFICE.wall + .03 - L.spot.dz]); p.you = false; act(p, "put"); p.since = now; } } }
         if (p.stage === "put") { busy.add(S.house.key); if (p.carry && (now - p.since >= OFF_TURN.put || jump || calm)) { L.load.push({ sid: d.id, boss: p.boss, ...L.spot }); L.last = now + OFF_HOLD.put - OFF_TURN.put; p.carry = null; say("thud", p.x, .2, p.z - .5, undefined, p); } if (now - p.since >= OFF_HOLD.put || jump || calm) { p.stage = null; p.give = 0; p.brought = true; if (!p.boss) p.at = null; } }
       } else if (want.out) {
@@ -5472,7 +5497,6 @@ const OFIT = (() => {
     },
     pool(m, f, info, kit) { STILL.desk(m, f, info, kit, 0); },   // the same desk, chair and hutch, close behind low partitions
     desk(m, f0, info, kit, o = 1.9) {   // o: how much further in all of it stands
-      flats(m, f0, OROOM.desk.drop);
       const f = OPUT(f0, 0, 0, o), id = o ? "desk" : "pool";
       for(const book of [false,true]) {
         const [x,y,z]=workerPile(id,book);
@@ -5771,7 +5795,7 @@ const OFIT = (() => {
   // what lies on Claude's desk: the papers of those who did a task, a sheet for each, and the books it has here, each kind on its one stack in the order they were laid down. What each is for stands on it: written out on the uppermost sheet, on a tab at the edge of the others, and on the back of every book (info.words: where those words are on the sheet of pictures, `deskWords`)
   // a book of a subagent's own pile: it goes back to its shelf when the subagent goes there again
   function onDesk(m, f, info) {
-    const papers = info.papers || [], books = info.books || [], eds = info.eds || "", word = info.words || {}, mark = [1, .5, 1], np = papers.length, hp = pileStep(np, .004, .16), nb = books.length, hb = pileStep(nb, .034, .42);
+    const papers = info.papers || [], books = info.books || [], eds = info.eds || "", word = info.words || {}, mark = [1, .5, 1], np = papers.length, nb = books.length, hb = pileStep(nb, .034, .42);
     const base=info.workerId ? .75 : .774;
     const frame=(i,n,book=false)=>{
       const [x,,z]=info.workerId?workerPile(info.workerId,book):deskPoint(book?"book":"paper");
@@ -5779,10 +5803,15 @@ const OFIT = (() => {
       const lift=!book && info.lifting && i>papers.indexOf(info.lifting) ? .05 : 0;
       return OPUT(f,x,layer.bottom+lift,z,layer.yaw);
     };
-    papers.forEach((q, i) => { const g = frame(i,np), y = hp, x = -.096 + (np - 1 - i) % 4 * .049, u = word.tabs && word.tabs[np - 1 - i]; m.box(-.1, 0, -.142, .1, y, .142, C.white, g, 0, C.cream); if (np - i > 8) return;
+    // Keep the compressed base solid. The eight exposed tabs still belong to individual sheets.
+    const hidden=Math.max(0,np-8);
+    const visibleStep=stackLayer(hidden,np,false,base).step;
+    if(hidden) m.box(-.1,0,-.142,.1,stackLayer(hidden,np,false,base).bottom-base,.142,C.cream,frame(0,np),0,C.white);
+    papers.slice(hidden).forEach((q,j)=>{const i=j+hidden, g=frame(i,np),y=visibleStep,x=-.096+(np-1-i)%4*.049,u=word.tabs && word.tabs[np-1-i];
+      m.box(-.1,0,-.142,.1,y,.142,C.white,g,0,C.cream);
       if (i < np - 1) { m.box(x, 0, .142, x + .045, y, .163, C.manila, g, 0, dim(C.manila, .8)); if (u) m.pic(g([x + .002, y + .0004, .162]), g([x + .043, y + .0004, .162]), g([x + .043, y + .0004, .143]), g([x + .002, y + .0004, .143]), u, 1, mark); }   // the tab of one that lies further down
-      else if (word.page) m.pic(g([-.098, y + .0005, .14]), g([.098, y + .0005, .14]), g([.098, y + .0005, -.14]), g([-.098, y + .0005, -.14]), word.page, 1, mark); else for (let l = 0; l < 5; l++) flat(m, g, -.078, -.112 + l * .042, l === 4 ? .01 : .074, -.1 + l * .042, y + .0005, C.steelDark); });
-    books.forEach((b, i) => { const g = frame(i,nb,true), h = hb, col = eds[b.k] === "1" ? O_FILE : OMIX(O_FILE, C.deep, .4), u = word.backs && word.backs[nb - 1 - i]; m.box(-.105, 0, -.075, .105, h, .075, col, g, 0, dim(col, .8)); m.box(-.107, h * .16, -.077, .107, h * .84, .068, C.cream, g, 0, C.cream);   // its back is toward Claude
+      else if (word.page) m.pic(g([-.098, y + .0005, .14]), g([.098, y + .0005, .14]), g([.098, y + .0005, -.14]), g([-.098, y + .0005, -.14]), word.page, 1, mark); else for (let l = 0; l < 5; l++) flat(m, g, -.078, -.112 + l * .042, l === 4 ? .01 : .074, -.1 + l * .042, y + .001, C.steelDark); });
+    books.forEach((b, i) => { const g = frame(i,nb,true), h = stackLayer(i,nb,true,base).step, col = eds[b.k] === "1" ? O_FILE : OMIX(O_FILE, C.deep, .4), u = word.backs && word.backs[nb - 1 - i]; m.box(-.105, 0, -.075, .105, h, .075, col, g, 0, dim(col, .8)); m.box(-.107, h * .16, -.077, .107, h * .84, .068, C.cream, g, 0, C.cream);   // its back is toward Claude
       if (u) { const a = h * .1, z = h * .9; m.pic(g([-.1, a, .0765]), g([.1, a, .0765]), g([.1, z, .0765]), g([-.1, z, .0765]), u, 1, mark); const v = OPUT(g, 0, 0, 0, OPI); m.pic(v([-.1, a, .0785]), v([.1, a, .0785]), v([.1, z, .0785]), v([-.1, z, .0785]), u, 1, mark); if (i === nb - 1) m.pic(g([-.09, h + .0005, .03]), g([.09, h + .0005, .03]), g([.09, h + .0005, 0]), g([-.09, h + .0005, 0]), u, 1, mark); } });
   }
   const bulb = (m, f, on) => { const p = []; for (let i = 0; i < 8; i++) { const q = i / 8 * 6.2832; p.push(f([Math.sin(q) * .074, .349, .1 + Math.cos(q) * .074])); } for (let i = 2; i < 8; i++) m.tri(p[0], p[i], p[i - 1], on ? OC.light : C.inner, on ? 3 : 0); if (on) disc(m, f, 0, .012, .14, .12, 10, OMIX(C.cream, C.white, .7), 3); };
@@ -8219,7 +8248,11 @@ function drawOffice(W, H, dt) {
   const V = OFF.walk ? { z: 1, x: 0, y: 0 } : view, v = lens(C), at = (p) => { const q = v.to(p), s = officeBent(cx + q[0] * V.z + V.x, cy + q[1] * V.z + V.y); return [s[0], s[1], q[2]]; }, foot = OFF.cut > .6, eye = v.eye, big = (x, y, z) => { const p = at([x, y, z]); return p[2] < .1 ? 0 : C.K * V.z / p[2]; }, seen = (b, y0, y1, pad = 0) => { let a = 0; for (let i = 0; i < 8; i++) { const p = at([b[i & 1 ? 2 : 0], i & 2 ? y1 : y0, b[i & 4 ? 3 : 1]]), w = p[2]; a |= w < .1 ? 16 : (p[0] < -pad ? 1 : 0); if (w >= .1) { if (p[0] >= -pad) a |= 32; if (p[0] <= W + pad) a |= 64; if (p[1] >= -pad) a |= 128; if (p[1] <= H + pad) a |= 256; } else if (i === 7 && !(a & 480)) return false; else a |= 0; } return (a & 16 && a & 480) || (a & 480) === 480; };
   const film = officeFilm(OFF.walk, calm, performance.now() - wokenAt), flick = film && !officeNoFlicker() && !OFF.walk.up ? officeFlicker(P, OFF.walk.x, OFF.walk.z, now) : null; if (film) OFF.stir = true; if (flick && !OFF.flick.said) { OFF.flick.said = true; SOUND.buzz(flick[0], OFFICE.high, flick[1]); }   // the grain moves while you are about; left alone it stands still, to go easy on the battery
   // the rooms: built when somebody can see them, the nearest first, a few a frame
-  const labs=new Map();
+  const labs=new Map(),deskStaff=new Map();
+  for(const p of men) if(p.home && p.plan.length && p.role!=="sub" && !p.boss) {
+    if(!deskStaff.has(p.home)) deskStaff.set(p.home,[]);
+    deskStaff.get(p.home).push(p);
+  }
   for(const p of men) if(p.lab || p.act==="check") {
     p.labPose=labTrack(p,byId.get(p.sid)?.d,now,calm);
     if(p.labPose && p.there && p.lab?.r===p.at?.r) {
@@ -8240,7 +8273,7 @@ function drawOffice(W, H, dt) {
       const sg = [r.is, close, words, r.f.x, r.f.z, r.f.th, r.light, L.stage, words || close ? SIGNS.gen : 0].join("|"); let q = old;
       if ((!q || q.sig !== sg) && (performance.now() - t0 < left || !q)) { const tb = performance.now(), m = gl ? OFF.room.clear() : shaper(), uses = []; m.lit = r.light; furnish(m, "stack", r.f, { r: L, n: r.n, near: close, words, Q, eds, marks: marks.at, out: r.gap }, { use: (kind, g, b, i) => uses.push(boxOf(kind, g, b, i, { room: L.key, sid: null, hub: L.suite.site.repo })), sign: signOf }); q = { sig: sg, blocks: [], uses, near: close, words, m: gl ? null : m }; OFF.rooms.set(r.key, q); if (gl) ROOM.send(r.key, m, true); SPEED.took("filling shelves", tb); } else if (q && q.sig !== sg) OFF.stir = true;
       if (q) { parts.push(r.key); if (!gl && q.m) flat.push(q.m); } continue; }
-    const o = r.suite && (r.sid ? byId.get(r.sid) : r.suite.hub ? hubs.get(r.suite) : null), hot = busy.get(r.key) || nobody, own = r.id === "desk" && o ? o.d.subs.find((a) => o.desks.get(a.id) === r.i)?.own || null : null, staff = o && OFF.world.staff.get(o.d.id), who = r.id === "desk" && o ? o.d.subs.find((a) => o.desks.get(a.id) === r.i) : null, info = { lifting:staff?.lifting,worker:r.id==="desk"||r.id==="pool"?workerStacks(OFF.world,r,who):null, ai: o?.d.ai, look: who ? { id: who.id, kind: who.kind } : null, lent: who && OFF.world.men.get(o.d.id + "|" + who.id)?.lent || [], ...(o ? o.d.info : OFF_NONE), out: r.id === "library" && o ? o.out() : [], pulls: r.id === "archive" ? officePulls(men, r, now) : null, loose: r.id === "archive" && o ? o.loose() : [], papers: r.id === "boss" && staff ? staff.papers : [], books: r.id === "boss" && staff ? staff.books : [], words: r.id === "boss" && staff && staff.uv ? deskWords(staff.uv) : null, binned: staff ? staff.binned : 0, more: r.more || 0, stage: r.stage, grow: grows.get(r.key) || null, labs:labs.get(r.key),busy: hot.n, tel: !!hot.tel, at: hot.at, sit: hot.sit, held: hot.held, own, seed: Number(fnv(r.key) % 9973n), live: o ? o.d.live : true, n: total, mine: OFF.used && OFF.used.key === r.key && (OFF.used.open || (r.id === "printroom" && now - OFF.used.t0 < 6)) ? { i: OFF.used.i, at: now - OFF.used.t0 } : null, till: r.id === "boss" && o ? tillOf(o) : null, tank: r.id === "context" && o ? OFF.tanks.get(o.d.id) : null, chair: OROOM[r.id].spots?.[0]?.out ? OFF.world.chairs.get(r.key) || emptyChair(r.id, r.more) : null, fast: r.sid ? turnFast(OFF.world, r.sid, now) : 0, rows: r.rows, pipes: r.id === "tanks" ? r.bays.map((b) => { const q = OFF.tanks.get(b.sid); return [b.slot, q ? q.up : 0, !!q && q.up > 0 && q.up < 1]; }) : null, label: r.id === "context" && o ? bayName(o.d) : "" }, isig = r.id === "context" ? (info.up = info.tank && info.tank.up < 1 ? 0 : 1) + info.label : r.id === "tanks" ? r.rows : r.id === "library" ? r.stage : r.id === "printroom" ? info.searches : r.id === "testlab" ? info.tests.map((x) => +x.ok).join("") : r.id === "archive" ? info.commits + ":" + info.loose + ":" + (info.open = officeAjar(r.key, info, now, calm)) : r.id === "phones" ? info.calls : r.id === "you" ? total : (own ? own.files + ":" + own.eds : "") + (info.look ? "|" + info.look.id + info.look.kind : ""), sg = [isig, info.ai, r.more, r.f.x, r.f.z, r.f.th, r.light, SIGNS.gen, officeOptions.conflictGlow].join("|"); let q = OFF.rooms.get(r.key); if (q && !gl && !q.m) q.sig = "";   // the graphics card is gone, and with it the shapes that only it had
+    const o = r.suite && (r.sid ? byId.get(r.sid) : r.suite.hub ? hubs.get(r.suite) : null), hot = busy.get(r.key) || nobody, own = r.id === "desk" && o ? o.d.subs.find((a) => o.desks.get(a.id) === r.i)?.own || null : null, staff = o && OFF.world.staff.get(o.d.id), who = r.id === "desk" && o ? o.d.subs.find((a) => o.desks.get(a.id) === r.i) : null, info = { lifting:staff?.lifting,worker:r.id==="desk"&&who || deskStaff.has(r.key)?workerStacks(OFF.world,r,who,deskStaff.get(r.key)):null, ai: o?.d.ai, look: who ? { id: who.id, kind: who.kind } : null, lent: who && OFF.world.men.get(o.d.id + "|" + who.id)?.lent || [], ...(o ? o.d.info : OFF_NONE), out: r.id === "library" && o ? o.out() : [], pulls: r.id === "archive" ? officePulls(men, r, now) : null, loose: r.id === "archive" && o ? o.loose() : [], papers: r.id === "boss" && staff ? staff.papers : [], books: r.id === "boss" && staff ? staff.books : [], words: r.id === "boss" && staff && staff.uv ? deskWords(staff.uv) : null, binned: staff ? staff.binned : 0, more: r.more || 0, stage: r.stage, grow: grows.get(r.key) || null, labs:labs.get(r.key),busy: hot.n, tel: !!hot.tel, at: hot.at, sit: hot.sit, held: hot.held, own, seed: Number(fnv(r.key) % 9973n), live: o ? o.d.live : true, n: total, mine: OFF.used && OFF.used.key === r.key && (OFF.used.open || (r.id === "printroom" && now - OFF.used.t0 < 6)) ? { i: OFF.used.i, at: now - OFF.used.t0 } : null, till: r.id === "boss" && o ? tillOf(o) : null, tank: r.id === "context" && o ? OFF.tanks.get(o.d.id) : null, chair: OROOM[r.id].spots?.[0]?.out ? OFF.world.chairs.get(r.key) || emptyChair(r.id, r.more) : null, fast: r.sid ? turnFast(OFF.world, r.sid, now) : 0, rows: r.rows, pipes: r.id === "tanks" ? r.bays.map((b) => { const q = OFF.tanks.get(b.sid); return [b.slot, q ? q.up : 0, !!q && q.up > 0 && q.up < 1]; }) : null, label: r.id === "context" && o ? bayName(o.d) : "" }, isig = r.id === "context" ? (info.up = info.tank && info.tank.up < 1 ? 0 : 1) + info.label : r.id === "tanks" ? r.rows : r.id === "library" ? r.stage : r.id === "printroom" ? info.searches : r.id === "testlab" ? info.tests.map((x) => +x.ok).join("") : r.id === "archive" ? info.commits + ":" + info.loose + ":" + (info.open = officeAjar(r.key, info, now, calm)) : r.id === "phones" ? info.calls : r.id === "you" ? total : (own ? own.files + ":" + own.eds : "") + (info.look ? "|" + info.look.id + info.look.kind : ""), sg = [isig, info.ai, r.more, r.f.x, r.f.z, r.f.th, r.light, SIGNS.gen, officeOptions.conflictGlow].join("|"); let q = OFF.rooms.get(r.key); if (q && !gl && !q.m) q.sig = "";   // the graphics card is gone, and with it the shapes that only it had
     if ((!q || q.sig !== sg) && (performance.now() - t0 < left || !q && !near.some((x) => OFF.rooms.has(x[1].key)))) { const tb = performance.now(), m = gl ? OFF.room.clear() : shaper(), blocks = []; m.lit = r.light; const uses = []; furnish(m, r.id, r.f, info, { use: (kind, g, b, i) => uses.push(boxOf(kind, g, b, i ?? 100 + uses.length, { room: r.key, sid: r.sid, hub: r.suite?.hub && !r.bay ? r.suite.site.repo : null })), block: (a0, b0, a1, b1) => { const p = r.f.at(a0, b0), s = r.f.at(a1, b1); blocks.push([Math.min(p[0], s[0]), Math.min(p[1], s[1]), Math.max(p[0], s[0]), Math.max(p[1], s[1])]); }, sign: signOf }); q = { ...q, sig: sg, blocks, uses, m: gl ? null : m }; OFF.rooms.set(r.key, q); if (gl) { ROOM.send(r.key, m, true, 3); if (!r.bay) officeThings(OFF.glow, r.key, r.box, blocks, r.f.y); } if (r.id === "you") officeParcels(r, total); SPEED.took("furnishing a room", tb); } else if (!q || q.sig !== sg) OFF.stir = true;
     if (!q) continue; parts.push(r.key); if (!gl && q.m && (r.id === "desk" || r.id === "boss" || OFF.focus === r.suite?.id)) flat.push(q.m); const px = foot && inBox(r.box, eye[0], eye[2], 3) ? 999 : big(...r.f([0, 1, r.B / 2])); if (info.chair) { const B = q.blocks, [x, z] = r.f.at(info.chair.a, info.chair.b); if (B.chair) B.pop(); B.push([x - .27, z - .27, x + .27, z + .27]); B.chair = true; } if (px > (info.chair || info.tank ? 3 : info.grow ? 1 : info.busy ? 8 : 40)) { M.lit = r.light; info.typing = px > 40 ? hot.type : null; info.far = px < 24; let go; if (gl) { go = officeSettle(M, r.id, r, info, now, calm, q, performance.now() - t1 < 4, (m) => { ROOM.send(r.key + "~", m, true); }); if (q.has) parts.push(r.key + "~"); } else go = stir(M, r.id, r.f, info, now, calm); if (go && px > 20) OFF.stir = true; } }
   { const q = OFF.find, r = q && P.rooms.get(q.key); if (q && (!r || r.stage == null || now - q.t0 > FIND_FOR)) OFF.find = null; else if (q) { M.lit = r.light; libMark(M, r, q.i); } }
@@ -8333,6 +8366,8 @@ function drawOffice(W, H, dt) {
     ROOM.send("move", M, false); { const n = performance.now(); if (!quality) hazePace(HAZE, n - HAZE.last); HAZE.last = n; } ROOM.paint({ W, H, exposure: meterOffice(OFF.glow, OFF.walk, dt, now), upperTone: (officeKelvin(P.you)-4350)/850, still: calm, haze: HAZE.off || !officeOptions.bloom ? null : hazeOf(small, quality?.haze ?? HAZE.step), distance, bend: more && { k: OFF.bend.k, sensor, sharp: !small && (cameraStrength() < 1 || !byHand(ROOM.card)) }, room: rim, many: Math.min(officeSamples(quality, ROOM.card), OFF.walk && (small || dpr > 1.7) ? 2 : 4), size: K, lit: YOU_LIT + 1, dpr, VP: new Float32Array([ex[0], ey[0], ez[0], -B[0], ex[1], ey[1], ez[1], -B[1], ex[2], ey[2], ez[2], -B[2], dot(ex), dot(ey), dot(ez) - 2 * f * n / (f - n), -dot(B)]), eye, cut: OFF.cut, now, lamps, signs: SIGNS, parts, glow: OFF.glow, upAt: P.you.box.map((v, i) => i < 2 ? v - 1.2 : v + 1.2), sees: sight && sight.sees, follow, reds, dim, rift: edges && { f: rift.f, edges }, flick, grain: film && officeOptions.grain && !officeNoFlicker() && (officeOptions.camera === "Clean" || cameraMotion()) ? 1 + Math.floor(now * 12) % 89 * 1.37 : 0, hot: OFF.hot });
   } else { officeFlat(W, H, [OFF.shell, ...flat, M], at, (i) => (OFF.lit.get(Math.round(i)) ?? .6) * (1 - .8 * dim), eye, distance); for (const q of reds) { const [a, b, c, d] = q.S.box, l = [[a, b], [c, b], [c, d], [a, d]].map(([x, z]) => at([x, 0, z])); if (l.some((p) => p[2] < .1)) continue; ctx.fillStyle = `rgba(255,40,24,${.3 * q.k})`; ctx.beginPath(); l.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); } }
   atlasDraw(P,men,byId,now,W,H);
+  if(ATLAS.big && OFF.pa?.voice) { OFF.pa.voice=null; globalThis.speechSynthesis?.cancel(); }
+  if (ATLAS.big && OFF.walk) return;
   if (OFF.walk) officeHud(W, H, P, byId, men, at, now, small, mine); else { officeWords(W, H, offices, at, v, now, small, S, P, men); officeLine(offices, W, H, small); }
   officeSpeak(W, H, at, now, small, byId); officeHint(W, H, now, small); if (dark) { ctx.fillStyle = `rgba(4,8,6,${dark})`; ctx.fillRect(0, 0, W, H); }
   officePA(offices,t,now,reds,W,H);
@@ -9318,7 +9353,7 @@ function officeHint(W, H, now, small) {   // the crosshair, and a word on what y
   { const k = OFF.walk, q = k && k.sit, asks = q && OFF.world.asks === q && OFF.world.men.get(OFF.world.asker); if (q && !q.up && !OFF.pop && (asks && asks.at?.beside || now - q.t0 < 5)) tell(W / 2, H - (small ? 150 : 34), asks && asks.at?.beside ? `${manName(asks)} would like to sit here · walk: stand up` : "walk: stand up"); }
   if (!u && OFF.hotMan && !OFF.pop) { const p = OFF.world.men.get(OFF.hotMan); if (p && p.head && OFF.ray) { const z = OFF.ray.at([p.head[0], p.head[1] - .55, p.head[2]]); if (z[2] > .3) tell(LIMIT(z[0], 90, W - 90), LIMIT(z[1], 60, H - (small ? 150 : 60)), `${mouseIs() ? "click" : "tap"} · talk to ${manName(p)}`); } return; }
     if (!u || !OFF.hotAt) { if (OFF.full && !locked && !OFF.pop && mouseIs() && OFF.walk) tell(W / 2, H - 34, "click: look round with the mouse · Esc: leave the whole screen"); return; } const q = OFF.hotAt, how = mouseIs() ? "click" : "tap", h = Math.min(q[3], H * .3); tell(LIMIT(q[0], 90, W - 90), LIMIT(q[1] + h + 18, 60, H - (small ? 150 : 60)), `${how} · ${useSay(u)}`);
-  function tell(x, y, s) { ctx.font = fontOf(11, false); ctx.textAlign = "center"; ctx.textBaseline = "middle"; const w = ctx.measureText(s).width + 16; x = LIMIT(x, w / 2 + 4, W - w / 2 - 4); ctx.fillStyle = "rgba(10,16,12,.88)"; ctx.fillRect(x - w / 2, y - 10, w, 20); ctx.fillStyle = rgba(INK, .97); ctx.fillText(s, x, y + .5); ctx.textAlign = "left"; if (u) OFF.hintAt = [x - w / 2, y - 10, w, 20]; }
+  function tell(x, y, s) { ctx.font = fontOf(11, false); ctx.textAlign = "center"; ctx.textBaseline = "middle"; const w = ctx.measureText(s).width + 16; x = LIMIT(x, w / 2 + 4, W - w / 2 - 4); if(ATLAS.el && !ATLAS.el.hidden && x+w/2>=ATLAS.box.left && y>=ATLAS.box.top-12 && y<=ATLAS.box.top+ATLAS.box.h+12) y=ATLAS.box.top+ATLAS.box.h+14; ctx.fillStyle = "rgba(10,16,12,.88)"; ctx.fillRect(x - w / 2, y - 10, w, 20); ctx.fillStyle = rgba(INK, .97); ctx.fillText(s, x, y + .5); ctx.textAlign = "left"; if (u) OFF.hintAt = [x - w / 2, y - 10, w, 20]; }
 }
 // ---- words from above ---- a plate over every office: whose repository, what for, and what is done now; those at work first. A plate steps up until it covers no other, or leaves only its number
 const PLATES = Array.from({ length: 24 }, (_, i) => i);   // where a plate may stand: straight over the head, to the left, to the right, then the same further up
@@ -9433,7 +9468,7 @@ function atlasDots(men,byId) {
 }
 const atlasAngle=k=>-k.yaw*180/Math.PI;
 function atlasSize(W,H,big,large) {
-  const top=big?8:64, w=big?W-16:Math.min(large?224:148,W*.32,H*.28);
+  const top=big?8:86, w=big?W-16:Math.max(0,Math.min(large?224:148,W*.32,H*.28,H-top-56));
   return {top,w,h:big?H-16:w};
 }
 const ATLAS={big:false,key:"",last:-Infinity};
@@ -9455,7 +9490,7 @@ function atlasDraw(P,men,byId,now,W,H) {
   if(!document.createElementNS) return;
   if(!a.el) {
     const el=a.el=document.createElement("div");
-    el.id="atlas"; $("v2").appendChild(el);
+    el.id="atlas"; $("stage").appendChild(el);
     el.innerHTML='<svg width="100%" height="100%"><g class="survey" stroke="#101f1c" stroke-width=".17"></g><g class="trail" fill="none" stroke="#ffd078" stroke-linejoin="round"></g><g class="names"></g><g class="people"></g><path class="here" d="M0 9L-6 -6L0 -3L6 -6Z" fill="#fff" stroke="#092421" stroke-width="1.5"/></svg><footer><select aria-label="Route to room"></select><button>Cancel route</button><button>Close</button></footer>';
     for(const n of ["survey","trail","names","people","here"]) a[n]=el.querySelector("."+n);
     a.select=el.querySelector("select");
@@ -9470,6 +9505,7 @@ function atlasDraw(P,men,byId,now,W,H) {
       }
     };
     el.onpointerdown=e=>e.stopPropagation();
+    el.onwheel=e=>e.stopPropagation();
   }
   if(a.plan?.P!==P) {
     const A=a.plan=officeAtlas(P); a.stamp=null;
@@ -9483,12 +9519,14 @@ function atlasDraw(P,men,byId,now,W,H) {
   }
   const A=a.plan, [x,z,b,c]=A.bounds, el=a.el, big=a.big;
   const side=$("v2").classList.contains("shut")?null:$("v2side").getBoundingClientRect();
-  if(side?.width && side.height) { if(side.width>W*.8) H=Math.max(0,H-side.height); else W=Math.min(W,side.left); }
+  if(side?.width && side.height && side.left<8) H=Math.min(H,side.top-cv.getBoundingClientRect().top);
   if(W<100||H<130) { el.hidden=true; return; }
-  const {w,h,top}=atlasSize(W,H,big,opt==="Large"), height=h-(big?46:0);
+  const [ix,iy]=officeInset(W,H);
+  const {w,h,top}=atlasSize(W-2*ix,H-iy,big,opt==="Large"), height=h-(big?46:0);
+  if(w<44){el.hidden=true;return;}
   el.hidden=false; el.classList.toggle("directory",big);
-  el.style.cssText="width:"+w+"px;height:"+h+"px;top:"+top+"px";
-  a.box={w,h,top};
+  el.style.cssText="width:"+w+"px;height:"+h+"px;top:"+(top+iy)+"px;right:"+(8+ix)+"px";
+  a.box={w,h,top:top+iy,left:W-w-ix-8};
   const point=a.point=atlasPosition(P,k,a.point), pos=k.up?A.upper(point):point;
   const scale=big?Math.min((w-36)/(b-x),(height-30)/(c-z)):w/28;
   const angle=big||!officeOptions.mapTurn?0:-atlasAngle(k)+180;
@@ -9497,7 +9535,15 @@ function atlasDraw(P,men,byId,now,W,H) {
   for(const g of [a.survey,a.people,a.trail,a.names]) g.setAttribute("transform",tr);
   a.here.setAttribute("transform",tr+" translate("+pos.join(" ")+") scale("+1/scale+") rotate("+atlasAngle(k)+")");
   if(a.labelScale!==scale || a.angle!==angle || a.labels!==A.labels) { a.labelScale=scale; a.angle=angle; a.labels=A.labels;
-  A.labels.forEach(({p},i)=>a.names.children[i].setAttribute("transform","translate("+p.join(" ")+") scale("+1/scale+") rotate("+(-angle)+")"));
+    const placed=[];
+    A.labels.forEach(({p,name},i)=>{
+      let dy=0;
+      if(big) {
+        while(placed.some(q=>Math.abs(q.x-p[0]*scale)<(q.n+name.length)*3.4+4 && Math.abs(q.y-p[1]*scale-dy)<13)) dy+=13;
+        placed.push({x:p[0]*scale,y:p[1]*scale+dy,n:name.length});
+      }
+      a.names.children[i].setAttribute("transform","translate("+p.join(" ")+") scale("+1/scale+") rotate("+(-angle)+") translate(0 "+dy+")");
+    });
   }
   if(a.key) {
     const stamp=[a.key,...point,k.up,scale].join("|");
@@ -9514,7 +9560,7 @@ function officeHud(W, H, P, byId, men, at, now, small, w) {
   OFF.hits = []; OFF.ray = { at, W, H };
   ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.font = fontOf(12, true); const l1 = fit(a, small ? 30 : 60), l2 = fit(next, small ? 44 : 90), w1 = ctx.measureText(l1).width; ctx.font = fontOf(11, false); const [ix, iy] = officeInset(W, H), wd = Math.min(W - 16 - (OFF.full ? ix * 2 + 48 : 0), Math.max(w1, ctx.measureText(l2).width) + 20), h = l2 ? 38 : 24; ctx.fillStyle = "rgba(10,16,12,.86)"; ctx.fillRect(8 + ix, 8 + iy, wd, h); ctx.fillStyle = rgba(INK, 1); ctx.font = fontOf(12, true); ctx.fillText(l1, 18 + ix, 20 + iy); if (l2) { ctx.font = fontOf(11, false); ctx.fillStyle = rgba(INK_DIM, 1); ctx.fillText(l2, 18 + ix, 36 + iy, wd - 20); }
   wordsFor("office-foot", now); const cw = charW(11), said = []; for (const p of men.slice().sort((a, b) => Math.hypot(a.x - k.x, a.z - k.z) - Math.hypot(b.x - k.x, b.z - k.z))) { if (!p.head || p.hid || OFF.sight && !OFF.sight.sees([p.x-.14,0,p.z-.14],[p.x+.14,2,p.z+.14])) continue; const far = Math.hypot(p.x - k.x, p.z - k.z), q = at([p.head[0], p.head[1] + .24, p.head[2]]), d = byId.get(p.sid)?.d; if (!d || q[2] < .3 || k.up) continue; const px = OFF.cam.K / q[2]; if (far < 14) OFF.hits.push([q[0], q[1] + px * .7, p.key, LIMIT(px * .45, 14, 200), "man"]); const here = whereIs(P, p.x, p.z), same = (w.room && here.room === w.room) || (!w.room && !here.room && here.suite === w.suite) || far < 1.4, m = wordOf(p.key, now), alpha = fadeWord(m, same && far < 9 && q[0] > -20 && q[0] < W + 20 && mayShow(m, now), now); if (alpha < .03 || p.key === OFF.who) continue;
-    const s = p.boss ? d : d.subs.find((x) => x.id === p.id); if (!s && !p.role || s && !p.boss && s.ended != null && far > 4) continue; const t = !s ? `${p.role === "clerk" ? "accountant" : p.role === "post" ? "messenger" : p.role === "sub" ? "agent " + p.n : p.tell ? "errand" : "assistant"}${p.tell ? " ▸ " + fit(p.tell, small ? 20 : 30) : ""}` : `${p.boss ? (d.no != null ? d.no + " " + aiName(d) : aiName(d)) : s.n} ${p.boss ? OFF_MARK[d.mode] : AG_MARK[s.state] || ""} ${fit(s.text, small ? 24 : 34)}`, tw = t.length * cw + 12, x = LIMIT(q[0] - tw / 2, 4, W - tw - 4); let y = Math.max(52, q[1] - 22), up = 1; for (let i = 0; i < 12; i++) { const b = said.find((b) => x < b[0] + b[2] && x + tw > b[0] && y < b[1] + 20 && y + 20 > b[1]); if (!b) break; if (b[1] - 21 < 52) up = -1; y = b[1] - 21 * up; } if(ATLAS.el && !ATLAS.el.hidden && x<ATLAS.box.w+14 && y<ATLAS.box.top+ATLAS.box.h+4 && y+18>ATLAS.box.top) continue; said.push([x, y, tw]); ctx.fillStyle = `rgba(10,16,12,${.86 * alpha})`; ctx.fillRect(x, y, tw, 18); ctx.font = fontOf(11, false); ctx.fillStyle = rgba(INK, alpha); ctx.fillText(t, x + 6, y + 9); }
+    const s = p.boss ? d : d.subs.find((x) => x.id === p.id); if (!s && !p.role || s && !p.boss && s.ended != null && far > 4) continue; const t = !s ? `${p.role === "clerk" ? "accountant" : p.role === "post" ? "messenger" : p.role === "sub" ? "agent " + p.n : p.tell ? "errand" : "assistant"}${p.tell ? " ▸ " + fit(p.tell, small ? 20 : 30) : ""}` : `${p.boss ? (d.no != null ? d.no + " " + aiName(d) : aiName(d)) : s.n} ${p.boss ? OFF_MARK[d.mode] : AG_MARK[s.state] || ""} ${fit(s.text, small ? 24 : 34)}`, tw = t.length * cw + 12, x = LIMIT(q[0] - tw / 2, 4, W - tw - 4); let y = Math.max(52, q[1] - 22), up = 1; for (let i = 0; i < 12; i++) { const b = said.find((b) => x < b[0] + b[2] && x + tw > b[0] && y < b[1] + 20 && y + 20 > b[1]); if (!b) break; if (b[1] - 21 < 52) up = -1; y = b[1] - 21 * up; } if(ATLAS.el && !ATLAS.el.hidden && x+tw>ATLAS.box.left-4 && y<ATLAS.box.top+ATLAS.box.h+4 && y+18>ATLAS.box.top) continue; said.push([x, y, tw]); ctx.fillStyle = `rgba(10,16,12,${.86 * alpha})`; ctx.fillRect(x, y, tw, 18); ctx.font = fontOf(11, false); ctx.fillStyle = rgba(INK, alpha); ctx.fillText(t, x + 6, y + 9); }
   if (now - (k.since ||= now) < 7) { const s = small || !mouseIs() ? "pad: walk · drag: look round · tap: use" : OFF.full ? "W A S D: walk · mouse: look round · click: use · shift: faster · Esc: free the mouse" : "W A S D or arrows: walk · drag: look round · click: use · shift: faster · Esc: back"; ctx.font = fontOf(11, false); const tw = ctx.measureText(s).width + 20, y = small ? 56 + iy : H - 40; ctx.fillStyle = "rgba(10,16,12,.86)"; ctx.fillRect(W / 2 - tw / 2, y, tw, 22); ctx.fillStyle = rgba(INK, .95); ctx.textAlign = "center"; ctx.fillText(s, W / 2, y + 11); ctx.textAlign = "left"; }
 }
 // what a tap hits: a person, a plate, or the floor of an office

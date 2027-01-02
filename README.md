@@ -12,6 +12,7 @@
 ### Newest
 
 - **Office.** One building for all running sessions, around a square hallway: an office for each Claude and each subagent, a main room for the assistants, rooms for each kind of work, people who arrive through a ceiling hatch and walk to them, your own room on top in the middle, and you can walk through it yourself ([below](#the-office)).
+  On foot, tap the minimap or press **M** to choose a room and follow directions. Click a desk stack to read the newest work first. The lab acts out real runs, with reports for failures and optional intercom announcements.
 - **Idle pathways.** In the web, the prism and the brain a similar path nearby lights up faintly after something was used ([below](#web-prism-and-brain)).
 - **A shorter session menu.** Of the past sessions it keeps only those that cost more than $10, each with its date instead of its id ([below](#the-session-menu)).
 
