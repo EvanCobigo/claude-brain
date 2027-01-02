@@ -3692,8 +3692,12 @@ function officeStrange(P) {
   const occupied = [P.core, P.house.elevator.box, ...P.halls.map(q => q.b),
     ...P.sites.map(q => q.box), ...P.far.map(q => q.b)];
   const clear = at > OFFICE.hall + 7 && !occupied.some(q => strangeOverlap(q, space));
-  const result = { window: null, rooms: [] };
+  const result = { window: null, rooms: [], ceilings: new Map() };
   if (!officeOptions.strangeSpaces) return result;
+  for (const {id,box,f} of P.rooms.values()) {
+    if (id==="archive" || (id==="printroom" && interiorLot(f)%3===0))
+      result.ceilings.set(box,-.03-.01*(interiorLot(f)%4));
+  }
   if (clear) {
     result.window = { f, b, at, edge: edge.i, space };
     occupied.push(space);
@@ -7515,13 +7519,15 @@ function* officeShellBits(m, P, plain = false) {   // plain: without the woodwor
   const H = OFFICE, half = H.wall / 2, own = P.walls || (P.walls = officeWalls(P)), walls = own.filter(w=>!w.strange).concat(officePosts(own)), sets = new Map(), floors = [], many = P.suites.length > 12; for (const w of walls) { if (!sets.has(w.set)) sets.set(w.set, []); sets.get(w.set).push(w); }
   // floors and ceilings: each reaches to the middle of the walls round it, where the next one begins, so they never lie on each other
   const flat = (b, y, col, lit) => { m.lit = lit; m.quad([b[0], y, b[3]], [b[2], y, b[3]], [b[2], y, b[1]], [b[0], y, b[1]], col, 10, [0, 1, 0]); floors.push({ b, y: y > 1 ? H.up : 0 }); }, over = (b, y, base) => { const a = m.n; m.quad([b[0], y, b[1]], [b[2], y, b[1]], [b[2], y, b[3]], [b[0], y, b[3]], OC.ceil, 7, [0, -1, 0]); for (let i = a * OV; i < m.n * OV; i += OV) { m.d[i + 10] = m.lit; m.d[i + 11] = base; } if (!plain) ceilingGrid(m, P, b, y, many); }, both = (b, y, col, lit) => { flat(b, y, col, lit); over(b, y + H.high, y); }, wide = (b) => [b[0] - half, b[1] - half, b[2] + half, b[3] + half];
-  for (const q of P.lamps || (P.lamps = officeLamps(P))) { const a = m.n; m.lit = q.lit; m.quad([q.x - q.w, q.y, q.z - q.d], [q.x + q.w, q.y, q.z - q.d], [q.x + q.w, q.y, q.z + q.d], [q.x - q.w, q.y, q.z + q.d], OC.light.map((c, i) => c * (.25 + .75 * q.k) * (q.k < .5 ? [.86, 1.02, .92][i] : 1)), 9, [0, -1, 0]); for (let i = a * OV; i < m.n * OV; i += OV) { m.d[i + 10] = m.lit + q.panel / 4096; m.d[i + 11] = P.lamps.indexOf(q) + 1; } } if (!plain) P.lamps.forEach((q, n) => { const a = m.n; lampTray(m, q); for (let i = a * OV; i < m.n * OV; i += OV) if (m.d[i + 9] === 9) { m.d[i + 10] = q.lit + q.panel / 4096; m.d[i + 11] = n + 1; } });
+  const lamps=P.lamps || (P.lamps=officeLamps(P)), ceiling=P.strange.ceilings;
+  const lowered=q=>ceiling.has(q.b)?{...q,y:q.y+ceiling.get(q.b)}:q;
+  for (const [index,lamp] of lamps.entries()) { const q=lowered(lamp), a = m.n; m.lit = q.lit; m.quad([q.x - q.w, q.y, q.z - q.d], [q.x + q.w, q.y, q.z - q.d], [q.x + q.w, q.y, q.z + q.d], [q.x - q.w, q.y, q.z + q.d], OC.light.map((c, i) => c * (.25 + .75 * q.k) * (q.k < .5 ? [.86, 1.02, .92][i] : 1)), 9, [0, -1, 0]); for (let i = a * OV; i < m.n * OV; i += OV) { m.d[i + 10] = m.lit + q.panel / 4096; m.d[i + 11] = index + 1; } } if (!plain) lamps.forEach((q, n) => { const a = m.n; lampTray(m, lowered(q)); for (let i = a * OV; i < m.n * OV; i += OV) if (m.d[i + 9] === 9) { m.d[i + 10] = q.lit + q.panel / 4096; m.d[i + 11] = n + 1; } });
   const rug = { library: OB.carpet, printroom: OB.lab, testlab: OB.tile, archive: OB.lab, phones: OB.carpet, breakroom: OB.tile, tanks: OB.lab };
   { const slab = (x0, z0, x1, z1) => m.box(x0, -.5, z0, x1, -.12, z1, OB.dark, undefined, 0, OMIX(OB.dark, OB.carpet, .25));
     m.lit=0;
     for(const b of [...P.halls.map(q=>q.b),...P.suites.map(s=>s.box),...P.hubs.flatMap(s=>s.rooms.map(r=>r.box))]) slab(...b);
   }
-  yield; for (const q of P.halls) both(q.floor, 0, OB.hallA, 0); for (const S of P.all) { yield; for (const b of S.floors) both(b, 0, OMIX(OC.floorB, OB.lab, .2), S.base); for (const q of S.rooms) if (q.id === "library") { flat(wide(q.box), 0, rug.library, q.light); over(wide(q.box), q.high, 0); if (q.high > H.high) officeUpper(m, q); } else if (q.left != null) both(wide(q.box), 0, rug[q.id] || OMIX(OC.floorB, OB.lab, .2), q.light); }
+  yield; for (const q of P.halls) both(q.floor, 0, OB.hallA, 0); for (const S of P.all) { yield; for (const b of S.floors) both(b, 0, OMIX(OC.floorB, OB.lab, .2), S.base); for (const q of S.rooms) if (q.id === "library") { flat(wide(q.box), 0, rug.library, q.light); over(wide(q.box), q.high, 0); if (q.high > H.high) officeUpper(m, q); } else if (q.left != null) { const b=wide(q.box); flat(b,0,rug[q.id] || OMIX(OC.floorB,OB.lab,.2),q.light); over(b,H.high+(ceiling.get(q.box)||0),0); } }
   // seen from above, where every wall is cut at one metre, the tower under the room of the user goes on up to its floor (kind 13: gone on foot)
   { const [x0, z0, x1, z1] = P.core.map((v, i) => v + (i < 2 ? .04 : -.04)), k = 1.0, t = H.up - .06, c = H.cabin + H.wall, d = z1 - H.deep - H.wall, N = 13, col = OMIX(OC.wall, OB.blue, .55), up = (a, b, n) => m.quad([a[0], k, a[1]], [b[0], k, b[1]], [b[0], t, b[1]], [a[0], t, a[1]], col, N, n), top = (a, b, A, B) => m.quad([a, t, B], [A, t, B], [A, t, b], [a, t, b], OC.cap, N, [0, 1, 0]); m.lit = 0; up([x0, z1], [-c, z1], [0, 0, 1]); up([c, z1], [x1, z1], [0, 0, 1]); up([x1, z1], [x1, z0], [1, 0, 0]); up([x1, z0], [x0, z0], [0, 0, -1]); up([x0, z0], [x0, z1], [-1, 0, 0]); up([-c, z1], [-c, d], [1, 0, 0]); up([c, d], [c, z1], [-1, 0, 0]); up([-c, d], [c, d], [0, 0, 1]); top(x0, d, -c, z1); top(c, d, x1, z1); }
   { const f = P.up.f, col = OB.dark;
@@ -7549,9 +7555,9 @@ function* officeShellBits(m, P, plain = false) {   // plain: without the woodwor
   if (P.strange.window) {
     const { f } = P.strange.window, { half, low, high } = STRANGE_WINDOW, t = H.wall;
     m.lit = 0;
-    for (const y of [low, high - .045]) m.box(-half,y,-t-.026,half,y+.045,.026,OW.frame,f);
+    for (const y of [low, high - .045]) m.box(-half,y,-t-.026,half,y+.045,.026,OW.frame,f,0,OW.frame,11);
     for (const x of [-half,-half/3,half/3,half-.035])
-      m.box(x,low+.045,-t-.015,x+.035,high-.045,.015,OW.frame,f);
+      m.box(x,low+.045,-t-.015,x+.035,high-.045,.015,OW.frame,f,0,OW.frame,11);
     const d = -t+.002;
     m.quad(f([half,0,d]),f([-half,0,d]),f([-half,1,d]),f([half,1,d]),OC.wall,13);
   }
@@ -7813,6 +7819,26 @@ function officeBays(m,P,spots,bays=interiorBays(P,spots)){
     if(variant) panel(.083,1.245,.287,1.321,.096,OC2.card);
   }
 }
+function strangeFalseDoors(m,P,spots) {
+  const T=OFFICE.wall, w=.52, h=2.12;
+  const large=P.strange.rooms.find(q=>q.id==="large"), window=P.strange.window;
+  const draw=(f)=>{
+    const b=wallBounds(f,2*w+.12,h+.05,0,.12);
+    if (!spots.claim(b,"closed leaf")) return false;
+    m.lit=0;
+    for (const a of [-w-.05,w])
+      m.box(a,0,0,a+.05,h+.05,.052,OW.frame,f,0,OW.frame,11);
+    m.box(-w,h,0,w,h+.05,.052,OW.frame,f,0,OW.frame,11);
+    m.box(-w,.015,.009,w,h,.031,OC.door,f,0,OC.door,11);
+    m.box(w-.16,.99,.031,w-.065,1.055,.071,OC.metal,f,0,OC.metal,11);
+    return true;
+  };
+  if (large) for (const side of [-1,1]) {
+    for (const x of [2.1,2.7,3.3]) if (draw(OPUT(large.f,side*x,0,-T,Math.PI))) break;
+  }
+  if (window) for (const x of [4.6,5.6,6.6])
+    if (draw(OPUT(window.f,x,0,-T,Math.PI))) break;
+}
 function officeMottoes(m, P, spots = wallOccupancy(P)) {
   const paper = "#e4e7d4", ink = "#23362c", wood = OMIX(OC2.deep, OC2.beigeDark, .3), mat = hexCol("#d3d8c2"), H = OFFICE; m.lit = 0;
   const box = (g, x0, y0, z0, x1, y1, z1, col) => m.box(x0, y0, z0, x1, y1, z1, col, g, 0, col.map((c) => c * .85), 11), pic = (g, x0, y0, x1, y1, z, l, o) => m.pic(g([x0, y0, z]), g([x1, y0, z]), g([x1, y1, z]), g([x0, y1, z]), signOf(l, { w: x1 - x0, h: y1 - y0, px: 240, ground: paper, ink, ...o }), 20, [0, 1, 0]);
@@ -7974,6 +8000,7 @@ function officeSigns(m, P, o, groups = null) {
   }
   officeMottoes(m, P, spots);
   officeBays(m,P,spots);
+  strangeFalseDoors(m,P,spots);
   return m;
 }
 // ---- on the page ---- the graphics card paints the triangles on the canvas #room under the page's own; words, and without WebGL 2 the whole building, stand on the 2D canvas
