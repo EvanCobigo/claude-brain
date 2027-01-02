@@ -3710,7 +3710,11 @@ function officeStrange(P) {
       x, half, b: P.rect(f,x-half,-T,x+half,0), anchor: f.at(x,-T-.04),
       approach: f.at(x,-T-.5)
     }));
-    result.rooms.push({ id, f, b, cells, plan, at, doors:entries, edge:south.i, loose });
+    const q={ id,f,b,cells,plan,at,doors:entries,edge:south.i,loose,panels:[] };
+    for (const [a,b,X,Z] of plan)
+      for (let z=b+1.05;z+.51<Z;z+=2.4)
+        for (let x=a+.85;x+.37<X;x+=2.4) q.panels.push({ x,z, at:f.at(x,z) });
+    result.rooms.push(q);
     occupied.push(b);
   };
   const boundsWidth = plan => Math.max(...plan.flatMap(([a,,b]) => [Math.abs(a), Math.abs(b)]));
@@ -7008,7 +7012,7 @@ const SOUND = (() => {
     if (b.next<q.start) b.next=q.start;
     const fade=cl(Math.min((t-q.start)/6,(q.end-t)/8),0,1);
     smooth(b.volume.gain,.021*fade*feed*E.gain*(G.speaking || t<G.chime ? .09:1),t,G.speaking || t<G.chime ? .055:.32);
-    smooth(b.low.frequency,E.at?.leak?490:1760,t,.29);
+    smooth(b.low.frequency,E.at?.musicLow ?? (E.at?.leak?490:1760),t,.29);
     if (t+.35<b.next || b.next>=q.end) return;
     if (t>b.next+9) b.next=t+.04;
     if (feed) for (const n of officePhrase(b.index)) musicNote(b,n,Math.max(b.next,t+.015)+n.at);
@@ -7346,6 +7350,30 @@ function* officeGlowBits(P) {
   const x0 = P.x0 - 2, z0 = P.z0 - 2, S = Math.max(.2, (P.x1 - x0 + 2) / 1900, (P.z1 - z0 + 2) / 1900), w = Math.ceil((P.x1 + 2 - x0) / S), h = Math.ceil((P.z1 + 2 - z0) / S), d = new Uint8Array(w * h * 4), by = new Map(); for (const l of P.lamps || (P.lamps = officeLamps(P))) { const k = l.b.join(); if (!by.has(k)) by.set(k, []); by.get(k).push(l); }
   for (const list of by.values()) { const l0 = list[0], b = l0.b, up = l0.lit === YOU_LIT ? 1 : 0, open = l0.hall && l0.lit > 0, dim = open ? .30 : l0.hall ? .24 : .40, e = l0.hall ? 0 : OFFICE.wall / 2, r0 = e + S * .75, i0 = Math.max(0, Math.floor((b[0] - r0 - x0) / S)), i1 = Math.min(w - 1, Math.ceil((b[2] + r0 - x0) / S)), j0 = Math.max(0, Math.floor((b[1] - r0 - z0) / S)), j1 = Math.min(h - 1, Math.ceil((b[3] + r0 - z0) / S)), near = list.length > 12 ? (x) => list.filter((q) => Math.abs(q.x - x) < 6) : () => list;
     for (let i = i0; i <= i1; i++) { if (!(i & 15)) yield; const x = x0 + (i + .5) * S, l = near(x); for (let j = j0; j <= j1; j++) { const z = z0 + (j + .5) * S; let v = dim; for (const q of l) { const r = ((x - q.x) ** 2 + (z - q.z) ** 2) / (open ? 1.5 : l0.hall ? 1.9 : 5.2); v += (open ? .62 : l0.hall ? .92 : .80) * q.k / Math.pow(1 + r, 1.5); } const o = (j * w + i) * 4 + up, u = Math.round(255 * Math.min(1, v)); const deep = Math.min(x - b[0], b[2] - x, z - b[1], b[3] - z) + e; if (deep > S * .75 || !d[o]) d[o] = u; else if (deep > -S * .75) d[o] = Math.min(d[o], u); } } }
+  // Continue the actual hall exposure through the opening, then ease
+  // towards the steady panels in the pocket without lighting the main loop.
+  for (const q of P.strange.rooms) for (const [a,b,c,e] of q.cells) {
+    const shadeFrom = (x,z) => {
+      const i=LIMIT(Math.floor((x-x0)/S),0,w-1), j=LIMIT(Math.floor((z-z0)/S),0,h-1);
+      return d[(j*w+i)*4];
+    };
+    for (let j=Math.max(0,Math.ceil((b-z0)/S-.5));j<Math.min(h,(e-z0)/S-.5);j++) {
+      if (!(j&15)) yield;
+      const z=z0+(j+.5)*S;
+      for (let i=Math.max(0,Math.ceil((a-x0)/S-.5));i<Math.min(w,(c-x0)/S-.5);i++) {
+        const x=x0+(i+.5)*S, [u,v]=q.f.back(x,z);
+        const door=strangeEntry(q,x,z);
+        const from=shadeFrom(...q.f.at(LIMIT(u,door.x-door.half,door.x+door.half),-.23));
+        const t=LIMIT(v/3.6,0,1), mix=t*t*(3-2*t);
+        let light=.35;
+        for (const p of q.panels) {
+          const r=((p.x-u)**2+(p.z-v)**2)/2.8;
+          light+=.54/((1+r)*Math.sqrt(1+r));
+        }
+        d[(j*w+i)*4]=Math.round(from*(1-mix)+255*Math.min(light,.97)*mix);
+      }
+    }
+  }
   // Away from YOU green is free. Ease to corridor white (4350 K) over the last metre.
   const Y = P.you.box;
   for (let j = 0; j < h; j++) {
@@ -7547,6 +7575,23 @@ function* officeShellBits(m, P, plain = false) {   // plain: without the woodwor
 // the halls that go too far, seen on foot only. Every step of FAR.step metres is the same as the one before it, but for its lamp and one plant: being set back must not show
 // Walkable pockets draw only on foot and only when a doorway or the interior
 // is in view. Their thresholds continue the floor and the ceiling of the loop.
+function strangeNotices(P,q) {
+  if (!interiorAmount()) return [];
+  const spots=wallOccupancy(P), bays=[];
+  const put=(x,z,turn)=>{
+    const f=OPUT(q.f,x,0,z,turn), lot=interiorLot(f);
+    const bounds=wallBounds(OPUT(f,0,0,.06),2.12,2.35,.025,.14);
+    if (spots.claim(bounds,"notice")) bays.push({ f,lot,layout:(lot>>>8)&1,variant:lot%5===0 });
+  };
+  if (q.id==="corners") {
+    put(-2,4.25,Math.PI);
+    put(2,4.25,Math.PI);
+  } else {
+    const [a,b,c,e]=q.plan.at(-1);
+    put((a+c)/2,e,Math.PI);
+  }
+  return bays;
+}
 function strangeInterior(m, P, q) {
   const T = OFFICE.wall, H = OFFICE.high;
   const f = q.f, height = z => H + q.loose * LIMIT(z / 3.6,0,1);
@@ -7578,13 +7623,13 @@ function strangeInterior(m, P, q) {
         const n=bends[i-1], e=bends[i];
         plate(x,n,x+.018,e,height(n)-.012,height(e)-.012,OW.bar,7,-1);
       }
-    for (let z=start+1.05;z+.51<Z;z+=2.4) for (let x=a+.85;x+.37<X;x+=2.4) {
-      const [u,v]=f.at(x,z);
-      const y=height(z)-.024;
-      plate(x-.33,z-.42,x+.33,z+.42,y,y,OC.light,9,-1);
-      frameUnder(m,u,v,.31,.38,.032,y+.02,y-.014,y,OW.tray,7);
-    }
   }
+  for (const {x,z,at:[u,v]} of q.panels) {
+    const y=height(z)-.024;
+    plate(x-.33,z-.42,x+.33,z+.42,y,y,OC.light,9,-1);
+    frameUnder(m,u,v,.31,.38,.032,y+.02,y-.014,y,OW.tray,7);
+  }
+  officeBays(m,P,null,strangeNotices(P,q));
 }
 function strangeHolds(P, next, k) {
   if (!P || !k || k.up) return false;
@@ -7726,9 +7771,8 @@ function interiorBays(P,spots) {
   }
   return bays;
 }
-function officeBays(m,P,spots){
+function officeBays(m,P,spots,bays=interiorBays(P,spots)){
   const metal=OC2.steelDark, ivory=OC2.cream;
-  const bays=interiorBays(P,spots);
   for(const {f,lot,layout,variant} of bays){
     const copy=NOTICE_COPY[(lot>>>12)%NOTICE_COPY.length], p=OPUT(f,layout===1?-.54:.54,0,0);
     m.box(-.433,1.163,.027,.433,2.157,.053,OC2.deep,p,0,OC2.steelDark,11);
@@ -8931,10 +8975,11 @@ function drawOffice(W, H, dt) {
     if (!strangeRoomVisible(q,eye,seen,sight) ||
         (distance && !officeNearBox(q.b,eye,distance))) continue;
     const key = "strange:" + q.id + OFF.key;
-    if (q.generation !== ROOM.gen || !ROOM.has(key)) {
+    const detail=ROOM.gen+"|"+SIGNS.gen+"|"+interiorAmount();
+    if (q.detail !== detail || !ROOM.has(key)) {
       strangeInterior(OFF.room.clear(),P,q);
       ROOM.send(key,OFF.room,true);
-      q.generation = ROOM.gen;
+      q.detail = detail;
     }
     parts.push(key);
   }
@@ -9246,7 +9291,18 @@ function roomTone(r) {
     cutoff:3400+7300*absorption+1400*size};
 }
 function officeSpace(P,x,y,z) {
-  const w=whereIs(P,x,z,y>OFFICE.up-.4), r=w.room;
+  const up=y>OFFICE.up-.4, w=whereIs(P,x,z,up), r=w.room;
+  const side=!up && strangeRoomAt(P,x,z);
+  if (side) {
+    const door=strangeEntry(side,x,z), [,depth]=side.f.back(x,z);
+    const progress=LIMIT(depth/4,0,1), t=progress*progress*(3-2*progress);
+    const key="strange:"+side.id, [,start,,end]=side.plan.at(-1);
+    const room=roomTone({ key,id:side.id,A:side.plan.at(-1)[2]*2,B:end-start });
+    const mix=(a,b)=>a+(b-a)*t;
+    return { key, speaker:whereIs(P,...door.anchor).hall?.b, leak:1-t,
+      musicLow:mix(1760,490), hall:mix(.8,room.hall), air:mix(1,room.air),
+      wet:mix(.30,room.wet), cutoff:mix(15000,room.cutoff), hard:t<.62 };
+  }
   if (w.lift) return {key:"lift",hall:.1,hard:true,wet:.23,cutoff:7100};
   if (r && r.left!=null) {
     const tone=roomTone(r);
