@@ -5149,7 +5149,10 @@ const OFIT = (() => {
   const carton = (m, f, w, h, d, col = C.beige, k = 0, lid = true) => { const dark = dim(col, .82); box(m, f, -w / 2, 0, 0, w / 2, h, d, col, dark, lid ? "td" : "d", k); if (lid) box(m, f, -w / 2 - .009, h - .055, -.009, w / 2 + .009, h + .012, d + .009, col, dim(col, .92), "", k); else { front(m, f, -.02, h * .55, .02, h, d + .003, C.cream, k); flat(m, f, -.02, 0, .02, d, h + .003, C.cream, k); } front(m, f, -w * .22, h * .22, w * .22, h * .22 + Math.min(.07, h * .3), d + .004, C.card, k); if (lid) front(m, f, -.03, h * .22 + Math.min(.07, h * .3) + .014, .03, h * .22 + Math.min(.07, h * .3) + .03, d + .004, C.gap, k); };
   // a slim table with a tray on it. of: what lies in the tray
   const blanks = (m, f, kit, e, of = "sheet") => { const g = OPUT(f, e * STAND.a, 0, STAND.b), y = .745; shade(m, g, -.28, -.18, .28, .28, .35); for (const x of [-.165, .14]) for (const z of [-.12, .095]) box(m, g, x, 0, z, x + .025, y - .02, z + .025, C.steelDark, C.steelDark, "td"); box(m, g, -.18, y - .02, -.14, .18, y, .15, C.cream, C.panel, ""); box(m, g, -.15, .22, -.11, .15, .235, .11, C.steel, C.steelDark, "");
-    box(m, g, -.135, y, -.12, .135, y + .008, .135, C.steel, C.steelDark, "d"); for (const x of [-.135, .127]) box(m, g, x, y + .008, -.12, x + .008, y + .03, .135, C.steel, C.steelDark, "d"); const h = STAND.top - y - .008, k = of === "sheet" ? 1 : of === "folder" ? 6 : 2; for (let i = 0; i < k; i++) { const u = h / k, z = of === "book" ? .075 : of === "folder" ? .115 : .11; box(m, g, of === "sheet" ? -.095 : -.105, y + .008 + i * u, -z, of === "sheet" ? .095 : .105, y + .008 + (i + .94) * u, z, of === "sheet" ? C.white : of === "folder" ? dim(C.folder, .94 + .05 * (i & 1)) : C.cloth, of === "sheet" ? C.cream : of === "folder" ? dim(C.folder, .8) : C.white, "d"); } block(kit, e * STAND.a, STAND.b, 0, -.18, -.14, .18, .15); };
+    box(m, g, -.135, y, -.12, .135, y + .008, .135, C.steel, C.steelDark, "d"); for (const x of [-.135, .127]) box(m, g, x, y + .008, -.12, x + .008, y + .03, .135, C.steel, C.steelDark, "d"); const h = STAND.top - y - .008, k = of === "sheet" ? 1 : of === "folder" ? 6 : 2; for (let i = 0; i < k; i++) { const u = h / k, z = of === "book" ? .075 : of === "folder" ? .115 : .11; box(m, g, of === "sheet" ? -.095 : -.105, y + .008 + i * u, -z, of === "sheet" ? .095 : .105, y + .008 + (i + .94) * u, z, of === "sheet" ? C.white : of === "folder" ? dim(C.folder, .94 + .05 * (i & 1)) : C.cloth, of === "sheet" ? C.cream : of === "folder" ? dim(C.folder, .8) : C.white, "d"); }
+    if(of!=="book" && interiorAmount()) for(const [a,b,u,v] of COMPANY.tabs)
+      flat(m,g,-.08+.028*a,-.085+.028*b,-.08+.028*u,-.085+.028*v,STAND.top-.06*h/k+.0016,hexCol(COMPANY.ink));
+    block(kit, e * STAND.a, STAND.b, 0, -.18, -.14, .18, .15); };
   const pile = (m, f, w, d, n, h = .014, seed = 1, cols = [C.white, C.card]) => { for (let i = 0; i < n; i++) { const g = OPUT(f, .012 * (rnd(i, seed) - .5), i * h, .012 * (rnd(i, seed + 1) - .5), (rnd(i, seed + 2) - .5) * .22); box(m, g, -w / 2, 0, -d / 2, w / 2, h, d / 2, cols[i % cols.length], dim(cols[i % cols.length], .8)); } };   // paper, a few quires laid on each other by hand
   const ream = (m, f) => { box(m, f, -.15, 0, -.105, .15, .054, .105, OMIX(C.glass, C.white, .35), OMIX(C.glass, C.steel, .4)); front(m, f, -.06, .012, .06, .042, .109, C.white); };   // a packet of paper in its wrapper
   const vials = (m, f, s = 1) => { box(m, f, -.15, 0, -.06, .15, .012, .06, C.cream, C.beige); for (const x of [-.15, .138]) box(m, f, x, .012, -.06, x + .012, .075, .06, C.cream, C.beige, "td"); box(m, f, -.15, .075, -.06, .15, .085, .06, C.cream, C.beige, ""); for (let i = 0; i < 8; i++) { const x = -.105 + (i >> 1) * .07, z = i & 1 ? .028 : -.028; if (rnd(i, s) > .2) box(m, f, x - .013, .085, z - .013, x + .013, .125 + .02 * rnd(i, s + 1), z + .013, C.gap, C.glass, "d"); } };   // glass in a rack
@@ -5199,7 +5202,12 @@ const OFIT = (() => {
   // a keyboard without its caps: those move, so whoever stirs the room draws them (`caps`): with sides when somebody types there and is near enough to be seen, and the struck ones lower
   const keyboard = (m, f) => { const k = (p) => f([p[0], CAP.high(p[1], p[2]), p[2]]); box(m, k, -.24, .004, -.09, .24, .026, .09, C.beige, C.beigeDark); flat(m, k, -.222, -.074, .222, .076, .03, C.gap); }, caps = (m, f, type) => { const k = (p) => f([p[0], CAP.high(p[1], p[2]), p[2]]), down = type ? capsDown(type[0], type[1]) : null; CAPS.forEach((c, i) => { const x = c.x - c.w / 2, z = c.z - c.d / 2, y = CAP.top - (down && down.get(i) || 0), col = c.dark ? C.beigeDark : C.card; if (type) box(m, k, x, .0305, z, x + c.w, y, z + c.d, col, dim(col, .8)); else flat(m, k, x, z, x + c.w, z + c.d, y, col); }); { const q = type ? mouseAt(type[0], type[1]) : null, x = MOUSE.x + (q ? q.x : 0), z = MOUSE.z + (q ? q.z : 0); box(m, f, x - MOUSE.w, .001, z - MOUSE.l, x + MOUSE.w, MOUSE.h, z + MOUSE.l, C.beige, C.beigeDark); } };
   const phone = (m, f, off) => { m.box(-.1, 0, -.09, .1, .06, .1, C.beige, f, .22, C.beigeDark); disc(m, f, 0, .066, .02, .045, 8, C.card); disc(m, f, 0, .071, .02, .018, 6, C.beigeDark); for (const i of [-1, 1]) box(m, f, i * .055 - .012, .06, -.055, i * .055 + .012, .082, -.03, C.beigeDark); if (!off) handset(m, OPUT(f, 0, .085, -.042)); }, handset = (m, f) => { box(m, f, -.1, .012, -.018, .1, .034, .018, C.black, C.black, "d"); for (const i of [-1, 1]) box(m, f, i * .088 - .024, -.012, -.024, i * .088 + .024, .02, .024, C.black, C.black, ""); };
-  const cup = (m, f, col = C.white, r = .034) => { m.turned([[0, r * .8], [.085, r]], col, 6, f); disc(m, f, 0, .089, 0, r * .8, 6, C.gap); for (const [a, b] of [[[0, .072, -r * .85], [0, .064, -r - .02]], [[0, .064, -r - .02], [0, .02, -r * .75]]]) rod(m, f, a, b, .005, col, 3); };
+  const cup = (m, f, col = C.white, r = .034) => { m.turned([[0, r * .8], [.085, r]], col, 6, f); disc(m, f, 0, .089, 0, r * .8, 6, C.gap);
+    if(!m.live && interiorAmount()){
+      const face=([x,y])=>f([x,y,.0018+.86603*r*(.8+.2*y/.085)]);
+      for(const [a,b,u,v] of COMPANY.tabs)
+        front(m,face,(a-.5)*r*.74,.032+b*.025,(u-.5)*r*.74,.032+v*.025,0,hexCol(COMPANY.ink));
+    } for (const [a, b] of [[[0, .072, -r * .85], [0, .064, -r - .02]], [[0, .064, -r - .02], [0, .02, -r * .75]]]) rod(m, f, a, b, .005, col, 3); };
   const cabinet = (m, f, w, h, d, doors, col = C.stone, o = {}) => {   // its doors stand out of the body, the top lies over them
     const top = o.top || C.cream, g = w / doors; box(m, f, -w / 2 + .02, 0, .02, w / 2 - .02, .06, d - .04, C.gap, C.gap, "tdb"); box(m, f, -w / 2, .06, 0, w / 2, h - .022, d - .014, col, col, "tdf"); front(m, f, -w / 2, .06, w / 2, h - .022, d - .014, C.gap); box(m, f, -w / 2, h - .022, 0, w / 2, h, d + .014, top, dim(top, .88), "");
     for (let i = 0; i < doors; i++) { const x = -w / 2 + i * g, hx = i & 1 || doors === 1 ? x + .045 : x + g - .057; slab(m, f, x + .005, .066, x + g - .005, h - .03, d - .014, dim(col, 1.05)); grip(m, f, hx, h * .5, hx + .012, h * .5 + .13, d + .004); if (h > 1.2) for (const y of [.18, h - .24]) { const q = i & 1 ? x + g - .02 : x + .004; box(m, f, q, y, d + .004, q + .016, y + .07, d + .012, C.steel, C.steelDark, "bd"); } }
@@ -7379,6 +7387,23 @@ function officeFar(m, P) {
 // the number on every one of their doors: with the signs, because it is painted on their sheet
 function farPlates(m, P) { const w = .15, h = .1, uv = signOf(FAR.plate, { w, h, px: 420, ground: "#c9cdb6", ink: "#2a3a30" }); for (const q of P.far) q.lamps.forEach((_, i) => { for (const s of [-1, 1]) { const b = (i + .5) * FAR.step, g = OPUT(q.f, s * FAR.half, 0, b, -s * OPI / 2), z = .037; m.pic(g([-w / 2, 1.52, z]), g([w / 2, 1.52, z]), g([w / 2, 1.52 + h, z]), g([-w / 2, 1.52 + h, z]), uv, 20, [0, 0, b / FAR.long]); } }); }
 // ---- what the house says ---- a few framed sentences, a frame for the employee of the month with nobody in it, and a notice. Few and each only once: they are the building's, and stand for nothing in the events. They only show in the light that falls on them (kind 20), so they are never taken for a sign
+// Two offset file tabs. The paper and ink belong to the stationery alone.
+const COMPANY={ink:"#293d49",paper:"#eee6ce",font:"Arial, sans-serif",
+  tabs:[[0,.24,.44,1],[.56,0,1,.76]]};
+const NOTICE_COPY=[
+  ["PLEASE KEEP","YOUR PLACE."],
+  ["THANK YOU FOR","BEING EXPECTED."],
+  ["YOUR CONCERN","HAS BEEN NOTED."],
+  ["PLEASE REMAIN","AVAILABLE."],
+  ["PROCEDURE 16","RETURN THE COPY."],
+  ["TAKE A MOMENT.","RETURN IT HERE."],
+  ["ALL VISITORS","ARE DUE."],
+  ["PLEASE LEAVE","IN ARRIVAL ORDER."],
+  ["YOU MAY RESUME","WAITING."],
+  ["TODAY IS","STILL VALID."],
+  ["YOUR BREAK","IS ON FILE."],
+  ["KINDLY INITIAL","THE BLANKS."]
+];
 const MOTTOES = { right: ["PATIENCE IS", "A KIND OF WORK."], left: ["YOU ARE", "EXACTLY ON TIME."], halls: [["GRATITUDE IS MANDATORY", "AND FREELY GIVEN."], ["SMILE.", "IT IS NOTED."]], month: ["EMPLOYEE", "OF THE MONTH"], notice: ["THIS NOTICE", "HAS BEEN READ."] };
 // Bounds are measured in metres in the same coordinate system as the shell.
 function wallBounds(f, w, h, y, depth = 0) {
@@ -7445,7 +7470,12 @@ function interiorBays(P,spots) {
 }
 function officeBays(m,P,spots){
   const metal=OC2.steelDark, ivory=OC2.cream;
-  for(const {f,lot,layout,variant} of interiorBays(P,spots)){
+  const bays=interiorBays(P,spots);
+  for(const [i,{f,lot,layout,variant}] of bays.entries()){
+    const copy=NOTICE_COPY[i%NOTICE_COPY.length], p=OPUT(f,layout===1?-.54:.54,0,0);
+    m.box(-.433,1.163,.027,.433,2.157,.053,OC2.deep,p,0,OC2.steelDark,11);
+    const uv=signOf(["",...copy,""],{w:.82,h:.95,company:true,ink:COMPANY.ink,ground:COMPANY.paper,px:160});
+    m.pic(p([-.41,1.185,.055]),p([.41,1.185,.055]),p([.41,2.135,.055]),p([-.41,2.135,.055]),uv,20,[0,1,(lot%17)/100]);
     const g=OPUT(f,layout===1?.54:-.54,0,0);
     const panel=(a,y,b,h,d,c)=>m.quad(g([a,y,d]),g([b,y,d]),g([b,h,d]),g([a,h,d]),c,11);
     // Flush filing and distribution cupboards share the same shallow footprint.
@@ -7473,10 +7503,15 @@ function officeMottoes(m, P, spots = wallOccupancy(P)) {
 }
 // ---- signs ---- words on plates, painted once each on one sheet
 const SIGNS = { c: null, at: new Map(), x: 0, y: 0, h: 0, ver: 0, gen: 0, k: 1, W: 2048, H: 2048 };   // k: many offices share the sheet, so each word gets fewer pixels
-function signOf(lines, { w = 1, h = .3, ink = "#eaf5ed", ground = "#16241c", bold = true, align = "center", px = 150, size = null, fixed = null } = {}) {
-  px *= SIGNS.k; lines = [].concat(lines); const key = JSON.stringify([lines, w, h, ink, ground, bold, align, px, size, fixed]), had = SIGNS.at.get(key); if (had) return had; const S = SIGNS; if (!S.c) { S.c = document.createElement("canvas"); S.c.width = S.W; S.c.height = S.H; } const W = Math.min(S.W, Math.ceil(w * px / 4) * 4), H = Math.ceil(h * px / 4) * 4;
-  if (S.x + W > S.W) { S.x = 0; S.y += S.h; S.h = 0; } if (S.y + H > S.H) { S.at.clear(); S.x = S.y = S.h = 0; S.gen++; } const { x, y } = S, c = S.c.getContext("2d"), n = lines.length, font = (z, b) => { c.font = `${b ? 700 : 500} ${z}px ui-monospace, Menlo, Consolas, monospace`; };
-  c.save(); c.beginPath(); c.rect(x, y, W, H); c.clip(); c.fillStyle = ground; c.fillRect(x, y, W, H); c.fillStyle = ink; c.textBaseline = "middle"; c.textAlign = align; const rows = size || lines.map(() => 1), sum = rows.reduce((a, b) => a + b, 0), pad = H * .1; let at = y + pad; for (let i = 0; i < n; i++) { const lh = (H - pad * 2) * rows[i] / sum, t = String(lines[i]); let z = fixed ? fixed[i] * H / h : lh * .74; font(z, bold && (fixed || !i || n < 3)); const tw = c.measureText(t).width || 1; if (!fixed && tw > W * .92) { z *= W * .92 / tw; font(z, bold && (!i || n < 3)); } c.fillText(t, align === "center" ? x + W / 2 : x + W * .04, at + lh / 2); at += lh; } c.restore();
+function signOf(lines, { company=false, w = 1, h = .3, ink = "#eaf5ed", ground = "#16241c", bold = true, align = "center", px = 150, size = null, fixed = null } = {}) {
+  px *= SIGNS.k; lines = [].concat(lines); const key = JSON.stringify([lines, w, h, ink, ground, bold, align, px, size, fixed, company]), had = SIGNS.at.get(key); if (had) return had; const S = SIGNS; if (!S.c) { S.c = document.createElement("canvas"); S.c.width = S.W; S.c.height = S.H; } const W = Math.min(S.W, Math.ceil(w * px / 4) * 4), H = Math.ceil(h * px / 4) * 4;
+  if (S.x + W > S.W) { S.x = 0; S.y += S.h; S.h = 0; } if (S.y + H > S.H) { S.at.clear(); S.x = S.y = S.h = 0; S.gen++; } const { x, y } = S, c = S.c.getContext("2d"), n = lines.length, font = (z, b) => { c.font = `${b ? 700 : 500} ${z}px ${company?COMPANY.font:"ui-monospace, Menlo, Consolas, monospace"}`; };
+  c.save(); c.beginPath(); c.rect(x, y, W, H); c.clip(); c.fillStyle = ground; c.fillRect(x, y, W, H); c.fillStyle = ink; c.textBaseline = "middle"; c.textAlign = align; const rows = size || lines.map(() => 1), sum = rows.reduce((a, b) => a + b, 0), pad = H * .1; let at = y + pad; for (let i = 0; i < n; i++) { const lh = (H - pad * 2) * rows[i] / sum, t = String(lines[i]); let z = fixed ? fixed[i] * H / h : lh * .74; font(z, bold && (fixed || !i || n < 3)); const tw = c.measureText(t).width || 1; if (!fixed && tw > W * .92) { z *= W * .92 / tw; font(z, bold && (!i || n < 3)); } c.fillText(t, align === "center" ? x + W / 2 : x + W * .04, at + lh / 2); at += lh; }
+  if(company){
+    const d=fixed?Math.min(H*.5,W*.061):W*.145;
+    for(const [a,b,u,v] of COMPANY.tabs) c.fillRect(x+W*(fixed?.914:.425)+a*d,y+H*(fixed?.25:.125)+b*d,(u-a)*d,(v-b)*d);
+  }
+  c.restore();
   const uv = [(x + .6) / S.W, (y + .6) / S.H, (x + W - .6) / S.W, (y + H - .6) / S.H]; S.x += W; S.h = Math.max(S.h, H); S.at.set(key, uv); S.ver++; return uv;
 }
 // ---- raised letters ---- a sign's words stand off their plate: each letter is made once, from 5 by 7 dots with its steps cut to slopes, and set down again wherever it is written
@@ -7559,12 +7594,12 @@ function officeSigns(m, P, o, groups = null) {
   }, over2 = (x, y, z, w, h, face, A, B, ga, gb) => { const e = .012; word(x + Math.sin(face) * e, y, z + Math.cos(face) * e, w, h, face, A, { ground: ga, px: 180 }); word(x - Math.sin(face) * e, y, z - Math.cos(face) * e, w, h, face + Math.PI, B, { ground: gb, px: 180 }); }, both = (x, y, z, w, h, face, A, B) => { const e = .012; plate(x + Math.sin(face) * e, y, z + Math.cos(face) * e, w, h, face, A); plate(x - Math.sin(face) * e, y, z - Math.cos(face) * e, w, h, face + Math.PI, B); }, name = (s, n = 18) => fit(s || "no repository", n).toUpperCase();
   const em = officeOptions.signText, small = officeOptions.signBranch;
   const doorTop = officeSignBase();
-  const fixed = (x, y, z, w, face, rows, { textSize = rows.map(() => em), ground = G.plain, routes = [] } = {}) => {
+  const fixed = (x, y, z, w, face, rows, { textSize = rows.map(() => em), ground = G.plain, routes = [], department=false } = {}) => {
     const h = textSize.reduce((total, size) => total + size * 1.36, 0);
     sign(x, y, z, w, h, face);
     const bands = textSize;
-    const lines = rows.map((t, i) => fitOfficeSign(t, w, textSize[i]));
-    plate(x, y, z, w, h, face, signOf(lines, { w, h, ground, px: 115, fixed: textSize, size: bands, align: "left" }));
+    const lines = rows.map((t, i) => fitOfficeSign(t, department?w*.88:w, textSize[i]));
+    plate(x, y, z, w, h, face, signOf(lines, { w, h, ground, ...(department?{company:true,ground:COMPANY.ink,ink:COMPANY.paper}:{}), px: 115, fixed: textSize, size: bands, align: "left" }));
     o.said?.push({ t: lines.join("   "), x, y, z, w, h, face, textSize, routes });
   };
   for (const S of P.suites) {
@@ -7585,7 +7620,7 @@ function officeSigns(m, P, o, groups = null) {
   }
   for (const S of P.hubs) for (const r of S.rooms) {
     const [x, z] = r.f.at(0, -H.wall - .04);
-    fixed(x, doorTop, z, 2.2, r.f.th + Math.PI, [r.id==="tanks"?"LIMIT / CONTEXT":OROOM[r.id].name]);
+    fixed(x, doorTop, z, 2.2, r.f.th + Math.PI, [r.id==="tanks"?"LIMIT / CONTEXT":OROOM[r.id].name],{department:!!interiorAmount()});
   }
   const house = P.house, [liftX, liftZ] = house.lift.f.at(0, -.04);
   fixed(liftX, doorTop, liftZ, 1.5, house.lift.f.th + Math.PI, ["LIFT · YOU"], { ground: G.you });
@@ -7970,7 +8005,7 @@ void main(){
   if(kind==19||kind==20&&C.g<.5){ float b=kind==19?K.y:C.b*${FAR.long.toFixed(1)}, q=.6*exp(-.9*max(b,0.)), dd=distance(P,eye); for(int i=0;i<4;i++){ float e=b-${(FAR.step / 2).toFixed(2)}-${FAR.step.toFixed(2)}*float(i); q+=FARK[i]*pow(1.+(e*e+.12*(${FAR.high.toFixed(2)}-Y))/1.6,-1.5); }
     float you=exp(-.34*dd), gl=max(1.12*q/(q+.13),1.1*you), l=.9*min(1.,q+.1+.3*you), own=kind==19?K.x:0.; if(just>0.){ o=vec4(C*C*own*(1.-fog(.6)),kind==20?1.:0.); return; } vec3 s=kind==20?texture(signs,K).rgb*(.25+.7*l):C*((.15+.72*l)*mix(.72,1.,.5+.5*n.y)*mix(.76,1.,smoothstep(0.,1.1,Y))+(.03+.30*l)*max(dot(n,normalize(vec3(.35,.8,.48))),0.))*mix(vec3(.84,1.,.84),vec3(1.),l);
     if(kind==19&&Y<.001) s*=1.+(hash(floor(P.xz*180.))-.5)*.16*clamp(1.4-length(fwidth(P.xz))*60.,0.,1.); o=vec4(lens(mix(s,vec3(.17,.225,.19),fog(1.))*gl+C*own,1.),1.); return; }
-  if(kind==20){ vec3 s=texture(signs,K).rgb; o=vec4(just>0.?vec3(0.):far(s*(.22+.72*L)*mix(vec3(.82,1.,.88),vec3(1.),L),1.),1.); return; }
+  if(kind==20){ vec3 s=texture(signs,K).rgb; if(C.g>.99 && C.b>0.) s=mix(s,vec3(.88,.84,.71),C.b); o=vec4(just>0.?vec3(0.):far(s*(.22+.72*L)*mix(vec3(.82,1.,.88),vec3(1.),L),1.),1.); return; }
   // just: only what is light, for the halos (haze): lamps, what shines by itself, lit screens. Everything else is dark and hides what lies behind it; alpha marks what has to stay sharp, screens and signs
   if(just>0.){ bool on=kind==1&&C.r>=.5&&C.g>=.7; vec3 g=vec3(0.); if(kind==9){ g=C*(.18+.95*min(1.,pool*1.05)*(.35+.65*lit))*sw; g=red(g,1.); g*=g; } else if(kind==3) g=C*C; else if(kind==12) g=C*beat(); else if(on){ g=texture(tubes,K).rgb; g*=g*1.5; } o=vec4(g*(1.-fog(.6)),on||kind==6||kind==8||kind==21?1.:0.); return; }
   if(kind==12){ o=vec4(far(C*(.22+.78*beat()),.2),1.); return; }
