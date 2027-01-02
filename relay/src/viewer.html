@@ -3913,7 +3913,7 @@ function hallWay(P,a,b) {
 const LIFT_AT = -.24, loadAt = (n) => ({ dx: n % 2 ? -.18 : .18, y: .002 + .243 * (Math.floor(n / 2) % 4), dz: -.17 - .3 * Math.floor(n / 8) });   // where one stands to put a parcel into the lift to YOU, and where the nth one lies in it: beside each other and on each other, within the arms' reach
 const DECK = 4.65, LANDINGS = 12;
 const landingSpot = i => [(i%4-1.5)*.72, DECK+(Math.floor(i/4)-1)*.78];
-const chuteSpot = n => n<0 ? [2.88,2.25] : [1.24+(n%4)*.58,.56+Math.floor(n/4)*.5];
+const chuteSpot = n => n<0 ? [2.88,2.25] : [1.24+(n%4)*.58,.56+(Math.floor(n/4)%4)*.5-Math.floor(n/16)*2];
 const railSpot = n => [-3.05-.56*(Math.floor(n/10)%2),3.25+.54*(n%10)];
 const onDeck = (P,p,r=0) => { const [a,b]=P.house.elevator.f.back(p.x,p.z); return a*a+(b-DECK)**2 < (1.92+r)**2; };
 function wayTo(P, S, from, to) {
@@ -4184,7 +4184,7 @@ function promptMail(q,d,W,S,men,t,now,o) {
     while(q.received<list.length) {
       const i=q.received++, e=list[i], restored=i<q.restored;
       const start=restored?now-1:now;
-      q.mail.push({key:d.id+"|main|"+e.ts+"|"+i,goal:goalText(e.text),start,
+      q.mail.push({key:d.id+"|main|"+e.ts+"|"+i,goal:goalText(e.text),start,submitted:e.ts,
         first:i===0 && o.late, sounded:restored});
     }
     mailCheckpoint(q);
@@ -4198,16 +4198,25 @@ function promptMail(q,d,W,S,men,t,now,o) {
     }
     q.inbox=q.inbox.filter(item=>!item.mail);
   }
-  const m=q.mail[0];
+  const m=q.mail.find(item=>!item.picked);
   if(!m || !lead || m.sent || lead.stage) return;
-  let courier=m.first?lead:men.find(p=>p.role==="post");
+  // Keep one regular messenger. During overlapping bursts, admit relief
+  // while the regular is still crossing a wing or delivering a box.
+  const posts=men.filter(p=>p.role==="post");
+  const relief=posts.length<3 && [...W.staff.values()].some(other=>other!==q && other.mail.length);
+  const free=p=>!p.plan.length && !p.fetch && !p.carry;
+  let courier=m.first?lead:posts.find(p=>free(p) && p.there && p.at?.tray>=0);
+  if(!courier && posts.length && !relief) {
+    courier=posts.find(free);
+    if(!courier) return;
+  }
   if(!courier) {
     courier={fresh:true,id:"p"+(q.posts+1),role:"post",plan:[]};
     if (!o.still && !o.admit(courier)) return;
     q.posts++; men.push(courier);
   }
   if(courier.plan.length || courier.fetch || courier.carry) return;
-  courier.fetch=m.key; m.sent=true;
+  courier.fetch=m.key; m.sent=true; m.runner=courier.id;
 }
 const deskIntake = (r, i, point, high = point[1]) => handAt(spotOf(r, i), point[0], high, deepen(r, point[2]));
 // Retain unresolved tests even after the ten recent lamps roll over.
@@ -4635,8 +4644,9 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
         if (!near) { let to = num ? { r, i: s.i, fix: true } : { r, i: 0 }; if (s.at) {
             // Bring the next papers up to the front of the desk while the
             // previous delivery finishes. Only one person uses the pile.
-            const queue=s.pile==="paper", staged=queue && same(p,r) && p.at.queue;
-            let i=staged && !p.there ? -1 : seat(p,r,s.at);
+            const behind=s.lay && p.you && W.staff.get(d.id)?.mail[0]?.key!==s.lay;
+            const queue=behind || s.pile==="paper", staged=queue && same(p,r) && p.at.queue;
+            let i=behind || staged && !p.there ? -1 : seat(p,r,s.at);
             const wait=queue && i<0 && !staged;
             if(wait) i=seat(p,r,[4,5,6,7]);
             to=i<0 ? null : {r,i,fix:true,queue:wait};
@@ -4644,7 +4654,7 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
           if (to) { p.held = null; p.there = false; go(p, S, to); if (s.at) { const l = W.taken.get(r.key); l[to.i] = p.key; } } else if (p.there || !p.way) act(p, "stand"); }
         if (near && p.there) { const q = W.staff.get(d.id); if (s.t0 == null && s.pile && [...W.men.values()].some((o) => o !== p && o.sid === p.sid && o.there && o.plan[0]?.pile === s.pile && o.plan[0].t0 != null)) act(p, p.sit ? "rest" : "stand"); else { if (s.paused != null) { s.t0 += now - s.paused; s.paused = null; } if (s.t0 == null) { s.t0 = now; p.hand = s.surface ? s.surface(r, p.at.i) : s.hand || null; if (s.high) { const h = spotOf(r, p.at.i).hand; p.hand = [h[0], pileTop(s.high(), s.pile), h[2], h[3]]; } p.act = s.act; p.since = now; s.had = s.keep || s.has === undefined ? p.carry : s.has; p.folder = s.folder ?? null; if (s.begin) s.begin(); if (s.lay || s.prompt || s.plug) p.goal = inRoom(r,s.plug?SOCKET:r.id==="desk"?workerPile(r.id):OROOM[r.id].drop); if (!s.keep && s.has !== undefined) p.carry = s.has; if (s.act === "grab" && !s.deskTake) p.carry = s.to; } if (p.act !== s.act) { p.act = s.act; p.since = s.t0; } if (s.wait && now - s.t0 > s.wait && !s.until()) s.t0 = p.since = now - s.wait; const w = now - s.t0, turn = calm ? 0 : OFF_TURN[s.act] ?? OFF_HOLD[s.act] ?? 0; p.count = s.n || (s.keep && p.count) || 1; if (s.to !== undefined && w >= Math.min(turn, s.hold ?? 1e9) && !s.turned) { s.turned = true; p.carry = s.to; if (s.lay) { W.drops.set(s.lay, { room: r.key, t0: t, you: !!p.you }); if (p.you && r.id === "boss" && q?.mail[0]?.key === s.lay) q.inbox.push({ kind: "parcel", mail: q.mail[0] }); say("thud", p.goal[0], p.goal[1], p.goal[2], undefined, p); } if (s.then) s.then(); } if (w >= (s.hold ?? OFF_HOLD[s.act] ?? OFFICE.hold) && (!s.until || s.until())) { p.plan.shift(); p.hand = null; if (s.end) s.end(); } } } }
       else if (want.fetch) {
-        const m=W.staff.get(p.sid)?.mail[0];
+        const m=p.fetch && W.staff.get(p.sid)?.mail.find(item=>item.key===p.fetch);
         const collecting=p.fetch && m && (W.collector===key || !W.collector && W.tray===m);
         if (collecting) W.collector=key;
         let tray=collecting?-1:p.at?.tray;
@@ -4759,7 +4769,11 @@ function officeStep(W, P, offices, t, now, dt, calm, me = null) {
     const item = W.staff.get(d.id)?.mail.find(m => !m.picked);
     if (!item) continue;
     if (item === tray) { W.tray = item; break; }
-    if (!W.tray || item.start < W.tray.start) W.tray = item;
+    const runner = W.men.get(d.id+"|"+item.runner);
+    // A newly admitted runner starts right here at the hatch. Returning
+    // runners wait beside the tray before reserving the shared chute.
+    if (!runner || runner.fetch!==item.key || !(runner.there && runner.at?.tray>=0 || runner.ride && W.staff.size===1)) continue;
+    if (!W.tray || item.submitted < W.tray.submitted) W.tray = item;
   }
   if (W.tray && W.tray !== tray && !W.tray.sounded) {
     W.tray.start = now;
