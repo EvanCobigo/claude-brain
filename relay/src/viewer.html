@@ -4809,7 +4809,7 @@ function shaper(live = false) {
   const vert = (p, N, c, k, u, v) => { if ((n + 1) * OV > d.length) { const e = new Float32Array(d.length * 2); e.set(d); d = e; } let o = n++ * OV; d[o] = p[0]; d[o + 1] = p[1]; d[o + 2] = p[2]; d[o + 3] = N[0]; d[o + 4] = N[1]; d[o + 5] = N[2]; d[o + 6] = c[0]; d[o + 7] = c[1]; d[o + 8] = c[2]; d[o + 9] = k; d[o + 10] = u; d[o + 11] = v; };
   M.vert = vert; M.stamp = (q, o, X, Y, Z, k) => { const e = q.d, w = (i, s, t) => [t[0] + (X[0] * e[i] + Y[0] * e[i + 1] + Z[0] * e[i + 2]) * s, t[1] + (X[1] * e[i] + Y[1] * e[i + 1] + Z[1] * e[i + 2]) * s, t[2] + (X[2] * e[i] + Y[2] * e[i + 1] + Z[2] * e[i + 2]) * s], none = [0, 0, 0]; for (let i = 0; i < q.n * OV; i += OV) vert(w(i, k, o), w(i + 3, 1, none), [e[i + 6], e[i + 7], e[i + 8]], e[i + 9], M.lit, 0); };   // a thing made once, set down with its axes X, Y, Z at o, k times as large
   M.tri = (a, b, c, col, k = 0, N = null) => { if (!N) { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; N = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; const l = Math.hypot(...N); if (l < 1e-9) return; N = [N[0] / l, N[1] / l, N[2] / l]; } // Static solids have no UVs. Keep the lamp number and the wall clipping height intact.
-    const surface = col.finish || (k === 0 ? (col === OC.desk || col === OC.deskSide ? (Math.max(a[0],b[0],c[0])-Math.min(a[0],b[0],c[0]) >= Math.max(a[2],b[2],c[2])-Math.min(a[2],b[2],c[2]) ? 1 : 2)
+    const surface = col.finish || (k===11 && col===OC2.glass ? 5 : k === 0 ? (col === OC.desk || col === OC.deskSide ? (Math.max(a[0],b[0],c[0])-Math.min(a[0],b[0],c[0]) >= Math.max(a[2],b[2],c[2])-Math.min(a[2],b[2],c[2]) ? 1 : 2)
       : col === OC.door ? 3 : col === OC2.beige || col === OC2.beigeDark || col === OC.tube || col === OC.tubeDark ? 4
       : col === OC2.glass ? 5 : 0) : 0);
     vert(a,N,col,k,M.lit,surface); vert(b,N,col,k,M.lit,surface); vert(c,N,col,k,M.lit,surface); };
@@ -5309,6 +5309,15 @@ const OFIT = (() => {
       for (const s of [1, -1]) { if (info.free(s*5,2)) { sofa(m, OPUT(W, s * 5.1, 0, .06), 1.9, 3, C.cloth); places(kit, OPUT(W, s * 5.1, 0, .06), 1.66, 3); at(s * 5.1, .06, -.95, 0, .95, .82); hang(OPUT(W, s * 5.1, 0, 0), 1.5, .75, 1.3, 6 + s, s < 0 ? C.cloth : C.panel); { const t = OPUT(W, s * 3.7, 0, .45); shade(m, t, -.35, -.35, .35, .35, .4); m.turned([[0, .16], [.02, .15], [.03, .025], [.4, .025], [.41, .24], [.43, .26]], C.cream, 9, t); m.turned([[.43, .05], [.47, .09], [.5, .1]], C.glass, 9, t); disc(m, t, 0, .504, 0, .085, 9, C.panel); at(s * 3.7, .45, -.24, -.24, .24, .24); } }
         for (const [a, h, k] of [[s * 7.0, 1.6, 1.2 + s * .3], [s * 9.5, 1.8, 2 + s * .3]]) { if (!info.free(a,.6)) continue; plant(m, OPUT(W, a, 0, .5), h, k); kit?.plant?.(W, a, .5, h); at(a, .5, -.2, -.2, .2, .2); } plant(m, OPUT(f, s * 2.35, 0, .4), 1.5, 3 + s); kit?.plant?.(f, s * 2.35, .4, 1.5); block(kit, s * 2.35, .4, 0, -.2, -.2, .2, .2); hang(OPUT(f, s * 4.9, 0, 0), 1.9, .95, 1.15, 9 + s, C.deep);
         { const t = OPUT(f, s * 4.9, 0, .04); shade(m, t, -.95, -.05, .95, .45, .4); legs(m, t, -.8, .04, .8, .3, .4, C.steelDark, .03); box(m, t, -.85, .4, 0, .85, .46, .36, C.cream, C.panel, ""); m.box(-.8, .46, .02, .8, .52, .34, C.cloth, t, .02, C.clothDark); places(kit, t, 1.6, 2, .24); block(kit, s * 4.9, .04, 0, -.85, 0, .85, .38); } }
+      if(interiorAmount()){
+        // Empty counter in the recess between the lift and the first bench.
+        const g=OPUT(f,2.69,0,.04);
+        box(m,g,-.91,.015,.035,.91,1.015,.415,C.panel,C.beigeDark,"tdb");
+        box(m,g,-.97,1.015,.012,.97,1.085,.47,OC.desk,OC.deskSide,"db");
+        front(m,g,-.88,.14,.88,.914,.419,C.stone);
+        for(const x of [-.59,0,.59]) front(m,g,x,.14,x+.013,.914,.423,C.panel);
+        block(kit,2.69,.04,0,-.97,.012,.97,.47);
+      }
       // the front door: two leaves of glass in a frame, the day outside
       if(!info.free(0,1.5))return; const D = W, day = OMIX(C.white, C.glass, .22); for (const s of [-1, 1]) { box(m, D, s > 0 ? 1.2 : -1.3, 0, .002, s > 0 ? 1.3 : -1.2, 2.36, .1, C.cream, C.panel, "dbt"); const a0 = s > 0 ? .012 : -1.19, a1 = s > 0 ? 1.19 : -.012; for (const [p, q, y0, y1] of [[a0, a0 + .09, .02, 2.34], [a1 - .09, a1, .02, 2.34], [a0 + .09, a1 - .09, .02, .26], [a0 + .09, a1 - .09, 2.24, 2.34], [a0 + .09, a1 - .09, 1.0, 1.05]]) box(m, D, p, y0, .004, q, y1, .062, C.steel, C.steelDark, "b"); front(m, D, a0 + .09, .26, a1 - .09, 1.0, .034, day, 3); front(m, D, a0 + .09, 1.05, a1 - .09, 2.24, .034, OMIX(day, C.white, .5), 3); rod(m, D, [s * .16, .82, .11], [s * .16, 1.42, .11], .014, C.steelDark, 6); for (const y of [.88, 1.36]) rod(m, D, [s * .16, y, .06], [s * .16, y, .11], .009, C.steelDark, 4); } box(m, D, -1.3, 2.36, .002, 1.3, 2.44, .1, C.cream, C.panel, "blr"); flat(m, D, -1.1, .14, 1.1, 1.0, .0135, C.gap); at(0, 0, -1.3, 0, 1.3, .12);
     },
@@ -7478,6 +7487,20 @@ function officeBays(m,P,spots){
     m.pic(p([-.41,1.185,.055]),p([.41,1.185,.055]),p([.41,2.135,.055]),p([-.41,2.135,.055]),uv,20,[0,1,(lot%17)/100]);
     const g=OPUT(f,layout===1?.54:-.54,0,0);
     const panel=(a,y,b,h,d,c)=>m.quad(g([a,y,d]),g([b,y,d]),g([b,h,d]),g([a,h,d]),c,11);
+    const tag=(text,x,y)=>{
+      const uv=signOf(text,{company:true,w:.21,h:.078,ground:COMPANY.paper,ink:COMPANY.ink,px:400});
+      m.pic(g([x,y,.092]),g([x+.21,y,.092]),g([x+.21,y+.078,.092]),g([x,y+.078,.092]),uv,20,[0,1,0]);
+    };
+    if(layout===2){
+      // A closed service leaf. No use target, route or opening in the plan.
+      m.box(-.44,.038,.03,.44,2.22,.068,OC2.deep,g,0,metal,5);
+      m.box(-.405,.048,.069,.405,2.18,.081,OC.door,g,0,metal,5);
+      panel(-.25,1.41,.25,1.83,.084,metal);
+      panel(-.216,1.45,.216,1.79,.087,OC2.glass);
+      panel(.265,.94,.332,1.13,.084,OC2.steel);
+      panel(.29,.986,.305,1.026,.088,OC2.deep);
+      tag("SERVICE",-.105,1.93);
+    }else{
     // Flush filing and distribution cupboards share the same shallow footprint.
     m.box(-.36,1.05,.028,.36,2.08,.078,metal,g,0,OC2.deep,11);
     for(const s of [-1,1]){
@@ -7485,7 +7508,16 @@ function officeBays(m,P,spots){
       panel(x-.17,1.07,x+.17,2.06,.079,layout===2?OC2.beigeDark:ivory);
       panel(x-.018,1.49,x+.018,1.68,.083,metal);
     }
-    if(variant) panel(-.32,1.81,-.08,1.94,.084,OC2.card);
+      tag(String(100+lot%800),-.30,1.88);
+      if(layout===1){
+        for(let j=0;j<7;j++) panel(-.30,1.18+j*.066,-.056,1.204+j*.066,.087,OC2.deep);
+      }else{
+        panel(.055,1.71,.305,1.94,.086,metal);
+        panel(.071,1.729,.289,1.925,.089,OC2.card);
+        m.tri(g([.165,1.748,.091]),g([.188,1.748,.091]),g([.115,1.892,.091]),OC2.deep,11);
+      }
+    }
+    if(variant) panel(.083,1.245,.287,1.321,.096,OC2.card);
   }
 }
 function officeMottoes(m, P, spots = wallOccupancy(P)) {
@@ -7918,8 +7950,13 @@ vec3 finishSurface(vec3 c,vec3 n,float y){
   }else if(kind==7 && distance(C,vec3(.788,.851,.808))<.01 && n.y<-.9){
     float aged=step(.37,fleck(floor(K)))*resolveAt(px,1.62);
     dye=c*vec3(1.12,1.015,.92)*(1.+.35*grit)-aged*vec3(.012,.033,.083);
-  }else if(kind==11 && K.y==4.) dye=c*vec3(1.04,1.,.88)*(1.+.1*grit);
+  }else if(kind==11 && K.y==5.) dye=vec3(.77,.805,.76)+.06*grit+.025*sin(uv.x*12.);
+  else if(kind==11 && K.y==4.) dye=c*vec3(1.04,1.,.88)*(1.+.1*grit);
   else if(kind==5 || kind==11){
+    if(distance(C,vec3(.624,.706,.651))<.009){
+      float v=uv.x*116.+1.5*sin(y*3.);
+      return mix(c,vec3(.65,.49,.36)*(1.+.095*sin(v)*resolveAt(px,20.)),close);
+    }
     bool pad=distance(C,vec3(.596,.741,.651))<.009 || distance(C,vec3(.498,.627,.549))<.009;
     if(pad){
       vec2 thread=cos(uv*285.)*resolveAt(px,46.);
