@@ -62,12 +62,18 @@ test("the boss can swivel and leave to the left for the prompt socket", () => {
   assert.ok(path.slice(1).every(([a, b]) => a < 0 && b > 3.36));
 });
 
-test("walking collision checks block a crossed path and let a person back away", () => {
-  const free = load().get("clearOfPeople");
-  const p = { x: 0, z: 0 }, other = { x: .5, z: 0 };
-  assert.equal(free(p, 1, 0, [p, other]), false);
-  assert.equal(free(p, 0, .5, [p, other]), true);
-  assert.equal(free(p, -.3, 0, [p, { x: .12, z: 0 }]), true);
-  assert.equal(free(p, 1, 0, [{ ...other, ride: true, inn: "innrift" }]), true);
-  assert.equal(free(p, 1, 0, [{ ...other, ride: true, inn: "elevator" }]), false);
+test("the visitor walks through a crowd without slowing down", () => {
+  const {OFF,officePlan,officeWalkStep,officeWorld} = load().get("({OFF,officePlan,officeWalkStep,officeWorld})");
+  const P=officePlan([]), [x,z]=P.house.elevator.f.at(0,1);
+  OFF.world=officeWorld();
+  OFF.keys.add("w");
+  function walk() {
+    OFF.walk={x,z,yaw:0,vx:0,vz:0};
+    officeWalkStep(P,.1,1);
+    return [OFF.walk.x,OFF.walk.z];
+  }
+  const [u,v]=walk();
+  assert.ok(Math.hypot(u-x,v-z)>0);
+  OFF.world.men.set("worker",{x:u,z:v});
+  assert.deepEqual(walk(),[u,v]);
 });
