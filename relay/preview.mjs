@@ -136,6 +136,11 @@ for (const [i, repo] of ["books", "mail", "maps", "games"].entries()) {
       for(let j=0;j<5;j++) {
         const agent_id="lab-"+round+"-"+j, name=["login","cart","index","search","logout"][j]+"_test";
         ev("SubagentStart",{agent_id,agent_type:"Explore"});
+        if(j===1) for(let i=0;i<56;i++) {
+          const review={agent_id,tool_name:"Grep",tool_input:{pattern:"invoice"+i},tool_use_id:"review-"+round+"-"+i};
+          ev("PreToolUse",review);
+          ev("PostToolUse",{...review,tool_response:{matches:i%4}});
+        }
         const u={agent_id,tool_name:"Bash",tool_input:{command:"pytest "+name+".py"},tool_use_id:"run-"+agent_id};
         ev("PreToolUse",u);
         setTimeout(()=>{
