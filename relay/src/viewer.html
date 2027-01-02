@@ -6558,6 +6558,26 @@ const SOUND = (() => {
   const cl = (v, a, b) => v < a ? a : v > b ? b : v, num = (v, d = 0) => Number.isFinite(v) ? v : d, TAU = 6.283185307; let R = 20250217; const rnd = () => { R = Math.imul(R ^ (R >>> 15), 0x2c1b3c6d); R = Math.imul(R ^ (R >>> 12), 0x297a2d39); R ^= R >>> 15; return (R >>> 0) / 4294967296; }, ns = () => rnd() * 2 - 1;
   let on = true, warm = null, alone = false, ctx = null, G = null, asked = false, resting = true, live = 0, budget = 24, last = 0, humLevel = 0, motorLevel = 0, hallLevel = 0, foot = 1; const E = { x: 0, y: 1.6, z: 0, yaw: 0, gain: 1, where: null, at: null }, bufs = new Map(), voices = new Map(), lastOf = {};
   try { on = localStorage.getItem("cbSound") !== "0"; } catch (e) { /* no storage: on */ }
+  // Include half-built generators, scheduled notes and the one-shot wet sends.
+  const nodes=new Set(), targets=new WeakMap();
+  function node(factory) {
+    const n=ctx[factory]();
+    nodes.add(n);
+    return n;
+  }
+  function release(n) {
+    if (!n || !nodes.delete(n)) return;
+    if (n.stop) {
+      n.onended=null;
+      try {n.stop();} catch {} // already ended, or never started
+    }
+    n.disconnect();
+  }
+  function smooth(p,value,t,seconds) {
+    if (targets.get(p)===value) return;
+    targets.set(p,value);
+    p.setTargetAtTime(value,t,seconds);
+  }
   // ---- making samples ---- d: the samples, sr: how many a second
   const band = (sr, hz, q) => { const w = TAU * cl(hz, 20, sr * .45) / sr, a = Math.sin(w) / (2 * q), b0 = a / (1 + a), a1 = -2 * Math.cos(w) / (1 + a), a2 = (1 - a) / (1 + a); let x1 = 0, x2 = 0, y1 = 0, y2 = 0; return (x) => { const y = b0 * (x - x2) - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; }; };
   const low = (sr, hz) => { const k = 1 - Math.exp(-TAU * hz / sr); let y = 0, z = 0; return (x) => { y += (x - y) * k; z += (y - z) * k; return z; }; }, soft = (t, a, b, len) => cl(t / a, 0, 1) * cl((len - t) / b, 0, 1);
@@ -6653,15 +6673,15 @@ const SOUND = (() => {
   function open(own) {
     if (ctx) return true; alone = !!own; const C = own ? null : globalThis.AudioContext || globalThis.webkitAudioContext; if (!own && !C) return false;
     try {
-      ctx = own || new C({ latencyHint: "interactive" }); const sum = ctx.createGain(), out = ctx.createGain(), comp = ctx.createDynamicsCompressor(), wet = ctx.createGain(), room = ctx.createConvolver(), sr = ctx.sampleRate; comp.threshold.value = -20; comp.knee.value = 14; comp.ratio.value = 5; comp.attack.value = .002; comp.release.value = .16; out.gain.value = 0; wet.gain.value = .30;
+      ctx = own || new C({ latencyHint: "interactive" }); const sum = node("createGain"), out = node("createGain"), comp = node("createDynamicsCompressor"), wet = node("createGain"), room = node("createConvolver"), sr = ctx.sampleRate; comp.threshold.value = -20; comp.knee.value = 14; comp.ratio.value = 5; comp.attack.value = .002; comp.release.value = .16; out.gain.value = 0; wet.gain.value = .30;
       const n = Math.floor(sr * .34), b = ctx.createBuffer(2, n, sr); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c), f = low(sr, 3200); for (let i = 0; i < n; i++) d[i] = f(ns()) * Math.exp(-i / sr / .062) * Math.min(1, i / (sr * .003)) * .5; for (const [t, a] of [[.0061 + c * .0013, .26], [.0117 - c * .0016, .2], [.0193 + c * .0021, .14]]) d[Math.floor(t * sr)] += a * .5; } room.normalize = false; room.buffer = b;
-      const hall = ctx.createConvolver(), into = ctx.createGain(), top = ctx.createBiquadFilter(), echo = function* () { const hn = Math.floor(sr * 2.4), hb = ctx.createBuffer(2, hn, sr); for (let c = 0; c < 2; c++) { const d = hb.getChannelData(c); let y = 0; for (let i = 0; i < hn; i++) { if (!(i & 2047)) yield; const t = i / sr, k = 1 - Math.exp(-TAU * (420 + 3000 * Math.exp(-t / .38)) / sr); y += (ns() - y) * k; d[i] = y * Math.exp(-t / .52) * Math.min(1, t / .03) * .34; } for (let j = 1; j < 7; j++) { const i = Math.floor(sr * (.021 * j + .0041 * j * j * (c ? 1.07 : 1))); for (let q = 0; q < 40; q++) d[i + q] += ns() * .16 / j * Math.exp(-q / 12); } } hall.normalize = false; hall.buffer = hb; }; if (own) whole(echo()); else jobs.push(echo()); top.type = "highshelf"; top.frequency.value = 5200; top.gain.value = -7;
-      const colour=ctx.createBiquadFilter();
+      const hall = node("createConvolver"), into = node("createGain"), top = node("createBiquadFilter"), echo = function* () { const hn = Math.floor(sr * 2.4), hb = ctx.createBuffer(2, hn, sr); for (let c = 0; c < 2; c++) { const d = hb.getChannelData(c); let y = 0; for (let i = 0; i < hn; i++) { if (!(i & 2047)) yield; const t = i / sr, k = 1 - Math.exp(-TAU * (420 + 3000 * Math.exp(-t / .38)) / sr); y += (ns() - y) * k; d[i] = y * Math.exp(-t / .52) * Math.min(1, t / .03) * .34; } for (let j = 1; j < 7; j++) { const i = Math.floor(sr * (.021 * j + .0041 * j * j * (c ? 1.07 : 1))); for (let q = 0; q < 40; q++) d[i + q] += ns() * .16 / j * Math.exp(-q / 12); } } hall.normalize = false; hall.buffer = hb; }; if (own) whole(echo()); else jobs.push(echo()); top.type = "highshelf"; top.frequency.value = 5200; top.gain.value = -7;
+      const colour=node("createBiquadFilter");
       colour.type="lowpass"; colour.frequency.value=15000; colour.Q.value=.55;
       sum.connect(colour); colour.connect(top); sum.connect(room); room.connect(wet); wet.connect(top); into.connect(hall); hall.connect(top); top.connect(comp); comp.connect(out); // Keep unity gain through ordinary peaks. Bound even the dry
       // background and compressor attack after the master slider.
       if (ctx.createWaveShaper) {
-        const trim=ctx.createGain(), ceiling=ctx.createWaveShaper();
+        const trim=node("createGain"), ceiling=node("createWaveShaper");
         trim.gain.value=.5;
         ceiling.curve=Float32Array.from({length:4097},(_,i)=>{
           const x=(i-2048)/1024, a=Math.abs(x);
@@ -6669,7 +6689,7 @@ const SOUND = (() => {
         });
         out.connect(trim); trim.connect(ceiling); ceiling.connect(ctx.destination);
       } else out.connect(ctx.destination);
-      const bed=ctx.createGain(), activity=ctx.createGain();
+      const bed=node("createGain"), activity=node("createGain");
       bed.gain.value=activity.gain.value=1;
       bed.connect(out); activity.connect(sum);
       G = { sum, out, comp, into, wet, colour, bed, activity, hum: null }; return true;
@@ -6700,8 +6720,8 @@ const SOUND = (() => {
     const t=ctx.currentTime;
     if (t<G.refresh && G.place===E.at?.key) return;
     G.refresh=t+.065; G.place=E.at?.key;
-    G.wet.gain.setTargetAtTime(E.at?.wet ?? .30,t,.30);
-    G.colour.frequency.setTargetAtTime(E.at?.cutoff??15000,t,.30);
+    smooth(G.wet.gain,E.at?.wet ?? .30,t,.30);
+    smooth(G.colour.frequency,E.at?.cutoff??15000,t,.30);
     for (const a of voices.values()) if (a.follow) {
       const {x,y,z,o,from,base,filter,send,pan}=a.follow;
       const q=pathTo(x,y,z,o,from);
@@ -6724,22 +6744,22 @@ const SOUND = (() => {
       const need = g < .02 ? 12 : g < .06 ? 6 : 1;
       if ((!first && budget < need) || voices.size >= (first?44:o.big?40:30)) return false;
       if (o.gap && now - (lastOf[name] ?? -9) < o.gap) return false; lastOf[name] = now; let pick = o.v == null ? Math.floor(rnd() * M.n) : Math.abs(o.v | 0) % M.n; if (M.n > 1 && pick === lastOf[name + "#"]) pick = (pick + 1) % M.n; lastOf[name + "#"] = pick;   // never the very same one twice in a row
-      const has = buffer(name, pick); if (!has) return false; budget--; const s = ctx.createBufferSource(), v = ctx.createGain(); s.buffer = has; s.playbackRate.value = (o.rate || 1) * (1 + (rnd() - .5) * (o.wobble ?? .03)); v.gain.value = g * mix; let end = v; s.connect(v);
+      const has = buffer(name, pick); if (!has) return false; budget--; const s = node("createBufferSource"), v = node("createGain"); s.buffer = has; s.playbackRate.value = (o.rate || 1) * (1 + (rnd() - .5) * (o.wobble ?? .03)); v.gain.value = g * mix; let end = v; s.connect(v);
       const track=!own && E.where && M.len>=.4;
       let filter,send,pan;
       if (track || path.cut<12000) {
-        filter=ctx.createBiquadFilter(); filter.type="lowpass"; filter.frequency.value=path.cut; filter.Q.value=.4;
+        filter=node("createBiquadFilter"); filter.type="lowpass"; filter.frequency.value=path.cut; filter.Q.value=.4;
         end.connect(filter); end=filter;
       }
       if (path.wet>0) {
-        send=ctx.createGain(); send.gain.value=path.wet; end.connect(send); send.connect(G.into);
+        send=node("createGain"); send.gain.value=path.wet; end.connect(send); send.connect(G.into);
       }
       if (!own && ctx.createStereoPanner) {
-        pan=ctx.createStereoPanner(); pan.pan.value=path.pan; end.connect(pan); end=pan;
+        pan=node("createStereoPanner"); pan.pan.value=path.pan; end.connect(pan); end=pan;
       }
       const follow=track?{x,y,z,o,from,base,filter,send,pan}:null;
       end.connect(middle && !first?G.activity:G.sum);
-      if (name!=="tick") duckBuzz(now,first,M.len+(o.at||0)); voices.set(s, { gain: v.gain, g, channel, staff, follow }); s.onended = () => { voices.delete(s); try { end.disconnect(); v.disconnect(); s.disconnect(); } catch (e) { /* gone */ } }; s.start(now + (o.at || 0)); return true;
+      if (name!=="tick") duckBuzz(now,first,M.len+(o.at||0)); voices.set(s, { gain: v.gain, g, channel, staff, follow }); s.onended = () => { voices.delete(s); for (const n of [s,v,filter,send,pan]) release(n); }; s.start(now + (o.at || 0)); return true;
     } catch (e) { return false; }
   }
   const PAGE_K = .15, STAFF_K = .7;   // turning a page, for everyone; every other sound of those who are no agents
@@ -6752,10 +6772,10 @@ const SOUND = (() => {
     for (let channel=0; channel<2; channel++) {
       const d = b.getChannelData(channel), f = low(sr, lowTo), g = band(sr, more, q), raw = new Float32Array(n + tail); for (let i = 0; i < n + tail; i++) { if (!(i & 2047)) yield; const x = ns(); raw[i] = f(x) * .62 + g(x) * .056; } for (let i = 0; i < n; i++) { if (!(i & 2047)) yield; const k = i < tail ? i / tail : 1; d[i] = raw[i] * Math.sqrt(k) + (i < tail ? raw[n + i] * Math.sqrt(1 - k) : 0); }
     }
-    const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; return s; }
+    const s = node("createBufferSource"); s.buffer = b; s.loop = true; return s; }
   function hum(level = 0, motor = 0, hall = 0) {
     humLevel = cl(num(level), 0, 1); motorLevel = cl(num(motor), 0, 1); hallLevel = cl(num(hall), 0, 1); if (!ctx || !G || !on || resting) return; try {
-      if (!G.hum) { if (humLevel <= 0 && motorLevel <= 0) return; if (!G.air) { const get = function* () { const g = G; g.air = [yield* air(7.3, 210, 620, .5), yield* air(11.9, 130, 330, .7)]; hum(humLevel, motorLevel, hallLevel); }; G.air = []; if (alone) return whole(get()); jobs.push(get()); } if (!G.air.length) return; const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; }, tone = (hz, k, to, type = "sine") => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = hz; o.connect(gain(k, to)); o.start(); return o; }, fan = gain(1, G.bed), a = gain(0, fan), h = gain(0, fan), m = gain(0, G.sum), lp = ctx.createBiquadFilter(), swell = (hz, depth, g) => tone(hz, depth, g.gain);
+      if (!G.hum) { if (humLevel <= 0 && motorLevel <= 0) return; if (!G.air) { const get = function* () { const g = G; g.air = [yield* air(7.3, 210, 620, .5), yield* air(11.9, 130, 330, .7)]; hum(humLevel, motorLevel, hallLevel); }; G.air = []; if (alone) return whole(get()); jobs.push(get()); } if (!G.air.length) return; const gain = (v, to) => { const g = node("createGain"); g.gain.value = v; g.connect(to); return g; }, tone = (hz, k, to, type = "sine") => { const o = node("createOscillator"); o.type = type; o.frequency.value = hz; o.connect(gain(k, to)); o.start(); return o; }, fan = gain(1, G.bed), a = gain(0, fan), h = gain(0, fan), m = gain(0, G.sum), lp = node("createBiquadFilter"), swell = (hz, depth, g) => tone(hz, depth, g.gain);
         const a1 = gain(.8, a), a2 = gain(.6, a), h1 = gain(.8, h), [s1, s2] = G.air; s1.connect(gain(NOISE, a1)); s2.connect(gain(NOISE, a2)); s2.connect(gain(NOISE, h1)); s1.start(); s2.start(); swell(.043, .045, a1); swell(.071, .038, a2); swell(.029, .04, h1);
         tone(43, .039, a); tone(51, .025, h1);
         lp.type = "lowpass"; lp.frequency.value = 320; lp.connect(m); const o1 = tone(87, .35, lp, "triangle"), o2 = tone(174, .16, lp); G.hum = { a, h, m, o1, o2, fan, next: ctx.currentTime + 120 + rnd()*140, high: false }; }
@@ -6765,14 +6785,14 @@ const SOUND = (() => {
         Q.high=!Q.high;
         Q.fan.gain.setTargetAtTime((Q.high?1.07:.88)+.06*rnd(),t,6);
       }
-      Q.a.gain.setTargetAtTime(officeOptions.air * humLevel * .030 * E.gain * (1 - .35 * hallLevel), t, .7); Q.h.gain.setTargetAtTime(officeOptions.air * humLevel * .042 * E.gain * hallLevel, t, .9); Q.m.gain.setTargetAtTime(officeOptions.elevator * motorLevel * MOTOR * E.gain, t, .25); Q.o1.frequency.setTargetAtTime(70 + 24 * motorLevel, t, .4); Q.o2.frequency.setTargetAtTime(140 + 48 * motorLevel, t, .4);
+      smooth(Q.a.gain,officeOptions.air * humLevel * .030 * E.gain * (1 - .35 * hallLevel), t, .7); smooth(Q.h.gain,officeOptions.air * humLevel * .042 * E.gain * hallLevel, t, .9); smooth(Q.m.gain,officeOptions.elevator * motorLevel * MOTOR * E.gain, t, .25); smooth(Q.o1.frequency,70 + 24 * motorLevel, t, .4); smooth(Q.o2.frequency,140 + 48 * motorLevel, t, .4);
     } catch (e) { /* no hum */ }
   }
   // the buzz of the tube lights: the mains at 100 Hz with a few harmonics, two of them a hair apart so that it breathes, and two slow swells that never come round together. Nothing in it is high, and nothing is a recording, so no loop can be heard. level: 0 to 1 (officeBuzz)
   const BUZZ = .028;
   let mainsLevel = 0;
   function musicNote(bus,n,t) {
-    const env=ctx.createGain(), osc=ctx.createOscillator(), a=env.gain;
+    const env=node("createGain"), osc=node("createOscillator"), a=env.gain;
     const keys=n.part==="keys", attack=keys ? .035:n.part==="pad"?1.24:.31;
     osc.frequency.value=n.hz;
     if (keys) osc.setPeriodicWave(bus.keys);
@@ -6784,7 +6804,7 @@ const SOUND = (() => {
     a.setValueAtTime(n.level*Math.exp(-(n.length-.45-attack)/(keys ? .65:2.6)),t+n.length-.45);
     a.linearRampToValueAtTime(0,t+n.length);
     bus.notes.set(osc,env);
-    osc.onended=()=>{bus.notes.delete(osc);osc.disconnect();env.disconnect();};
+    osc.onended=()=>{bus.notes.delete(osc);release(osc);release(env);};
     osc.start(t); osc.stop(t+n.length+.01);
   }
   function music() {
@@ -6796,7 +6816,7 @@ const SOUND = (() => {
     const feed=ceilingFeed(E.at,E.x,E.z)*officeOptions.music;
     if (!G.music) {
       if (!feed || t<q.start-.5) return;
-      const filter=ctx.createBiquadFilter(), low=ctx.createBiquadFilter(), volume=ctx.createGain();
+      const filter=node("createBiquadFilter"), low=node("createBiquadFilter"), volume=node("createGain");
       filter.type="highpass"; filter.frequency.value=155; filter.Q.value=.5;
       low.type="lowpass"; low.frequency.value=1760; low.Q.value=.48;
       volume.gain.value=0; filter.connect(low); low.connect(volume); volume.connect(G.bed);
@@ -6806,8 +6826,8 @@ const SOUND = (() => {
     const b=G.music;
     if (b.next<q.start) b.next=q.start;
     const fade=cl(Math.min((t-q.start)/6,(q.end-t)/8),0,1);
-    b.volume.gain.setTargetAtTime(.021*fade*feed*E.gain*(G.speaking || t<G.chime ? .09:1),t,G.speaking || t<G.chime ? .055:.32);
-    b.low.frequency.setTargetAtTime(E.at?.leak?490:1760,t,.29);
+    smooth(b.volume.gain,.021*fade*feed*E.gain*(G.speaking || t<G.chime ? .09:1),t,G.speaking || t<G.chime ? .055:.32);
+    smooth(b.low.frequency,E.at?.leak?490:1760,t,.29);
     if (t+.35<b.next || b.next>=q.end) return;
     if (t>b.next+9) b.next=t+.04;
     if (feed) for (const n of officePhrase(b.index)) musicNote(b,n,Math.max(b.next,t+.015)+n.at);
@@ -6815,10 +6835,10 @@ const SOUND = (() => {
   }
   function mains(level = 0) {
     const k = mainsLevel = cl(num(level), 0, 1); if (!ctx || !G || !on || resting) return; try {
-      if (!G.mains) { if (k <= 0) return; const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; }, life = gain(1, G.bed), a = gain(0, life), lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 800; lp.Q.value = .5; lp.connect(a);
-        const amps = [0, 1, .61, .28, .58, .33, .29, .12, .08], wave = ctx.createPeriodicWave(new Float32Array(amps.length), Float32Array.from(amps)), osc = (hz, v, to, w) => { const o = ctx.createOscillator(); if (w) o.setPeriodicWave(w); o.frequency.value = hz; o.connect(gain(v, to)); o.start(); };
+      if (!G.mains) { if (k <= 0) return; const gain = (v, to) => { const g = node("createGain"); g.gain.value = v; g.connect(to); return g; }, life = gain(1, G.bed), a = gain(0, life), lp = node("createBiquadFilter"); lp.type = "lowpass"; lp.frequency.value = 800; lp.Q.value = .5; lp.connect(a);
+        const amps = [0, 1, .61, .28, .58, .33, .29, .12, .08], wave = ctx.createPeriodicWave(new Float32Array(amps.length), Float32Array.from(amps)), osc = (hz, v, to, w) => { const o = node("createOscillator"); if (w) o.setPeriodicWave(w); o.frequency.value = hz; o.connect(gain(v, to)); o.start(); };
         osc(100, .94, lp, wave); osc(100.087, .06, lp, wave); for (const [hz, depth] of [[.037, .035], [.089, .018]]) osc(hz, depth, life.gain); G.mains = { a }; }
-      G.mains.a.gain.setTargetAtTime(k * BUZZ * E.gain * officeOptions.lightHum, ctx.currentTime, .29);
+      smooth(G.mains.a.gain,k * BUZZ * E.gain * officeOptions.lightHum, ctx.currentTime, .29);
     } catch (e) { /* no buzz */ }
   }
   // anything else that is heard goes in front of the buzz
@@ -6834,7 +6854,27 @@ const SOUND = (() => {
     lower(G.bed.gain,first ? .32:.67,first?G.priorityUntil:until);
     if(first) lower(G.activity.gain,.64,G.priorityUntil);
   }
-  function rest() { resting = true; if (!ctx || !G) return; const c = ctx, mine = ++live; volume(0, .06); setTimeout(() => { if (mine !== live || !resting) return; for (const s of voices.keys()) { try { s.stop(); } catch (e) { /* ended */ } } voices.clear(); try { const p = c.suspend && c.state === "running" ? c.suspend() : null; if (p && p.catch) p.catch(() => {}); } catch (e) { /* closed */ } }, 90); }
+  function rest() {
+    if (OFF.pa?.voice) {
+      OFF.pa.voice=null;
+      globalThis.speechSynthesis?.cancel();
+    }
+    if (resting || !ctx || !G) return;
+    resting=true;
+    G.speaking=false;
+    const mine=++live;
+    volume(0,.06);
+    setTimeout(()=>{
+      if (mine!==live || !resting) return;
+      for (const n of nodes) release(n);
+      voices.clear(); jobs.length=0; warm=making=null;
+      for (const k in lastOf) delete lastOf[k];
+      budget=24; last=humLevel=motorLevel=hallLevel=mainsLevel=0;
+      const c=ctx;
+      ctx=G=E.where=E.at=null;
+      try { if (!alone) c.close?.()?.catch?.(()=>{}); } catch {}
+    },90);
+  }
   function wake(own) { asked = true; if (!on || !open(own)) return false; resting = false; live++; try { const p = ctx.state === "suspended" && ctx.resume && !own ? ctx.resume() : null; if (p && p.catch) p.catch(() => {}); } catch (e) { /* not from a tap: the next one will do */ } volume(.8 * officeOptions.master, .12); hum(humLevel, motorLevel, hallLevel); if (!warm && !own) { warm = Object.keys(MAKE).flatMap((k) => Array.from({ length: MAKE[k].n }, (_, v) => [k, v])).sort((a, b) => a[1] - b[1]); } return true; }
   return {
     get on() { return on; }, set on(v) { on = !!v; try { localStorage.setItem("cbSound", on ? "1" : "0"); } catch (e) { /* not kept */ } if (!on) rest(); else if (asked) wake(); },
@@ -7537,8 +7577,8 @@ const OFFICE_SETTINGS = [
   ["Sound", "sound", "Sound", [false, true], true],
   ["Sound", "master", "Master volume", officeRange(1, .1), 1, officePercent],
   ["Sound", "air", "Ventilation", officeRange(1.5, .1), 1, officePercent],
-  ["Sound", "music", "Office music", officeRange(1.5, .1), 1, officePercent],
   ["Sound", "lightHum", "Light hum", officeRange(1.5, .1), 1, officePercent],
+  ["Sound", "music", "Office music", officeRange(1.5, .1), 1, officePercent],
   ["Sound", "grainSound", "Film grain sound", officeRange(1.5, .1), 1, officePercent],
   ["Sound", "typing", "Typing", officeRange(1.5, .1), 1, officePercent],
   ["Sound", "ambientTyping", "Ambient employee typing", officeRange(1.5, .1), 1, officePercent],
