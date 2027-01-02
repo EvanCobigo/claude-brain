@@ -5176,7 +5176,7 @@ const OFIT = (() => {
   };
   // a clock on the wall. Its hands are drawn in MOVE and show the true time
   const CLOCK = { library: [0, 2.66, 0, OPI], breakroom: [-.72, 1.78, 4.6, OPI] }, clock = (m, f, r = .15) => { const n = 14, p = (i, q, z) => { const a = i / n * 6.2832; return f([Math.cos(a) * q, Math.sin(a) * q, z]); }; for (let i = 0; i < n; i++) { m.quad(p(i, r, 0), p(i + 1, r, 0), p(i + 1, r, .04), p(i, r, .04), C.steelDark, 11); m.quad(p(i, r, .04), p(i + 1, r, .04), p(i + 1, r * .9, .04), p(i, r * .9, .04), C.steel, 11); m.quad(p(i + 1, r * .9, .016), p(i, r * .9, .016), p(i, r * .9, .04), p(i + 1, r * .9, .04), C.panel, 11); } dial(m, f, 0, 0, .016, r * .9, n, C.white, 11); for (let i = 0; i < 12; i++) { const a = i / 6 * OPI, s = Math.sin(a), c = Math.cos(a), w = i % 3 ? .0025 : .005, u = (d, e) => f([s * r * d + c * e, c * r * d - s * e, .02]); m.quad(u(.7, -w), u(.7, w), u(.82, w), u(.82, -w), C.gap, 11); } };
-  const clockHands = (m, f, r = .15, fast = 0) => { const d = new Date(dialMillis(Date.now(),interiorLot(f),fast,officeOptions.disagree!==false)), M = (d.getMinutes() + d.getSeconds() / 60 + d.getMilliseconds() / 6e4) / 60, H = (d.getHours() % 12 + M) / 12; [[H, .48, .009, .025], [M, .74, .006, .03]].forEach(([v, l, w, z]) => { const a = v * 6.2832, s = Math.sin(a), c = Math.cos(a), u = (q, e) => f([s * r * q + c * e, c * r * q - s * e, z]); m.quad(u(-.14, -w), u(-.14, w), u(l, w * .5), u(l, -w * .5), C.black, 11); }); };
+  const clockHands = (m, f, r = .15, fast = 0) => { const d = new Date(dialMillis(Date.now(),interiorLot(f),fast,officeOptions.disagree!==false && officeOptions.surface!=="Off")), M = (d.getMinutes() + d.getSeconds() / 60 + d.getMilliseconds() / 6e4) / 60, H = (d.getHours() % 12 + M) / 12; [[H, .48, .009, .025], [M, .74, .006, .03]].forEach(([v, l, w, z]) => { const a = v * 6.2832, s = Math.sin(a), c = Math.cos(a), u = (q, e) => f([s * r * q + c * e, c * r * q - s * e, z]); m.quad(u(-.14, -w), u(-.14, w), u(l, w * .5), u(l, -w * .5), C.black, 11); }); };
   const exting = (m, f, y = .34) => { box(m, f, -.03, y + .1, 0, .03, y + .42, .03, C.steelDark, C.steelDark, "b"); const g = OPUT(f, 0, y, .11); m.turned([[0, .068], [.02, .078], [.4, .078], [.455, .042], [.48, .024]], C.cream, 8, g); box(m, g, -.05, .15, .05, .05, .3, .08, OC.leaf, OC.leaf, "b"); box(m, g, -.022, .48, -.03, .022, .525, .03, C.steelDark, C.black); box(m, g, -.012, .53, -.03, .012, .545, .11, C.gap, C.black, ""); cord(m, g, [.02, .5, 0], [.1, .1, .03], -.02, C.black, .009, 4); };   // grey, not red: red is a failure
   const crumple = (m, f, x, y, z, r, seed) => { const a = rnd(seed, 1) * 6, s = Math.sin(a) * r, c = Math.cos(a) * r; m.limb([x - s, y - r * .5, z - c], [x + s, y + r * .6, z + c], r * .8, r * 1.05, r * 1.0, r * .7, rnd(seed, 2) > .5 ? C.white : C.card, 4, f); };
   const picture = (m, f, w, h, y, seed = 1, hue = C.panel) => {   // a framed picture on a wall: hills, a wood, a pale sun, as in every corridor
@@ -7707,10 +7707,17 @@ function pbrDefault(value,ua) {
 const RIFT = 1 / 200;
 const officeRange = (max, step, min = 0) => ({ min, max, step });
 const officePercent = (value) => Math.round(value * 100) + "%";
+function surfacePreset(quality,ua=window.navigator?.userAgent || ""){
+  return quality==="High" || quality==="Auto" && !/iPhone|iPod/i.test(ua) ? "Full" : "Low";
+}
+function surfaceLevel(){
+  return officeOptions.surface==="Off"?0:officeOptions.surface==="Low"?1:2;
+}
 const OFFICE_SETTINGS = [
   ["Office","incidentSlips","Incident slips",[false,true],true],
   ["Office", "minimap", "Minimap", ["Off","Small","Large"], "Small"],
   ["Office", "mapTurn", "Rotate map with me", [false,true], false],
+  ["Graphics", "surface", "Surface detail", ["Off", "Low", "Full"], surfacePreset("Auto")],
   ["Graphics", "quality", "Quality preset", ["Auto", "Low", "Medium", "High"], "Auto"],
   ["Graphics", "camera", "Camera look", ["Clean", "Recording", "Surveillance"], "Recording"],
   ["Graphics", "cameraStrength", "Camera strength", officeRange(1, .1), 1, officePercent],
@@ -7772,6 +7779,8 @@ const OFFICE_SETTINGS = [
   ["Office", "breakLength", "Break length", officeRange(1800, 60, 60), 900, (n) => n / 60 + " min"],
   ["Office", "jumble", "Letter jumble", [false, true], true],
   ["Office", "jumbleSpeed", "Letter jumble speed", officeRange(2, .25, .25), 1, officePercent],
+  ["Office", "clutter", "Clutter", ["None", "Sparse", "Normal"], "Normal"],
+  ["Office", "disagree", "Clocks disagree", [false, true], true],
   ["Office", "numbers", "Floating numbers", [false, true], true],
   ["Office", "clusters", "Number clusters", officeRange(6, 1), 3],
   ["Office", "glow", "Phosphor glow", officeRange(1.5, .1), 1, officePercent],
@@ -7816,6 +7825,7 @@ function officeSettingsChange(row, direction) {
   const before = officeOptions[key], value = officeSettingAdjust(row, before, direction);
   if (value === before) return;
   officeOptions[key] = value;
+  if(key==="quality") officeOptions.surface=surfacePreset(value);
   if (key === "breakLength") officeBreakLength(value - before);
   officeSettingsApply(row[0], key);
 }
@@ -7826,6 +7836,11 @@ function officeSettingsReset(group) {
   officeSettingsApply(group);
 }
 function officeSettingsApply(group, key) {
+  if(["quality","surface","clutter"].includes(key) || (!key && (group==="Graphics" || group==="Office"))){
+    OFF.shellAt=null;
+    OFF.signSig="";
+    for(const q of OFF.rooms.values()) q.sig="";
+  }
   OFF.stir = true;
   if (group === "Graphics") SPEED.set(officeOptions.speed);
   if (group === "Sound") SOUND.apply();
@@ -8061,7 +8076,7 @@ void main(){
   // just: only what is light, for the halos (haze): lamps, what shines by itself, lit screens. Everything else is dark and hides what lies behind it; alpha marks what has to stay sharp, screens and signs
   if(just>0.){ bool on=kind==1&&C.r>=.5&&C.g>=.7; vec3 g=vec3(0.); if(kind==9){ g=C*(.18+.95*min(1.,pool*1.05)*(.35+.65*lit))*sw; g=red(g,1.); g*=g; } else if(kind==3) g=C*C; else if(kind==12) g=C*beat(); else if(on){ g=texture(tubes,K).rgb; g*=g*1.5; } o=vec4(g*(1.-fog(.6)),on||kind==6||kind==8||kind==21?1.:0.); return; }
   if(kind==12){ o=vec4(far(C*(.22+.78*beat()),.2),1.); return; }
-  if(kind==2){ if(drawOptions.y==0.) discard; float r=length(K); o=vec4(0.,.02,.01,C.r*smoothstep(1.,.15,r)); return; }
+  if(kind==2){ float r=length(K); o=vec4(0.,.02,.01,drawOptions.y*C.r*(1.-smoothstep(.15,1.,r))); return; }
 #ifdef SURFACE
   if(kind==3 && K.y==6.){
     vec2 pane=vec2(abs(n.x)>.6?P.z:P.x,Y);
@@ -8087,8 +8102,20 @@ void main(){
   float floorSeam=0.;
 #endif
 #ifdef SURFACE
-  if(kind==5||kind==7||kind==10||kind==11||(kind==0&&K.y>.5)) c=finishSurface(c,n,y);
+  if(cut<.01){
+    if(kind==10 && K.y>1.) c=mix(c,vec3(.335,.414,.387),.12);
+    if(kind==0 && K.y>.5 && K.y<3.5) c=mix(c,vec3(.657,.485,.334),.13);
+  }else if(kind==5||kind==7||kind==10||kind==11||(kind==0&&K.y>.5)) c=finishSurface(c,n,y);
 #endif
+  #ifdef SURFACE
+  if(kind==10 && K.y<1.){
+    float joint=grid(P.xz/.6,.006);
+    c*=1.-.16*joint;
+#ifdef MATERIALS
+    floorSeam=joint;
+#endif
+  }
+#else
   if(kind==10){ float dk=C.g-max(C.r,C.b), near=clamp(1.4-length(fwidth(P.xz))*60.,0.,1.); float g=grid(P.xz/(dk>.06?.9:.6),.006); c*=1.-.16*g;
 #ifdef MATERIALS
     floorSeam=g;
@@ -8097,6 +8124,7 @@ void main(){
     if(dk>.06) c*=1.+(hash(floor(P.xz*180.))-.5)*.16*near;
 #endif
   }
+#endif
   if(kind==7){ o=vec4(far(c*mix(.40+.60*L,.10+.52*L,cut)*mix(vec3(1.),mix(vec3(.80,1.,.90),vec3(1.),L),cut),1.),1.); return; }
   // the substance in the tank (C.r how dense, C.g how deep below its surface, C.b its surface or its side; K.y where in it): thick bands that a few sines fold into each other, slower than one can watch. No noise and no loop over the depth: it costs as little as a wall
   if(kind==14){ vec3 e=normalize(eye-P), q=vec3(P.x,K.y*1.25,P.z)*1.5; float t=still>0.?7.:now*.085, dn=C.r; for(int i=0;i<3;i++) q+=.62*sin(q.yzx*1.55+vec3(t,t*.7+1.3,2.6-t*.8)); float w=sin(q.x+q.y*1.4+q.z), v=pow(1.-abs(w),5.), f=max(dot(n,e),0.), dp=C.g*2.5; vec3 deep=vec3(.012,.085,.055), mid=vec3(.06,.31,.215), milk=vec3(.47,.80,.63); c=mix(deep,mid,.42+.30*w+.22*f); c+=milk*v*(.13+.12*dn); if(C.b>.5){ c=c*1.12+mid*.22; vec3 r=reflect(-e,normalize(n+vec3(.10*cos(q.x*2.),0.,.10*sin(q.z*2.)))); c+=milk*(.45*pow(max(r.y,0.),26.)+.35*pow(1.-f,4.)); } else { c+=mid*.8*exp(-dp*7.)+milk*.42*exp(-dp*70.); c*=.72+.28*f; } c*=mix(1.,.40,dn);
@@ -8122,12 +8150,12 @@ void main(){
     // Reuse occlusion and the existing floor joint mask. No extra noise samples.
     float wear=clamp(.35-two.b-.55*two.a-.55*floorSeam,-.5,.5);
     #ifdef SURFACE
-    if(K.y<1.){
+    if(K.y<1. && cut>.01){
       float edge=pow(1.-clamp(V.y,0.,1.),4.);
       float strip=panels(reflect(-V,n),floorUp);
       c+=vec3(1.,.96,.84)*strip*(.049+.17*edge)*L*(1.-.26*floorSeam+.15*wear);
     }
-  }else if(kind==0 && K.y>.5 && K.y<4.5){
+  }else if(kind==0 && K.y>.5 && K.y<4.5 && cut>.01){
     vec3 V=normalize(eye-P);
     float nv=clamp(dot(V,n),0.,1.), rough=K.y<3.5?.38:.55;
     float sheen=.063+.14*pow(1.-nv,4.)+min(.033,polish(nv,rough));
@@ -8186,19 +8214,19 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
     // all shaders are asked for at once and looked at only when they are needed: the card's driver gets them ready beside the page, also those for a wall that opens, so that none is made in the middle of a walk
     try { const begin = (vs, fs) => { const p = gl.createProgram(), l = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([t, s]) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); return x; }); gl.linkProgram(p); return { p, l }; }, done = ({ p, l }) => { if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(l.map((x) => gl.getShaderInfoLog(x)).join("") || gl.getProgramInfoLog(p)); return p; }, make = (vs, fs) => done(begin(vs, fs));
       const asked = new Map();
-      const ask = (just, gap, materials = false, custom = false) => begin(...[VS, FS].map((t) =>
+      const ask = (just, gap, materials = false, custom = false, detail = surfaceLevel()) => begin(...[VS, FS].map((t) =>
         t.replace(/precision highp float;|(?=layout)/, (q) => q + "\n" +
-          (just ? "" : "#define SURFACE\n#define FINE\n") + (gap ? "#define GAP\n" : "") + (materials ? "#define MATERIALS\n" : "") +
+          (just || !detail ? "" : "#define SURFACE\n" + (detail===2?"#define FINE\n":"")) + (gap ? "#define GAP\n" : "") + (materials ? "#define MATERIALS\n" : "") +
           (custom ? "#define CUSTOM_FINISH\n" : "") + (just ? "const float just=1.;\n" : "const float just=0.;\n"))));
       function prepare(just, gap, materials = false, custom = false) {
-        const key = +just + 2 * +gap + 4 * +materials + 8 * +custom;
+        const key = +just + 2 * +gap + 4 * +materials + 8 * +custom + (just?0:16*surfaceLevel());
         if (!asked.has(key)) asked.set(key, ask(just, gap, materials, custom));
         return asked.get(key);
       }
       const variants = [[false, false], [true, false], [false, true], [true, true], [false, false, true]];
       for (const args of variants) prepare(...args);
       const own = (just, gap = false, materials = false, custom = false) => { const p = done(prepare(just, gap, materials, custom)); return { p, ...Object.fromEntries(["recording", "tone", "still", "VP", "eye", "cut", "now", "lamps", "tubes", "signs", "glow", "glowAt", "upAt", "nookUp", "follow", "followAt", "flick", "screen", "hotAt", "hotIs", "redN", "redBox", "redAt", "redShake", "gapAt", "gapIs", "finish", "drawOptions"].map((k) => [k, gl.getUniformLocation(p, k)])) }; }, main = own(false), light = own(true), tex = (min, mag = gl.LINEAR) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, mag], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
-      who(); gen++; G = { main, plain:main, light, baseLight: light, own, lamps: tex(gl.NEAREST, gl.NEAREST), tubes: tex(gl.LINEAR), signs: tex(gl.LINEAR_MIPMAP_LINEAR), glow: tex(gl.LINEAR), glowIs: null, follow: tex(gl.LINEAR), followIs: -1, tw: 0, th: 0, sver: -1, parts: new Map(), split: new Map(), many: gl.getExtension("WEBGL_multi_draw"), make, tex, hz: null }; heap();
+      who(); gen++; G = { main, plain:main, initialDetail:surfaceLevel(), light, baseLight: light, own, lamps: tex(gl.NEAREST, gl.NEAREST), tubes: tex(gl.LINEAR), signs: tex(gl.LINEAR_MIPMAP_LINEAR), glow: tex(gl.LINEAR), glowIs: null, follow: tex(gl.LINEAR), followIs: -1, tw: 0, th: 0, sver: -1, parts: new Map(), split: new Map(), many: gl.getExtension("WEBGL_multi_draw"), make, tex, hz: null }; heap();
       const current = G;
       const warm = (index = 0) => {
         if (G !== current || index === variants.length) return;
@@ -8280,7 +8308,7 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
   function pick(v, dot) {   // dot: how large a point of this picture is, in points of the page
     SOLID.n = WALL.n = SHADE.n = CLEAR.n = NEAR.length = 0; const foot = v.cut >= .6, [ex, ey, ez] = v.eye; sides(v.VP); const look = (k) => { const l = G.split.get(k); if (l) { for (const q of l) look(q); return; } const o = G.parts.get(k); if (!o || !o.at[GROUPS] || outside(o.lo, o.hi) || (v.sees && !v.sees(o.lo, o.hi))) return; const x = Math.max(o.lo[0] - ex, ex - o.hi[0], 0), y = Math.max(o.lo[1] - ey, ey - o.hi[1], 0), z = Math.max(o.lo[2] - ez, ez - o.hi[2], 0); o.far = Math.hypot(x, y, z); o.wall = !!v.rift && k.startsWith("shell"); NEAR.push(o); }; for (const k of v.parts) look(k); NEAR.sort((a, b) => a.far - b.far); COUNT.pieces = NEAR.length;
     // From above, stop at one screen pixel. Retain half-pixel detail on foot.
-    for (const o of NEAR) { const least = (foot ? LOD_PX : 1) * dot * o.far / v.size; let g = 1; while (g < K && LOD[g - 1] > least) g++; const l = o.wall ? WALL : SOLID, a = o.at, f = o.from; if (foot) { if (g === K) put(l, f, a[K + 1]); else { put(l, f, a[g]); put(l, f + a[K], a[K + 1] - a[K]); } } else { put(l, f, a[g]); put(l, f + a[K + 1], a[K + 2] - a[K + 1]); } put(SHADE, f + a[K + 2], a[K + 3] - a[K + 2]); }
+    for (const o of NEAR) { const least = (foot ? (o.far<4?LOD_PX:o.far<9?1.5:3) : 2) * dot * o.far / v.size; let g = 1; while (g < K && LOD[g - 1] > least) g++; const l = o.wall ? WALL : SOLID, a = o.at, f = o.from; if (foot) { if (g === K) put(l, f, a[K + 1]); else { put(l, f, a[g]); put(l, f + a[K], a[K + 1] - a[K]); } } else { put(l, f, a[g]); put(l, f + a[K + 1], a[K + 2] - a[K + 1]); } put(SHADE, f + a[K + 2], a[K + 3] - a[K + 2]); }
     for (let i = NEAR.length - 1; i >= 0; i--) { const o = NEAR[i], a = o.at; put(CLEAR, o.from + a[K + 3], a[K + 4] - a[K + 3]); }
   }
   const LOD_PX = .5;
@@ -8288,7 +8316,7 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
   const own1 = (a, b = a + 1) => { const o = G.move; if (!o || o.at[b] <= o.at[a]) return; COUNT.draws++; COUNT.tris += (o.at[b] - o.at[a]) / 3; gl.bindVertexArray(o.v); gl.drawArrays(gl.TRIANGLES, o.at[a], o.at[b] - o.at[a]); };
   function solids(v, light) {
     gl.useProgram((light ? G.light : G.main).p); own1(0); gl.bindVertexArray(HEAP.v); run(SOLID);
-    if (WALL.n) { const k = (light ? "lightGap" : "mainGap") + (G.custom ? "Custom" : ""); if (!G[k]) { G[k] = G.own(light, true, false, G.custom); } tell(G[k], v); gl.useProgram(G[k].p); run(WALL); }
+    if (WALL.n) { const k = (light ? "lightGap" : "mainGap"+surfaceLevel()) + (G.custom ? "Custom" : ""); if (!G[k]) { G[k] = G.own(light, true, false, G.custom); } tell(G[k], v); gl.useProgram(G[k].p); run(WALL); }
   }
   // what a shader has to know of this picture
   function tell(U, v) {
@@ -8321,8 +8349,9 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
     // Separate program: disabled materials add no sampling, uniforms or branches.
     if(!bend) v.bend=null;
     G.custom = officeCustomShader(v.distance) || !!v.bend?.sensor;
-    G.main = G.custom ? (officeOptions.pbr ? (G.materialsCustom ||= G.own(false, false, true, true)) : (G.plainCustom ||= G.own(false, false, false, true)))
-      : (officeOptions.pbr ? (G.materials ||= G.own(false, false, true)) : G.plain);
+    const detail=surfaceLevel(), variant="finish"+detail+Number(G.custom)+Number(officeOptions.pbr);
+    G.main = !G.custom && !officeOptions.pbr && detail===G.initialDetail ? G.plain :
+      (G[variant] ||= G.own(false,false,officeOptions.pbr,G.custom));
     G.light = G.custom && v.haze ? (G.lightCustom ||= G.own(true, false, false, true)) : G.baseLight;
     tell(G.main, v); if (v.haze) tell(G.light, v); const soft = haze(v, v.haze);
     pick(v, 1);
