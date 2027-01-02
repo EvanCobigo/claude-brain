@@ -4808,7 +4808,11 @@ function shaper(live = false) {
   if (live) return liveShaper(); let d = new Float32Array(OV * 3000), n = 0; const M = { lit: 0, get d() { return d; }, get n() { return n; }, clear() { n = 0; return M; } };
   const vert = (p, N, c, k, u, v) => { if ((n + 1) * OV > d.length) { const e = new Float32Array(d.length * 2); e.set(d); d = e; } let o = n++ * OV; d[o] = p[0]; d[o + 1] = p[1]; d[o + 2] = p[2]; d[o + 3] = N[0]; d[o + 4] = N[1]; d[o + 5] = N[2]; d[o + 6] = c[0]; d[o + 7] = c[1]; d[o + 8] = c[2]; d[o + 9] = k; d[o + 10] = u; d[o + 11] = v; };
   M.vert = vert; M.stamp = (q, o, X, Y, Z, k) => { const e = q.d, w = (i, s, t) => [t[0] + (X[0] * e[i] + Y[0] * e[i + 1] + Z[0] * e[i + 2]) * s, t[1] + (X[1] * e[i] + Y[1] * e[i + 1] + Z[1] * e[i + 2]) * s, t[2] + (X[2] * e[i] + Y[2] * e[i + 1] + Z[2] * e[i + 2]) * s], none = [0, 0, 0]; for (let i = 0; i < q.n * OV; i += OV) vert(w(i, k, o), w(i + 3, 1, none), [e[i + 6], e[i + 7], e[i + 8]], e[i + 9], M.lit, 0); };   // a thing made once, set down with its axes X, Y, Z at o, k times as large
-  M.tri = (a, b, c, col, k = 0, N = null) => { if (!N) { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; N = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; const l = Math.hypot(...N); if (l < 1e-9) return; N = [N[0] / l, N[1] / l, N[2] / l]; } vert(a, N, col, k, M.lit, 0); vert(b, N, col, k, M.lit, 0); vert(c, N, col, k, M.lit, 0); };
+  M.tri = (a, b, c, col, k = 0, N = null) => { if (!N) { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; N = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; const l = Math.hypot(...N); if (l < 1e-9) return; N = [N[0] / l, N[1] / l, N[2] / l]; } // Static solids have no UVs. Keep the lamp number and the wall clipping height intact.
+    const surface = col.finish || (k === 0 ? (col === OC.desk || col === OC.deskSide ? (Math.max(a[0],b[0],c[0])-Math.min(a[0],b[0],c[0]) >= Math.max(a[2],b[2],c[2])-Math.min(a[2],b[2],c[2]) ? 1 : 2)
+      : col === OC.door ? 3 : col === OC2.beige || col === OC2.beigeDark || col === OC.tube || col === OC.tubeDark ? 4
+      : col === OC2.glass ? 5 : 0) : 0);
+    vert(a,N,col,k,M.lit,surface); vert(b,N,col,k,M.lit,surface); vert(c,N,col,k,M.lit,surface); };
   M.quad = (a, b, c, e, col, k = 0, N = null) => { M.tri(a, b, c, col, k, N); M.tri(a, c, e, col, k, N); };   // seen from where it runs anticlockwise
   M.pic = (a, b, c, e, uv, k = 1, col = [1, 1, 1]) => { const x = b.map((v, i) => v - a[i]), y = e.map((v, i) => v - a[i]), N = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], l = Math.hypot(...N) || 1, m = N.map((v) => v / l), [u0, v0, u1, v1] = uv; vert(a, m, col, k, u0, v1); vert(b, m, col, k, u1, v1); vert(c, m, col, k, u1, v0); vert(a, m, col, k, u0, v1); vert(c, m, col, k, u1, v0); vert(e, m, col, k, u0, v0); };
  return shapes(M);
@@ -5138,7 +5142,8 @@ const OFIT = (() => {
       const ring = [0, 1, 2].map((j) => { const q = j * 2.0944 + .5, c = Math.cos(q) * r, s = Math.sin(q) * r; return f(p.map((v, k) => v + B[k] * c + N[k] * s)); }); if (was) for (let j = 0; j < 3; j++) m.quad(was[j], was[(j + 1) % 3], ring[(j + 1) % 3], ring[j], col); was = ring; }
   };
   const outlet = (m, f, x, y, n = 1, plugs = 0) => { box(m, f, x - .042, y - .042, 0, x - .042 + .084 * n, y + .042, .012, C.white, C.card, "b"); for (let i = 0; i < n; i++) { dial(m, f, x + i * .084, y, .016, .026, 6, C.stone); if (plugs >> i & 1) box(m, f, x + i * .084 - .016, y - .016, .016, x + i * .084 + .016, y + .016, .046, C.gap, C.black, "b"); else for (const s of [-.01, .006]) front(m, f, x + i * .084 + s, y - .008, x + i * .084 + s + .004, y + .008, .02, C.black); } };
-  const wswitch = (m, f, x, y = 1.16) => { box(m, f, x - .042, y - .042, 0, x + .042, y + .042, .012, C.white, C.card, "b", 11); m.quad(f([x - .022, y - .026, .024]), f([x + .022, y - .026, .024]), f([x + .022, y + .026, .015]), f([x - .022, y + .026, .015]), C.white, 11); };
+  const switchFace=Object.assign([...C.white],{finish:4});
+  const wswitch = (m, f, x, y = 1.16) => { box(m, f, x - .042, y - .042, 0, x + .042, y + .042, .012, switchFace, C.card, "b", 11); m.quad(f([x - .022, y - .026, .024]), f([x + .022, y - .026, .024]), f([x + .022, y + .026, .015]), f([x - .022, y + .026, .015]), C.white, 11); };
   const slats = (m, f, x0, y0, x1, n, dy, z, col, d = .012) => { front(m, f, x0 - .012, y0 - .012, x1 + .012, y0 + n * dy, z + .003, C.gap); for (let i = 0; i < n; i++) { const y = y0 + i * dy; m.quad(f([x0, y, z + d]), f([x1, y, z + d]), f([x1, y + dy * .55, z + .004]), f([x0, y + dy * .55, z + .004]), col); flat(m, f, x0, z + .004, x1, z + d, y, dim(col, .6)); } };   // a vent
   const ledge = (m, f, x0, x1, y, d, k = 11) => { box(m, f, x0, y - .024, 0, x1, y, d, C.cream, C.stone, "b", k); for (const x of [x0 + .1, x1 - .12]) { const p = (dx, py, z) => f([x + dx, py, z]), a = d * .8; box(m, f, x - .004, y - .16, 0, x + .024, y - .024, .008, C.steelDark, C.steelDark, "btd", k); m.tri(p(.02, y - .15, .008), p(.02, y - .024, a), p(.02, y - .024, .008), C.steelDark, k); m.tri(p(0, y - .15, .008), p(0, y - .024, .008), p(0, y - .024, a), C.steelDark, k); m.quad(p(0, y - .15, .008), p(.02, y - .15, .008), p(.02, y - .024, a), p(0, y - .024, a), dim(C.steelDark, .8), k); } };   // a board on two brackets
   const carton = (m, f, w, h, d, col = C.beige, k = 0, lid = true) => { const dark = dim(col, .82); box(m, f, -w / 2, 0, 0, w / 2, h, d, col, dark, lid ? "td" : "d", k); if (lid) box(m, f, -w / 2 - .009, h - .055, -.009, w / 2 + .009, h + .012, d + .009, col, dim(col, .92), "", k); else { front(m, f, -.02, h * .55, .02, h, d + .003, C.cream, k); flat(m, f, -.02, 0, .02, d, h + .003, C.cream, k); } front(m, f, -w * .22, h * .22, w * .22, h * .22 + Math.min(.07, h * .3), d + .004, C.card, k); if (lid) front(m, f, -.03, h * .22 + Math.min(.07, h * .3) + .014, .03, h * .22 + Math.min(.07, h * .3) + .03, d + .004, C.gap, k); };
@@ -5546,7 +5551,7 @@ const OFIT = (() => {
       front(m,J,-.16,.314,.16,.34,-.151,O_YOU);
       // the desk: heavy, on two pedestals, its front closed toward the visitors
       const D = OPUT(f, 0, 0, 2.89); shade(m, D, -1.6, -.75, 1.6, .7, .55); for (const s of [-1, 1]) { box(m, D, s * .97 - .28, .06, -.36, s * .97 + .28, .72, .42, C.panel, C.panel, "td"); box(m, D, s * .97 - .26, 0, -.34, s * .97 + .26, .06, .38, C.gap, C.gap, "td"); for (let i = 0; i < 3; i++) { const y = [.08, .33, .53][i], h = [.24, .19, .175][i]; front(m, D, s * .97 - .265, y, s * .97 + .265, y + h, .425, dim(C.panel, 1.2)); box(m, D, s * .97 - .08, y + h - .06, .425, s * .97 + .08, y + h - .045, .447, C.cream, C.steel, "bd"); } }
-      box(m, D, -1.24, .1, -.4, 1.24, .72, -.36, C.panel, C.panel, "td"); for (let i = 0; i < 9; i++) m.quad(D([-1.16 + i * .26 + .22, .15, -.405]), D([-1.16 + i * .26, .15, -.405]), D([-1.16 + i * .26, .67, -.405]), D([-1.16 + i * .26 + .22, .67, -.405]), dim(C.panel, 1.22)); box(m, D, -1.32, .72, -.48, 1.32, .77, .48, C.steel, C.deep, ""); flat(m, D, -1.29, -.45, 1.29, .45, .774, OMIX(C.deep, C.panel, .55)); box(m, D, -.42, .774, .02, .4, .782, .44, C.clothDark, C.deep); block(kit, 0, 2.89, 0, -1.32, -.48, 1.32, .48);
+      box(m, D, -1.24, .1, -.4, 1.24, .72, -.36, C.panel, C.panel, "td"); for (let i = 0; i < 9; i++) m.quad(D([-1.16 + i * .26 + .22, .15, -.405]), D([-1.16 + i * .26, .15, -.405]), D([-1.16 + i * .26, .67, -.405]), D([-1.16 + i * .26 + .22, .67, -.405]), dim(C.panel, 1.22)); box(m, D, -1.32, .72, -.48, 1.32, .77, .48, C.steel, C.deep, ""); flat(m, D, -1.29, -.45, 1.29, .45, .774, Object.assign(OMIX(C.deep,C.panel,.55),{finish:1})); box(m, D, -.42, .774, .02, .4, .782, .44, C.clothDark, C.deep); block(kit, 0, 2.89, 0, -1.32, -.48, 1.32, .48);
       terminal(m, OPUT(f, ...OTERM.boss), 0); use(kit, "screen", OPUT(f, ...OTERM.boss), [-.27, .012, -.2, .27, .49, .26]); use(kit, "screen", W, [-1.36, .9, .03, 1.36, 2.52, .08], 1); tillBody(m, f, kit); keyboard(m, OPUT(f, ...OKEYS.boss)); { const [a, b] = OROOM.boss.bin; bin(m, OPUT(f, a, 0, b), C.steelDark, 0); block(kit, a, b, 0, -.14, -.14, .14, .14); } use(kit, "pile", f, [DESK_PILE.paper[0] - .13, .774, DESK_PILE.paper[1] - .18, DESK_PILE.paper[0] + .13, .97, DESK_PILE.paper[1] + .18], 0); use(kit, "pile", f, [DESK_PILE.book[0] - .13, .774, DESK_PILE.book[1] - .12, DESK_PILE.book[0] + .13, 1.2, DESK_PILE.book[1] + .12], 1);
       lamp(m, lampOf(f, "boss"), C.panel); phone(m, OPUT(f, ...OTEL.boss), true); pens(m, OPUT(f, .34, .774, 2.6)); cup(m, OPUT(f, .24, .774, 2.72), C.white, .038); { const N = OPUT(f, 0, .774, 2.58, OPI); m.box(-.2, 0, -.035, .2, .075, .035, C.deep, N, .02, C.deep); tag(m, OPUT(N, 0, 0, .004), kit, aiName(info).toUpperCase(), -.18, .008, .18, .068, .038, { ink: "#33d6a6", ground: "#18231d", bold: true }); }
       for (const s of OROOM.boss.spots) if (s.sit && s.b < 2) { const g = OPUT(f, s.a, .0, s.b, s.face); shade(m, g, -.45, -.45, .45, .45, .45); for (const x of [-.27, .235]) for (const z of [-.26, .22]) box(m, g, x, 0, z, x + .035, x ? .3 : .3, z + .035, C.steelDark, C.steelDark, "td"); m.box(-.29, .3, -.28, .29, .46, .28, C.cloth, g, .04, C.clothDark); m.box(-.29, .42, -.36, .29, .86, -.25, C.cloth, g, .06, C.clothDark); for (const i of [-1, 1]) box(m, g, i * .315 - .03, .3, -.3, i * .315 + .03, .62, .24, C.cream, C.panel); block(kit, s.a, s.b, s.face, -.345, -.36, .345, .28); }
@@ -5605,7 +5610,7 @@ const OFIT = (() => {
       // ---- the desk ----
       const G = at(3.3, 2.22), D = at(3.3, 7.3); flat(m, G, -2.7, 4.0, 2.7, 7.05, .0085, C.blueSoft); flat(m, G, -2.62, 4.08, 2.62, 6.97, .013, OMIX(C.blueDeep, C.rug, .35)); flat(m, G, -2.45, 4.25, 2.45, 6.8, .0175, OMIX(C.blueDeep, C.rug, .15));
       shade(m, D, -1.75, -.75, 1.75, .75, .55); for (const s of [-1, 1]) { const g = OPUT(D, s * 1.1, .1, -.38); for (const x of [-.24, .2]) for (const z of [-.34, .36]) box(m, D, s * 1.1 + x, 0, z, s * 1.1 + x + .04, .1, z + .04, C.steelDark, C.steelDark, "td"); box(m, g, -.28, 0, 0, .28, .62, .8, wood, wood, "tf"); front(m, g, -.28, 0, .28, .62, .8, C.gap); for (let i = 0; i < 3; i++) { const y = .01 + i * .204; box(m, g, -.268, y, .8, .268, y + .194, .82, pale, C.cream, "b"); grip(g, 0, y + .14, .82, .18, O_YOU); } box(m, OPUT(g, 0, 0, 0, OPI), -.24, .05, 0, .24, .57, .012, C.cream, pale, "b"); }
-      box(m, D, -.82, .3, -.3, .82, .72, -.275, C.blueSoft, C.blueSoft, "t"); for (const x of [-.55, 0, .55]) box(m, D, x - .235, .35, -.312, x + .235, .67, -.3, C.blueSoft, OMIX(C.blueSoft, C.cream, .3), "f"); box(m, D, -1.45, .72, -.48, 1.45, .77, .48, C.cream, pale, ""); box(m, D, -1.46, .733, -.49, 1.46, .751, .49, C.blue, C.blue, ""); m.box(-.44, .77, .0, .42, .779, .44, C.blueDeep, D, .004, C.blue); block(kit, 3.3, 7.3, 0, -1.45, -.48, 1.45, .48);
+      box(m, D, -.82, .3, -.3, .82, .72, -.275, C.blueSoft, C.blueSoft, "t"); for (const x of [-.55, 0, .55]) box(m, D, x - .235, .35, -.312, x + .235, .67, -.3, C.blueSoft, OMIX(C.blueSoft, C.cream, .3), "f"); box(m, D, -1.45, .72, -.48, 1.45, .77, .48, Object.assign([...C.cream],{finish:1}), pale, ""); box(m, D, -1.46, .733, -.49, 1.46, .751, .49, C.blue, C.blue, ""); m.box(-.44, .77, .0, .42, .779, .44, C.blueDeep, D, .004, C.blue); block(kit, 3.3, 7.3, 0, -1.45, -.48, 1.45, .48);
       terminal(m, OPUT(f, ...OTERM.you), 0); { const g = OPUT(G, 0, .779, 5.4), k = (p) => g([p[0], p[1] + (.08 - p[2]) * .1, p[2]]); box(m, k, -.24, .004, -.09, .24, .026, .09, C.beige, C.beigeDark); flat(m, k, -.222, -.074, .222, .076, .03, C.gap); for (let r = 0; r < 4; r++) for (let i = 0; i < 11; i++) { const x = -.214 + i * .0392 + (r & 1) * .004, z = -.068 + r * .029; box(m, k, x, .03, z, x + .033, .038, z + .024, i === 0 ? O_YOU : i === 10 || r === 0 ? C.beigeDark : C.card, C.beigeDark, "dblr"); } box(m, k, -.12, .03, .049, .12, .038, .071, C.card, C.beigeDark, "dblr"); }
       lamp(m, lampOf(f, "you"), C.blue); phone(m, OPUT(G, -1.22, .77, 5.3, .4), false); pens(m, OPUT(G, .45, .77, 4.78, 1.3)); cup(m, OPUT(G, .56, .77, 5.3), C.blue, .038); { const N = OPUT(G, 0, .77, 4.74, OPI); m.box(-.17, 0, -.035, .17, .08, .035, C.blueDeep, N, .02, C.blueDeep); tag(m, N, kit, "YOU", -.12, .008, .12, .072, .04, { ink: "#eef3ff", ground: "#2f4d86", bold: true }); }
       { const t = OPUT(G, 1.02, .77, 4.86, .08); for (const y of [0, .09]) { box(m, t, -.13, y, -.16, .13, y + .008, .17, C.steel, C.steelDark, y ? "" : "d"); for (const s of [-1, 1]) box(m, t, s * .126 - .004, y + .008, -.16, s * .126 + .004, y + .045, .17, C.steel, C.steelDark, "d"); box(m, t, -.122, y + .008, -.16, .122, y + .045, -.152, C.steel, C.steelDark, "d"); } for (const x of [-.12, .12]) for (const z of [-.15, .16]) rod(m, t, [x, .045, z], [x, .09, z], .004, C.steelDark); pile(OPUT(t, 0, .009, .01), 3, 3); pile(OPUT(t, .005, .099, .012), 2, 9); }   // a letter tray, two storeys
@@ -7260,6 +7265,11 @@ function officeLights(P, men, now, dt, calm) {
 // a ceiling: a grid of bars that hang a little lower than its tiles, those across it a little higher so that they can cross, set so that the lamps lie in it (a bar runs over the rim of the first one); and in some rooms a vent, always the same ones
 function ceilingGrid(m, P, b, y, many) {   // many: in a very large building only the long bars, as its panels are twice as wide
   const w = b[2] - b[0], d = b[3] - b[1], half = OFFICE.wall / 2, rim = .035, lamps = P.lamps.filter((q) => q.x > b[0] && q.x < b[2] && q.z > b[1] && q.z < b[3] && Math.abs(q.y - y) < .1), L = lamps[0] || { x: b[0] + w / 2, z: b[1] + d / 2, w: .62, d: .62 }, tile = (v) => v < .5 ? .62 : (v * 2 + rim) / Math.round(v * 2 / .62), gx = tile(L.w), gz = tile(L.d), long = d >= w, line = (o, lo, hi, g) => { const l = []; for (let v = o + Math.ceil((lo + half + .08 - o) / g) * g; v < hi - half - .08; v += g) l.push(v); return l; };
+  // Register the acoustic backing with the existing runners.
+  for(let i=(m.n-6)*OV;i<m.n*OV;i+=OV){
+    m.d[i+10]=(m.d[i]-L.x+L.w+rim/2)/(long?gx*2:gx);
+    m.d[i+11]=(m.d[i+2]-L.z+L.d+rim/2)/(long?gz:gz*2);
+  }
   const bar = (x0, z0, x1, z1, h) => { if (many && h < .012) return; const Y = y - h; m.quad([x0, Y, z0], [x1, Y, z0], [x1, Y, z1], [x0, Y, z1], OW.bar, 7, [0, -1, 0]); if (h < .012) return; if (x1 - x0 < z1 - z0) { m.quad([x1, Y, z1], [x1, Y, z0], [x1, y, z0], [x1, y, z1], OW.bar, 7, [1, 0, 0]); m.quad([x0, Y, z0], [x0, Y, z1], [x0, y, z1], [x0, y, z0], OW.bar, 7, [-1, 0, 0]); } else { m.quad([x0, Y, z1], [x1, Y, z1], [x1, y, z1], [x0, y, z1], OW.bar, 7, [0, 0, 1]); m.quad([x1, Y, z0], [x0, Y, z0], [x0, y, z0], [x1, y, z0], OW.bar, 7, [0, 0, -1]); } }, e = .015, i = half + .01;
   const xs = line(L.x - L.w - rim / 2, b[0], b[2], long ? gx * 2 : gx), zs = line(L.z - L.d - rim / 2, b[1], b[3], long ? gz : gz * 2); for (const x of xs) bar(x - e, b[1] + i, x + e, b[3] - i, long ? .015 : .009); for (const z of zs) bar(b[0] + i, z - e, b[2] - i, z + e, long ? .009 : .015);
   // the vent hangs in one tile of the grid
@@ -7288,7 +7298,11 @@ function officeUpper(m, r) {
 function* officeShellBits(m, P, plain = false) {   // plain: without the woodwork, for the picture without a graphics card
   const H = OFFICE, half = H.wall / 2, own = P.walls || (P.walls = officeWalls(P)), walls = own.concat(officePosts(own)), sets = new Map(), floors = [], many = P.suites.length > 12; for (const w of walls) { if (!sets.has(w.set)) sets.set(w.set, []); sets.get(w.set).push(w); }
   // floors and ceilings: each reaches to the middle of the walls round it, where the next one begins, so they never lie on each other
-  const flat = (b, y, col, lit) => { m.lit = lit; m.quad([b[0], y, b[3]], [b[2], y, b[3]], [b[2], y, b[1]], [b[0], y, b[1]], col, 10, [0, 1, 0]); floors.push({ b, y: y > 1 ? H.up : 0 }); }, over = (b, y, base) => { const a = m.n; m.quad([b[0], y, b[1]], [b[2], y, b[1]], [b[2], y, b[3]], [b[0], y, b[3]], OC.ceil, 7, [0, -1, 0]); for (let i = a * OV; i < m.n * OV; i += OV) { m.d[i + 10] = m.lit; m.d[i + 11] = base; } if (!plain) ceilingGrid(m, P, b, y, many); }, both = (b, y, col, lit) => { flat(b, y, col, lit); over(b, y + H.high, y); }, wide = (b) => [b[0] - half, b[1] - half, b[2] + half, b[3] + half];
+  const flat = (b, y, col, lit) => { m.lit = lit; const first=m.n; m.quad([b[0], y, b[3]], [b[2], y, b[3]], [b[2], y, b[1]], [b[0], y, b[1]], col, 10, [0, 1, 0]); if (col === OB.hallA || col === OB.carpet || col[1]-Math.max(col[0],col[2])>.06) {
+      const axis=b[2]-b[0]<b[3]-b[1]?0:2, mid=(b[axis/2]+b[axis/2+2])*.5;
+      for(let i=first*OV;i<m.n*OV;i+=OV) m.d[i+11]=32+m.d[i+axis]-mid;
+    }
+    floors.push({ b, y: y > 1 ? H.up : 0 }); }, over = (b, y, base) => { const a = m.n; m.quad([b[0], y, b[1]], [b[2], y, b[1]], [b[2], y, b[3]], [b[0], y, b[3]], OC.ceil, 7, [0, -1, 0]); for (let i = a * OV; i < m.n * OV; i += OV) { m.d[i + 10] = m.lit; m.d[i + 11] = base; } if (!plain) ceilingGrid(m, P, b, y, many); }, both = (b, y, col, lit) => { flat(b, y, col, lit); over(b, y + H.high, y); }, wide = (b) => [b[0] - half, b[1] - half, b[2] + half, b[3] + half];
   for (const q of P.lamps || (P.lamps = officeLamps(P))) { const a = m.n; m.lit = q.lit; m.quad([q.x - q.w, q.y, q.z - q.d], [q.x + q.w, q.y, q.z - q.d], [q.x + q.w, q.y, q.z + q.d], [q.x - q.w, q.y, q.z + q.d], OC.light.map((c, i) => c * (.25 + .75 * q.k) * (q.k < .5 ? [.86, 1.02, .92][i] : 1)), 9, [0, -1, 0]); for (let i = a * OV; i < m.n * OV; i += OV) { m.d[i + 10] = m.lit + q.panel / 4096; m.d[i + 11] = P.lamps.indexOf(q) + 1; } } if (!plain) P.lamps.forEach((q, n) => { const a = m.n; lampTray(m, q); for (let i = a * OV; i < m.n * OV; i += OV) if (m.d[i + 9] === 9) { m.d[i + 10] = q.lit + q.panel / 4096; m.d[i + 11] = n + 1; } });
   const rug = { library: OB.carpet, printroom: OB.lab, testlab: OB.tile, archive: OB.lab, phones: OB.carpet, breakroom: OB.tile, tanks: OB.lab };
   { const slab = (x0, z0, x1, z1) => m.box(x0, -.5, z0, x1, -.12, z1, OB.dark, undefined, 0, OMIX(OB.dark, OB.carpet, .25));
@@ -7772,7 +7786,7 @@ vec3 panel(float id){
   vec3 tint=vec3(.027*age,lot<.075?-.032:.012*age,-.044*age);
   return (1.+drift)*(1.+tone.x*(vec3(.086-.035*age)+tint));
 }
-void main(){ kind=int(c.a*255.+.5); P=p; N=n; C=c.rgb; K=k; if(kind==9) C*=panel(fract(k.x)*4096.); if(kind==12) P+=n*.05*just; if(redN>.5&&(kind==7||kind==9)&&p.y<${OFFICE.up.toFixed(1)}) for(int i=0;i<4;i++){ vec4 b=redBox[i]; vec2 m=(b.xy+b.zw)*.5, h=(b.zw-b.xy)*.5; if(all(lessThan(abs(p.xz-m),h+.06))) P.y-=dot(redShake[i],vec3(1.,(p.xz-m)/h)); } bool over=(kind>=7&&kind<=9)||kind==11||kind==12||kind==20||kind==21; if(kind==4||kind==5) P.y=k.y+min(p.y-k.y,mix(1.,${OFFICE.high.toFixed(2)},cut)); Y=P.y; floorUp=p.y>${(OFFICE.up - .05).toFixed(2)}&&all(greaterThan(p.xz,upAt.xy))&&all(lessThan(p.xz,upAt.zw))?1.:0.; if(floorUp>.5){ Y-=${OFFICE.up.toFixed(2)}; } int i=int(k.x+.5); if(kind==1||kind==2||kind==3||kind==6||kind==8||kind==12) i=0; lit=texelFetch(lamps,ivec2(i&63,i>>6),0).r; gl_Position=(over&&cut<.6)||(kind==13&&cut>=.6)?vec4(2.,2.,2.,1.):VP*vec4(P,1.); }`, FS = `#version 300 es
+void main(){ kind=int(c.a*255.+.5); P=p; N=n; C=c.rgb; K=k; if(kind==9) C*=panel(fract(k.x)*4096.); if(kind==12) P+=n*.05*just; if(redN>.5&&(kind==7||kind==9)&&p.y<${OFFICE.up.toFixed(1)}) for(int i=0;i<4;i++){ vec4 b=redBox[i]; vec2 m=(b.xy+b.zw)*.5, h=(b.zw-b.xy)*.5; if(all(lessThan(abs(p.xz-m),h+.06))) P.y-=dot(redShake[i],vec3(1.,(p.xz-m)/h)); } bool over=(kind>=7&&kind<=9)||kind==11||kind==12||kind==20||kind==21; if(kind==4||kind==5) P.y=k.y+min(p.y-k.y,mix(1.,${OFFICE.high.toFixed(2)},cut)); Y=P.y; floorUp=p.y>${(OFFICE.up - .05).toFixed(2)}&&all(greaterThan(p.xz,upAt.xy))&&all(lessThan(p.xz,upAt.zw))?1.:0.; if(floorUp>.5){ Y-=${OFFICE.up.toFixed(2)}; } int i=int(k.x+.5); if(kind==7||kind==1||kind==2||kind==3||kind==6||kind==8||kind==12) i=0; lit=texelFetch(lamps,ivec2(i&63,i>>6),0).r; gl_Position=(over&&cut<.6)||(kind==13&&cut>=.6)?vec4(2.,2.,2.,1.):VP*vec4(P,1.); }`, FS = `#version 300 es
 precision highp float; in vec3 P, N, C; in vec2 K; in float Y; flat in int kind; flat in float lit, floorUp; uniform vec3 eye; uniform float cut, now, still; uniform sampler2D tubes, signs, glow, follow; uniform vec4 glowAt, followAt, flick, screen, hotAt; uniform vec3 hotIs; uniform vec4 upAt; uniform vec2 nookUp; uniform vec4 tone; uniform vec2 recording; out vec4 o;
 #ifdef CUSTOM_FINISH
 uniform vec4 finish, drawOptions;
@@ -7781,6 +7795,58 @@ const vec4 finish=vec4(1.), drawOptions=vec4(0.,1.,1.,1.);
 #endif
 const float FARK[4]=float[4](${FAR.lamps.map((v) => v.toFixed(2)).join()});
 float grid(vec2 p,float w){ vec2 f=abs(fract(p)-.5), d=fwidth(p)+.0001; vec2 g=smoothstep(.5-w-d,vec2(.5-w),f); return max(g.x,g.y)*clamp(1.-max(d.x,d.y)*3.,0.,1.); }
+#ifdef SURFACE
+float fleck(vec2 p){
+  vec3 h=fract(vec3(p.xyx)*.1031);
+  h+=dot(h,h.yzx+33.33);
+  return fract((h.x+h.y)*h.z)-.5;
+}
+float resolveAt(float footprint,float cycles){
+  return 1.-smoothstep(.16,.49,footprint*cycles);
+}
+// The pads and rails are already separate faces of the wall mesh.
+vec3 finishSurface(vec3 c,vec3 n,float y){
+  vec2 uv=abs(n.y)>.65?P.xz:vec2(abs(n.x)>.65?P.z:P.x,y);
+  vec2 fw=fwidth(uv);
+  float px=max(fw.x,fw.y), close=mix(.09,1.,cut)*resolveAt(px,1.3);
+  if(close<=0.) return c;
+  float grit=0.;
+#ifdef FINE
+  if(px<.0048) grit=fleck(floor(uv*100.))*resolveAt(px,100.);
+#endif
+  vec3 dye=c;
+  if(kind==10 && K.y>1.){
+    vec2 q=uv*5.;
+    float rib=cos(6.28318*q.x)*cos(6.28318*q.y)*resolveAt(px,5.);
+    float track=1.-smoothstep(.18,1.04,abs(K.y-32.));
+    dye=mix(c,vec3(.335,.414,.387),.81)*(1.+.13*rib+.29*grit+.115*track
+      +.075*resolveAt(px,16.)*fleck(floor(uv*16.)));
+  }else if(kind==7 && distance(C,vec3(.788,.851,.808))<.01 && n.y<-.9){
+    float aged=step(.37,fleck(floor(K)))*resolveAt(px,1.62);
+    dye=c*vec3(1.12,1.015,.92)*(1.+.35*grit)-aged*vec3(.012,.033,.083);
+  }else if(kind==11 && K.y==4.) dye=c*vec3(1.04,1.,.88)*(1.+.1*grit);
+  else if(kind==5 || kind==11){
+    bool pad=distance(C,vec3(.596,.741,.651))<.009 || distance(C,vec3(.498,.627,.549))<.009;
+    if(pad){
+      vec2 thread=cos(uv*216.)*resolveAt(px,34.);
+      dye=vec3(.405,.496,.529)*(.88+.20*C.g+.09*thread.x+.07*thread.y+.18*grit);
+    }else{
+      float rub=exp(-abs(y-.20)*12.)*(.5+fleck(floor(uv*vec2(4.,23.))))*resolveAt(px,23.);
+      dye=c*vec3(1.065,.978,.876)*(1.+.145*grit-.19*rub);
+    }
+  }else if((kind==0||kind==11) && K.y>.5){
+    if(K.y<3.5){
+      float along=K.y>2.5?y:(K.y<1.5?P.x:P.z);
+      float across=K.y>2.5?uv.x:(abs(n.y)<.6?y:(K.y<1.5?P.z:P.x));
+      float grain=across*95.+1.6*sin(3.*along+across*9.);
+      dye=vec3(.657,.485,.334)*(.86+.2*C.g+.088*sin(grain)*resolveAt(px,18.)
+        +.06*sin(3.3*grain)*resolveAt(px,55.)+.08*grit);
+    }else if(K.y<4.5) dye=c*vec3(1.06,.997,.858)*(1.+.115*grit);
+    else dye=mix(c,vec3(.78,.83,.79),.73)+.035*grit;
+  }
+  return mix(c,dye,close);
+}
+#endif
 float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 #ifdef MATERIALS
 // Project the reflection onto the actual ceiling light field. Its low resolution
@@ -7867,11 +7933,17 @@ void main(){
 #ifdef MATERIALS
   float floorSeam=0.;
 #endif
+#ifdef SURFACE
+  if(kind==0||kind==5||kind==7||kind==10||kind==11) c=finishSurface(c,n,y);
+#endif
   if(kind==10){ float dk=C.g-max(C.r,C.b), near=clamp(1.4-length(fwidth(P.xz))*60.,0.,1.); float g=grid(P.xz/(dk>.06?.9:.6),.006); c*=1.-.16*g;
 #ifdef MATERIALS
     floorSeam=g;
 #endif
-    if(dk>.06) c*=1.+(hash(floor(P.xz*180.))-.5)*.16*near; }
+    #ifndef SURFACE
+    if(dk>.06) c*=1.+(hash(floor(P.xz*180.))-.5)*.16*near;
+#endif
+  }
   if(kind==7){ o=vec4(far(c*mix(.40+.60*L,.10+.52*L,cut)*mix(vec3(1.),mix(vec3(.80,1.,.90),vec3(1.),L),cut),1.),1.); return; }
   // the substance in the tank (C.r how dense, C.g how deep below its surface, C.b its surface or its side; K.y where in it): thick bands that a few sines fold into each other, slower than one can watch. No noise and no loop over the depth: it costs as little as a wall
   if(kind==14){ vec3 e=normalize(eye-P), q=vec3(P.x,K.y*1.25,P.z)*1.5; float t=still>0.?7.:now*.085, dn=C.r; for(int i=0;i<3;i++) q+=.62*sin(q.yzx*1.55+vec3(t,t*.7+1.3,2.6-t*.8)); float w=sin(q.x+q.y*1.4+q.z), v=pow(1.-abs(w),5.), f=max(dot(n,e),0.), dp=C.g*2.5; vec3 deep=vec3(.012,.085,.055), mid=vec3(.06,.31,.215), milk=vec3(.47,.80,.63); c=mix(deep,mid,.42+.30*w+.22*f); c+=milk*v*(.13+.12*dn); if(C.b>.5){ c=c*1.12+mid*.22; vec3 r=reflect(-e,normalize(n+vec3(.10*cos(q.x*2.),0.,.10*sin(q.z*2.)))); c+=milk*(.45*pow(max(r.y,0.),26.)+.35*pow(1.-f,4.)); } else { c+=mid*.8*exp(-dp*7.)+milk*.42*exp(-dp*70.); c*=.72+.28*f; } c*=mix(1.,.40,dn);
@@ -7950,7 +8022,7 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
       const asked = new Map();
       const ask = (just, gap, materials = false, custom = false) => begin(...[VS, FS].map((t) =>
         t.replace(/precision highp float;|(?=layout)/, (q) => q + "\n" +
-          (gap ? "#define GAP\n" : "") + (materials ? "#define MATERIALS\n" : "") +
+          (just ? "" : "#define SURFACE\n#define FINE\n") + (gap ? "#define GAP\n" : "") + (materials ? "#define MATERIALS\n" : "") +
           (custom ? "#define CUSTOM_FINISH\n" : "") + (just ? "const float just=1.;\n" : "const float just=0.;\n"))));
       function prepare(just, gap, materials = false, custom = false) {
         const key = +just + 2 * +gap + 4 * +materials + 8 * +custom;
