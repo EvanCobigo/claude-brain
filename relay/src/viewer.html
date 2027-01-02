@@ -9023,14 +9023,17 @@ function drawOffice(W, H, dt) {
   if (gl && foot && !OFF.walk?.up && strangeWindowVisible(window, eye, seen, sight) &&
       (!distance || officeNearBox(window.b, eye, distance))) {
     const key = "cubicles" + OFF.key;
-    if (OFF.cubicles !== P || !ROOM.has(key)) {
-      cubicleFloor(OFF.room.clear(), window);
-      ROOM.send(key, OFF.room, true);
-      OFF.cubicles = P;
+    if (OFF.cubicles?.plan !== P || OFF.cubicles.calm !== calm || !ROOM.has(key)) {
+      cubicleFloor(OFF.room.clear(),window);
+      if (calm) cubicleWorkers(OFF.room,window,0,true);
+      ROOM.send(key,OFF.room,true);
+      OFF.cubicles={ plan:P,calm };
     }
     parts.push(key);
-    cubicleWorkers(M, window, now, calm);
-    if (!calm) OFF.stir = true;
+    if (!calm) {
+      cubicleWorkers(M,window,now,false);
+      OFF.stir=true;
+    }
   }
   const visibleRoom=r=>(!distance || officeNearBox(r.box, eye, distance)) && (!sight || sight.sees(r.lo ||= [r.box[0],0,r.box[1]],r.hi ||= [r.box[2],r.high||OFFICE.high,r.box[3]]));
   const all = officeRooms(P); for (const r of all) { const cxz = [(r.box[0] + r.box[2]) / 2, (r.box[1] + r.box[3]) / 2], far = Math.hypot(cxz[0] - eye[0], cxz[1] - eye[2]); if (foot && (r.id === "you" ? !OFF.walk?.up : OFF.walk?.up || !distance && far > 48)) continue; if (seen(r.box, r.f.y, r.f.y + (r.high || OFFICE.high)) && visibleRoom(r)) { near.push([far, r]); if (r.stage != null) for (const q of officeStacks(r)) if (visibleRoom(q) && seen(q.box, 0, q.high)) near.push([Math.hypot((q.box[0] + q.box[2]) / 2 - eye[0], (q.box[1] + q.box[3]) / 2 - eye[2]), q]); } } near.sort((a, b) => a[0] - b[0]); let left = OFF.rooms.size < near.length && !OFF.rooms.size ? 40 : 7; const t0 = performance.now(), flat = [];
