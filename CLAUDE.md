@@ -53,6 +53,7 @@ claude-brain is a read-only live visualizer for Claude Code sessions. The web vi
 
 ## The office
 - Put every new adjustable office value in OFFICE_SETTINGS in relay/src/viewer.html with its group, name, range and current default.
+- **Office map, stacks and lab** (office-map, office-stack and office-lab tests) use the plan and sign routes, real work and shared hand targets. Keep the map on foot at 10 Hz or less. Only actual test outcomes drive incident forms and the intercom.
 - Use event `ai` for office names. Missing means Claude, `chatgpt` means ChatGPT, anything else gets AI. Only Claude feeds the learned limit. Unknown prices contribute no money.
 - Between the `OFFICE` markers: a low-poly office in the manner of Severance (the user asked for that, and for everything in this section). **Only sessions that run or wait for the user have a wing** (`officeList`; the user asked for that), none left out, nobody else; those on their way out keep it until they are gone (`officeClosing`).
 - **One building** (`officePlan`, `officeLoop`). The lobby opens onto a four-sided loop, with the private elevator in the tower and YOU above it. Fit the whole loop in the available screen from above. Start directions at the lift directory. Use short arrow signs at corners and beside the lift. Use the shorter arc for routes and arrows (`loopWay`, `loopDelta`). Use `officeSight` before drawing what might be round a corner.

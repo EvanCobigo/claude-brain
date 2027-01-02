@@ -23,6 +23,10 @@ catch {
 }`);
 
 if (step.startsWith("private elevator,")) swap("const idleLimit = () => officeOptions.idleMinutes*60;", "const idleLimit = () => 20;");
+if (step.startsWith("office atlas,")) {
+  swap("PA_LIMIT=10*PA_MINUTE","PA_LIMIT=PA_MINUTE");
+  swap("minutes*PA_MINUTE","PA_MINUTE");
+}
 const signs = step.startsWith("signs and elevator,");
 const seated = step.startsWith("3B part 2,") || step.startsWith("private elevator,");
 const square = step.startsWith("square loop,");
@@ -129,6 +133,30 @@ for (const [i, repo] of ["books", "mail", "maps", "games"].entries()) {
   const sh = (command, secs = 5) => () => call("Bash", { command }, secs), read = (f) => () => call("Read", { file_path: cwd + "/src/" + f }, 1), agent = () => { const agent_id = "day-ag" + n; ev("SubagentStart", { agent_id, agent_type: "Explore" }); setTimeout(() => call("Grep", { pattern: "total" }, 3, { agent_id }), 4000); setTimeout(() => { ev("SubagentStop", { agent_id, agent_type: "Explore", last_assistant_message: "Done." }); refreshSessions(); }, 26000); };
   const day = [sh("cd /sim/daily && NODE_ENV=test npm test -- --watch=false 2>&1 | tail -20"), () => { sh("grep -rn 'total' src | head -40", 2)(); sh("cd web; FOO=1 cargo build --release", 6)(); sh("curl -s https://example.org/a?b=c | jq .", 3)(); }, read("cart.js"), agent, sh("ls -la src/deep/folder", 1), () => call("Edit", { file_path: cwd + "/src/cart.js", old_string: "a", new_string: "b" }, 1), sh("sed -i 's/a/b/' src/deep/viewer.html && echo ok"), () => { agent(); setTimeout(agent, 50); sh("npm run lint -- --fix", 4)(); }];
   ev("SessionStart", { source: "startup" }); ev("UserPromptSubmit", { prompt: "keep the shop in order" }); fillTank(id,cwd,92000); let i = 0; const next = () => { day[i++ % day.length](); refreshSessions(); }; setTimeout(next, 4000); setInterval(next, 12000);
+  if (${step.startsWith("office atlas,")}) {
+    let round=0;
+    function laboratory(){
+      const failed=round++%2===0;
+      for(let j=0;j<5;j++) {
+        const agent_id="lab-"+round+"-"+j, name=["login","cart","index","search","logout"][j]+"_test";
+        ev("SubagentStart",{agent_id,agent_type:"Explore"});
+        if(j===1) for(let i=0;i<56;i++) {
+          const review={agent_id,tool_name:"Grep",tool_input:{pattern:"invoice"+i},tool_use_id:"review-"+round+"-"+i};
+          ev("PreToolUse",review);
+          ev("PostToolUse",{...review,tool_response:{matches:i%4}});
+        }
+        const u={agent_id,tool_name:"Bash",tool_input:{command:"pytest "+name+".py"},tool_use_id:"run-"+agent_id};
+        ev("PreToolUse",u);
+        setTimeout(()=>{
+          ev(failed&&!j?"PostToolUseFailure":"PostToolUse",{...u,error:failed&&!j?name+" failed":undefined,tool_response:failed&&!j?"FAILED":"passed"});
+          setTimeout(()=>ev("SubagentStop",{agent_id,agent_type:"Explore",last_assistant_message:name+" finished"}),4500);
+          refreshSessions();
+        },36000);
+      }
+      refreshSessions();
+    }
+    laboratory(); setInterval(laboratory,48000);
+  }
   if (${seated}) {
     const deliveries = () => {
       sh("npm test", 2)();

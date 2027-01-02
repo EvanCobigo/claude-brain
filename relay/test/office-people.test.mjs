@@ -45,10 +45,13 @@ test("people: the accountant fetches the very book the file is, reads it, brings
   const spots = new Set(), out = new Set(); let last = []; const evs = [...start, ...call("Read", file("a"), T0 + 3), ...call("Read", file("b"), T0 + 3.5), ...call("Bash", { command: "cat c.js" }, T0 + 4)], o = watch(evs, 260, { see: (W, P, t, d) => { const p = W.men.get("a|clerk"); if (p.there && p.at?.i >= 100) spots.add(p.act + p.at.i); last = g.officeOut(W, "a"); for (const k of last) out.add(k); } });
   const l = of(o, "clerk"); assert.match(l, /library:reach.*library:read.*boss:drop.*boss:grab.*library:shelve/, l); for (const k of [0, 1, 2]) { assert.ok(spots.has("reach" + (100 + k)), "takes " + k); assert.ok(spots.has("shelve" + (100 + k)), "puts back " + k); assert.ok(out.has(k)); } assert.deepEqual([...last], [], "all of them are on the shelf again"); assert.match(of(o, "main"), /boss:read/); assert.doesNotMatch(of(o, "main"), /library/); assert.equal(o.jumps, 0);
 });
-test("people: Claude gets up itself for edits, commits, pushes and what failed", () => {
+test("people: Claude handles edits, commits and pushes and receives test failures at the desk", () => {
   const edit = watch([...start, ...call("Read", file("a"), T0 + 2), ...call("Edit", { ...file("b"), old_string: "a", new_string: "b" }, T0 + 4)], 120); assert.match(of(edit, "main"), /library:reach.*boss:read.*boss:type/); assert.equal(edit.jumps, 0);
   const git = watch([...start, ...call("Bash", { command: "git commit -m 'x'" }, T0 + 4), ...call("Bash", { command: "git push origin main" }, T0 + 6)], 110); assert.match(of(git, "main"), /archive:grab.*archive:file.*phones:phone/); assert.ok(git.carried.has("boss:folder"));
-  const a = pre("Bash", { command: "npm test" }, T0 + 4), bad = watch([...start, a, ev("PostToolUseFailure", T0 + 6, { tool_name: "Bash", tool_input: { command: "npm test" }, tool_use_id: a.event.tool_use_id, error: "Exit code 1" })], 80); assert.match(of(bad, "main"), /testlab:grab.*boss:skim boss:toss/); assert.doesNotMatch(of(bad, "t1"), /boss:drop/, "of what failed Claude gets the sheet itself");
+  const a = pre("Bash", { command: "npm test" }, T0 + 4), bad = watch([...start, a, ev("PostToolUseFailure", T0 + 6, { tool_name: "Bash", tool_input: { command: "npm test" }, tool_use_id: a.event.tool_use_id, error: "Exit code 1" })], 80);
+  assert.match(of(bad,"main"), /boss:grab boss:skim boss:drop/);
+  assert.doesNotMatch(of(bad,"main"), /testlab:grab/);
+  assert.ok([...bad.log.values()].some(actions=>/testlab:grab.*boss:drop/.test(actions.join(" "))), "an employee delivers the incident");
   const news = watch([...start, ...call("Write", { ...file("new"), content: "x" }, T0 + 4)], 90); assert.doesNotMatch(of(news, "main"), /library/, "a new file has no book on the shelf yet"); assert.match(of(news, "clerk"), /library:shelve/, "it gets its place there afterwards");
 });
 test("people: a page opened in the middle shows the standby crew, even in a quiet session", () => {
