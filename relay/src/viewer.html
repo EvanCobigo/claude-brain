@@ -5526,6 +5526,13 @@ const OFIT = (() => {
       // the hutch over the desk: a book for every file this subagent itself had in hand (info.own: { files, edited }), none while that is not known
       for (const x of [-.86, -.3, .27, .83]) box(m, D, x, x === -.86 || x === .83 ? top : 1.385, .01, x + .03, 1.7, .25, OC.deskSide, OC.deskSide, "tdb"); box(m, D, -.83, 1.36, .01, .83, 1.385, .25, OC.desk, OC.deskSide, "blr"); box(m, D, -.86, 1.7, .0, .86, 1.725, .26, OC.desk, OC.deskSide, ""); front(m, D, -.83, 1.385, .83, 1.7, .014, C.inner); m.quad(D([.86, top, 0]), D([-.86, top, 0]), D([-.86, 1.7, 0]), D([.86, 1.7, 0]), OC.deskSide); front(m, D, -.83, top, .83, 1.36, .012, OC.partTop); books(m, [[-.27, 1], [-.83, 0], [.3, 2]].map(([x, b]) => ({ f: D, x: x + .003, w: b === 2 ? .525 : .535, y: 1.387, h: .285, z: .225, d: .19, row: 0, bay: b })), info.own || {}, kit);
       pens(m, OPUT(D, .52, top, .22)); cup(m, OPUT(D, -.42, top, .2), seed % 2 ? C.white : C.glass, .036); phone(m, OPUT(f0, ...OTEL[id]), true); box(m, D, .68, top, .54, .82, top + .035, .58, C.gap, C.black); box(m, D, .68, top, .63, .82, top + .012, .75, C.card, C.stone);
+      if(interiorAmount()){
+        // A lead from the back of the CRT to a grommet under the hutch.
+        disc(m,D,.325,top+.002,.065,.026,8,C.deep);
+        rod(m,D,[.18,top+.096,.062],[.325,top+.004,.065],.006,C.deep,4);
+        flat(m,D,.36,.345,.465,.438,top+.002,C.card);
+        for(let i=0;i<3;i++) flat(m,D,.372,.362+i*.019,.42+.012*(i%2),.366+i*.019,top+.003,C.steelDark);
+      }
       bin(m, OPUT(f, -1.12, 0, 1.65)); block(kit, -1.12, 1.65 + o, 0, -.12, -.12, .12, .12);
       // the sideboard on the long wall
       const s = L ? L.s : seed & 1 ? 1 : -1, q = L ? L.q : o ? 1.85 : .85, K = OPUT(f0, s * 1.33, 0, q, -s * OPI / 2); shade(m, K, -.7, -.05, .7, .55, .45); legs(m, K, -.5, .04, .5, .34, .16, C.steelDark, .03); box(m, K, -.56, .16, 0, .56, .62, .36, OC.desk, OC.deskSide); for (let i = 0; i < 3; i++) { front(m, K, -.545 + i * .366, .175, -.545 + i * .366 + .355, .605, .364, dim(OC.deskSide, 1.1)); knob(m, K, -.545 + i * .366 + .3, .5, .364, .011, C.steelDark); } block(kit, s * 1.33, q, -s * OPI / 2, -.56, 0, .56, .38); plant(m, tiny(OPUT(K, -.34, .62, .18), L ? L.green : .52), .95, 1 + (seed % 7) * .13); box(m, K, .1, .62, .08, .42, .78, .3, C.beige, C.beigeDark); front(m, K, .15, .66, .3, .75, .304, C.gap); for (let i = 0; i < 2; i++) knob(m, K, .345 + i * .042, .7, .3, .014, C.steelDark);
@@ -7400,6 +7407,57 @@ function wallOccupancy(P) {
   for (const bounds of P.wallDecor?.plants || []) claim(bounds, "plant", true);
   return { fixed, decor, claim };
 }
+// Key the contents to the building coordinates, never to the current occupant.
+function interiorLot(f) {
+  const [x,,z]=f([0,0,0]);
+  let h=Math.imul(Math.round(x*100),73856093)^Math.imul(Math.round(z*100),19349663);
+  h=Math.imul(h^(h>>>16),0x45d9f3b);
+  return (h^(h>>>16))>>>0;
+}
+function interiorAmount(){
+  return officeOptions.quality==="Low" || officeOptions.surface==="Low" || officeOptions.surface==="Off" ? 0 :
+    officeOptions.clutter==="None"?0:officeOptions.clutter==="Sparse"?1:2;
+}
+function interiorBays(P,spots) {
+  const bays=[], amount=interiorAmount();
+  if(!amount) return bays;
+  const halls=boxesAt(P.halls);
+  for(const {b:[x,z,X,Z],lo,hi,y,part,trim,win} of P.walls){
+    if(y || lo || hi<2.5 || part || trim || win) continue;
+    const horizontal=X-x>Z-z, span=horizontal?X-x:Z-z;
+    for(let t=1.5;t<span-1.25;t+=3.65) for(const side of [-1,1]){
+      const f=horizontal?frameAt(x+t,0,side>0?Z:z,side>0?0:Math.PI)
+        :frameAt(side>0?X:x,0,z+t,side*Math.PI/2);
+      const lot=interiorLot(f);
+      if(amount===1 && lot%2) continue;
+      if(![-1,1].every(a=>{
+        const [u,v]=f.at(a,.26);
+        return halls(u,v).some(q=>inBox(q.b,u,v));
+      })) continue;
+      // Leave the full bench and its seated headroom clear, even without its picture.
+      if(P.wallDecor?.pictures.some(p=>{const [a,,b]=p.g([0,0,0]);return Math.hypot(a-f.x,b-f.z)<2.25})) continue;
+      const bounds=wallBounds(OPUT(f,0,0,.06),2.12,2.35,.025,.14);
+      if(spots.claim(bounds,"notice")) bays.push({f,lot,bounds,layout:(lot>>>8)%3,variant:lot%5===0});
+      if(bays.length>=96) return bays;
+    }
+  }
+  return bays;
+}
+function officeBays(m,P,spots){
+  const metal=OC2.steelDark, ivory=OC2.cream;
+  for(const {f,lot,layout,variant} of interiorBays(P,spots)){
+    const g=OPUT(f,layout===1?.54:-.54,0,0);
+    const panel=(a,y,b,h,d,c)=>m.quad(g([a,y,d]),g([b,y,d]),g([b,h,d]),g([a,h,d]),c,11);
+    // Flush filing and distribution cupboards share the same shallow footprint.
+    m.box(-.36,1.05,.028,.36,2.08,.078,metal,g,0,OC2.deep,11);
+    for(const s of [-1,1]){
+      const x=.174*s;
+      panel(x-.17,1.07,x+.17,2.06,.079,layout===2?OC2.beigeDark:ivory);
+      panel(x-.018,1.49,x+.018,1.68,.083,metal);
+    }
+    if(variant) panel(-.32,1.81,-.08,1.94,.084,OC2.card);
+  }
+}
 function officeMottoes(m, P, spots = wallOccupancy(P)) {
   const paper = "#e4e7d4", ink = "#23362c", wood = OMIX(OC2.deep, OC2.beigeDark, .3), mat = hexCol("#d3d8c2"), H = OFFICE; m.lit = 0;
   const box = (g, x0, y0, z0, x1, y1, z1, col) => m.box(x0, y0, z0, x1, y1, z1, col, g, 0, col.map((c) => c * .85), 11), pic = (g, x0, y0, x1, y1, z, l, o) => m.pic(g([x0, y0, z]), g([x1, y0, z]), g([x1, y1, z]), g([x0, y1, z]), signOf(l, { w: x1 - x0, h: y1 - y0, px: 240, ground: paper, ink, ...o }), 20, [0, 1, 0]);
@@ -7555,6 +7613,7 @@ function officeSigns(m, P, o, groups = null) {
     if (spots.claim(wallBounds(g, w, h, y, .08), "picture")) draw(m);
   }
   officeMottoes(m, P, spots);
+  officeBays(m,P,spots);
   return m;
 }
 // ---- on the page ---- the graphics card paints the triangles on the canvas #room under the page's own; words, and without WebGL 2 the whole building, stand on the 2D canvas
@@ -7828,8 +7887,8 @@ vec3 finishSurface(vec3 c,vec3 n,float y){
   else if(kind==5 || kind==11){
     bool pad=distance(C,vec3(.596,.741,.651))<.009 || distance(C,vec3(.498,.627,.549))<.009;
     if(pad){
-      vec2 thread=cos(uv*216.)*resolveAt(px,34.);
-      dye=vec3(.405,.496,.529)*(.88+.20*C.g+.09*thread.x+.07*thread.y+.18*grit);
+      vec2 thread=cos(uv*285.)*resolveAt(px,46.);
+      dye=vec3(.405,.496,.529)*(.88+.20*C.g+.061*thread.x+.045*thread.y+.18*grit);
     }else{
       float rub=exp(-abs(y-.20)*12.)*(.5+fleck(floor(uv*vec2(4.,23.))))*resolveAt(px,23.);
       dye=c*vec3(1.065,.978,.876)*(1.+.145*grit-.19*rub);
@@ -7844,7 +7903,7 @@ vec3 finishSurface(vec3 c,vec3 n,float y){
     }else if(K.y<4.5) dye=c*vec3(1.06,.997,.858)*(1.+.115*grit);
     else dye=mix(c,vec3(.78,.83,.79),.73)+.035*grit;
   }
-  return mix(c,dye,close);
+  return mix(c,dye*mix(1.,1.085,cut),close);
 }
 #endif
 float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
