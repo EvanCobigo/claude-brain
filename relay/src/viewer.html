@@ -365,6 +365,16 @@
             <button type="button" data-setting="close">Close</button>
           </div>
         </dialog>
+        <style>
+#atlas { position:absolute; left:max(8px,var(--sl)); z-index:3; background:#102723ed; border:1px solid #97b3a0; border-radius:8px; overflow:hidden; cursor:pointer; font:11px monospace }
+#atlas[hidden],#v2:not(.office.onfoot) #atlas,#atlas:not(.directory) footer {display:none}
+#atlas.directory {background:#102723;z-index:5}
+#atlas.directory svg {height:calc(100% - 46px)}
+#atlas footer {display:flex;gap:6px;padding:4px}
+#atlas select {min-width:0;flex:1}
+#atlas footer>* {background:#1e3934;color:#f9f5d9;border:1px solid #89ac98;font:12px monospace;padding:6px}
+#atlas svg :is(.names,.people,.trail,.here) {pointer-events:none}
+        </style>
         <div id="offpop" role="dialog" hidden><button id="offclose" type="button" title="close (Esc)" aria-label="close">×</button><div id="offbar"></div><div id="offline"></div><div id="offbody" tabindex="0"></div><div id="offkeys" role="group" aria-label="what this terminal can show"></div></div><button id="fullx" type="button" title="leave the whole screen" aria-label="leave the whole screen">×</button>
         <div id="footpad" role="application" aria-label="walk: drag to move"><i id="footknob"></i></div>
         <div id="webkey" aria-label="key"><div class="k m"><span>claude-brain 2.0</span></div><div class="k"><i class="c"></i><span id="legendAI">Claude</span> and subagents <i class="t"></i>tools <i class="f"></i>files <i class="y"></i>you</div><div class="k m n"><span>● edited</span><span>○ folder, or only read</span><span>ring closing in: read</span><span>ring running out: written</span><span>✕ failed</span><span>ringed: waiting or open</span><span>numbered: a subagent</span><span>in the fleet: 1 is a Claude, 1.2 its second subagent; numbers after a name say who used it; two rings: two Claudes edit it at once</span><span>small dots round a node: its flags, patterns, functions, tests, commits</span><span>thick fibre: used often; faint: long ago</span><span>a light running along: at work now</span><span>a faint, slow one: an echo; a similar way near by was just used, nothing was called</span><span>in the brain: each cell is a node, a dark nucleus a folder or a file only read; more bulbs at a fibre’s end, more use; folds that light up: that part of the work is under way; the engraved surface and the outline are only its shape</span></div><div class="k m o"><span>an open floor: a session that is running; each repository on ground of its own; the more a session has done, the larger its rooms</span><span>the large cubicle in the middle: <span id="cubicleAI">Claude</span>; the small ones behind it: its subagents</span><span>library: a file is read (a book each, brighter once edited) · copier: a search · lab: tests, a lamp for each run · archive: git, a folder for each commit · telephones: the web and connectors · at one’s own desk: edits and commands</span><span>the private elevator admits newcomers through the hatch and sees people out through the floor · a blue parcel: a prompt of yours, brought to <span id="parcelAI">Claude</span> (blue cap: a messenger); a green one: a task handed over; carried to the lift in the lobby: finished work, on its way up to you</span><span>break room: a subagent that is done · hand up: waiting on you · hands in the lap: your turn</span><span>figures on a terminal: the tokens of its latest steps; boxes: its todo list</span><span>cash register: what the session has cost, an estimate; a new page: the cost went up</span><span>what lights up when you point at it can be used: books, screens, machines, telephones, folders, the lift</span><span>people walk a little behind the events; the building and its furniture are only the place</span></div></div>
@@ -6997,6 +7007,8 @@ const RIFT = 1 / 200;
 const officeRange = (max, step, min = 0) => ({ min, max, step });
 const officePercent = (value) => Math.round(value * 100) + "%";
 const OFFICE_SETTINGS = [
+  ["Office", "minimap", "Minimap", ["Off","Small","Large"], "Small"],
+  ["Office", "mapTurn", "Rotate map with me", [false,true], false],
   ["Graphics", "quality", "Quality preset", ["Auto", "Low", "Medium", "High"], "Auto"],
   ["Graphics", "camera", "Camera look", ["Clean", "Recording", "Surveillance"], "Recording"],
   ["Graphics", "cameraStrength", "Camera strength", officeRange(1, .1), 1, officePercent],
@@ -7786,6 +7798,7 @@ function officeSitStep(P, k, dt, walks, t) {   // walks: a key to walk is held, 
   q.s = calm ? 0 : Math.max(0, q.s - dt / .6); const w = 1 - ease(q.s); k.x = q.at[0] + (q.to[0] - q.at[0]) * w; k.z = q.at[1] + (q.to[1] - q.at[1]) * w; k.low = q.low * (1 - w); k.moved = true; if (q.s <= 0) { k.sit = null; k.low = 0; }
 }
 function officeWalkStep(P, dt, now) {
+  if(ATLAS.big) return;
   const k = OFF.walk, K = OFF.keys, s = OFF.stick, on = (...a) => a.some((q) => K.has(q)); let f = (on("w", "arrowup") ? 1 : 0) - (on("s", "arrowdown") ? 1 : 0), r = (on("d") ? 1 : 0) - (on("a") ? 1 : 0), t = (on("arrowright", "e") ? 1 : 0) - (on("arrowleft", "q") ? 1 : 0); if (s) { f -= s[1]; r += s[0]; } if (k.sit) return officeSitStep(P, k, dt, Math.hypot(f, r) > .3, t);
   k.turn = (k.turn || 0) + (t * 2.1 - (k.turn || 0)) * (1 - Math.exp(-dt * 10)); k.yaw -= k.turn * dt * officeOptions.look; const n = Math.max(1, Math.hypot(f, r)), v = (on("shift") ? 5.2 : 2.9) * officeOptions.walking, sx = Math.sin(k.yaw), cz = Math.cos(k.yaw), wx = (sx * f - cz * r) / n * v, wz = (cz * f + sx * r) / n * v, e = 1 - Math.exp(-dt * 9); k.vx += (wx - k.vx) * e; k.vz += (wz - k.vz) * e;
   const free = (x, z) => !officeHits(P, x, z, k.up);
@@ -8017,6 +8030,7 @@ function drawOffice(W, H, dt) {
     ctx.clearRect(0, 0, W, H); const n = LIMIT(C.D * .06, .08, 30), f = C.D * 3 + 90 * (foot ? 2 : 1), K = C.K * V.z, full = Math.min(2, window.devicePixelRatio || 1), dpr = Math.min(full, Math.max(.5, full * officeOptions.resolution * (quality?.pixels ?? Math.max(.75 / full, PIXELS[PIX.step])))), pw = Math.round(W * dpr), ph = Math.round(H * dpr), rim = lensRoom(pw, ph, small), sensor = surveillance()*OFF.cut, more = OFF.bend.k > 1e-4 || sensor ? rim : null, SW = more ? W * (pw + 2 * more[0]) / pw : W, SV = more ? H * (ph + 2 * more[1]) / ph : H, bx = (2 * (cx + C.ox * V.z + V.x) - W) / SW, by = (H - 2 * (cy + C.oy * V.z + V.y)) / SV, { R, U, B } = v, row = (a, k, b) => [0, 1, 2].map((i) => a[i] * k - B[i] * b), ex = row(R, 2 * K / SW, bx), ey = row(U, 2 * K / SV, by), ez = B.map((q) => -q * (f + n) / (f - n)), dot = (a) => -(a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2]);
     ROOM.send("move", M, false); { const n = performance.now(); if (!quality) hazePace(HAZE, n - HAZE.last); HAZE.last = n; } ROOM.paint({ W, H, exposure: meterOffice(OFF.glow, OFF.walk, dt, now), upperTone: (officeKelvin(P.you)-4350)/850, still: calm, haze: HAZE.off || !officeOptions.bloom ? null : hazeOf(small, quality?.haze ?? HAZE.step), distance, bend: more && { k: OFF.bend.k, sensor, sharp: !small && (cameraStrength() < 1 || !byHand(ROOM.card)) }, room: rim, many: Math.min(officeSamples(quality, ROOM.card), OFF.walk && (small || dpr > 1.7) ? 2 : 4), size: K, lit: YOU_LIT + 1, dpr, VP: new Float32Array([ex[0], ey[0], ez[0], -B[0], ex[1], ey[1], ez[1], -B[1], ex[2], ey[2], ez[2], -B[2], dot(ex), dot(ey), dot(ez) - 2 * f * n / (f - n), -dot(B)]), eye, cut: OFF.cut, now, lamps, signs: SIGNS, parts, glow: OFF.glow, upAt: P.you.box.map((v, i) => i < 2 ? v - 1.2 : v + 1.2), sees: sight && sight.sees, follow, reds, dim, rift: edges && { f: rift.f, edges }, flick, grain: film && officeOptions.grain && !officeNoFlicker() && (officeOptions.camera === "Clean" || cameraMotion()) ? 1 + Math.floor(now * 12) % 89 * 1.37 : 0, hot: OFF.hot });
   } else { officeFlat(W, H, [OFF.shell, ...flat, M], at, (i) => (OFF.lit.get(Math.round(i)) ?? .6) * (1 - .8 * dim), eye, distance); for (const q of reds) { const [a, b, c, d] = q.S.box, l = [[a, b], [c, b], [c, d], [a, d]].map(([x, z]) => at([x, 0, z])); if (l.some((p) => p[2] < .1)) continue; ctx.fillStyle = `rgba(255,40,24,${.3 * q.k})`; ctx.beginPath(); l.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); } }
+  atlasDraw(P,men,byId,now,W,H);
   if (OFF.walk) officeHud(W, H, P, byId, men, at, now, small, mine); else { officeWords(W, H, offices, at, v, now, small, S, P, men); officeLine(offices, W, H, small); }
   officeSpeak(W, H, at, now, small, byId); officeHint(W, H, now, small); if (dark) { ctx.fillStyle = `rgba(4,8,6,${dark})`; ctx.fillRect(0, 0, W, H); }
 }
@@ -8988,12 +9002,156 @@ function officeLine(offices, W, H, small) {
 }
 // ---- on foot ---- where you are and what lies ahead, and who stands near
 function officePlace(P, w, byId) { if (w.elevator) return ["PRIVATE ELEVATOR","please stand clear of the elevator"]; if (w.hall?.branch) return [w.site.name || "OFFICE","library, archive, limit and break room"]; if (w.lift) return ["LIFT", "lobby and the room of you"]; if (w.room && w.room.id === "you") return ["YOU", "what was finished arrives here"]; if (w.far) return ["NO OFFICES HERE", (OFF.walk && Math.cos(OFF.walk.yaw - w.far.f.th) < 0 ? "↑" : "↓") + " the way back"]; if (w.suite && w.suite.hub && w.room) return [ROOM_NAME(w.room), `${w.site.name || "no repository"} · shared by its sessions`]; const o = w.suite && byId.get(w.suite.id), d = o && o.d; if (!d) return w.site ? [(w.site.name || "no repository").toUpperCase(), ""] : w.hall ? ["LOBBY", ""] : ["", ""]; const who = `${d.no != null ? d.no + " " : ""}${d.project} · ${d.branch || hhmm(d.start)}`; if (!w.room) return [who.toUpperCase(), fit(d.goal, 60)]; const a = w.room.id === "desk" && d.subs.find((x) => o.desks.get(x.id) === w.room.i); return [w.room.id === "desk" ? (a ? `AGENT ${a.n}` : "FREE OFFICE") : ROOM_NAME(w.room, null, d), a ? `${a.task || ""}` : who]; }
+// Survey the ordinary building only. Keep the upper floor beside the loop on the directory.
+function officeAtlas(P) {
+  const rooms = officeRooms(P), H = OFFICE, lift = P.house.lift.f;
+  const cabin = P.rect(lift,-H.cabin,0,H.cabin,H.deep+H.wall);
+  const bounds = loopBounds([...P.halls.map(q=>q.b), ...P.all.map(s=>s.box),P.core]);
+  const shift = bounds[2]+5-P.you.box[0], upper = ([x,z])=>[x+shift,z];
+  const destinations = new Map(), shapes=[], labels=[];
+  const rect=([x,z,a,b],color,offset=0,key="")=>{
+    shapes.push('<rect x="'+(x+offset)+'" y="'+z+'" width="'+(a-x)+'" height="'+(b-z)+'" fill="'+color+'"'+
+      (key?' data-room="'+esc(key)+'"':'')+'/>');
+  };
+  const tag=(p,name)=>labels.push({p,name});
+  const door=(f,width,offset=0)=>{
+    const [x,z]=f.at(-width,0),[a,b]=f.at(width,0);
+    shapes.push('<path d="M'+(x+offset)+' '+z+'L'+(a+offset)+' '+b+'" stroke="#ffda91" stroke-width=".45"/>');
+  };
+  for(const h of P.halls) {
+    rect(h.b,"#55726b");
+    if(h.branch && !h.wide) tag(h.branch.f.at(0,h.branch.end*.5),h.site.name||h.site.repo);
+  }
+  for(const S of P.suites) for(const b of S.parts) rect(b,"#48645d",0,S.open.key);
+  for(const r of rooms) {
+    if(r.within) continue;
+    const name=r===P.you?"YOU":r.id==="floor"?"Main office":(OROOM[r.id]?.name||r.id)+(r.id==="desk"?" "+(r.i+1):"");
+    destinations.set(r.key,{r,name:(r.suite?.site?.name||"")+(r.sid?" / "+r.sid.slice(-5):"")+" / "+name});
+    if(r.id!=="floor") rect(r.box,r===P.you?"#335d82":"#294942",r===P.you?shift:0,r.key);
+  }
+  rect(cabin,"#976740"); rect(cabin,"#976740",shift); rect(P.house.elevator.box,"#75563d");
+  for(const r of rooms) if(!r.within) door(r.f,r===P.you?1.1:.64,r===P.you?shift:0);
+  for(const branch of P.branches.values()) door(branch.f,1);
+  door(lift,H.cabin); door(P.house.elevator.f,1);
+  tag([P.house.x,P.house.z],"Lobby"); tag(lift.at(0,1),"Lift"); tag(P.house.elevator.f.at(0,4),"Private");
+  tag(upper(P.you.f.at(0,5)),"YOU");
+  bounds[2]=P.you.box[2]+shift;
+  return {P,bounds,shift,upper,shapes:shapes.join(""),labels,destinations};
+}
+function atlasPosition(P,k,last) {
+  const w=whereIs(P,k.x,k.z,k.up);
+  if(w.far) return w.far.f.at(0,0);
+  if(!w.room&&!w.suite&&!w.hall&&!w.lift&&!w.elevator) return last || [P.house.x,P.house.z];
+  return [k.x,k.z];
+}
+function atlasPath(A,k,point,key) {
+  const P=A.P, goal=A.destinations.get(key)?.r;
+  if(!goal) return [];
+  const [x,z]=point,w=whereIs(P,x,z,k.up), lift=P.house.lift.f;
+  if(w.room===goal || (goal.id==="floor" && !w.room && w.suite===goal.suite)) return [];
+  const up=[P.up.f.at(0,1),P.up.f.at(0,OFFICE.deep+OFFICE.wall),P.you.f.at(0,0),P.you.f.at(0,1)].map(A.upper);
+  if(k.up && goal===P.you) return [[A.upper(point),...up.slice(1)]];
+  const from=k.up?{x:lift.at(0,1)[0],z:lift.at(0,1)[1]}:{x,z,r:w.room?.id==="floor"?null:w.room};
+  const S=goal.suite||P.suites[0]||{house:P.house,boss:null};
+  const to=goal===P.you?{lift:0}:goal.id==="floor"?{r:goal.suite.boss,i:0}:{r:goal,i:0};
+  let route=wayTo(P,S,from,to);
+  if(goal.id==="floor") route=route.slice(0,Math.max(1,route.findIndex(p=>inBox(goal.suite.box,...p))+1));
+  return [[[from.x,from.z],...route],...(goal===P.you?[up]:k.up?[[A.upper(point),...up.slice(0,3).reverse()]]:[])];
+}
+function atlasDots(men,byId) {
+  const dots=[];
+  for(const p of men) {
+    if(p.hid || p.committed || !Number.isFinite(p.x+p.z)) continue;
+    const d=byId.get(p.sid)?.d, state=p.boss?d?.mode:d?.subs.find(s=>s.id===p.id)?.state;
+    const suit=p.fig?.look?.suit;
+    dots.push({x:p.x,z:p.z,color:suit?rgba(suit.map(c=>255*c),1):p.boss?"#efa670":p.role==="sub"?"#90d7a2":"#d0ceab",wait:state==="wait"||state==="waiting"});
+  }
+  return dots;
+}
+const atlasAngle=k=>-k.yaw*180/Math.PI;
+function atlasSize(W,H,big,large) {
+  const top=big?8:64, w=big?W-16:Math.min(large?224:148,W*.32,H*.28);
+  return {top,w,h:big?H-16:w};
+}
+const ATLAS={big:false,key:"",last:-Infinity};
+function atlasToggle(big) {
+  ATLAS.big=big; ATLAS.last=-Infinity;
+  OFF.keys.clear(); OFF.stick=null;
+  if(big && OFF.locked) document.exitPointerLock?.();
+  if(ATLAS.el) ATLAS.el.hidden=true;
+}
+function atlasDraw(P,men,byId,now,W,H) {
+  const a=ATLAS,k=OFF.walk,opt=officeOptions.minimap;
+  if(!k || OFF.pop || OFF.who || (!a.big && opt==="Off")) {
+    if(a.el) a.el.hidden=true;
+    if(!k) { a.big=false; a.key=""; a.point=null; }
+    return;
+  }
+  if(now>=a.last && now-a.last<.1 && a.plan?.P===P) return;
+  a.last=now;
+  if(!document.createElementNS) return;
+  if(!a.el) {
+    const el=a.el=document.createElement("div");
+    el.id="atlas"; $("v2").appendChild(el);
+    el.innerHTML='<svg width="100%" height="100%"><g class="survey" stroke="#101f1c" stroke-width=".17"></g><g class="trail" fill="none" stroke="#ffd078" stroke-linejoin="round"></g><g class="names"></g><g class="people"></g><path class="here" d="M0 9L-6 -6L0 -3L6 -6Z" fill="#fff" stroke="#092421" stroke-width="1.5"/></svg><footer><select aria-label="Route to room"></select><button>Cancel route</button><button>Close</button></footer>';
+    for(const n of ["survey","trail","names","people","here"]) a[n]=el.querySelector("."+n);
+    a.select=el.querySelector("select");
+    a.select.onchange=()=>{a.key=a.select.value; a.last=-Infinity;};
+    el.onclick=e=>{
+      if(!a.big) return atlasToggle(true);
+      const key=e.target.dataset.room;
+      if(key) { a.key=key; a.select.value=key; a.last=-Infinity; }
+      if(e.target.tagName==="BUTTON") {
+        if(e.target.textContent==="Close") atlasToggle(false);
+        else { a.select.value=a.key=""; a.stamp=null; a.trail.replaceChildren(); }
+      }
+    };
+    el.onpointerdown=e=>e.stopPropagation();
+  }
+  if(a.plan?.P!==P) {
+    const A=a.plan=officeAtlas(P); a.stamp=null;
+    a.survey.innerHTML=A.shapes;
+    a.select.replaceChildren(new Option("Directions to…",""));
+    for(const [key,d] of A.destinations) a.select.add(new Option(d.name,key));
+    if(!A.destinations.has(a.key)) a.key="";
+    a.select.value=a.key;
+    a.names.innerHTML=A.labels.map(l=>'<text text-anchor="middle" stroke="#0e211e" stroke-width="3" paint-order="stroke" fill="#f5f0d9">'+esc(l.name)+'</text>').join("");
+    a.point=null;
+  }
+  const A=a.plan, [x,z,b,c]=A.bounds, el=a.el, big=a.big;
+  const side=$("v2").classList.contains("shut")?null:$("v2side").getBoundingClientRect();
+  if(side?.width && side.height) { if(side.width>W*.8) H=Math.max(0,H-side.height); else W=Math.min(W,side.left); }
+  if(W<100||H<130) { el.hidden=true; return; }
+  const {w,h,top}=atlasSize(W,H,big,opt==="Large"), height=h-(big?46:0);
+  el.hidden=false; el.classList.toggle("directory",big);
+  el.style.cssText="width:"+w+"px;height:"+h+"px;top:"+top+"px";
+  a.box={w,h,top};
+  const point=a.point=atlasPosition(P,k,a.point), pos=k.up?A.upper(point):point;
+  const scale=big?Math.min((w-36)/(b-x),(height-30)/(c-z)):w/28;
+  const angle=big||!officeOptions.mapTurn?0:-atlasAngle(k)+180;
+  const center=big?[(b+x)/2,(z+c)/2]:pos;
+  const tr="translate("+w/2+" "+height/2+") rotate("+angle+") scale("+scale+") translate("+(-center[0])+" "+(-center[1])+")";
+  for(const g of [a.survey,a.people,a.trail,a.names]) g.setAttribute("transform",tr);
+  a.here.setAttribute("transform",tr+" translate("+pos.join(" ")+") scale("+1/scale+") rotate("+atlasAngle(k)+")");
+  if(a.labelScale!==scale || a.angle!==angle || a.labels!==A.labels) { a.labelScale=scale; a.angle=angle; a.labels=A.labels;
+  A.labels.forEach(({p},i)=>a.names.children[i].setAttribute("transform","translate("+p.join(" ")+") scale("+1/scale+") rotate("+(-angle)+")"));
+  }
+  if(a.key) {
+    const stamp=[a.key,...point,k.up,scale].join("|");
+    if(a.stamp!==stamp) { a.stamp=stamp;
+    const paths=atlasPath(A,k,point,a.key);
+    if(!paths.length) a.key=a.select.value="";
+    a.trail.innerHTML=paths.map(path=>'<polyline stroke-width="'+3/scale+'" points="'+path.join(" ")+'"/>').join("");
+    }
+  } else { a.stamp=null; if(a.trail.firstChild) a.trail.replaceChildren(); }
+  a.people.innerHTML=(!big && k.up?[]:atlasDots(men,byId)).map(d=>'<circle cx="'+d.x+'" cy="'+d.z+'" r="'+(big?3:4)/scale+'" fill="'+d.color+'" stroke="white" stroke-width="'+1/scale+'" opacity="'+(d.wait?.65+.35*Math.cos(now*3):1)+'"/>').join("");
+}
 function officeHud(W, H, P, byId, men, at, now, small, w) {
   const k = OFF.walk, [title, next] = officePlace(P, w, byId), a = w.hall?.way ? "HALLWAY" : title;
   OFF.hits = []; OFF.ray = { at, W, H };
   ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.font = fontOf(12, true); const l1 = fit(a, small ? 30 : 60), l2 = fit(next, small ? 44 : 90), w1 = ctx.measureText(l1).width; ctx.font = fontOf(11, false); const [ix, iy] = officeInset(W, H), wd = Math.min(W - 16 - (OFF.full ? ix * 2 + 48 : 0), Math.max(w1, ctx.measureText(l2).width) + 20), h = l2 ? 38 : 24; ctx.fillStyle = "rgba(10,16,12,.86)"; ctx.fillRect(8 + ix, 8 + iy, wd, h); ctx.fillStyle = rgba(INK, 1); ctx.font = fontOf(12, true); ctx.fillText(l1, 18 + ix, 20 + iy); if (l2) { ctx.font = fontOf(11, false); ctx.fillStyle = rgba(INK_DIM, 1); ctx.fillText(l2, 18 + ix, 36 + iy, wd - 20); }
   wordsFor("office-foot", now); const cw = charW(11), said = []; for (const p of men.slice().sort((a, b) => Math.hypot(a.x - k.x, a.z - k.z) - Math.hypot(b.x - k.x, b.z - k.z))) { if (!p.head || p.hid || OFF.sight && !OFF.sight.sees([p.x-.14,0,p.z-.14],[p.x+.14,2,p.z+.14])) continue; const far = Math.hypot(p.x - k.x, p.z - k.z), q = at([p.head[0], p.head[1] + .24, p.head[2]]), d = byId.get(p.sid)?.d; if (!d || q[2] < .3 || k.up) continue; const px = OFF.cam.K / q[2]; if (far < 14) OFF.hits.push([q[0], q[1] + px * .7, p.key, LIMIT(px * .45, 14, 200), "man"]); const here = whereIs(P, p.x, p.z), same = (w.room && here.room === w.room) || (!w.room && !here.room && here.suite === w.suite) || far < 1.4, m = wordOf(p.key, now), alpha = fadeWord(m, same && far < 9 && q[0] > -20 && q[0] < W + 20 && mayShow(m, now), now); if (alpha < .03 || p.key === OFF.who) continue;
-    const s = p.boss ? d : d.subs.find((x) => x.id === p.id); if (!s && !p.role || s && !p.boss && s.ended != null && far > 4) continue; const t = !s ? `${p.role === "clerk" ? "accountant" : p.role === "post" ? "messenger" : p.role === "sub" ? "agent " + p.n : p.tell ? "errand" : "assistant"}${p.tell ? " ▸ " + fit(p.tell, small ? 20 : 30) : ""}` : `${p.boss ? (d.no != null ? d.no + " " + aiName(d) : aiName(d)) : s.n} ${p.boss ? OFF_MARK[d.mode] : AG_MARK[s.state] || ""} ${fit(s.text, small ? 24 : 34)}`, tw = t.length * cw + 12, x = LIMIT(q[0] - tw / 2, 4, W - tw - 4); let y = Math.max(52, q[1] - 22), up = 1; for (let i = 0; i < 12; i++) { const b = said.find((b) => x < b[0] + b[2] && x + tw > b[0] && y < b[1] + 20 && y + 20 > b[1]); if (!b) break; if (b[1] - 21 < 52) up = -1; y = b[1] - 21 * up; } said.push([x, y, tw]); ctx.fillStyle = `rgba(10,16,12,${.86 * alpha})`; ctx.fillRect(x, y, tw, 18); ctx.font = fontOf(11, false); ctx.fillStyle = rgba(INK, alpha); ctx.fillText(t, x + 6, y + 9); }
+    const s = p.boss ? d : d.subs.find((x) => x.id === p.id); if (!s && !p.role || s && !p.boss && s.ended != null && far > 4) continue; const t = !s ? `${p.role === "clerk" ? "accountant" : p.role === "post" ? "messenger" : p.role === "sub" ? "agent " + p.n : p.tell ? "errand" : "assistant"}${p.tell ? " ▸ " + fit(p.tell, small ? 20 : 30) : ""}` : `${p.boss ? (d.no != null ? d.no + " " + aiName(d) : aiName(d)) : s.n} ${p.boss ? OFF_MARK[d.mode] : AG_MARK[s.state] || ""} ${fit(s.text, small ? 24 : 34)}`, tw = t.length * cw + 12, x = LIMIT(q[0] - tw / 2, 4, W - tw - 4); let y = Math.max(52, q[1] - 22), up = 1; for (let i = 0; i < 12; i++) { const b = said.find((b) => x < b[0] + b[2] && x + tw > b[0] && y < b[1] + 20 && y + 20 > b[1]); if (!b) break; if (b[1] - 21 < 52) up = -1; y = b[1] - 21 * up; } if(ATLAS.el && !ATLAS.el.hidden && x<ATLAS.box.w+14 && y<ATLAS.box.top+ATLAS.box.h+4 && y+18>ATLAS.box.top) continue; said.push([x, y, tw]); ctx.fillStyle = `rgba(10,16,12,${.86 * alpha})`; ctx.fillRect(x, y, tw, 18); ctx.font = fontOf(11, false); ctx.fillStyle = rgba(INK, alpha); ctx.fillText(t, x + 6, y + 9); }
   if (now - (k.since ||= now) < 7) { const s = small || !mouseIs() ? "pad: walk · drag: look round · tap: use" : OFF.full ? "W A S D: walk · mouse: look round · click: use · shift: faster · Esc: free the mouse" : "W A S D or arrows: walk · drag: look round · click: use · shift: faster · Esc: back"; ctx.font = fontOf(11, false); const tw = ctx.measureText(s).width + 20, y = small ? 56 + iy : H - 40; ctx.fillStyle = "rgba(10,16,12,.86)"; ctx.fillRect(W / 2 - tw / 2, y, tw, 22); ctx.fillStyle = rgba(INK, .95); ctx.textAlign = "center"; ctx.fillText(s, W / 2, y + 11); ctx.textAlign = "left"; }
 }
 // what a tap hits: a person, a plate, or the floor of an office
@@ -9005,6 +9163,10 @@ function officeGo(id, who = null) { if (OFF.walk && id == null) return officeWal
 function officeClick(x, y) { if (OFF.shutTap) { OFF.shutTap = false; if (OFF.again) { OFF.again = false; officeLock(); } return; } const mid = OFF.locked, h = mid ? officeTap(webBox.cx, webBox.cy) : officeTap(x, y), touch = !mouseIs(), T = OFF.hintAt, u = mid || (T && OFF.hot && x > T[0] && x < T[0] + T[2] && y > T[1] - 8 && y < T[1] + T[3] + 8) ? OFF.hot : (OFF.walk || (OFF.focus && !(h && h.man))) ? officeHit(x, y, touch ? .11 : .035) : null;   // the hint itself can be tapped too
   if (u) { OFF.hotAt = officeWhere(u); return void officeUse(u,true); } if (OFF.walk && OFF.full && !mid && !(h && h.man)) return officeLock(); if (OFF.walk) { OFF.who = h && h.man && h.man !== OFF.who ? h.man : null; OFF.focus = OFF.who ? h.id : OFF.focus; if (OFF.who && h.id !== current) pick(h.id, true); return; } if (!h) return officeGo(OFF.who ? OFF.focus : null); if (h.id !== current) pick(h.id, true); if (h.man && OFF.who !== h.man) return officeGo(h.id, h.man); if (OFF.who) return officeGo(h.id); officeGo(h.id === OFF.focus ? null : h.id); }
 function officeKey(k) {   // true: the key was used
+  if(OFF.walk && !OFF.pop) {
+    if(k==="m"||k==="M"||ATLAS.big && k==="Escape") { atlasToggle(!ATLAS.big); return true; }
+    if(ATLAS.big) return false;
+  }
   if (OFF.pop) { if (k !== "Escape") return false; if (!popBack()) officeShut(); return true; } if ((k === "f" || k === "F" || k === "Enter") && OFF.hot) return officeUse(OFF.hot); if ((k === "f" || k === "F" || k === "Enter") && OFF.walk && OFF.hotMan) { const id = OFF.hotMan.slice(0, OFF.hotMan.indexOf("|")); OFF.who = OFF.hotMan; OFF.focus = id; if (id !== current) pick(id, true); return true; }
   if (OFF.walk) { if (k === "Escape") { if (OFF.locked) { try { document.exitPointerLock(); } catch (e) { /* free */ } } else if (OFF.who && cardBack()) return true; else if (OFF.who) OFF.who = null; else if (OFF.walk.sit) officeRise(OFF.plan, OFF.walk); else if (OFF.full) officeFull(false); else officeWalk(false); return true; } const q = k.toLowerCase(); if (/^(w|a|s|d|q|e|arrowup|arrowdown|arrowleft|arrowright|shift)$/.test(q)) { OFF.keys.add(q); return true; } return false; }
   if (k === "Escape") { if (!cardBack()) officeGo(OFF.who ? OFF.focus : null); return true; } if (k >= "1" && k <= "9") { const id = OFF.offices.find((q) => String(q.d.no) === k)?.d.id ?? null; if (id && id !== current) pick(id, true); officeGo(id); return true; } return false;
