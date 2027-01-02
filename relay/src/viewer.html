@@ -6653,13 +6653,24 @@ const SOUND = (() => {
   const OTHERS = .4, HUSH = .15, TILL_K = .2, NOISE = 1.5, MOTOR = .009, LIFT_WET = .12;   // how loud: the keys of everybody but Claude, those of employees who type without an errand (duller too), the cash register, the noise in the air, the lift's motor; how much of the lift's bell and doors the hall gives back (an echo makes a short bell long again)
   const press = (down, up, x, y, z, seed, k) => { const at = rnd() * .008, v = (seed | 0) * 3 + Math.floor(rnd() * 4), rate = 1 + (((seed | 0) * 37) % 11 - 5) * .008, hard = k * (.78 + rnd() * .4); if (play(down, x, y, z, { at, v, rate, k: hard })) play(up, x, y, z, { at: at + .062 + rnd() * .05, rate, k: hard, v: Math.floor(rnd() * 8) }); };
   // the room itself: air from the ceiling, deeper and wider in the halls, and the lift's motor when it runs. Two layers of air, 7.3 and 11.9 s long, each swelling at its own slow pace: together they never come round to the same place
-  function* air(len, lowTo, more, q) { const sr = Math.min(ctx.sampleRate, 12000), n = Math.floor(sr * len), tail = Math.floor(sr * .9), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0), f = low(sr, lowTo), g = band(sr, more, q), raw = new Float32Array(n + tail); for (let i = 0; i < n + tail; i++) { if (!(i & 2047)) yield; const x = ns(); raw[i] = f(x) * 1.5 + g(x) * .12; } for (let i = 0; i < n; i++) { const k = i < tail ? i / tail : 1; d[i] = raw[i] * Math.sqrt(k) + (i < tail ? raw[n + i] * Math.sqrt(1 - k) : 0); } const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; return s; }
+  function* air(len, lowTo, more, q) { const sr = Math.min(ctx.sampleRate, 12000), n = Math.floor(sr * len), tail = Math.floor(sr * .9), b = ctx.createBuffer(2, n, sr);
+    for (let channel=0; channel<2; channel++) {
+      const d = b.getChannelData(channel), f = low(sr, lowTo), g = band(sr, more, q), raw = new Float32Array(n + tail); for (let i = 0; i < n + tail; i++) { if (!(i & 2047)) yield; const x = ns(); raw[i] = f(x) * 1.5 + g(x) * .12; } for (let i = 0; i < n; i++) { if (!(i & 2047)) yield; const k = i < tail ? i / tail : 1; d[i] = raw[i] * Math.sqrt(k) + (i < tail ? raw[n + i] * Math.sqrt(1 - k) : 0); }
+    }
+    const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; return s; }
   function hum(level = 0, motor = 0, hall = 0) {
     humLevel = cl(num(level), 0, 1); motorLevel = cl(num(motor), 0, 1); hallLevel = cl(num(hall), 0, 1); if (!ctx || !G || !on || resting) return; try {
-      if (!G.hum) { if (humLevel <= 0 && motorLevel <= 0) return; if (!G.air) { const get = function* () { const g = G; g.air = [yield* air(7.3, 210, 620, .5), yield* air(11.9, 130, 330, .7)]; hum(humLevel, motorLevel, hallLevel); }; G.air = []; if (alone) return whole(get()); jobs.push(get()); } if (!G.air.length) return; const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; }, tone = (hz, k, to, type = "sine") => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = hz; o.connect(gain(k, to)); o.start(); return o; }, a = gain(0, G.out), h = gain(0, G.out), m = gain(0, G.sum), lp = ctx.createBiquadFilter(), swell = (hz, depth, g) => tone(hz, depth, g.gain);
-        const a1 = gain(.8, a), a2 = gain(.6, a), h1 = gain(.8, h), [s1, s2] = G.air; s1.connect(gain(NOISE, a1)); s2.connect(gain(NOISE, a2)); s2.connect(gain(NOISE, h1)); s1.start(); s2.start(); swell(.043, .28, a1); swell(.071, .24, a2); swell(.029, .35, h1); tone(60, .035, a); tone(120, .018, a); tone(49, .16, h1); tone(73.6, .07, h1); tone(146.9, .012, h1);
-        lp.type = "lowpass"; lp.frequency.value = 320; lp.connect(m); const o1 = tone(87, .35, lp, "triangle"), o2 = tone(174, .16, lp); G.hum = { a, h, m, o1, o2 }; }
-      const t = ctx.currentTime, Q = G.hum; Q.a.gain.setTargetAtTime(officeOptions.air * humLevel * .030 * E.gain * (1 - .35 * hallLevel), t, .7); Q.h.gain.setTargetAtTime(officeOptions.air * humLevel * .042 * E.gain * hallLevel, t, .9); Q.m.gain.setTargetAtTime(officeOptions.elevator * motorLevel * MOTOR * E.gain, t, .25); Q.o1.frequency.setTargetAtTime(70 + 24 * motorLevel, t, .4); Q.o2.frequency.setTargetAtTime(140 + 48 * motorLevel, t, .4);
+      if (!G.hum) { if (humLevel <= 0 && motorLevel <= 0) return; if (!G.air) { const get = function* () { const g = G; g.air = [yield* air(7.3, 210, 620, .5), yield* air(11.9, 130, 330, .7)]; hum(humLevel, motorLevel, hallLevel); }; G.air = []; if (alone) return whole(get()); jobs.push(get()); } if (!G.air.length) return; const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; }, tone = (hz, k, to, type = "sine") => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = hz; o.connect(gain(k, to)); o.start(); return o; }, fan = gain(1, G.out), a = gain(0, fan), h = gain(0, fan), m = gain(0, G.sum), lp = ctx.createBiquadFilter(), swell = (hz, depth, g) => tone(hz, depth, g.gain);
+        const a1 = gain(.8, a), a2 = gain(.6, a), h1 = gain(.8, h), [s1, s2] = G.air; s1.connect(gain(NOISE, a1)); s2.connect(gain(NOISE, a2)); s2.connect(gain(NOISE, h1)); s1.start(); s2.start(); swell(.043, .045, a1); swell(.071, .038, a2); swell(.029, .04, h1);
+        tone(43, .039, a); tone(51, .025, h1);
+        lp.type = "lowpass"; lp.frequency.value = 320; lp.connect(m); const o1 = tone(87, .35, lp, "triangle"), o2 = tone(174, .16, lp); G.hum = { a, h, m, o1, o2, fan, next: ctx.currentTime + 120 + rnd()*140, high: false }; }
+      const t = ctx.currentTime, Q = G.hum;
+      if (t>=Q.next) {
+        Q.next=t+120+rnd()*140;
+        Q.high=!Q.high;
+        Q.fan.gain.setTargetAtTime((Q.high?1.07:.88)+.06*rnd(),t,6);
+      }
+      Q.a.gain.setTargetAtTime(officeOptions.air * humLevel * .030 * E.gain * (1 - .35 * hallLevel), t, .7); Q.h.gain.setTargetAtTime(officeOptions.air * humLevel * .042 * E.gain * hallLevel, t, .9); Q.m.gain.setTargetAtTime(officeOptions.elevator * motorLevel * MOTOR * E.gain, t, .25); Q.o1.frequency.setTargetAtTime(70 + 24 * motorLevel, t, .4); Q.o2.frequency.setTargetAtTime(140 + 48 * motorLevel, t, .4);
     } catch (e) { /* no hum */ }
   }
   // the buzz of the tube lights: the mains at 100 Hz with a few harmonics, two of them a hair apart so that it breathes, and three slow swells that never come round together. Nothing in it is high, and nothing is a recording, so no loop can be heard. level: 0 to 1 (officeBuzz)
@@ -7054,7 +7065,10 @@ function ceilingGrid(m, P, b, y, many) {   // many: in a very large building onl
   const xs = line(L.x - L.w - rim / 2, b[0], b[2], long ? gx * 2 : gx), zs = line(L.z - L.d - rim / 2, b[1], b[3], long ? gz : gz * 2); for (const x of xs) bar(x - e, b[1] + i, x + e, b[3] - i, long ? .015 : .009); for (const z of zs) bar(b[0] + i, z - e, b[2] - i, z + e, long ? .009 : .015);
   // the vent hangs in one tile of the grid
   if (w * d < 7 || lampHash(m.lit, Math.round(L.x)) < .4) return; const cells = []; for (const x of xs) for (const z of zs) { const cx = x + gx / 2, cz = z + gz / 2; if (cx + .3 < b[2] - half && cz + .3 < b[3] - half && !lamps.some((q) => Math.abs(q.x - cx) < q.w + .34 && Math.abs(q.z - cz) < q.d + .34)) cells.push([cx, cz]); } if (!cells.length) return;
-  const [cx, cz] = cells[Math.floor(lampHash(m.lit, 11) * cells.length)], r = .25, V = y - .004, W = y - .024; m.quad([cx - r, V, cz - r], [cx + r, V, cz - r], [cx + r, V, cz + r], [cx - r, V, cz + r], OW.vent, 7, [0, -1, 0]); for (let i = 0; i < 6; i++) { const z = cz - r + .02 + i * .078; m.quad([cx - r, W, z], [cx + r, W, z], [cx + r, V - .003, z + .055], [cx - r, V - .003, z + .055], OW.slat, 7, [0, -.94, .34]); }
+  const [cx, cz] = cells[Math.floor(lampHash(m.lit, 11) * cells.length)];
+  // Index the actual grilles once as the ceiling is built.
+  (P.vents ??= new Map()).set(cx+","+cz+","+y,{x:cx,z:cz,up:y>4});
+  const r = .25, V = y - .004, W = y - .024; m.quad([cx - r, V, cz - r], [cx + r, V, cz - r], [cx + r, V, cz + r], [cx - r, V, cz + r], OW.vent, 7, [0, -1, 0]); for (let i = 0; i < 6; i++) { const z = cz - r + .02 + i * .078; m.quad([cx - r, W, z], [cx + r, W, z], [cx + r, V - .003, z + .055], [cx - r, V - .003, z + .055], OW.slat, 7, [0, -.94, .34]); }
   frameUnder(m, cx, cz, r, r, .028, y, W - .004, W - .004, OW.slat, 7);
 }
 // a rim that hangs from a ceiling round a rectangle: outside down to y1, a level edge, and inside up to y0 again
@@ -7363,7 +7377,7 @@ const OFFICE_SETTINGS = [
   ["Graphics", "speed", "Speed overlay", [false, true], false],
   ["Sound", "sound", "Sound", [false, true], true],
   ["Sound", "master", "Master volume", officeRange(1, .1), 1, officePercent],
-  ["Sound", "air", "Noise in the air", officeRange(1.5, .1), 1, officePercent],
+  ["Sound", "air", "Ventilation", officeRange(1.5, .1), 1, officePercent],
   ["Sound", "grainSound", "Film grain sound", officeRange(1.5, .1), 1, officePercent],
   ["Sound", "typing", "Typing", officeRange(1.5, .1), 1, officePercent],
   ["Sound", "ambientTyping", "Ambient employee typing", officeRange(1.5, .1), 1, officePercent],
@@ -8555,12 +8569,21 @@ const OFF_TALL = .9;   // people are a tenth shorter than they were made; what t
 const PERSON0 = { walk: null, pace: 0, carry: null, kind: "sub", size: 1, fade: 1, calm: false, detail: 0, fail: 0 };
 // what the rooms sound of while somebody is at it
 // which space a place is in, for the ear: a hall echoes, an office's corridor less, the lobby most; the halls have tiles
-function officeSpace(P, x, y, z) { const w = whereIs(P, x, z, y > OFFICE.up - .4), r = w.room; return w.lift ? { key: "lift", hall: .1, hard: true } : r && r.left != null ? { key: r.key, hall: .05, hard: r.id === "testlab" || r.id === "breakroom" } : r && r.id === "you" ? { key: r.key, hall: .16, hard: false } : w.suite ? { key: w.suite.id, hall: .3, hard: false } : { key: w.house ? w.house.key : "out", hall: .8, hard: true }; }
+function ventLevel(P, ear, here) {
+  let near=0;
+  if (P.vents) for (const v of P.vents.values()) {
+    if (v.up!==!!ear.up) continue;
+    const d=(v.x-ear.x)**2+(v.z-ear.z)**2;
+    if (d<6) near=Math.max(near,1-d/6);
+  }
+  return .8*(here?.air ?? 1)*(1+.19*near);
+}
+function officeSpace(P, x, y, z) { const w = whereIs(P, x, z, y > OFFICE.up - .4), r = w.room; return w.lift ? { key: "lift", hall: .1, hard: true } : r && r.left != null ? { key: r.key, air: .74+.26*Math.min(1,r.A*r.B/55), hall: .05, hard: r.id === "testlab" || r.id === "breakroom" } : r && r.id === "you" ? { key: r.key, hall: .16, hard: false } : w.suite ? { key: w.suite.id, hall: .3, hard: false } : { key: w.house ? w.house.key : "out", hall: .8, hard: true }; }
 // which moments of a call have come since the last picture, each once however long a picture takes
 const callAt = (p, C, now) => { const u = callLeft(C, now), was = p.heard && p.heard[0] === C ? p.heard[1] : 0; p.heard = [C, u]; return (v) => was < v && u >= v; };
 function officeNoise(men, now, dt) { for (const p of men) { const C = p.call; if (C) {   // the handset, three keys, a few low words, the handset again
       const at = callAt(p, C, now); if (at(CALL.up) || at(CALL.down)) SOUND.fork(p.x, 1, p.z); for (const v of CALL.keys) if (at(v)) SOUND.digit(p.x, 1, p.z); for (const v of [1.08, 1.2, 1.31, 1.42]) if (at(v)) SOUND.murmur(p.x, 1.2, p.z, .85); } if (p.ring && p.loud) { const at = callAt(p, p.ring, now); if (at(CALL.ring)) SOUND[p.by === "desk" ? "trill" : "pager"](p.x, 1, p.z); if (p.by === "desk" && (at(CALL.ring + CALL.take) || at(CALL.ring + CALL.lay))) SOUND.fork(p.x, 1, p.z); } if (!p.there) { p.snd = null; continue; } const w = now - p.since, k = p.act, once = (at, f) => { if (w >= at && w - dt < at + .001 && w >= at) SOUND.as(p, f); };
-    const x = p.x, z = p.z; if (onPhone(p, now)) continue; if (k === "reach") once(.5, () => SOUND.page(x, 1.3, z)); else if (k === "copy") once(.6, () => SOUND.print(x, 1, z)); else if (k === "file") { once(.4, () => SOUND.drawer(x, .9, z)); once(1.6, () => SOUND.drawer(x, .9, z)); } else if (k === "check") once(.7, () => SOUND.knob(x, 1, z)); else if (k === "phone") once(.1, () => SOUND.ring(x, 1.3, z)); else if (k === "sip") once(.6, () => SOUND.pour(x, 1, z)); else if (k === "read" && Math.floor(w / 5) !== Math.floor((w - dt) / 5)) SOUND.page(x, 1, z); } const here = OFF.walk && OFF.plan ? officeSpace(OFF.plan, OFF.walk.x, OFF.walk.y + 1, OFF.walk.z) : null; SOUND.hum(OFF.walk ? .8 : .1, OFF.walk && [...OFF.world.lifts.values()].some((L) => L.phase === "go") ? 1 : 0, here ? here.hall : 0); }
+    const x = p.x, z = p.z; if (onPhone(p, now)) continue; if (k === "reach") once(.5, () => SOUND.page(x, 1.3, z)); else if (k === "copy") once(.6, () => SOUND.print(x, 1, z)); else if (k === "file") { once(.4, () => SOUND.drawer(x, .9, z)); once(1.6, () => SOUND.drawer(x, .9, z)); } else if (k === "check") once(.7, () => SOUND.knob(x, 1, z)); else if (k === "phone") once(.1, () => SOUND.ring(x, 1.3, z)); else if (k === "sip") once(.6, () => SOUND.pour(x, 1, z)); else if (k === "read" && Math.floor(w / 5) !== Math.floor((w - dt) / 5)) SOUND.page(x, 1, z); } const here = OFF.walk && OFF.plan ? officeSpace(OFF.plan, OFF.walk.x, OFF.walk.y + 1, OFF.walk.z) : null; SOUND.hum(here ? ventLevel(OFF.plan, OFF.walk, here) : .1, OFF.walk && [...OFF.world.lifts.values()].some((L) => L.phase === "go") ? 1 : 0, here ? here.hall : 0); }
 // the shelves upstairs: one parcel for every turn that was answered and every subagent that finished, those of one session together
 function officeParcels(r, total) { const m = OFF.room.clear(); m.lit = YOU_LIT; let i = 0; for (const o of OFF.offices) for (let j = 0; j < (o.up || 0); j++, i++) { const [a, y, b, s = 1, turn = 0] = OROOM.you.shelves(i, total), w = r.f([a, y, b]); officeBox(m, w[0], w[1], w[2], r.f.th + turn, s, O_KRAFT.map((c) => c * (.86 + .14 * (o.k % 3) / 2))); } if (ROOM.ok) ROOM.send("you-shelf", m, true); OFF.shelf = total + "|" + OFF.gen; }
 // a lift: from the lobby of a house (the frame f of its door) up to the room of the user, straight through the cabin: in at one side, out at the other. There is one shaft upstairs, so only one lift at a time is there
