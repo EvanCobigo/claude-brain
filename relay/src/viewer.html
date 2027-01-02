@@ -6658,7 +6658,21 @@ const SOUND = (() => {
       const hall = ctx.createConvolver(), into = ctx.createGain(), top = ctx.createBiquadFilter(), echo = function* () { const hn = Math.floor(sr * 2.4), hb = ctx.createBuffer(2, hn, sr); for (let c = 0; c < 2; c++) { const d = hb.getChannelData(c); let y = 0; for (let i = 0; i < hn; i++) { if (!(i & 2047)) yield; const t = i / sr, k = 1 - Math.exp(-TAU * (420 + 3000 * Math.exp(-t / .38)) / sr); y += (ns() - y) * k; d[i] = y * Math.exp(-t / .52) * Math.min(1, t / .03) * .34; } for (let j = 1; j < 7; j++) { const i = Math.floor(sr * (.021 * j + .0041 * j * j * (c ? 1.07 : 1))); for (let q = 0; q < 40; q++) d[i + q] += ns() * .16 / j * Math.exp(-q / 12); } } hall.normalize = false; hall.buffer = hb; }; if (own) whole(echo()); else jobs.push(echo()); top.type = "highshelf"; top.frequency.value = 5200; top.gain.value = -7;
       const colour=ctx.createBiquadFilter();
       colour.type="lowpass"; colour.frequency.value=15000; colour.Q.value=.55;
-      sum.connect(colour); colour.connect(top); sum.connect(room); room.connect(wet); wet.connect(top); into.connect(hall); hall.connect(top); top.connect(comp); comp.connect(out); out.connect(ctx.destination); G = { sum, out, comp, into, wet, colour, hum: null }; return true;
+      sum.connect(colour); colour.connect(top); sum.connect(room); room.connect(wet); wet.connect(top); into.connect(hall); hall.connect(top); top.connect(comp); comp.connect(out); // Keep unity gain through ordinary peaks. Bound even the dry
+      // background and compressor attack after the master slider.
+      if (ctx.createWaveShaper) {
+        const trim=ctx.createGain(), ceiling=ctx.createWaveShaper();
+        trim.gain.value=.5;
+        ceiling.curve=Float32Array.from({length:4097},(_,i)=>{
+          const x=(i-2048)/1024, a=Math.abs(x);
+          return a<=.7?x:Math.sign(x)*(.7+.24*Math.tanh((a-.7)/.24));
+        });
+        out.connect(trim); trim.connect(ceiling); ceiling.connect(ctx.destination);
+      } else out.connect(ctx.destination);
+      const bed=ctx.createGain(), activity=ctx.createGain();
+      bed.gain.value=activity.gain.value=1;
+      bed.connect(out); activity.connect(sum);
+      G = { sum, out, comp, into, wet, colour, bed, activity, hum: null }; return true;
     } catch (e) { ctx = null; G = null; return false; }
   }
   const volume = (v, s) => { try { const p = G.out.gain, t = ctx.currentTime; p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.linearRampToValueAtTime(v, t + s); } catch (e) { /* closed */ } };
@@ -6705,7 +6719,10 @@ const SOUND = (() => {
       const now=ctx.currentTime, own=!!o.own, from=own?E.at:E.where?.(x,y,z);
       const path=pathTo(x,y,z,o,from), base=M.loud*(o.k||1)*(o.paper?1:voice), g=base*path.level;
       if (g * mix < (o.least || .0035)) return false;
-      budget = Math.min(24, budget + (now - last) * 34); last = now; const need = g < .02 ? 12 : g < .06 ? 6 : 1; if (budget < need || voices.size > (o.big ? 40 : 30)) return false;
+      budget = Math.min(24, budget + (now - last) * 34); last = now; const middle=channel==="typing" || channel==="footsteps";
+      const first=channel==="phones" || channel==="intercomVolume" || own && !middle || now<G.touch;
+      const need = g < .02 ? 12 : g < .06 ? 6 : 1;
+      if ((!first && budget < need) || voices.size >= (first?44:o.big?40:30)) return false;
       if (o.gap && now - (lastOf[name] ?? -9) < o.gap) return false; lastOf[name] = now; let pick = o.v == null ? Math.floor(rnd() * M.n) : Math.abs(o.v | 0) % M.n; if (M.n > 1 && pick === lastOf[name + "#"]) pick = (pick + 1) % M.n; lastOf[name + "#"] = pick;   // never the very same one twice in a row
       const has = buffer(name, pick); if (!has) return false; budget--; const s = ctx.createBufferSource(), v = ctx.createGain(); s.buffer = has; s.playbackRate.value = (o.rate || 1) * (1 + (rnd() - .5) * (o.wobble ?? .03)); v.gain.value = g * mix; let end = v; s.connect(v);
       const track=!own && E.where && M.len>=.4;
@@ -6721,7 +6738,8 @@ const SOUND = (() => {
         pan=ctx.createStereoPanner(); pan.pan.value=path.pan; end.connect(pan); end=pan;
       }
       const follow=track?{x,y,z,o,from,base,filter,send,pan}:null;
-      end.connect(G.sum); if (g * mix > .05 && name !== "tick") duckBuzz(now); voices.set(s, { gain: v.gain, g, channel, staff, follow }); s.onended = () => { voices.delete(s); try { end.disconnect(); v.disconnect(); s.disconnect(); } catch (e) { /* gone */ } }; s.start(now + (o.at || 0)); return true;
+      end.connect(middle && !first?G.activity:G.sum);
+      if (name!=="tick") duckBuzz(now,first,M.len+(o.at||0)); voices.set(s, { gain: v.gain, g, channel, staff, follow }); s.onended = () => { voices.delete(s); try { end.disconnect(); v.disconnect(); s.disconnect(); } catch (e) { /* gone */ } }; s.start(now + (o.at || 0)); return true;
     } catch (e) { return false; }
   }
   const PAGE_K = .15, STAFF_K = .7;   // turning a page, for everyone; every other sound of those who are no agents
@@ -6737,7 +6755,7 @@ const SOUND = (() => {
     const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; return s; }
   function hum(level = 0, motor = 0, hall = 0) {
     humLevel = cl(num(level), 0, 1); motorLevel = cl(num(motor), 0, 1); hallLevel = cl(num(hall), 0, 1); if (!ctx || !G || !on || resting) return; try {
-      if (!G.hum) { if (humLevel <= 0 && motorLevel <= 0) return; if (!G.air) { const get = function* () { const g = G; g.air = [yield* air(7.3, 210, 620, .5), yield* air(11.9, 130, 330, .7)]; hum(humLevel, motorLevel, hallLevel); }; G.air = []; if (alone) return whole(get()); jobs.push(get()); } if (!G.air.length) return; const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; }, tone = (hz, k, to, type = "sine") => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = hz; o.connect(gain(k, to)); o.start(); return o; }, fan = gain(1, G.out), a = gain(0, fan), h = gain(0, fan), m = gain(0, G.sum), lp = ctx.createBiquadFilter(), swell = (hz, depth, g) => tone(hz, depth, g.gain);
+      if (!G.hum) { if (humLevel <= 0 && motorLevel <= 0) return; if (!G.air) { const get = function* () { const g = G; g.air = [yield* air(7.3, 210, 620, .5), yield* air(11.9, 130, 330, .7)]; hum(humLevel, motorLevel, hallLevel); }; G.air = []; if (alone) return whole(get()); jobs.push(get()); } if (!G.air.length) return; const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; }, tone = (hz, k, to, type = "sine") => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = hz; o.connect(gain(k, to)); o.start(); return o; }, fan = gain(1, G.bed), a = gain(0, fan), h = gain(0, fan), m = gain(0, G.sum), lp = ctx.createBiquadFilter(), swell = (hz, depth, g) => tone(hz, depth, g.gain);
         const a1 = gain(.8, a), a2 = gain(.6, a), h1 = gain(.8, h), [s1, s2] = G.air; s1.connect(gain(NOISE, a1)); s2.connect(gain(NOISE, a2)); s2.connect(gain(NOISE, h1)); s1.start(); s2.start(); swell(.043, .045, a1); swell(.071, .038, a2); swell(.029, .04, h1);
         tone(43, .039, a); tone(51, .025, h1);
         lp.type = "lowpass"; lp.frequency.value = 320; lp.connect(m); const o1 = tone(87, .35, lp, "triangle"), o2 = tone(174, .16, lp); G.hum = { a, h, m, o1, o2, fan, next: ctx.currentTime + 120 + rnd()*140, high: false }; }
@@ -6781,7 +6799,7 @@ const SOUND = (() => {
       const filter=ctx.createBiquadFilter(), low=ctx.createBiquadFilter(), volume=ctx.createGain();
       filter.type="highpass"; filter.frequency.value=155; filter.Q.value=.5;
       low.type="lowpass"; low.frequency.value=1760; low.Q.value=.48;
-      volume.gain.value=0; filter.connect(low); low.connect(volume); volume.connect(G.out);
+      volume.gain.value=0; filter.connect(low); low.connect(volume); volume.connect(G.bed);
       const wave=a=>ctx.createPeriodicWave(new Float32Array(a.length),Float32Array.from(a));
       G.music={filter,low,volume,notes:new Map(),keys:wave([0,1,.21,.065,0,.024]),bass:wave([0,1,.32,.12]),index:0,next:q.start};
     }
@@ -6797,14 +6815,25 @@ const SOUND = (() => {
   }
   function mains(level = 0) {
     const k = mainsLevel = cl(num(level), 0, 1); if (!ctx || !G || !on || resting) return; try {
-      if (!G.mains) { if (k <= 0) return; const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; }, duck = gain(1, G.out), a = gain(0, duck), life = gain(1, a), lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 800; lp.Q.value = .5; lp.connect(life);
+      if (!G.mains) { if (k <= 0) return; const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; }, life = gain(1, G.bed), a = gain(0, life), lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 800; lp.Q.value = .5; lp.connect(a);
         const amps = [0, 1, .61, .28, .58, .33, .29, .12, .08], wave = ctx.createPeriodicWave(new Float32Array(amps.length), Float32Array.from(amps)), osc = (hz, v, to, w) => { const o = ctx.createOscillator(); if (w) o.setPeriodicWave(w); o.frequency.value = hz; o.connect(gain(v, to)); o.start(); };
-        osc(100, .94, lp, wave); osc(100.087, .06, lp, wave); for (const [hz, depth] of [[.037, .035], [.089, .018]]) osc(hz, depth, life.gain); G.mains = { a, duck }; }
+        osc(100, .94, lp, wave); osc(100.087, .06, lp, wave); for (const [hz, depth] of [[.037, .035], [.089, .018]]) osc(hz, depth, life.gain); G.mains = { a }; }
       G.mains.a.gain.setTargetAtTime(k * BUZZ * E.gain * officeOptions.lightHum, ctx.currentTime, .29);
     } catch (e) { /* no buzz */ }
   }
   // anything else that is heard goes in front of the buzz
-  const duckBuzz = (now) => { const p = G.mains && G.mains.duck.gain; if (!p) return; p.cancelScheduledValues(now); p.setTargetAtTime(.45, now, .02); p.setTargetAtTime(1, now + .25, .5); };
+  function duckBuzz(now,first,duration) {
+    if (G.speaking || !first && now<G.priorityUntil) return;
+    const until=now+Math.min(3,duration);
+    if (first) G.priorityUntil=Math.max(G.priorityUntil||0,until);
+    const lower=(param,value,end)=>{
+      param.cancelScheduledValues(now);
+      param.setTargetAtTime(value,now,.046);
+      param.setTargetAtTime(1,end,.52);
+    };
+    lower(G.bed.gain,first ? .32:.67,first?G.priorityUntil:until);
+    if(first) lower(G.activity.gain,.64,G.priorityUntil);
+  }
   function rest() { resting = true; if (!ctx || !G) return; const c = ctx, mine = ++live; volume(0, .06); setTimeout(() => { if (mine !== live || !resting) return; for (const s of voices.keys()) { try { s.stop(); } catch (e) { /* ended */ } } voices.clear(); try { const p = c.suspend && c.state === "running" ? c.suspend() : null; if (p && p.catch) p.catch(() => {}); } catch (e) { /* closed */ } }, 90); }
   function wake(own) { asked = true; if (!on || !open(own)) return false; resting = false; live++; try { const p = ctx.state === "suspended" && ctx.resume && !own ? ctx.resume() : null; if (p && p.catch) p.catch(() => {}); } catch (e) { /* not from a tap: the next one will do */ } volume(.8 * officeOptions.master, .12); hum(humLevel, motorLevel, hallLevel); if (!warm && !own) { warm = Object.keys(MAKE).flatMap((k) => Array.from({ length: MAKE[k].n }, (_, v) => [k, v])).sort((a, b) => a[1] - b[1]); } return true; }
   return {
@@ -6820,7 +6849,15 @@ const SOUND = (() => {
     gainFor: (name, staff = false) => gainFor(channelFor(name), staff),
     get space(){return E.at;},
     get active(){return !!ctx && !resting && on;},
-    announce(speaking){if(G){G.speaking=speaking;music();}},
+    announce(speaking){
+      if (!G) return;
+      G.speaking=speaking;
+      for(const node of [G.bed,G.activity]) {
+        node.gain.cancelScheduledValues(ctx.currentTime);
+        node.gain.setTargetAtTime(speaking?(node===G.bed ? .34:.65):1,ctx.currentTime,speaking ? .045:.5);
+      }
+      music();
+    },
     wake, rest, work, hum, mains, tick(x, y, z) { play("tick", x, y, z, { far: 1.5, gap: .12, wobble: .08, wet: .3 }); }, ear(x, y, z, yaw, gain = 1, where = null) { E.where = where; E.at = where ? where(num(x), num(y, 1.6), num(z)) : null; E.x = num(x); E.y = num(y, 1.6); E.z = num(z); E.yaw = num(yaw); E.gain = cl(num(gain, 1), 0, 1.5); listen(); },
     key(x, y, z, seed = 0, boss = true) { press("down", "up", x, y, z, seed, boss ? 1 : OTHERS); }, hush(x, y, z, seed = 0) { play("down", x, y, z, { v: (seed | 0) * 3 + Math.floor(rnd() * 4), rate: .93 - ((seed | 0) % 5) * .01, channel: "ambientTyping", k: HUSH * (.78 + rnd() * .4) / STAFF_K, dull: 1500, least: .0009, at: rnd() * .02 }); }, space(x, y, z, seed = 0) { press("bar", "barup", x, y, z, seed, 1); },
     ding(x, y, z) { play("ding", x, y, z, { far: 3, big: true, wobble: 0, gap: .25, wet: LIFT_WET }); }, thud(x, y, z) { play("thud", x, y, z, { far: 1.6, wobble: .08 }); }, doors(x, y, z) { play("doors", x, y, z, { far: 2, big: true, gap: .2, wet: LIFT_WET }); },
@@ -6831,7 +6868,7 @@ const SOUND = (() => {
     fork(x, y, z) { play("fork", x, y, z, { wobble: .06, gap: .05 }); }, digit(x, y, z) { play("digit", x, y, z, { wobble: .05, gap: .05 }); }, trill(x, y, z) { play("trill", x, y, z, { wobble: .02, gap: .08, far: 1.4 }); }, pager(x, y, z) { play("pager", x, y, z, { wobble: .03, gap: .08, far: 1 }); },
     pat(x, y, z) { play("pat", x, y, z, { wobble: .05 }); }, honour(x, y, z) { play("honour", x, y, z, { wobble: .01, gap: 3 }); }, murmur(x, y, z, voice) { play("murmur", x, y, z, { far: 1.4, gap: .05, rate: voice }); },
         page(x, y, z) { play("page", x, y, z, { wobble: .1, k: PAGE_K, paper: true }); }, as(p, f) { voice = p && STAFF.has(p.role) ? STAFF_K : 1; try { f(); } finally { voice = 1; } }, print(x, y, z) { play("print", x, y, z, { wobble: .02 }); }, drawer(x, y, z) { play("drawer", x, y, z, { wobble: .06 }); }, pour(x, y, z) { play("pour", x, y, z); }, step(x, y, z, own) { const w = own ? E.at : E.where && E.where(num(x), num(y), num(z)); foot = !foot; play(w && w.hard ? "tap" : "step", x, y, z, { own, far: .6, k: (own ? .42 : .8) * (.5 + rnd() * .6) * (foot ? 1 : .85), wobble: .14 }); }, knob(x, y, z) { play("knob", x, y, z, { wobble: .06 }); }, ring(x, y, z) { play("ring", x, y, z, { gap: 1.5, wobble: .01 }); }, pick(x, y, z) { play("pick", x, y, z, { wobble: .08 }); },
-    till(x, y, z) { play("till", x, y, z, { far: 2.4, big: true, gap: 1, wobble: .015, k: TILL_K }); }, shut(x, y, z, k = TILL_K) { play("shut", x, y, z, { wobble: .05, k, channel: k === TILL_K ? "register" : "effects" }); }, reel(x, y, z) { play("reel", x, y, z, { wobble: .05, k: TILL_K }); }, tear(x, y, z) { play("tear", x, y, z, { wobble: .08, k: TILL_K }); }, flap(x, y, z) { play("flap", x, y, z, { wobble: .1, k: TILL_K }); }, buzz(x, y, z) { play("buzz", x, y, z, { far: 2, gap: 4, wobble: .04 }); }, hand(x, y, z) { play("hand", x, y, z, { gap: .4, wobble: .02 }); }, open() { play("open", 0, 0, 0, { own: true, wobble: .04 }); }, close() { play("close", 0, 0, 0, { own: true, wobble: .04 }); },
+    till(x, y, z) { play("till", x, y, z, { far: 2.4, big: true, gap: 1, wobble: .015, k: TILL_K }); }, shut(x, y, z, k = TILL_K) { play("shut", x, y, z, { wobble: .05, k, channel: k === TILL_K ? "register" : "effects" }); }, reel(x, y, z) { play("reel", x, y, z, { wobble: .05, k: TILL_K }); }, tear(x, y, z) { play("tear", x, y, z, { wobble: .08, k: TILL_K }); }, flap(x, y, z) { play("flap", x, y, z, { wobble: .1, k: TILL_K }); }, buzz(x, y, z) { play("buzz", x, y, z, { far: 2, gap: 4, wobble: .04 }); }, hand(x, y, z) { play("hand", x, y, z, { gap: .4, wobble: .02 }); }, open() { if(G) G.touch=ctx.currentTime+.12; play("open", 0, 0, 0, { own: true, wobble: .04 }); }, close() { play("close", 0, 0, 0, { own: true, wobble: .04 }); },
     pa(){if(G){G.chime=ctx.currentTime+1.8; music();} play("ding",E.x,E.y,E.z,{own:true,channel:"intercomVolume",k:.24,dull:1550,wet:.36});},
     privateBell(x,y,z) { play("ding",x,y,z,{channel:"trapdoor",k:.48}); },
     trapdoor(x,y,z) { play("doors",x,y,z,{channel:"trapdoor",k:.65}); play("page",x,y,z,{channel:"trapdoor",k:.25}); },
