@@ -11,6 +11,7 @@ const swap = (from, to) => { if (!page.includes(from)) throw new Error("preview:
 // the simulator is on whatever the address says
 swap('SIM = vm?.[1] === "office" && /[#&]sim\\b/.test(location.hash);', 'SIM = true; look = "office";');
 // a sandboxed page may have no storage: keep it in memory then
+if (page.includes("const MUSIC_PREVIEW = false;")) swap("const MUSIC_PREVIEW = false;", "const MUSIC_PREVIEW = true;");
 swap("<script>", `<script>
 let previewStorage;
 try { previewStorage = localStorage; previewStorage.getItem("cbLook"); previewStorage.setItem("cbPreviewStorageProbe", "1"); previewStorage.removeItem("cbPreviewStorageProbe"); }
