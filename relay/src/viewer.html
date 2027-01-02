@@ -7641,7 +7641,8 @@ function strangeHolds(P, next, k) {
   if (!P || !k || k.up) return false;
   const current = strangeRoomAt(P,k.x,k.z);
   const moved = (q,r) => !r || q.b.some((v,i)=>Math.abs(v-r.b[i])>.0001);
-  if (current && moved(current,next.strange.rooms.find(r=>r.id===current.id))) return true;
+  const changed=q=>moved(q,next.strange.rooms.find(r=>r.id===q.id));
+  if (current && changed(current)) return true;
   const eye=[k.x,OFF_FOOT,k.z];
   const seen = (b,lo,hi) => {
     const x=(b[0]+b[2])/2-k.x, z=(b[1]+b[3])/2-k.z;
@@ -7654,7 +7655,7 @@ function strangeHolds(P, next, k) {
   const sight={sees:(lo,hi)=>officeSight(P,k.x,k.z,OFF.sight||{}).sees(lo,hi)};
   const q=P.strange.window;
   return !!(q && moved(q,next.strange.window) && strangeWindowVisible(q,eye,seen,sight)) ||
-    P.strange.rooms.some(q=>moved(q,next.strange.rooms.find(r=>r.id===q.id)) && strangeRoomVisible(q,eye,seen,sight));
+    P.strange.rooms.some(q=>changed(q) && strangeRoomVisible(q,eye,seen,sight));
 }
 
 function strangeRoomVisible(q, eye, seen, sight) {
@@ -8936,8 +8937,16 @@ function drawOffice(W, H, dt) {
   const gl = ROOM.on(true); if (gl && OFF.gen !== ROOM.gen) { OFF.gen = ROOM.gen; OFF.shellAt = OFF.next = null; OFF.signSig = ""; for (const q of OFF.rooms.values()) q.sig = q.laid = ""; } if (!gl) OFF.next = null;
   const due=now-(OFF.changed??-Infinity)>=30;
   if(OFF.next && OFF.next.sig!==sig) OFF.next=null;
-  if (!OFF.plan || due && (!gl && sig !== OFF.planSig || gl && !OFF.shellAt && !OFF.next || !OFF.plan.suites.length && plan.length)) { if (!OFF.plan || sig !== OFF.planSig) officeAdopt(officePlan(plan, homes), sig, plan.length); OFF.next = null; }
-  else if (due && !OFF.next && sig !== OFF.planSig) { OFF.next = { P: officePlan(plan, homes), sig, many: plan.length, key: OFF.key ? "" : "2", had: new Map() }; OFF.next.job = officeReady(OFF.next); }
+  if (!OFF.plan) officeAdopt(officePlan(plan,homes),sig,plan.length);
+  else if (due && !OFF.next && sig!==OFF.planSig) {
+    const P=officePlan(plan,homes);
+    const immediate=!gl || !OFF.shellAt || !OFF.plan.suites.length && plan.length;
+    if (immediate && !strangeHolds(OFF.plan,P,OFF.walk)) officeAdopt(P,sig,plan.length);
+    else if (gl) {
+      const N=OFF.next={ P,sig,many:plan.length,key:OFF.key?"":"2",had:new Map() };
+      N.job=officeReady(N);
+    }
+  }
   if (OFF.next) {
     const N = OFF.next, t0 = performance.now(), until = t0 + BUILD;
     if (!N.ready) {
@@ -9164,6 +9173,8 @@ const riftLot = (key) => Number(fnv("the wall|" + key) % 1000003n) / 1000003 < o
 function riftFree(P, f) {
   const T = OFFICE.wall, box = (a0, b0, a1, b1) => P.rect(f, a0, b0, a1, b1), hits = (a, b, e = 0) => a[0] < b[2] - e && a[2] > b[0] + e && a[1] < b[3] - e && a[3] > b[1] + e, walls = (P.walls || (P.walls = officeWalls(P))).filter((w) => w.y < 1), back = box(-.95, T + .02, .95, T + RIFT_DEEP + .1), front = box(-.55, -1.15, .55, -.07), face = box(-.95, -.05, .95, -.02);
   for (let a = -.9; a <= .91; a += .3) { const [x, z] = f.at(a, T / 2); if (![.2, 1.2, 2.2, 3].every((y) => walls.some((w) => !w.win && !w.trim && !w.part && inBox(w.b, x, z) && y > w.lo && y < w.hi))) return false; }
+  if (P.strange.rooms.some(q=>hits(q.b,back)||hits(q.b,front)) ||
+      (P.strange.window && hits(P.strange.window.space,back))) return false;
   if (walls.some((w) => hits(w.b, back) || hits(w.b, front) || hits(w.b, face)) || [P.core, ...P.halls.map((h) => h.b), ...P.all.flatMap((S) => [...S.parts, ...S.rooms.filter((r) => r.left != null).map((r) => r.box)])].some((b) => hits(b, back, .01)) || (P.house.blocks || []).some((b) => hits(b, front) || hits(b, face))) return false;
   const w = whereIs(P, ...f.at(0, -.6)); return !w.room && !!(w.hall || w.suite) && !(w.suite && w.suite.stands.some((s) => hits(P.rect(w.suite.F, ...s), front)));
 }
