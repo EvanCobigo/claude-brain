@@ -7934,7 +7934,7 @@ void main(){
   float floorSeam=0.;
 #endif
 #ifdef SURFACE
-  if(kind==0||kind==5||kind==7||kind==10||kind==11) c=finishSurface(c,n,y);
+  if(kind==5||kind==7||kind==10||kind==11||(kind==0&&K.y>.5)) c=finishSurface(c,n,y);
 #endif
   if(kind==10){ float dk=C.g-max(C.r,C.b), near=clamp(1.4-length(fwidth(P.xz))*60.,0.,1.); float g=grid(P.xz/(dk>.06?.9:.6),.006); c*=1.-.16*g;
 #ifdef MATERIALS
@@ -7968,10 +7968,23 @@ void main(){
     vec3 V=normalize(eye-P);
     // Reuse occlusion and the existing floor joint mask. No extra noise samples.
     float wear=clamp(.35-two.b-.55*two.a-.55*floorSeam,-.5,.5);
+    #ifdef SURFACE
+    if(K.y<1.){
+      float edge=pow(1.-clamp(V.y,0.,1.),4.);
+      float strip=panels(reflect(-V,n),floorUp);
+      c+=vec3(1.,.96,.84)*strip*(.049+.17*edge)*L*(1.-.26*floorSeam+.15*wear);
+    }
+  }else if(kind==0 && K.y>.5 && K.y<4.5){
+    vec3 V=normalize(eye-P);
+    float nv=clamp(dot(V,n),0.,1.), rough=K.y<3.5?.38:.55;
+    float sheen=.063+.14*pow(1.-nv,4.)+min(.033,polish(nv,rough));
+    c+=vec3(1.,.97,.86)*panels(reflect(-V,n),floorUp)*L*sheen*(1.-rough);
+#else
     float carpet=step(.06,C.g-max(C.r,C.b));
     float rough=.48+.21*carpet+.06*wear;
     float sheen=panels(reflect(-V,n),floorUp)*min(.095,polish(clamp(V.y,0.,1.),rough)*1.7);
     c=c*(1.+.032*wear)+vec3(.87,1.,.90)*sheen*L*(1.-.65*carpet);
+#endif
   }
 #endif
   float h=hot(); c+=h*max(vec3(0.),vec3(.88,1.12,.94)*(.06+.22*c)*(1.3-c)); o=vec4(far(c,1.),1.); }
