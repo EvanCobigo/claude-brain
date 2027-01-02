@@ -129,3 +129,31 @@ test("a collapsed window keeps the last picture and Auto presents on the resize 
   }
   assert.equal(C.n.programs, programs);
 });
+
+test("twelve prompts from four projects clear the single tray within a minute each", () => {
+  const { run, say, add, g } = live();
+  for (let i=1; i<4; i++) add("s"+i, "/w/repo"+i, 0);
+  run(90);
+  const sent = new Map(), taken = new Set();
+  let box;
+  for (let tick=0; tick<=1150; tick++) {
+    if (tick<600 && tick%50===0) {
+      const prompt="request "+tick;
+      sent.set(prompt,tick);
+      say("s"+(tick/50%4),"UserPromptSubmit",{prompt});
+    }
+    run(.1);
+    const W=g.OFF.world;
+    if (box && box.picked) {
+      assert.ok(tick-sent.get(box.goal)<=600, box.goal+" took "+(tick-sent.get(box.goal))/10+"s");
+      taken.add(box.goal);
+      box=null;
+    }
+    if (box) assert.equal(W.tray,box);
+    box=W.tray;
+    const visible=[...W.staff.values()].flatMap(q=>q.mail.filter(m=>m.sounded && !m.picked));
+    assert.equal(visible.length, box ? 1 : 0);
+    if (box) assert.equal(visible[0],box);
+  }
+  assert.equal(taken.size,12);
+});
