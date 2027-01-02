@@ -6608,6 +6608,40 @@ function windowork(m, w, y, lit) {
 }
 // every lamp in the ceilings: where it hangs, how large, how strong it burns (1: as it should), and the space it lights. In the halls about every third one is weak: that never changes, it comes from its place
 const lampHash = (a, b) => { const x = Math.sin(a * 91.7 + b * 37.3 + 4.1) * 43758.5453; return x - Math.floor(x); };
+// Use permanent room keys, never the current coordinates of a wing.
+function officeKelvin(r) {
+  const base = { breakroom:3670, archive:3900, library:4050, boss:4150, testlab:5000, printroom:4730, tanks:4890, you:4190 }[r.id] || 4450;
+  let seed = 0;
+  for (const c of r.key || r.id) seed = (31 * seed + c.charCodeAt(0)) | 0;
+  return base + Math.round(330 * lampHash(seed % 65521, 7) - 165);
+}
+const LAMP_SWING = .024, LAMP_RATE = .013, LAMP_SPREAD = .011;
+function cameraMotion() {
+  return officeOptions.quality !== "Low" && !officeNoFlicker();
+}
+function surveillance() {
+  return officeOptions.camera === "Surveillance" && officeOptions.quality !== "Low" ? cameraStrength() : 0;
+}
+// On software Recording uses full resolution linear sampling like the phone lens.
+// Surveillance reconstructs protected text in the sharp branch regardless.
+function cameraStrength() {
+  return officeOptions.camera === "Clean" ? 0 : officeOptions.cameraStrength;
+}
+// Three time constants in two seconds. Clamp dt after a background tab wakes.
+function officeExposure(was, light, dt, now, steady) {
+  const target = .36 * (.68 - light) + (steady ? 0 : .08 * Math.sin(now * .031));
+  return was + (target - was) * (1 - Math.exp(-1.5 * LIMIT(dt, 0, .05)));
+}
+function meterOffice(G, walk, dt, now) {
+  if (!walk || !G || !cameraStrength() || officeOptions.quality === "Low") return 1;
+  const i = Math.floor((walk.x-G.x0)/G.S), j = Math.floor((walk.z-G.z0)/G.S);
+  const light = G.d[4*(j*G.w+i)+(walk.up ? 1 : 0)] ?? 173;
+  OFF.ev = officeExposure(OFF.ev || 0, light/255, dt, now, !cameraMotion());
+  return 2 ** OFF.ev;
+}
+function lampMotion() {
+  return officeOptions.camera !== "Clean" && officeOptions.lampDrift && cameraMotion();
+}
 function officeLamps(P) {
   const H = OFFICE, half = H.wall / 2, L = H.high - .02, out = [], add = (x, z, w, d, y, lit, b, k, hall) => out.push({ x, z, w, d, y, lit, b, k, hall }), wide = (b) => [b[0] - half, b[1] - half, b[2] + half, b[3] + half];
   // over a large floor in even rows; a few of them are weak
@@ -6620,7 +6654,16 @@ function officeLamps(P) {
     const [x,z]=E.f.at(a,b);
     add(x,z,.66,.29,L,0,E.box,.98,false);
   }
-  { const q = P.you; field(q.f, -q.A / 2, 0, q.A / 2, q.B, 4.8, 5.4, .62, .62, H.up + L, YOU_LIT, q.box, false); } return out;
+  { const q = P.you; field(q.f, -q.A / 2, 0, q.A / 2, q.B, 4.8, 5.4, .62, .62, H.up + L, YOU_LIT, q.box, false); }
+  // Number panels locally. Appending a hallway must not age every lamp after it.
+  const groups = new Map();
+  for (const r of P.rooms.values()) groups.set(r.box, { seed: officeKelvin(r), n: 0 });
+  for (const q of out) {
+    const group = groups.get(q.b);
+    const age = group ? lampHash(group.seed, group.n++) : lampHash(q.x, q.z);
+    q.panel = 1 + Math.floor(age * 1023);
+  }
+  return out;
 }
 // the floor plan as a picture of light, 0 to 1, a value every 20 cm: bright under a lamp, dim between two, and in a wall the darker of its two sides, so that no light comes through. Red: the ground floor, green: the one above. Only its own lamps light a room
 const officeGlow = (P) => whole(officeGlowBits(P));
@@ -6628,6 +6671,33 @@ function* officeGlowBits(P) {
   const x0 = P.x0 - 2, z0 = P.z0 - 2, S = Math.max(.2, (P.x1 - x0 + 2) / 1900, (P.z1 - z0 + 2) / 1900), w = Math.ceil((P.x1 + 2 - x0) / S), h = Math.ceil((P.z1 + 2 - z0) / S), d = new Uint8Array(w * h * 4), by = new Map(); for (const l of P.lamps || (P.lamps = officeLamps(P))) { const k = l.b.join(); if (!by.has(k)) by.set(k, []); by.get(k).push(l); }
   for (const list of by.values()) { const l0 = list[0], b = l0.b, up = l0.lit === YOU_LIT ? 1 : 0, open = l0.hall && l0.lit > 0, dim = open ? .30 : l0.hall ? .24 : .40, e = l0.hall ? 0 : OFFICE.wall / 2, r0 = e + S * .75, i0 = Math.max(0, Math.floor((b[0] - r0 - x0) / S)), i1 = Math.min(w - 1, Math.ceil((b[2] + r0 - x0) / S)), j0 = Math.max(0, Math.floor((b[1] - r0 - z0) / S)), j1 = Math.min(h - 1, Math.ceil((b[3] + r0 - z0) / S)), near = list.length > 12 ? (x) => list.filter((q) => Math.abs(q.x - x) < 6) : () => list;
     for (let i = i0; i <= i1; i++) { if (!(i & 15)) yield; const x = x0 + (i + .5) * S, l = near(x); for (let j = j0; j <= j1; j++) { const z = z0 + (j + .5) * S; let v = dim; for (const q of l) { const r = ((x - q.x) ** 2 + (z - q.z) ** 2) / (open ? 1.5 : l0.hall ? 1.9 : 5.2); v += (open ? .62 : l0.hall ? .92 : .80) * q.k / Math.pow(1 + r, 1.5); } const o = (j * w + i) * 4 + up, u = Math.round(255 * Math.min(1, v)); const deep = Math.min(x - b[0], b[2] - x, z - b[1], b[3] - z) + e; if (deep > S * .75 || !d[o]) d[o] = u; else if (deep > -S * .75) d[o] = Math.min(d[o], u); } } }
+  // Away from YOU green is free. Ease to corridor white (4350 K) over the last metre.
+  const Y = P.you.box;
+  for (let j = 0; j < h; j++) {
+    if (!(j & 63)) yield;
+    const z = z0 + (j+.5)*S;
+    for (let i = 0; i < w; i++) {
+      const x = x0 + (i+.5)*S;
+      if (z < Y[1]-1.5 || z > Y[3]+1.5 || x < Y[0]-1.5 || x > Y[2]+1.5) d[4*(j*w+i)+1] = 128;
+    }
+  }
+  // A suite floor spans the offices as well. Paint that underlying area first.
+  const rooms = [...new Set(P.rooms.values())];
+  rooms.sort((a,b) => Number(b.id === "floor") - Number(a.id === "floor"));
+  for (const r of rooms) {
+    if (r.id === "you") continue;
+    const [a,b,c,f] = r.box, tone = (officeKelvin(r) - 4350) / 850;
+    for (let j = Math.ceil((b-z0)/S-.5); j < (f-z0)/S-.5; j++) {
+      if (!(j & 31)) yield;
+      const z = z0 + (j+.5)*S;
+      for (let i = Math.ceil((a-x0)/S-.5); i < (c-x0)/S-.5; i++) {
+        const x = x0 + (i+.5)*S;
+        if (x > Y[0]-1.5 && x < Y[2]+1.5 && z > Y[1]-1.5 && z < Y[3]+1.5) continue;
+        const edge = Math.min(1,x-a,c-x,z-b,f-z);
+        d[(j*w+i)*4+1] = Math.round(128 + 126*tone*edge*edge*(3-2*edge));
+      }
+    }
+  }
   return yield* officeNooks({ d, w, h, x0, z0, S }, P);
 }
 // ---- corners ---- soft shadows where walls, floor, ceiling and furniture meet, baked into the two free numbers of the picture of light: blue, how much hides the floor here (walls from the ground up, and furniture), alpha, how much hides the ceiling (walls that reach it).
@@ -6739,7 +6809,7 @@ function* officeShellBits(m, P, plain = false) {   // plain: without the woodwor
   const H = OFFICE, half = H.wall / 2, own = P.walls || (P.walls = officeWalls(P)), walls = own.concat(officePosts(own)), sets = new Map(), floors = [], many = P.suites.length > 12; for (const w of walls) { if (!sets.has(w.set)) sets.set(w.set, []); sets.get(w.set).push(w); }
   // floors and ceilings: each reaches to the middle of the walls round it, where the next one begins, so they never lie on each other
   const flat = (b, y, col, lit) => { m.lit = lit; m.quad([b[0], y, b[3]], [b[2], y, b[3]], [b[2], y, b[1]], [b[0], y, b[1]], col, 10, [0, 1, 0]); floors.push({ b, y: y > 1 ? H.up : 0 }); }, over = (b, y, base) => { const a = m.n; m.quad([b[0], y, b[1]], [b[2], y, b[1]], [b[2], y, b[3]], [b[0], y, b[3]], OC.ceil, 7, [0, -1, 0]); for (let i = a * OV; i < m.n * OV; i += OV) { m.d[i + 10] = m.lit; m.d[i + 11] = base; } if (!plain) ceilingGrid(m, P, b, y, many); }, both = (b, y, col, lit) => { flat(b, y, col, lit); over(b, y + H.high, y); }, wide = (b) => [b[0] - half, b[1] - half, b[2] + half, b[3] + half];
-  for (const q of P.lamps || (P.lamps = officeLamps(P))) { const a = m.n; m.lit = q.lit; m.quad([q.x - q.w, q.y, q.z - q.d], [q.x + q.w, q.y, q.z - q.d], [q.x + q.w, q.y, q.z + q.d], [q.x - q.w, q.y, q.z + q.d], OC.light.map((c, i) => c * (.25 + .75 * q.k) * (q.k < .5 ? [.86, 1.02, .92][i] : 1)), 9, [0, -1, 0]); for (let i = a * OV; i < m.n * OV; i += OV) { m.d[i + 10] = m.lit; m.d[i + 11] = P.lamps.indexOf(q) + 1; } } if (!plain) P.lamps.forEach((q, n) => { const a = m.n; lampTray(m, q); for (let i = a * OV; i < m.n * OV; i += OV) if (m.d[i + 9] === 9) m.d[i + 11] = n + 1; });
+  for (const q of P.lamps || (P.lamps = officeLamps(P))) { const a = m.n; m.lit = q.lit; m.quad([q.x - q.w, q.y, q.z - q.d], [q.x + q.w, q.y, q.z - q.d], [q.x + q.w, q.y, q.z + q.d], [q.x - q.w, q.y, q.z + q.d], OC.light.map((c, i) => c * (.25 + .75 * q.k) * (q.k < .5 ? [.86, 1.02, .92][i] : 1)), 9, [0, -1, 0]); for (let i = a * OV; i < m.n * OV; i += OV) { m.d[i + 10] = m.lit + q.panel / 4096; m.d[i + 11] = P.lamps.indexOf(q) + 1; } } if (!plain) P.lamps.forEach((q, n) => { const a = m.n; lampTray(m, q); for (let i = a * OV; i < m.n * OV; i += OV) if (m.d[i + 9] === 9) { m.d[i + 10] = q.lit + q.panel / 4096; m.d[i + 11] = n + 1; } });
   const rug = { library: OB.carpet, printroom: OB.lab, testlab: OB.tile, archive: OB.lab, phones: OB.carpet, breakroom: OB.tile, tanks: OB.lab };
   { const slab = (x0, z0, x1, z1) => m.box(x0, -.5, z0, x1, -.12, z1, OB.dark, undefined, 0, OMIX(OB.dark, OB.carpet, .25));
     m.lit=0;
@@ -7002,6 +7072,10 @@ const officeRange = (max, step, min = 0) => ({ min, max, step });
 const officePercent = (value) => Math.round(value * 100) + "%";
 const OFFICE_SETTINGS = [
   ["Graphics", "quality", "Quality preset", ["Auto", "Low", "Medium", "High"], "Auto"],
+  ["Graphics", "camera", "Camera look", ["Clean", "Recording", "Surveillance"], "Recording"],
+  ["Graphics", "cameraStrength", "Camera strength", officeRange(1, .1), 1, officePercent],
+  ["Graphics", "temperature", "Room light temperature", [false, true], true],
+  ["Graphics", "lampDrift", "Lamp drift", [false, true], true],
   ["Graphics", "pbr", "PBR", [false, true], pbrDefault(null, window.navigator?.userAgent || "")],
   ["Graphics", "resolution", "Resolution", officeRange(1, .1, .5), 1, officePercent],
   ["Graphics", "fps", "Frame rate limit", [0, 24, 30, 45, 60, 90, 120], 0, (n) => n ? n + " FPS" : "Automatic"],
@@ -7200,8 +7274,17 @@ const ROOM = (() => {
   const VS = `#version 300 es
 layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec4 c; layout(location=3) in vec2 k; uniform mat4 VP; uniform vec4 upAt; uniform float cut, redN; uniform vec4 redBox[4]; uniform vec3 redShake[4]; out vec3 P, N, C; out vec2 K; out float Y; flat out int kind; flat out float lit, floorUp;
 uniform sampler2D lamps;
-void main(){ kind=int(c.a*255.+.5); P=p; N=n; C=c.rgb; K=k; if(kind==12) P+=n*.05*just; if(redN>.5&&(kind==7||kind==9)&&p.y<${OFFICE.up.toFixed(1)}) for(int i=0;i<4;i++){ vec4 b=redBox[i]; vec2 m=(b.xy+b.zw)*.5, h=(b.zw-b.xy)*.5; if(all(lessThan(abs(p.xz-m),h+.06))) P.y-=dot(redShake[i],vec3(1.,(p.xz-m)/h)); } bool over=(kind>=7&&kind<=9)||kind==11||kind==12||kind==20||kind==21; if(kind==4||kind==5) P.y=k.y+min(p.y-k.y,mix(1.,${OFFICE.high.toFixed(2)},cut)); Y=P.y; floorUp=p.y>${(OFFICE.up - .05).toFixed(2)}&&all(greaterThan(p.xz,upAt.xy))&&all(lessThan(p.xz,upAt.zw))?1.:0.; if(floorUp>.5){ Y-=${OFFICE.up.toFixed(2)}; } int i=int(k.x+.5); if(kind==1||kind==2||kind==3||kind==6||kind==8||kind==12) i=0; lit=texelFetch(lamps,ivec2(i&63,i>>6),0).r; gl_Position=(over&&cut<.6)||(kind==13&&cut>=.6)?vec4(2.,2.,2.,1.):VP*vec4(P,1.); }`, FS = `#version 300 es
-precision highp float; in vec3 P, N, C; in vec2 K; in float Y; flat in int kind; flat in float lit, floorUp; uniform vec3 eye; uniform float cut, now, still; uniform sampler2D tubes, signs, glow, follow; uniform vec4 glowAt, followAt, flick, screen, hotAt; uniform vec3 hotIs; uniform vec2 nookUp; out vec4 o;
+uniform vec4 tone;
+const float lampSwing = ${LAMP_SWING};
+// K.x rounds to the original light index. Its low bits carry the panel seed.
+vec3 panel(float id){
+  float age=fract(id*.618034), lot=fract(id*.34729);
+  float drift=tone.y<0.?0.:lampSwing*sin(tone.y*(${LAMP_RATE}+${LAMP_SPREAD}*lot)+age*6.283185);
+  vec3 tint=vec3(.027*age,lot<.075?-.032:.012*age,-.044*age);
+  return (1.+drift)*(1.+tone.x*(vec3(.086-.035*age)+tint));
+}
+void main(){ kind=int(c.a*255.+.5); P=p; N=n; C=c.rgb; K=k; if(kind==9) C*=panel(fract(k.x)*4096.); if(kind==12) P+=n*.05*just; if(redN>.5&&(kind==7||kind==9)&&p.y<${OFFICE.up.toFixed(1)}) for(int i=0;i<4;i++){ vec4 b=redBox[i]; vec2 m=(b.xy+b.zw)*.5, h=(b.zw-b.xy)*.5; if(all(lessThan(abs(p.xz-m),h+.06))) P.y-=dot(redShake[i],vec3(1.,(p.xz-m)/h)); } bool over=(kind>=7&&kind<=9)||kind==11||kind==12||kind==20||kind==21; if(kind==4||kind==5) P.y=k.y+min(p.y-k.y,mix(1.,${OFFICE.high.toFixed(2)},cut)); Y=P.y; floorUp=p.y>${(OFFICE.up - .05).toFixed(2)}&&all(greaterThan(p.xz,upAt.xy))&&all(lessThan(p.xz,upAt.zw))?1.:0.; if(floorUp>.5){ Y-=${OFFICE.up.toFixed(2)}; } int i=int(k.x+.5); if(kind==1||kind==2||kind==3||kind==6||kind==8||kind==12) i=0; lit=texelFetch(lamps,ivec2(i&63,i>>6),0).r; gl_Position=(over&&cut<.6)||(kind==13&&cut>=.6)?vec4(2.,2.,2.,1.):VP*vec4(P,1.); }`, FS = `#version 300 es
+precision highp float; in vec3 P, N, C; in vec2 K; in float Y; flat in int kind; flat in float lit, floorUp; uniform vec3 eye; uniform float cut, now, still; uniform sampler2D tubes, signs, glow, follow; uniform vec4 glowAt, followAt, flick, screen, hotAt; uniform vec3 hotIs; uniform vec4 upAt; uniform vec2 nookUp; uniform vec4 tone; uniform vec2 recording; out vec4 o;
 #ifdef CUSTOM_FINISH
 uniform vec4 finish, drawOptions;
 #else
@@ -7231,6 +7314,13 @@ float panels(vec3 ray,float up){
 float fog(float k){ return cut*(1.-exp(-pow(distance(P,eye)*.040,1.35)))*k; }
 // the colours of an old camera: lamps a little green and yellow, whites that never get quite white, blacks that never get quite black, and cold shadows. What has a strong colour of its own (green, lilac, blue, red, amber: the layers) keeps most of it. From above only a trace of all this, on signs and screens (small k) too
 vec3 grade(vec3 c, float k){ float a=k*mix(.12,1.,cut), l=dot(c,vec3(.30,.59,.11)), hi=max(c.r,max(c.g,c.b)), own=smoothstep(.16,.50,(hi-min(c.r,min(c.g,c.b)))/(hi+.04)), dk=1.-min(1.,l*1.7);
+  // Preserve coloured layers and the emissive materials, including sign lights.
+  if(recording.x>0. && k>.99 && cut>0.){
+    float amount=recording.x*a*cut*(1.-own);
+    vec3 paper=mix(vec3(l),c,.80)*vec3(1.016,1.026,.956);
+    vec3 printColor=.058+.885*min(vec3(1.),paper*recording.y);
+    return mix(c,printColor,amount);
+  }
   vec3 g=c*mix(vec3(1.),vec3(1.045,1.035,.90),smoothstep(.06,.55,l)*(1.-.85*own)); g=g*(1.-.13*l*(1.-own))+vec3(.006,.014,.026)*dk*dk+.010; return mix(c,g,a); }
 vec3 lens(vec3 c, float k){ c=grade(c,k*finish.y); vec2 q=gl_FragCoord.xy/screen.xy-.5; float r=2.*dot(q,q); c*=1.-cut*k*r*(.27+.25*r)*finish.x; if(screen.w>0.){ float g=hash(floor(gl_FragCoord.xy/screen.z)+screen.w)-.5; c+=g*vec3(.050,.052,.058)*cut*k*finish.z*(1.-.6*dot(c,vec3(.33))); } return c; }
 // the red light when a Claude has finished a turn: in its offices (redBox) and in the hallway before its door (redAt: where, how much). Steady; signs and screens (a small k) keep their colours
@@ -7277,7 +7367,14 @@ void main(){
   if(kind==21){ o=vec4(far(C*(.94+.06*n.y),.22),1.); return; }
   if(kind==6||kind==8){ o=vec4(far(texture(signs,K).rgb*(.94+.06*n.y),.22),1.); return; }
   if(kind==4){ o=vec4(far(C*(.40+.58*L),1.),1.); return; }
-  vec3 c=C; float y=Y; c*=1.-vec3(1.,.97,.95)*(finish.w==0.?0.:nook(floorUp>.5?texture(glow,at+nookUp).ba:two.ba,n,y));
+  vec3 c=C; float y=Y;
+  if(tone.x>0. && (kind==0||kind==5||kind==7||kind==10||kind==11)){
+    bool tower=all(bvec4(greaterThan(P.xz,upAt.xy-.3),lessThan(P.xz,upAt.zw+.3)));
+    float temp=floorUp>.5?tone.z:(two.g>.05 && !tower?(two.g*255.-128.)/126.:0.);
+    float chroma=max(C.r,max(C.g,C.b))-min(C.r,min(C.g,C.b));
+    c*=1.+vec3(-.064,-.012,.090)*temp*tone.x*(1.-smoothstep(.14,.32,chroma));
+  }
+  c*=1.-vec3(1.,.97,.95)*(finish.w==0.?0.:nook(floorUp>.5?texture(glow,at+nookUp).ba:two.ba,n,y));
 #ifdef MATERIALS
   float floorSeam=0.;
 #endif
@@ -7318,7 +7415,10 @@ void main(){
 #endif
   float h=hot(); c+=h*max(vec3(0.),vec3(.88,1.12,.94)*(.06+.22*c)*(1.3-c)); o=vec4(far(c,1.),1.); }
 #ifdef CUSTOM_FINISH
-void main(){ paintRoom(); if(drawOptions.x>0.) { float d=length(P.xz-eye.xz); float fogOut=smoothstep(drawOptions.x*.58,drawOptions.x,d); o.rgb=mix(o.rgb,just>0.?vec3(0.):vec3(.018,.036,.027),fogOut); } }
+void main(){ paintRoom();
+  // In the bent picture only, tag opaque lettering in alpha until the lens resolves it.
+  if(tone.w>0. && (kind==1||kind==6||kind==8||kind==12||kind==21)) o.a=.35;
+  if(drawOptions.x>0.) { float d=length(P.xz-eye.xz); float fogOut=smoothstep(drawOptions.x*.58,drawOptions.x,d); o.rgb=mix(o.rgb,just>0.?vec3(0.):vec3(.018,.036,.027),fogOut); } }
 #endif`;
   // the halos: one triangle over the whole picture; made soft along one way (each step with the picture before it, at half its size), and laid over the building, never over a sign or a screen, with a grain of less than one shade so that no rings show
   const FULL = `#version 300 es
@@ -7327,10 +7427,33 @@ precision highp float; in vec2 q; uniform sampler2D a; uniform vec2 px; uniform 
 void main(){ o=taps>3.?texture(a,q)*.2270+two(1.3846)*.3162+two(3.2308)*.0703:texture(a,q)*.4+two(1.2)*.3; }`, OVER = `#version 300 es
 precision highp float; in vec2 q; uniform sampler2D a, b, c; uniform vec2 much; out vec4 o;
 void main(){ vec3 g=(texture(a,q).rgb*much.x+texture(b,q).rgb*much.y)*(1.-.92*texture(c,q).a); g+=(fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5453)-.5)/255.; g=max(g,0.); o=vec4(g,max(g.r,max(g.g,g.b))); }`, BEND = `#version 300 es
-precision highp float; uniform sampler2D a; uniform vec4 size; uniform float k, sharp; out vec4 o;
-void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,size.xy); vec2 p=v*(1.+k*q*q)+.5*size.zw, px=1./size.zw; if(sharp<.5||q<.02){ o=texture(a,p*px); return; }
+precision highp float; uniform sampler2D a; uniform vec4 size; uniform float k, sharp;
+uniform vec2 sensor;
+out vec4 o;
+vec3 capture(vec2 p,vec2 px,vec2 v,vec3 original){
+  float pitch=max(1.,size.y/540.);
+  float row=floor(gl_FragCoord.y/pitch);
+  vec2 uv=(p+vec2(0.,(row+.5)*pitch-gl_FragCoord.y))*px;
+  vec4 sampleAt=texture(a,uv);
+  if(sampleAt.a<.99) return original;
+  vec3 c=sampleAt.rgb;
+  vec4 fringe=texture(a,uv+px*v/size.xy*1.25);
+  if(fringe.a>.99) c.r=mix(c.r,fringe.r,.56);
+  if(sensor.y>0.) c*=1.+.009*(mod(row,2.)-.5);
+  vec2 cell=floor(gl_FragCoord.xy);
+  float speck=fract(52.982*fract(dot(cell,vec2(.06711056,.00583715))));
+  if(speck<.000006) c+=.06;
+  return mix(original,c,sensor.x);
+}
+void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,size.xy); vec2 p=v*(1.+k*q*q)+.5*size.zw, px=1./size.zw; if(sensor.x>0.){
+    vec4 base=texture(a,p*px);
+    if(base.a>.99){ o=vec4(capture(p,px,v,base.rgb),1.); return; }
+    if(base.a<.01){ o=base; return; }
+    // Keep the full resolution reconstruction for glyphs and their edges.
+  }
+  if(sensor.x==0. && (sharp<.5||q<.02)){ o=texture(a,p*px); return; }
   vec2 m=floor(p-.5)+.5, f=p-m, w0=f*(-.5+f*(1.-.5*f)), w1=1.+f*f*(-2.5+1.5*f), w2=f*(.5+f*(2.-1.5*f)), w3=f*f*(-.5+.5*f), w=w1+w2, c=(m+w2/w)*px, l=(m-1.)*px, r=(m+2.)*px;   // between four points a side instead of two, so that thin letters stay sharp where the picture is moved by half a point
-  vec4 s=texture(a,vec2(c.x,l.y))*w.x*w0.y+texture(a,vec2(l.x,c.y))*w0.x*w.y+texture(a,c)*w.x*w.y+texture(a,vec2(r.x,c.y))*w3.x*w.y+texture(a,vec2(c.x,r.y))*w.x*w3.y; o=clamp(s/(w.x*w0.y+w0.x*w.y+w.x*w.y+w3.x*w.y+w.x*w3.y),0.,1.); }`;
+  vec4 s=texture(a,vec2(c.x,l.y))*w.x*w0.y+texture(a,vec2(l.x,c.y))*w0.x*w.y+texture(a,c)*w.x*w.y+texture(a,vec2(r.x,c.y))*w3.x*w.y+texture(a,vec2(c.x,r.y))*w.x*w3.y; o=clamp(s/(w.x*w0.y+w0.x*w.y+w.x*w.y+w3.x*w.y+w.x*w3.y),0.,1.); if(sensor.x>0.) o.a=1.; }`;
   function start() {
     if (G || off || lostAt) return !!G; try { gl = E.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: "high-performance" }); } catch (e) { gl = null; } if (!gl || gl.isContextLost() !== false) { off = true; gl = null; return false; }
     // all shaders are asked for at once and looked at only when they are needed: the card's driver gets them ready beside the page, also those for a wall that opens, so that none is made in the middle of a walk
@@ -7347,7 +7470,7 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
       }
       const variants = [[false, false], [true, false], [false, true], [true, true], [false, false, true]];
       for (const args of variants) prepare(...args);
-      const own = (just, gap = false, materials = false, custom = false) => { const p = done(prepare(just, gap, materials, custom)); return { p, ...Object.fromEntries(["still", "VP", "eye", "cut", "now", "lamps", "tubes", "signs", "glow", "glowAt", "upAt", "nookUp", "follow", "followAt", "flick", "screen", "hotAt", "hotIs", "redN", "redBox", "redAt", "redShake", "gapAt", "gapIs", "finish", "drawOptions"].map((k) => [k, gl.getUniformLocation(p, k)])) }; }, main = own(false), light = own(true), tex = (min, mag = gl.LINEAR) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, mag], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
+      const own = (just, gap = false, materials = false, custom = false) => { const p = done(prepare(just, gap, materials, custom)); return { p, ...Object.fromEntries(["recording", "tone", "still", "VP", "eye", "cut", "now", "lamps", "tubes", "signs", "glow", "glowAt", "upAt", "nookUp", "follow", "followAt", "flick", "screen", "hotAt", "hotIs", "redN", "redBox", "redAt", "redShake", "gapAt", "gapIs", "finish", "drawOptions"].map((k) => [k, gl.getUniformLocation(p, k)])) }; }, main = own(false), light = own(true), tex = (min, mag = gl.LINEAR) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, mag], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
       who(); gen++; G = { main, plain:main, light, baseLight: light, own, lamps: tex(gl.NEAREST, gl.NEAREST), tubes: tex(gl.LINEAR), signs: tex(gl.LINEAR_MIPMAP_LINEAR), glow: tex(gl.LINEAR), glowIs: null, follow: tex(gl.LINEAR), followIs: -1, tw: 0, th: 0, sver: -1, parts: new Map(), split: new Map(), many: gl.getExtension("WEBGL_multi_draw"), make, tex, hz: null }; heap();
       const current = G;
       const warm = (index = 0) => {
@@ -7412,13 +7535,13 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
   function wide(w, h, many) {
     const had = G.wide, sig = [w, h, many].join(); if (had && had.sig === sig) return had; if (had) { for (const r of had.rb) gl.deleteRenderbuffer(r); gl.deleteTexture(had.t); gl.deleteFramebuffer(had.f); gl.deleteFramebuffer(had.g); } gl.activeTexture(gl.TEXTURE4); const q = G.wide = { sig, w, h, rb: [], t: G.tex(gl.LINEAR), f: gl.createFramebuffer(), g: gl.createFramebuffer() }, n = Math.min(many, gl.getParameter(gl.MAX_SAMPLES)); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, q.f); for (const [at, kind] of [[gl.COLOR_ATTACHMENT0, gl.RGBA8], [gl.DEPTH_ATTACHMENT, gl.DEPTH_COMPONENT24]]) { const r = gl.createRenderbuffer(); q.rb.push(r); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, kind, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, r); } let well = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, q.g); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, q.t, 0); well &&= gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; try { if (!G.bend) { const p = G.make(FULL, BEND); G.bend = { p, ...Object.fromEntries(["a", "size", "k", "sharp"].map((k) => [k, gl.getUniformLocation(p, k)])) }; G.flat = gl.createVertexArray(); } } catch (e) { well = false; } gl.bindFramebuffer(gl.FRAMEBUFFER, null); if (!well) { G.nobend = true; return null; } return q;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, q.g); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, q.t, 0); well &&= gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; try { if (!G.bend) { const p = G.make(FULL, BEND); G.bend = { p, ...Object.fromEntries(["a", "size", "k", "sharp", "sensor"].map((k) => [k, gl.getUniformLocation(p, k)])) }; G.flat = gl.createVertexArray(); } } catch (e) { well = false; } gl.bindFramebuffer(gl.FRAMEBUFFER, null); if (!well) { G.nobend = true; return null; } return q;
   }
   // from above there is no lens: the smooth picture goes straight onto the page
   function plain(q, w, h) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, q.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
   function bent(q, w, h, how) {
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, q.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, q.g); gl.blitFramebuffer(0, 0, q.w, q.h, 0, 0, q.w, q.h, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h);
-    const U = G.bend; gl.useProgram(U.p); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, q.t); gl.uniform1i(U.a, 4); gl.uniform4f(U.size, w, h, q.w, q.h); gl.uniform1f(U.k, how.k); gl.uniform1f(U.sharp, how.sharp ? 1 : 0); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.bindVertexArray(G.flat); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
+    const U = G.bend; gl.useProgram(U.p); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, q.t); gl.uniform1i(U.a, 4); gl.uniform4f(U.size, w, h, q.w, q.h); gl.uniform1f(U.k, how.k); gl.uniform2f(U.sensor, how.sensor, cameraMotion() ? 1 : 0); gl.uniform1f(U.sharp, how.sharp ? 1 : 0); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.bindVertexArray(G.flat); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
   }
   // ---- what is painted ---- pieces in sight, the near ones first, so that what they hide costs nothing. A triangle that would be smaller than half a point of the picture is left out: that is what a piece's order is for (pack).
   // SOLID, SHADE, CLEAR: where each stretch begins and how long it is, for one call; WALL: those of the building itself, apart only while a wall is open
@@ -7444,9 +7567,11 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
   function tell(U, v) {
     gl.useProgram(U.p);
     if (U.finish) {
-      gl.uniform4f(U.finish, officeOptions.vignette, officeOptions.grade, officeOptions.grain, officeOptions.occlusion ? 1 : 0);
+      gl.uniform4f(U.finish, officeOptions.vignette, officeOptions.grade, officeOptions.grain * (surveillance() ? .6 : 1), officeOptions.occlusion ? 1 : 0);
       gl.uniform4f(U.drawOptions, v.distance || 0, officeOptions.shadows ? 1 : 0, officeOptions.glow, officeOptions.scan ? 1 : 0);
     }
+    gl.uniform2f(U.recording, cameraStrength(), v.exposure);
+    gl.uniform4f(U.tone, officeOptions.camera !== "Clean" && officeOptions.temperature ? v.cut : 0, lampMotion() ? v.now : -1, v.upperTone, v.bend?.sensor || 0);
     gl.uniform1f(U.still, v.still ? 1 : 0); gl.uniformMatrix4fv(U.VP, false, v.VP); gl.uniform3fv(U.eye, v.eye); gl.uniform1f(U.cut, v.cut); gl.uniform1f(U.now, v.now); gl.uniform1i(U.lamps, 0); gl.uniform1i(U.tubes, 1); gl.uniform1i(U.signs, 2); gl.uniform1i(U.glow, 3); gl.uniform1i(U.follow, 7);
     const q = v.follow, g = v.glow, f = v.flick || [0, 0, 0], h = v.hot, l = v.reds || []; if (q) gl.uniform4f(U.followAt, q.at[0], q.at[1], 1 / (FOLLOW.N * FOLLOW.C), 1); else gl.uniform4f(U.followAt, 0, 0, 0, 0); gl.uniform4f(U.upAt, ...(v.upAt || [-1e4, -1e4, 1e4, 1e4])); gl.uniform4f(U.glowAt, g.x0, g.z0, 1 / (g.w * g.S), 1 / (g.h * g.S)); gl.uniform2f(U.nookUp, 0, g.up[1] / g.h); gl.uniform4f(U.flick, f[0], f[1], f[2], v.dim || 0); gl.uniform4f(U.screen, v.w, v.h, Math.max(1, v.dpr * .8), v.grain || 0); if (h) { gl.uniform4f(U.hotAt, h.at[0], h.at[1], h.at[2], h.yaw); gl.uniform3f(U.hotIs, h.is[0], h.is[1], h.is[2]); } else gl.uniform3f(U.hotIs, 0, 0, 0);
     if (v.rift && U.gapAt) { const f = v.rift.f; gl.uniform4f(U.gapAt, f.x, f.z, Math.sin(f.th), Math.cos(f.th)); gl.uniform2fv(U.gapIs, Float32Array.from(v.rift.edges.flat())); }
@@ -7467,7 +7592,8 @@ void main(){ vec2 v=gl_FragCoord.xy-.5*size.xy; float q=4.*dot(v,v)/dot(size.xy,
     { const q = v.follow; if (q) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, G.follow); if (G.followIs !== q.ver) { G.followIs = q.ver; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, FOLLOW.N, FOLLOW.N, 0, gl.RGBA, gl.UNSIGNED_BYTE, q.d); } } }
     { const q = v.glow; gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, G.glow); if (G.glowIs !== q) { G.glowIs = q; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, q.w, q.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, q.d); q.fresh = null; } if (q.fresh) { const [a, b, c, e] = q.fresh; q.fresh = null; gl.pixelStorei(gl.UNPACK_ROW_LENGTH, q.w); gl.texSubImage2D(gl.TEXTURE_2D, 0, a, b, c - a + 1, e - b + 1, gl.RGBA, gl.UNSIGNED_BYTE, q.d, (b * q.w + a) * 4); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); } }
     // Separate program: disabled materials add no sampling, uniforms or branches.
-    G.custom = officeCustomShader(v.distance);
+    if(!bend) v.bend=null;
+    G.custom = officeCustomShader(v.distance) || !!v.bend?.sensor;
     G.main = G.custom ? (officeOptions.pbr ? (G.materialsCustom ||= G.own(false, false, true, true)) : (G.plainCustom ||= G.own(false, false, false, true)))
       : (officeOptions.pbr ? (G.materials ||= G.own(false, false, true)) : G.plain);
     G.light = G.custom && v.haze ? (G.lightCustom ||= G.own(true, false, false, true)) : G.baseLight;
@@ -7500,6 +7626,12 @@ const lensRoom = (w, h, small) => { const k = small ? LENS.small : LENS.much; re
 // how the halos are made: css pixels a point of the small picture (div), corners smoothed, fetches a step, a far halo too, and how strong each is. A phone gets a cheaper one; where frames get slow, first fewer points, at last none
 const HAZE = { step: 0, mean: 33, how: -1, t: 0, back: 0, last: 0, hold: false, off: false };
 const OFFICE_QUALITY = { Low: { pixels: .7, haze: 2, samples: 0 }, Medium: { pixels: .85, haze: 1, samples: 2 }, High: { pixels: 1, haze: 0, samples: 4 } };
+// Software rasterizers resolve multisampling on the CPU. Keep native pixels
+// for type, and reserve multisampling for hardware or an explicit preset.
+function officeSamples(quality, card) {
+  if (quality) return quality.samples;
+  return cameraStrength() && byHand(card) ? 0 : 4;
+}
 const OFFICE_FIXED_LENS = { step: 0 };
 const officeQuality = () => OFFICE_QUALITY[officeOptions.quality];
 const officeDistance = (foot) => foot ? officeOptions.distance : 0;
@@ -7961,8 +8093,8 @@ function drawOffice(W, H, dt) {
   for (const [what, x, y, z, more, by] of OFF.world.sounds) { if (what === "step") { if (!OFF.walk || Math.hypot(x - eye[0], z - eye[2]) > 9) continue; } SOUND.as(by, () => SOUND[what === "pick" ? "pick" : what]?.(x, y, z, more === undefined ? false : more)); } officeNoise(men, now, dt);
   officePoint(P, W, H, v, C, at, foot, mine, cx, cy); officePopStep(now);
   if (gl) {
-    ctx.clearRect(0, 0, W, H); const n = LIMIT(C.D * .06, .08, 30), f = C.D * 3 + 90 * (foot ? 2 : 1), K = C.K * V.z, full = Math.min(2, window.devicePixelRatio || 1), dpr = Math.min(full, Math.max(.5, full * officeOptions.resolution * (quality?.pixels ?? Math.max(.75 / full, PIXELS[PIX.step])))), pw = Math.round(W * dpr), ph = Math.round(H * dpr), rim = lensRoom(pw, ph, small), more = OFF.bend.k > 1e-4 ? rim : null, SW = more ? W * (pw + 2 * more[0]) / pw : W, SV = more ? H * (ph + 2 * more[1]) / ph : H, bx = (2 * (cx + C.ox * V.z + V.x) - W) / SW, by = (H - 2 * (cy + C.oy * V.z + V.y)) / SV, { R, U, B } = v, row = (a, k, b) => [0, 1, 2].map((i) => a[i] * k - B[i] * b), ex = row(R, 2 * K / SW, bx), ey = row(U, 2 * K / SV, by), ez = B.map((q) => -q * (f + n) / (f - n)), dot = (a) => -(a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2]);
-    ROOM.send("move", M, false); { const n = performance.now(); if (!quality) hazePace(HAZE, n - HAZE.last); HAZE.last = n; } ROOM.paint({ W, H, still: calm, haze: HAZE.off || !officeOptions.bloom ? null : hazeOf(small, quality?.haze ?? HAZE.step), distance, bend: more && { k: OFF.bend.k, sharp: !small }, room: rim, many: Math.min(quality?.samples ?? 4, OFF.walk && (small || dpr > 1.7) ? 2 : 4), size: K, lit: YOU_LIT + 1, dpr, VP: new Float32Array([ex[0], ey[0], ez[0], -B[0], ex[1], ey[1], ez[1], -B[1], ex[2], ey[2], ez[2], -B[2], dot(ex), dot(ey), dot(ez) - 2 * f * n / (f - n), -dot(B)]), eye, cut: OFF.cut, now, lamps, signs: SIGNS, parts, glow: OFF.glow, upAt: P.you.box.map((v, i) => i < 2 ? v - 1.2 : v + 1.2), sees: sight && sight.sees, follow, reds, dim, rift: edges && { f: rift.f, edges }, flick, grain: film && officeOptions.grain && !officeNoFlicker() ? 1 + Math.floor(now * 12) % 89 * 1.37 : 0, hot: OFF.hot });
+    ctx.clearRect(0, 0, W, H); const n = LIMIT(C.D * .06, .08, 30), f = C.D * 3 + 90 * (foot ? 2 : 1), K = C.K * V.z, full = Math.min(2, window.devicePixelRatio || 1), dpr = Math.min(full, Math.max(.5, full * officeOptions.resolution * (quality?.pixels ?? Math.max(.75 / full, PIXELS[PIX.step])))), pw = Math.round(W * dpr), ph = Math.round(H * dpr), rim = lensRoom(pw, ph, small), sensor = surveillance()*OFF.cut, more = OFF.bend.k > 1e-4 || sensor ? rim : null, SW = more ? W * (pw + 2 * more[0]) / pw : W, SV = more ? H * (ph + 2 * more[1]) / ph : H, bx = (2 * (cx + C.ox * V.z + V.x) - W) / SW, by = (H - 2 * (cy + C.oy * V.z + V.y)) / SV, { R, U, B } = v, row = (a, k, b) => [0, 1, 2].map((i) => a[i] * k - B[i] * b), ex = row(R, 2 * K / SW, bx), ey = row(U, 2 * K / SV, by), ez = B.map((q) => -q * (f + n) / (f - n)), dot = (a) => -(a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2]);
+    ROOM.send("move", M, false); { const n = performance.now(); if (!quality) hazePace(HAZE, n - HAZE.last); HAZE.last = n; } ROOM.paint({ W, H, exposure: meterOffice(OFF.glow, OFF.walk, dt, now), upperTone: (officeKelvin(P.you)-4350)/850, still: calm, haze: HAZE.off || !officeOptions.bloom ? null : hazeOf(small, quality?.haze ?? HAZE.step), distance, bend: more && { k: OFF.bend.k, sensor, sharp: !small && (cameraStrength() < 1 || !byHand(ROOM.card)) }, room: rim, many: Math.min(officeSamples(quality, ROOM.card), OFF.walk && (small || dpr > 1.7) ? 2 : 4), size: K, lit: YOU_LIT + 1, dpr, VP: new Float32Array([ex[0], ey[0], ez[0], -B[0], ex[1], ey[1], ez[1], -B[1], ex[2], ey[2], ez[2], -B[2], dot(ex), dot(ey), dot(ez) - 2 * f * n / (f - n), -dot(B)]), eye, cut: OFF.cut, now, lamps, signs: SIGNS, parts, glow: OFF.glow, upAt: P.you.box.map((v, i) => i < 2 ? v - 1.2 : v + 1.2), sees: sight && sight.sees, follow, reds, dim, rift: edges && { f: rift.f, edges }, flick, grain: film && officeOptions.grain && !officeNoFlicker() && (officeOptions.camera === "Clean" || cameraMotion()) ? 1 + Math.floor(now * 12) % 89 * 1.37 : 0, hot: OFF.hot });
   } else { officeFlat(W, H, [OFF.shell, ...flat, M], at, (i) => (OFF.lit.get(Math.round(i)) ?? .6) * (1 - .8 * dim), eye, distance); for (const q of reds) { const [a, b, c, d] = q.S.box, l = [[a, b], [c, b], [c, d], [a, d]].map(([x, z]) => at([x, 0, z])); if (l.some((p) => p[2] < .1)) continue; ctx.fillStyle = `rgba(255,40,24,${.3 * q.k})`; ctx.beginPath(); l.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); } }
   if (OFF.walk) officeHud(W, H, P, byId, men, at, now, small, mine); else { officeWords(W, H, offices, at, v, now, small, S, P, men); officeLine(offices, W, H, small); }
   officeSpeak(W, H, at, now, small, byId); officeHint(W, H, now, small); if (dark) { ctx.fillStyle = `rgba(4,8,6,${dark})`; ctx.fillRect(0, 0, W, H); }
